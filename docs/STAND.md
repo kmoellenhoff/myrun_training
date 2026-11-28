@@ -14,7 +14,7 @@ Arbeitsschritt aktualisieren und mit committen.
 | 2a | Workout-Modell, ZWO-Import/-Export, Bibliothek, Nutzerprofile | **fertig** (169 Tests grün); Doku ZWO: [ZWO.md](ZWO.md) |
 | 2b | TrainingEngine, Aufzeichnung, Historie, CLI `train`/`history` | **fertig** (197 Tests grün); Doku [ENGINE.md](ENGINE.md) |
 | 3 | Weboberfläche | **fertig** (244 Tests grün) – Backend [WEB_API.md](WEB_API.md), Oberfläche [WEB_UI.md](WEB_UI.md), Screenshots `docs/img/`; iOS-Safari, Warnton und Wake Lock am echten Gerät ungetestet |
-| 4 | HF-Gurt | **nächste Phase** – Gerüst [auftraege/PHASE3_BIS_6.md](auftraege/PHASE3_BIS_6.md) (vor Beginn verfeinern) |
+| 4 | HF-Gurt | **in Arbeit** – Auftrag [auftraege/PHASE4.md](auftraege/PHASE4.md); Commits mit „WIP“ sind ungeprüfte Zwischenstände |
 | 5 | FIT-Export, Fit File Faker, Garmin-Upload | offen – Gerüst wie oben |
 | 6 | Installation, systemd, README, Doku für Dritte | offen – Gerüst wie oben |
 
