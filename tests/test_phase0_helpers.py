@@ -145,3 +145,37 @@ def test_validate_args_rejects_before_connect():
 def test_output_base_name():
     from datetime import datetime
     assert p0.default_output_base("silent", datetime(2026, 11, 28, 9, 5, 7)) == "phase0_silent_20261128_090507"
+
+
+def test_rfkill_commands():
+    assert p0.rfkill_commands(True) == ["rfkill", "block", "bluetooth"]
+    assert p0.rfkill_commands(False) == ["rfkill", "unblock", "bluetooth"]
+    assert p0.rfkill_commands(True, 3) == ["rfkill", "block", "3"]
+    assert p0.rfkill_list_command() == ["rfkill", "list", "bluetooth"]
+    assert p0.rfkill_list_command(2) == ["rfkill", "list", "2"]
+
+
+def test_rfkill_soft_blocked_parsing():
+    yes = "0: hci0: Bluetooth\n\tSoft blocked: yes\n\tHard blocked: no\n"
+    no = "0: hci0: Bluetooth\n\tSoft blocked: no\n\tHard blocked: no\n"
+    assert p0.rfkill_soft_blocked(yes) is True
+    assert p0.rfkill_soft_blocked(no) is False
+    assert p0.rfkill_soft_blocked(yes + no) is None      # gemischt
+    assert p0.rfkill_soft_blocked("") is None
+
+
+def test_speed_probe_decision():
+    assert p0.speed_probe_allowed("QSRunningRC", 2.0) is True
+    assert p0.speed_probe_allowed("QSRunning", None) is True
+    assert p0.speed_probe_allowed("QSStoppingRC", 1.5) is False     # Gerät stoppt selbst
+    assert p0.speed_probe_allowed("QSStopping", 0.0) is False
+    assert p0.speed_probe_allowed("QSWaitForStartRC", 0.0) is False
+    assert p0.speed_probe_allowed("QSHardwareFault", 1.2) is False
+    assert p0.speed_probe_allowed(None, 0.5) is True
+    assert p0.speed_probe_allowed(None, 0.2) is False
+    assert p0.speed_probe_allowed(None, None) is False
+
+
+def test_methods_available():
+    ap = p0.build_parser()
+    assert ap.parse_args(["--method", "rfkill"]).method == "rfkill"

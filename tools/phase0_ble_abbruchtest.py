@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: EUPL-1.2
 """
-Phase-0-Test "BLE-Verbindungsabbruch" fuer ein Technogym MyRun.
+Phase-0-Test "BLE-Verbindungsabbruch" für ein Technogym MyRun.
 
 Teile dieses Skripts (UUIDs, QZ_INIT, SETUP, Klasse Rx, tg_cmd, ftms_cmd, parse_status,
 decode_treadmill_data, MACHINE_STATUS, SAFE_START_STATES) stammen aus
@@ -9,23 +9,28 @@ https://github.com/kmoellenhoff/myrun_diagnostics (myrun_fast_monitor.py, EUPL-1
 
 Zweck: herausfinden, was das Band tut, wenn die BLE-Verbindung bei laufendem Band abbricht
 (weiterlaufen, stoppen, nach welcher Zeit), ob nach der Wiederverbindung die Steuerung wieder
-moeglich ist (mit/ohne erneutes FTMS-Init) und ob neue Fehlerspeicher-Eintraege entstehen.
+möglich ist (mit/ohne erneutes FTMS-Init) und ob neue Fehlerspeicher-Einträge entstehen.
 
-Der Test laeuft OHNE Person auf dem Band. Es wird NIE ein Steigungsbefehl gesendet.
+Der Test läuft OHNE Person auf dem Band. Es wird NIE ein Steigungsbefehl gesendet.
 Erlaubte Befehle: FTMS 0x00 (QZ_INIT), 0x07 START, 0x02 Speed, 0x08 01 STOP sowie die
 Textbefehle SETUP (@DISABLE_PACE#, @SSIUNITS#, @RJSK_EN 1#, @LJSK_EN 1#), @FWVER#,
 @RERRORLOG#, @STATUS#, @RENC#, @DUMPIO#.
 
 Abbruchmethoden (--method):
   client   sauberes Trennen vom Pi aus (client.disconnect())
-  adapter  Bluetooth-Adapter des Pi abschalten (simuliert Funkabriss/Absturz des Pi)
-  silent   Verbindung bleibt bestehen, der Pi sendet --observe Sekunden nichts (haengende Software)
+  adapter  Bluetooth-Adapter abschalten (bluetoothctl/btmgmt power off). Der Kernel trennt dabei
+           selbst sauber mit Grund "Remote Device Terminated due to Power Off" - vergleichbar mit
+           client, KEIN Supervision-Timeout.
+  rfkill   rfkill block bluetooth (braucht root). Der Kernel schließt den Controller ohne vorheriges
+           Trennen; VERMUTLICH abrupter Abriss mit Supervision-Timeout beim Laufband (Simulation
+           von Funkabriss/Absturz). Das ist eine Vermutung; die Reaktionszeit zeigt es.
+  silent   Verbindung bleibt bestehen, der Pi sendet --observe Sekunden nichts (hängende Software)
 
-Rueckgabewerte:
+Rückgabewerte:
   0 ok                       1 Start abgelehnt (EOF/Strg+C vor START)
-  2 Argument/Geraet nicht gefunden
-  3 interner Fehler oder Abbruchausloesung fehlgeschlagen (STOP wurde versucht)
-  4 START unterdrueckt (Geraet nicht in QSWaitForStart*)
+  2 Argument/Gerät nicht gefunden
+  3 interner Fehler oder Abbruchauslösung fehlgeschlagen (STOP wurde versucht)
+  4 START unterdrückt (Gerät nicht in QSWaitForStart*)
   5 Band lief nicht an (oder Hardwarefehler)
   6 Wiederverbindung fehlgeschlagen (Notfall-STOP wurde versucht)
   130 Abbruch durch Strg+C nach START
@@ -50,7 +55,7 @@ from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
-try:  # bleak erst bei Bedarf noetig (Hilfsfunktionen/Tests laufen auch ohne)
+try:  # bleak erst bei Bedarf nötig (Hilfsfunktionen/Tests laufen auch ohne)
     from bleak import BleakClient, BleakScanner
 except ImportError:  # pragma: no cover
     BleakClient = BleakScanner = None
@@ -78,7 +83,7 @@ MACHINE_STATUS = {
 FTMS_RESULT = {1: "SUCCESS", 2: "NOT_SUPPORTED", 3: "INVALID_PARAMETER",
                4: "OPERATION_FAILED", 5: "CONTROL_NOT_PERMITTED"}
 
-# Tempo-Grenzen: Laeufererkennung des Geraets ab 3,0 km/h; Phase-0-Regel "nichts ueber 3 km/h".
+# Tempo-Grenzen: Läufererkennung des Geräts ab 3,0 km/h; Phase-0-Regel "nichts über 3 km/h".
 SPEED_MIN, SPEED_MAX = 0.8, 2.9
 STOP_PAYLOAD = bytes([0x08, 0x01])
 START_PAYLOAD = bytes([0x07])
@@ -94,7 +99,7 @@ def stamp():
 
 # --------------------------------------------------------------------------- Hilfsfunktionen
 class Rx:
-    """Setzt Antwortstuecke der Notify-Characteristic zu Frames zusammen (bis '#' oder ':ERROR')."""
+    """Setzt Antwortstücke der Notify-Characteristic zu Frames zusammen (bis '#' oder ':ERROR')."""
 
     def __init__(self):
         self.buf = bytearray()
@@ -178,7 +183,7 @@ def parse_errorlog(text):
 
 
 def new_errorlog_entries(before, after):
-    """Eintraege, die in 'after' haeufiger vorkommen als in 'before' (Reihenfolge von 'after')."""
+    """Einträge, die in 'after' häufiger vorkommen als in 'before' (Reihenfolge von 'after')."""
     extra = Counter(after) - Counter(before)
     out = []
     for e in after:
@@ -191,9 +196,9 @@ def new_errorlog_entries(before, after):
 def check_speed(v):
     """Harte Grenze 0,8 ... 2,9 km/h; ValueError sonst (auch bei NaN)."""
     if not (SPEED_MIN <= v <= SPEED_MAX):
-        raise ValueError(f"Tempo {v} km/h ausserhalb der erlaubten Grenzen "
-                         f"{SPEED_MIN}...{SPEED_MAX} km/h (Laeufererkennung ab 3,0 km/h; "
-                         "Phase-0-Regel: nichts ueber 3 km/h)")
+        raise ValueError(f"Tempo {v} km/h außerhalb der erlaubten Grenzen "
+                         f"{SPEED_MIN}...{SPEED_MAX} km/h (Läufererkennung ab 3,0 km/h; "
+                         "Phase-0-Regel: nichts über 3 km/h)")
     return float(v)
 
 
@@ -244,7 +249,7 @@ def ftms_result_name(code):
 
 def power_commands(hci, on):
     """Kandidaten-Kommandozeilen zum Ein-/Ausschalten des Adapters (der Reihe nach probiert).
-    hci0: bluetoothctl (waehlt den Standardadapter); andere Adapter: btmgmt --index N."""
+    hci0: bluetoothctl (wählt den Standardadapter); andere Adapter: btmgmt --index N."""
     m = re.fullmatch(r"hci(\d+)", hci)
     if not m:
         raise ValueError(f"--hci muss die Form hciN haben, nicht {hci!r}")
@@ -254,6 +259,35 @@ def power_commands(hci, on):
         cmds.append(["bluetoothctl", "power", word])
     cmds.append(["btmgmt", "--index", str(idx), "power", word])
     return cmds
+
+
+def rfkill_commands(block, rfkill_id=None):
+    """rfkill-Kommandozeile; ohne ID für den Typ bluetooth, sonst gezielt für die rfkill-ID des Adapters."""
+    target = "bluetooth" if rfkill_id is None else str(int(rfkill_id))
+    return ["rfkill", "block" if block else "unblock", target]
+
+
+def rfkill_list_command(rfkill_id=None):
+    return ["rfkill", "list", "bluetooth" if rfkill_id is None else str(int(rfkill_id))]
+
+
+def rfkill_soft_blocked(text):
+    """Auswertung von 'rfkill list': True/False, wenn ALLE Einträge übereinstimmen "Soft blocked: yes/no";
+    None, wenn nichts zu finden oder gemischt."""
+    vals = {m.group(1).lower() for m in re.finditer(r"Soft blocked:\s*(yes|no)", text, re.I)}
+    if vals == {"yes"}:
+        return True
+    if vals == {"no"}:
+        return False
+    return None
+
+
+def speed_probe_allowed(state, meas):
+    """Tempo-Probe nach der Wiederverbindung nur bei laufendem Gerät: Status beginnt mit QSRunning,
+    oder Status unbekannt und MeasSpeed > 0,2. Bei QSStopping* stoppt das Gerät selbst - nicht übersteuern."""
+    if state:
+        return state.startswith("QSRunning")
+    return meas is not None and meas > BELT_THRESHOLD
 
 
 def power_result_ok(returncode, output):
@@ -376,7 +410,7 @@ class Ctx:
         self.addr = a.address
         self.start_sent = False
         self.stop_confirmed = False
-        self.adapter_off = False
+        self.cut = None              # Methode ('adapter'/'rfkill'), solange der Adapter absichtlich gekappt ist
         self.phase = "start"
         self.t_break = None
         self.window_open = False
@@ -419,7 +453,7 @@ class Ctx:
                 {"t_s": rel, "text": txt, "hex": d.hex(" "), "in_window": self.window_open})
             if self.window_open and d and d[0] in (0x02, 0x03) and self.S["device_reported_stop_s"] is None:
                 self.S["device_reported_stop_s"] = rel
-                self.rec.log(f"GERAET MELDET STOPP {rel:.1f} s nach Abbruch")
+                self.rec.log(f"GERÄT MELDET STOPP {rel:.1f} s nach Abbruch")
 
     def on_treadmill_data(self, d):
         dec = decode_treadmill_data(d)
@@ -480,7 +514,7 @@ class Ctx:
                 if dev is not None:
                     await self.open_client(dev)
                     return True
-                self.rec.log("Geraet noch nicht gefunden ...")
+                self.rec.log("Gerät noch nicht gefunden ...")
             except Exception as e:
                 self.rec.log(f"Verbindungsversuch fehlgeschlagen: {type(e).__name__}: {e}")
                 self.connected = False
@@ -502,7 +536,7 @@ class Ctx:
                 last = f"{cmd[0]} nicht installiert"
                 continue
             except subprocess.TimeoutExpired:
-                last = f"{' '.join(cmd)}: Zeitueberschreitung"
+                last = f"{' '.join(cmd)}: Zeitüberschreitung"
                 continue
             out = (p.stdout or "") + (p.stderr or "")
             if power_result_ok(p.returncode, out):
@@ -515,13 +549,72 @@ class Ctx:
                             continue
                     except Exception:
                         pass
-                self.adapter_off = not on
                 return True, f"{' '.join(cmd)} ok"
             last = f"{' '.join(cmd)} -> rc={p.returncode} {out.strip()[:200]}"
         return False, last
 
-    async def adapter_power_async(self, on):
-        return await asyncio.get_running_loop().run_in_executor(None, self.adapter_power, on)
+    def _run(self, cmd):
+        """-> (ok, Ausgabe)"""
+        try:
+            p = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
+        except FileNotFoundError:
+            return False, f"{cmd[0]} nicht installiert"
+        except subprocess.TimeoutExpired:
+            return False, f"{' '.join(cmd)}: Zeitüberschreitung"
+        out = ((p.stdout or "") + (p.stderr or "")).strip()
+        return p.returncode == 0, out
+
+    def rfkill_id(self):
+        """rfkill-ID des Adapters (nur nötig, wenn --hci != hci0), sonst None (Typ bluetooth)."""
+        if self.a.hci == "hci0":
+            return None
+        for d in sorted(Path("/sys/class/bluetooth", self.a.hci).glob("rfkill*")):
+            m = re.fullmatch(r"rfkill(\d+)", d.name)
+            if m:
+                return int(m.group(1))
+        return None
+
+    def _rfkill_set(self, block):
+        rid = self.rfkill_id()
+        ok, out = self._run(rfkill_commands(block, rid))
+        if not ok:
+            return False, f"{' '.join(rfkill_commands(block, rid))} -> {out[:200]}"
+        ok, out = self._run(rfkill_list_command(rid))      # Gegenprobe
+        if ok and rfkill_soft_blocked(out) is not block:
+            return False, f"rfkill list: Soft blocked ist nicht {'yes' if block else 'no'}"
+        return True, f"rfkill {'block' if block else 'unblock'} ok"
+
+    def cut_link(self, method):
+        """Kappt den Adapter absichtlich (adapter/rfkill). Synchron; -> (ok, Meldung)."""
+        if method == "adapter":
+            ok, msg = self.adapter_power(False)
+        else:
+            ok, msg = self._rfkill_set(True)
+        if ok:
+            self.cut = method
+        return ok, msg
+
+    def restore_link(self):
+        """Stellt den Adapter wieder her (idempotent). Synchron; -> (ok, Meldung)."""
+        if self.cut is None:
+            return True, "nichts wiederherzustellen"
+        if self.cut == "rfkill":
+            ok, msg = self._rfkill_set(False)
+            if not ok:
+                return False, msg
+            time.sleep(2.0)
+            ok2, msg2 = self.adapter_power(True)       # Bookworm: AutoEnable meist an, trotzdem explizit
+            self.cut = None if ok2 else self.cut
+            return ok2, f"{msg}; {msg2}"
+        ok, msg = self.adapter_power(True)
+        if ok:
+            self.cut = None
+        return ok, msg
+
+    async def restore_link_async(self):
+        ok, msg = await asyncio.get_running_loop().run_in_executor(None, self.restore_link)
+        await asyncio.sleep(2.0)
+        return ok, msg
 
     # ---- Befehle
     async def tg(self, cmd, timeout=4.0):
@@ -601,12 +694,12 @@ class Ctx:
 
 BANNER = """
 ==================== SICHERHEITSHINWEIS ====================
- * NIEMAND steht auf dem Band. Der Test laeuft mit leerem Band.
- * Not-Stopp-Schluessel in Reichweite (er ist die eigentliche Sicherung!).
+ * NIEMAND steht auf dem Band. Der Test läuft mit leerem Band.
+ * Not-Stopp-Schlüssel in Reichweite (er ist die eigentliche Sicherung!).
  * Bereich um und hinter dem Band frei, Abdeckungen montiert.
  * Zweite Person oder Video empfohlen, Stoppuhr bereithalten.
- * Das Band laeuft an und wird den Verbindungsabbruch ueberstehen oder nicht -
-   bei Zweifel: Not-Stopp-Schluessel ziehen.
+ * Das Band läuft an und wird den Verbindungsabbruch überstehen oder nicht -
+   bei Zweifel: Not-Stopp-Schlüssel ziehen.
 =============================================================
 """
 
@@ -619,7 +712,7 @@ async def run_test(ctx):
     ctx.phase = "connect"
     rec.log(f"START TEST method={a.method} speed={a.speed} pre={a.pre_seconds} observe={a.observe}")
     if not await ctx.connect(45):
-        print("MyRun nicht gefunden/verbunden (andere BLE-Apps trennen, Geraet einschalten).")
+        print("MyRun nicht gefunden/verbunden (andere BLE-Apps trennen, Gerät einschalten).")
         return RC_ARGS
 
     # ---- b) Init, Baseline
@@ -636,14 +729,14 @@ async def run_test(ctx):
         ctx.note("Fehlerspeicher am Start nicht lesbar")
     st = await ctx.poll("BASELINE")
     if st["state"] not in SAFE_START_STATES:
-        rec.log(f"Baseline-Zustand {st['state']!r} nicht in {sorted(SAFE_START_STATES)} -> START unterdrueckt. "
-                "Geraet aus- und wieder einschalten.")
-        print("START unterdrueckt: Geraet nicht in QSWaitForStart*. Bitte aus- und wieder einschalten.")
+        rec.log(f"Baseline-Zustand {st['state']!r} nicht in {sorted(SAFE_START_STATES)} -> START unterdrückt. "
+                "Gerät aus- und wieder einschalten.")
+        print("START unterdrückt: Gerät nicht in QSWaitForStart*. Bitte aus- und wieder einschalten.")
         return RC_START_SUPPRESSED
 
     # ---- c) Freigabe, Countdown, START
     ctx.phase = "prompt"
-    print(f"\nBereit: {st['state']}. Band leer, Not-Stopp-Schluessel in Reichweite?")
+    print(f"\nBereit: {st['state']}. Band leer, Not-Stopp-Schlüssel in Reichweite?")
     if not await ctx.wait_enter("Enter = START,  Strg+C = Abbruch ... "):
         rec.log("START abgelehnt (EOF)")
         return RC_DECLINED
@@ -660,7 +753,7 @@ async def run_test(ctx):
     print()
     st = await ctx.poll("RECHECK")
     if st["state"] not in SAFE_START_STATES:
-        rec.log(f"Nach Countdown Zustand {st['state']!r} -> START unterdrueckt")
+        rec.log(f"Nach Countdown Zustand {st['state']!r} -> START unterdrückt")
         return RC_START_SUPPRESSED
 
     ctx.phase = "run"
@@ -691,7 +784,7 @@ async def run_test(ctx):
 
     # ---- d) Abbruch
     ctx.phase = "break"
-    print(f"\n>>> ABBRUCH wird ausgeloest (Methode {a.method}) <<<\a")
+    print(f"\n>>> ABBRUCH wird ausgelöst (Methode {a.method}) <<<\a")
     ctx.t_break = time.monotonic()
     S["t_break"] = stamp()
     rec.sig("events", "break")
@@ -703,26 +796,30 @@ async def run_test(ctx):
         except Exception as e:
             rec.log(f"disconnect() Fehler: {type(e).__name__}: {e}")
         ctx.connected = False
-    elif a.method == "adapter":
-        ok, msg = await ctx.adapter_power_async(False)
-        rec.log(f"ADAPTER AUS: {msg} (nach {time.monotonic() - ctx.t_break:.2f} s)")
+    elif a.method in ("adapter", "rfkill"):
+        ok, msg = await asyncio.get_running_loop().run_in_executor(None, ctx.cut_link, a.method)
+        rec.log(f"ADAPTER GEKAPPT ({a.method}): {msg} (nach {time.monotonic() - ctx.t_break:.2f} s)")
         if not ok:
             ctx.window_open = False
             ctx.t_break = None
             S["t_break"] = None
-            print("Adapter konnte nicht abgeschaltet werden: " + msg)
-            print("Hinweis: Nutzer muss Bluetooth schalten duerfen (Gruppe 'bluetooth' oder sudo/root). "
-                  "Das Band wird jetzt gestoppt.")
+            print("Adapter konnte nicht gekappt werden: " + msg)
+            if a.method == "rfkill":
+                print("Hinweis: rfkill braucht root. Aufruf mit sudo und dem Python der venv, z. B. "
+                      "sudo ~/venv-phase0/bin/python tools/phase0_ble_abbruchtest.py ...")
+            else:
+                print("Hinweis: Nutzer muss Bluetooth schalten dürfen (Gruppe 'bluetooth' oder sudo/root).")
+            print("Das Band wird jetzt gestoppt.")
             await ctx.stop_belt()
-            raise AbortTest(RC_INTERNAL, "Adapter nicht abschaltbar: " + msg)
+            raise AbortTest(RC_INTERNAL, "Adapter nicht kappbar: " + msg)
     else:
         rec.log("SILENT: ab jetzt wird nichts mehr gesendet (nur passives Mitschreiben)")
 
     # ---- e) Beobachtungsfenster
     ctx.phase = "observe"
-    print(f"Beobachtungsfenster {a.observe} s. ENTER druecken, sobald das Band sichtbar steht.")
-    print("Laeuft das Band nach Fensterende noch und gelingt die Wiederverbindung nicht: "
-          "NOT-STOPP-SCHLUESSEL ZIEHEN!")
+    print(f"Beobachtungsfenster {a.observe} s. ENTER drücken, sobald das Band sichtbar steht.")
+    print("Läuft das Band nach Fensterende noch und gelingt die Wiederverbindung nicht: "
+          "NOT-STOPP-SCHLÜSSEL ZIEHEN!")
     ctx.stdin.drain()
     eof, last_n = False, -1
     t_end = ctx.t_break + a.observe
@@ -753,14 +850,13 @@ async def run_test(ctx):
     # ---- f) Wiederverbindung / Steuerungstest
     ctx.phase = "reconnect"
     t_rc = time.monotonic()
-    if a.method == "adapter":
-        ok, msg = await ctx.adapter_power_async(True)
-        rec.log(f"ADAPTER EIN: {msg}")
+    if ctx.cut:
+        ok, msg = await ctx.restore_link_async()
+        rec.log(f"ADAPTER WIEDERHERGESTELLT: {msg}")
         if not ok:
-            ctx.note("Adapter konnte nicht eingeschaltet werden: " + msg)
-            print("Adapter einschalten fehlgeschlagen: " + msg + "\nNOT-STOPP-SCHLUESSEL ZIEHEN, falls das Band laeuft!")
-            raise AbortTest(RC_RECONNECT_FAILED, "Adapter ein fehlgeschlagen")
-        await asyncio.sleep(2.0)
+            ctx.note("Adapter konnte nicht wiederhergestellt werden: " + msg)
+            print("Adapter wiederherstellen fehlgeschlagen: " + msg + "\nNOT-STOPP-SCHLÜSSEL ZIEHEN, falls das Band läuft!")
+            raise AbortTest(RC_RECONNECT_FAILED, "Adapter-Wiederherstellung fehlgeschlagen")
     if a.method != "silent" and ctx.link_alive():
         # Die Verbindung wurde absichtlich beendet; ein veralteter Zustand im Stack wird nicht geglaubt.
         rec.log("Verbindungszustand veraltet -> wird als getrennt behandelt")
@@ -775,7 +871,7 @@ async def run_test(ctx):
         rec.sig("events", "reconnect")
         rec.log(f"WIEDERVERBUNDEN nach {S['reconnect_s']} s (seit Abbruch {S['reconnect_since_break_s']} s)")
     else:
-        rec.log("Verbindung besteht noch (kein Wiederverbinden noetig)")
+        rec.log("Verbindung besteht noch (kein Wiederverbinden nötig)")
         ctx.note("Verbindung bestand nach dem Fenster noch")
 
     ctx.phase = "control"
@@ -789,7 +885,10 @@ async def run_test(ctx):
     S["enc_after_reconnect"] = p["enc_hz"]
     running = belt_running(p["state"], p["meas_speed"], p["enc_hz"])
     S["belt_running_after_window"] = running
-    if running:
+    if running and not speed_probe_allowed(p["state"], p["meas_speed"]):
+        ctx.note("Gerät stoppt selbst, keine Tempo-Probe")
+        rec.log(f"Gerät stoppt selbst (Status {p['state']}), keine Tempo-Probe")
+    elif running:
         res = await ctx.ftms(speed_payload(a.speed))
         S["ctrl_without_init"] = ftms_result_name(res)
         rec.log(f"STEUERUNG OHNE INIT: {S['ctrl_without_init']}")
@@ -801,7 +900,7 @@ async def run_test(ctx):
     elif running is None:
         ctx.note("Bandzustand nach Wiederverbindung unbekannt; nur STOP")
     else:
-        rec.log("Band laeuft nicht mehr: nur Zustand protokolliert, kein START")
+        rec.log("Band läuft nicht mehr: nur Zustand protokolliert, kein START")
 
     # ---- STOP, g) Nachlauf, Fehlerspeicher
     ctx.phase = "stop"
@@ -825,7 +924,7 @@ async def run_test(ctx):
         S["errorlog_end"] = [f"{c} {d}" for c, d in errlog_end]
         S["new_errorlog_entries"] = [f"{c} {d}" for c, d in new_errorlog_entries(errlog_start, errlog_end)]
         if S["new_errorlog_entries"]:
-            print("NEUE FEHLERSPEICHER-EINTRAEGE: " + ", ".join(S["new_errorlog_entries"]))
+            print("NEUE FEHLERSPEICHER-EINTRÄGE: " + ", ".join(S["new_errorlog_entries"]))
     else:
         ctx.note("Fehlerspeicher am Ende nicht vergleichbar")
     return RC_OK
@@ -834,11 +933,10 @@ async def run_test(ctx):
 async def emergency_stop(ctx):
     rec = ctx.rec
     rec.log("NOTFALL-STOP: Versuch, das Band zu stoppen")
-    print("\n!!! BAND PHYSISCH PRUEFEN - ggf. NOT-STOPP-SCHLUESSEL ZIEHEN !!!")
-    if ctx.adapter_off:
-        ok, msg = await ctx.adapter_power_async(True)
-        rec.log(f"ADAPTER EIN: {msg}")
-        await asyncio.sleep(2.0)
+    print("\n!!! BAND PHYSISCH PRÜFEN - ggf. NOT-STOPP-SCHLÜSSEL ZIEHEN !!!")
+    if ctx.cut:
+        ok, msg = await ctx.restore_link_async()
+        rec.log(f"ADAPTER WIEDERHERGESTELLT: {msg}")
     if not ctx.link_alive():
         await ctx.connect(30)
     if ctx.link_alive():
@@ -846,8 +944,8 @@ async def emergency_stop(ctx):
         ctx.S["stop_ack"] = ctx.S["stop_ack"] or ftms_result_name(res)
         await ctx.poll("NOTFALL_NACHLAUF")
     else:
-        print("STOP nicht moeglich (keine Verbindung) - NOT-STOPP-SCHLUESSEL ZIEHEN!")
-        ctx.note("Notfall-STOP nicht moeglich: keine Verbindung")
+        print("STOP nicht möglich (keine Verbindung) - NOT-STOPP-SCHLÜSSEL ZIEHEN!")
+        ctx.note("Notfall-STOP nicht möglich: keine Verbindung")
 
 
 def write_summary(ctx, path):
@@ -890,19 +988,19 @@ async def guarded(ctx):
     try:
         if ctx.start_sent and not ctx.stop_confirmed:
             await emergency_stop(ctx)
-    except BaseException as e:      # auch 2. Strg+C: weiter aufraeumen
+    except BaseException as e:      # auch 2. Strg+C: weiter aufräumen
         rec.log(f"Notfall-STOP unterbrochen: {type(e).__name__}: {e}")
     try:
-        if ctx.adapter_off:
-            ok, msg = await ctx.adapter_power_async(True)
-            rec.log(f"ADAPTER EIN (Aufraeumen): {msg}")
+        if ctx.cut:
+            ok, msg = await ctx.restore_link_async()
+            rec.log(f"ADAPTER WIEDERHERGESTELLT (Aufräumen): {msg}")
         if ctx.client is not None and ctx.link_alive():
             await asyncio.wait_for(ctx.client.disconnect(), 10)
     except BaseException as e:
-        rec.log(f"Aufraeumen: {type(e).__name__}: {e}")
+        rec.log(f"Aufräumen: {type(e).__name__}: {e}")
     ctx.stdin.stop()
     if ctx.start_sent:
-        print("\n>>> Band physisch pruefen - ggf. Not-Stopp-Schluessel ziehen! <<<")
+        print("\n>>> Band physisch prüfen - ggf. Not-Stopp-Schlüssel ziehen! <<<")
     ctx.S["return_code"] = code
     return code
 
@@ -910,18 +1008,20 @@ async def guarded(ctx):
 # --------------------------------------------------------------------------- CLI
 def build_parser():
     ap = argparse.ArgumentParser(
-        description="Phase-0-Test BLE-Verbindungsabbruch fuer das Technogym MyRun (Band OHNE Person!).",
+        description="Phase-0-Test BLE-Verbindungsabbruch für das Technogym MyRun (Band OHNE Person!).",
         formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog="Rueckgabewerte: 0 ok, 1 abgelehnt, 2 Argument/Geraet nicht gefunden, 3 interner Fehler, "
-               "4 START unterdrueckt, 5 Band lief nicht an, 6 Wiederverbindung fehlgeschlagen, 130 Abbruch.")
+        epilog="Rückgabewerte: 0 ok, 1 abgelehnt, 2 Argument/Gerät nicht gefunden, 3 interner Fehler, "
+               "4 START unterdrückt, 5 Band lief nicht an, 6 Wiederverbindung fehlgeschlagen, 130 Abbruch.")
     ap.add_argument("--address", help="BLE-Adresse des MyRun (keine Standardadresse; sonst Suche per Name)")
-    ap.add_argument("--name", default="MyRun", help="Geraetename bzw. Teilstring fuer die Suche (Standard: MyRun)")
-    ap.add_argument("--method", required=True, choices=("client", "adapter", "silent"),
-                    help="Abbruchmethode: client = sauber trennen, adapter = Bluetooth-Adapter abschalten, "
+    ap.add_argument("--name", default="MyRun", help="Gerätename bzw. Teilstring für die Suche (Standard: MyRun)")
+    ap.add_argument("--method", required=True, choices=("client", "adapter", "rfkill", "silent"),
+                    help="Abbruchmethode: client = sauber trennen; adapter = Bluetooth-Adapter abschalten "
+                         "(Kernel trennt sauber, vergleichbar mit client); rfkill = rfkill block bluetooth, "
+                         "braucht root (vermutlich abrupter Abriss mit Supervision-Timeout); "
                          "silent = Verbindung halten, aber nichts senden")
     ap.add_argument("--speed", type=float, default=2.0,
                     help=f"Testtempo in km/h (Standard 2.0; erlaubt {SPEED_MIN}-{SPEED_MAX}, harte Grenze: "
-                         "Laeufererkennung ab 3,0 km/h, Phase-0-Regel)")
+                         "Läufererkennung ab 3,0 km/h, Phase-0-Regel)")
     ap.add_argument("--pre-seconds", type=float, default=20.0,
                     help="Laufzeit vor dem Abbruch in Sekunden (Standard 20)")
     ap.add_argument("--observe", type=float, default=60.0,
@@ -929,15 +1029,15 @@ def build_parser():
     ap.add_argument("--start-delay", type=float, default=10.0,
                     help="Countdown nach Enter bis START in Sekunden, mit Signalton (Standard 10)")
     ap.add_argument("--byte-delay", type=float, default=0.04, help="Pause zwischen Befehlsbytes (Standard 0.04 s)")
-    ap.add_argument("--hci", default="hci0", help="Bluetooth-Adapter fuer Methode adapter (Standard hci0)")
+    ap.add_argument("--hci", default="hci0", help="Bluetooth-Adapter für Methode adapter (Standard hci0)")
     ap.add_argument("--output", help="Basisname der Ausgabedateien (Standard phase0_<methode>_JJJJMMTT_HHMMSS)")
     ap.add_argument("--reconnect-timeout", type=float, default=60.0,
-                    help="max. Wartezeit fuer die Wiederverbindung in Sekunden (Standard 60)")
+                    help="max. Wartezeit für die Wiederverbindung in Sekunden (Standard 60)")
     return ap
 
 
 def validate_args(a):
-    """Liste von Fehlermeldungen (leer = ok). Wird VOR jeder Verbindung geprueft."""
+    """Liste von Fehlermeldungen (leer = ok). Wird VOR jeder Verbindung geprüft."""
     errs = []
     try:
         check_speed(a.speed)
@@ -985,12 +1085,12 @@ def main(argv=None):
                 write_summary(ctx, sum_path)
                 print_summary(ctx)
     except KeyboardInterrupt:
-        print("\nAbbruch. BAND PHYSISCH PRUEFEN - ggf. Not-Stopp-Schluessel ziehen!")
+        print("\nAbbruch. BAND PHYSISCH PRÜFEN - ggf. Not-Stopp-Schlüssel ziehen!")
         code = RC_INTERRUPTED
     finally:
-        if ctx is not None and ctx.adapter_off:     # Adapter in jedem Fall wieder einschalten
-            ok, msg = ctx.adapter_power(True)
-            print(f"Adapter wieder einschalten: {msg}")
+        if ctx is not None and ctx.cut:     # Adapter in jedem Fall wiederherstellen
+            ok, msg = ctx.restore_link()
+            print(f"Adapter wiederherstellen: {msg}")
     print(f"Dateien: {txt_path} / {csv_path} / {sum_path}")
     return code
 
