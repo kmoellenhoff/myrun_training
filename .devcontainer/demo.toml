@@ -1,0 +1,10 @@
+# Demo-Konfiguration NUR FÜR DEN SIMULATOR (Codespaces / lokal). Nicht für ein echtes Laufband verwenden.
+# Die Phase-0-Sperre (Tempo höchstens 3 km/h) bleibt aktiv; die Grenzen stehen hier bewusst nicht drin.
+
+[paths]
+# Demo-Daten liegen außerhalb des Repos.
+data_dir = "~/.myrun-demo"
+
+[web]
+host = "0.0.0.0"
+port = 8080

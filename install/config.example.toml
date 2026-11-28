@@ -42,6 +42,11 @@ workouts_dir = ""
 [web]
 host = "0.0.0.0"
 port = 8080
+# Zusätzlich erlaubte Herkunften (Origin) für schreibende Browser-Anfragen und WebSocket. Standard: keine
+# (nur gleiche Herkunft). Nur nötig, wenn die Oberfläche unter einer anderen Adresse erscheint als der Server
+# sie sieht, z. B. hinter einem Reverse-Proxy oder in GitHub Codespaces. Nur exakte Origins
+# (`https://host[:port]`, höchstens 10), keine Platzhalter, kein Pfad.
+# allowed_origins = ["https://meine-demo.example"]
 
 [simulator]
 # Zeitraffer des Simulators (1.0 = Echtzeit).

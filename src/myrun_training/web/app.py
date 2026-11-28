@@ -17,7 +17,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from ..config import Config
+from ..config import Config, normalize_origin
 from ..errors import (CommandNotAllowed, CommandRejected, InclineNotAllowed, MyRunError, NotConnected,
                       StartNotAllowed)
 from ..engine import EngineError
@@ -46,14 +46,18 @@ def error_status(e: MyRunError) -> int:
     return 400
 
 
-def same_origin(origin: str | None, host: str | None) -> bool:
+def same_origin(origin: str | None, host: str | None, allowed: frozenset[str] = frozenset()) -> bool:
+    """True bei fehlendem Origin, gleicher Herkunft (Host-Header) oder exakt erlaubter Origin (normalisiert)."""
     if origin is None:
         return True         # curl, Skripte, gleiche Herkunft ohne Origin-Header
-    return bool(host) and urlsplit(origin).netloc == host
+    if bool(host) and urlsplit(origin).netloc == host:
+        return True
+    return bool(allowed) and normalize_origin(origin) in allowed
 
 
 def create_app(config: Config, sim: bool = False, time_scale: float | None = None,
                sim_running: bool = False) -> FastAPI:
+    allowed_origins = frozenset(o for o in map(normalize_origin, config.web.allowed_origins) if o)
     state = AppState(config, sim=sim, time_scale=time_scale, sim_running=sim_running)
 
     @asynccontextmanager
@@ -99,7 +103,7 @@ def create_app(config: Config, sim: bool = False, time_scale: float | None = Non
     @app.middleware("http")
     async def _origin_check(request: Request, call_next):
         if (request.method not in SAFE_METHODS and request.url.path != "/api/stop"
-                and not same_origin(request.headers.get("origin"), request.headers.get("host"))):
+                and not same_origin(request.headers.get("origin"), request.headers.get("host"), allowed_origins)):
             return JSONResponse({"detail": "Anfrage von fremder Herkunft abgelehnt"}, status_code=403)
         return await call_next(request)
 
@@ -117,7 +121,7 @@ def create_app(config: Config, sim: bool = False, time_scale: float | None = Non
 
     @app.websocket("/ws")
     async def ws_endpoint(ws: WebSocket):
-        if not same_origin(ws.headers.get("origin"), ws.headers.get("host")):
+        if not same_origin(ws.headers.get("origin"), ws.headers.get("host"), allowed_origins):
             await ws.close(code=1008)
             return
         await ws.accept()

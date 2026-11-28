@@ -109,3 +109,6 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
 - 28.11.2026: ShellCheck-Änderungen von Codex geprüft (SC2015 durch if-Blöcke ersetzt, SC2034 in common.sh gezielt
   abgeschaltet – korrekt); `bash -n` und Trockenläufe aller Skripte ok, 369 Tests grün (ShellCheck hier nicht
   installiert, der Test wird übersprungen). Liste der offenen Punkte neu nummeriert.
+- 28.11.2026: Demo über GitHub Codespaces (`.devcontainer/`, startet nur den Simulator, Phase-0-Sperre bleibt aktiv) und
+  lokal (README „Demo ausprobieren“). Neu: `[web] allowed_origins` / `serve --allow-origin` (nur exakte Origins,
+  Standard leer). 382 Tests grün. Im echten Codespace noch ungetestet.

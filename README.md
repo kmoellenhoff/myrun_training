@@ -66,20 +66,37 @@ Ausführlich: [docs/INSTALLATION.md](docs/INSTALLATION.md).
 Beim ersten Mal die BLE-Adresse des Laufbands in `/etc/myrun_training/config.toml` eintragen (oder leer lassen,
 dann wird nach dem Namen „MyRun“ gesucht), siehe [docs/INSTALLATION.md](docs/INSTALLATION.md).
 
-## Ohne Laufband ausprobieren
+## Demo ausprobieren
+
+Die Demo läuft ausschließlich mit dem Simulator, ohne Laufband und ohne Bluetooth. Die Phase-0-Sperre ist aktiv
+(Tempo höchstens 3 km/h) und lässt sich über die Konfiguration der Demo nicht ändern.
+
+### In GitHub Codespaces (im Browser, ohne Installation)
+
+1. Im Repository auf GitHub **Code → Codespaces → Create codespace on main** wählen.
+2. Warten, bis die Einrichtung fertig ist (die Installation läuft automatisch, danach startet die Demo im Terminal).
+3. Der Browser-Tab „myrun Demo (Simulator)“ öffnet sich von selbst, sonst im Reiter **Ports** den Port 8080 öffnen.
+
+Hinweise: Zwei Demo-Nutzer („Läufer A“, „Läuferin B“) werden automatisch angelegt. Die Port-Sichtbarkeit auf
+**Private** lassen (Standard), die Oberfläche hat keinen Zugriffsschutz. Die kostenlosen Codespace-Stunden sind
+begrenzt; nicht benötigte Codespaces bei GitHub stoppen oder löschen. Die Daten liegen im Codespace unter
+`~/.myrun-demo`, nicht im Repository. Bei Bedarf startet `bash .devcontainer/start-demo.sh` die Demo neu.
+
+### Lokal
 
 Auf jedem Rechner mit Python ≥ 3.11 (Linux, macOS), ohne Bluetooth und ohne Laufband:
 
 ```bash
 git clone https://github.com/kmoellenhoff/myrun_training && cd myrun_training
 python3 -m venv .venv && . .venv/bin/activate
-pip install -e '.[dev]'
-myrun-training --sim serve --port 8765
+pip install -e .
+myrun-training --sim serve
 ```
 
-Dann `http://localhost:8765` öffnen. Der Simulator verhält sich wie ein MyRun (Anlauf, Beschleunigung, Fehler)
-und simuliert auch einen Herzfrequenz-Gurt. Mit `--time-scale 20` läuft er im Zeitraffer. Die Tests starten
-mit `python -m pytest -q`. Weitere Beispiele: [docs/CLI.md](docs/CLI.md).
+Dann `http://localhost:8080` im Browser öffnen (anderer Port: `serve --port 8765`). Der Simulator verhält sich
+wie ein MyRun (Anlauf, Beschleunigung, Fehler) und simuliert auch einen Herzfrequenz-Gurt. Mit `--time-scale 20`
+läuft er im Zeitraffer. Für die Tests `pip install -e '.[dev]'` und `python -m pytest -q`. Weitere Beispiele:
+[docs/CLI.md](docs/CLI.md).
 
 ## Dokumentation
 

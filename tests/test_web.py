@@ -299,6 +299,69 @@ def test_cross_origin_blocked_but_stop_allowed(client):
             ws.receive_json()
 
 
+def _origin_client(tmp_path, origins):
+    cfg = make_config(tmp_path)
+    cfg.web.allowed_origins = origins
+    return TestClient(create_app(cfg, sim=True, time_scale=TIME_SCALE))
+
+
+def test_allowed_origin_accepted_rest_and_ws(tmp_path):
+    with _origin_client(tmp_path, ["https://demo-8080.app.github.dev"]) as c:
+        r = c.post("/api/treadmill/connect", headers={"origin": "https://demo-8080.app.github.dev"})
+        assert r.status_code == 200
+        r = c.post("/api/treadmill/connect", headers={"origin": "https://boese.example"})
+        assert r.status_code == 403
+        r = c.post("/api/treadmill/connect", headers={"origin": "https://demo-8080.app.github.dev.boese.example"})
+        assert r.status_code == 403
+        with c.websocket_connect("/ws", headers={"origin": "https://demo-8080.app.github.dev"}) as ws:
+            assert ws.receive_json()
+        with pytest.raises(Exception):
+            with c.websocket_connect("/ws", headers={"origin": "https://boese.example"}) as ws:
+                ws.receive_json()
+
+
+def test_allowed_origin_normalized(tmp_path):
+    with _origin_client(tmp_path, ["HTTPS://Demo.Example:443"]) as c:
+        for o in ("https://demo.example", "https://DEMO.example:443"):
+            assert c.post("/api/treadmill/connect", headers={"origin": o}).status_code == 200
+        assert c.post("/api/treadmill/connect", headers={"origin": "http://demo.example"}).status_code == 403
+
+
+def test_default_has_no_extra_origins(client):
+    assert client.post("/api/treadmill/connect", headers={"origin": "https://demo.example"}).status_code == 403
+
+
+@pytest.mark.parametrize("bad", ["*", "https://*.example.com", "ftp://x.example", "https://x.example/pfad",
+                                 "x.example", "", "https://x.example?a=1", "https://u:p@x.example"])
+def test_invalid_allowed_origins_rejected(bad):
+    from myrun_training.config import validate
+    from myrun_training.errors import ConfigError
+    cfg = Config()
+    cfg.web.allowed_origins = [bad]
+    with pytest.raises(ConfigError):
+        validate(cfg)
+
+
+def test_too_many_allowed_origins_rejected():
+    from myrun_training.config import validate
+    from myrun_training.errors import ConfigError
+    cfg = Config()
+    cfg.web.allowed_origins = [f"https://h{i}.example" for i in range(11)]
+    with pytest.raises(ConfigError):
+        validate(cfg)
+
+
+def test_allowed_origins_from_toml(tmp_path):
+    from myrun_training.config import load_config
+    p = tmp_path / "c.toml"
+    p.write_text('[web]\nallowed_origins = ["https://a.example"]\n', encoding="utf-8")
+    assert load_config(p).web.allowed_origins == ["https://a.example"]
+    p.write_text('[web]\nallowed_origins = "https://a.example"\n', encoding="utf-8")
+    from myrun_training.errors import ConfigError
+    with pytest.raises(ConfigError):
+        load_config(p)
+
+
 # --------------------------------------------------------------------------- WebSocket
 def test_websocket_snapshots_and_clients(client):
     with client.websocket_connect("/ws") as ws1:

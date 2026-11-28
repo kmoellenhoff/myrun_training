@@ -32,7 +32,7 @@ from .ble import protocol as P
 from .ble.factory import build_hr_backend, build_treadmill
 from .ble.heartrate import HrEvent
 from .ble.treadmill import MyRunTreadmill, PrepareReport, Telemetry, TreadmillEvent
-from .config import Config, load_config, resolve_paths
+from .config import Config, load_config, resolve_paths, validate
 from .engine import EngineError, EngineState, TrainingEngine
 from .fit.garmin import GarminError, GarminService, install_log_redaction, list_devices
 from .errors import (CommandNotAllowed, CommandRejected, ConfigError, InclineNotAllowed, LimitViolation,
@@ -1088,6 +1088,14 @@ def cmd_serve(args, cfg: Config) -> int:
     if getattr(args, "sim_running", False) and not args.sim:
         out("Fehler: --sim-running nur zusammen mit --sim")
         return RC_ARGS
+    extra = list(getattr(args, "allow_origin", None) or [])
+    if extra:
+        cfg.web.allowed_origins = list(cfg.web.allowed_origins) + extra
+        try:
+            validate(cfg)
+        except ConfigError as e:
+            out(f"Fehler: --allow-origin: {e}")
+            return RC_ARGS
     app = create_app(cfg, sim=args.sim, time_scale=args.time_scale,
                      sim_running=bool(getattr(args, "sim_running", False)))
     out(f"Weboberfläche auf http://{host}:{port}/ ({'Simulator' if args.sim else 'echtes Laufband'})")
@@ -1263,6 +1271,9 @@ def build_parser() -> argparse.ArgumentParser:
                     help="simuliertes Laufband (wie die globale Option --sim)")
     sv.add_argument("--time-scale", type=float, default=argparse.SUPPRESS,
                     help="Zeitraffer des Simulators (wie die globale Option)")
+    sv.add_argument("--allow-origin", action="append", metavar="URL",
+                    help="zusätzlich erlaubte Origin für schreibende Browser-Anfragen, z. B. https://host.example "
+                         "(mehrfach möglich; ergänzt [web] allowed_origins)")
     sv.add_argument("--sim-running", action="store_true",
                     help="nur mit --sim: das simulierte Band läuft beim Start (Test des sicheren Zustands)")
     hi = sub.add_parser("history", help="Historie (list, show)")

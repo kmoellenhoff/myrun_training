@@ -127,6 +127,7 @@ Beim ersten Start werden Beispiel-Workouts in eine leere Bibliothek kopiert.
 |---|---|---|
 | `host` | `"0.0.0.0"` | Adresse, auf der der Server lauscht (`0.0.0.0` = alle Netzwerkschnittstellen) |
 | `port` | `8080` | Port der Weboberfläche |
+| `allowed_origins` | `[]` | Zusätzlich erlaubte Herkünfte für schreibende Browser-Anfragen, exakt `"https://host[:port]"` (höchstens 10, keine Platzhalter). Nur nötig hinter einem Reverse-Proxy oder in GitHub Codespaces; auch per `serve --allow-origin URL` |
 
 ### `[simulator]`
 

@@ -129,6 +129,11 @@ Server → Client (JSON):
 - **Cross-Site-Schutz:** Schreibende Anfragen mit `Origin`-Header einer anderen Herkunft (fremde Webseite im
   Browser) werden mit 403 abgelehnt, ebenso fremde WebSocket-Herkunft; `/api/stop` bleibt immer erlaubt.
   curl und Skripte ohne `Origin` sind nicht betroffen. Hinter einem Reverse-Proxy muss `Host` durchgereicht werden.
+  Nur wenn die Oberfläche unter einer anderen Adresse erscheint (Reverse-Proxy, GitHub Codespaces), lassen sich
+  zusätzliche Herkünfte erlauben: `[web] allowed_origins = ["https://host.example"]` oder `serve --allow-origin URL`
+  (mehrfach möglich). Es zählen nur exakte Origins (`http`/`https`, ohne Pfad, höchstens 10, keine Platzhalter);
+  Groß-/Kleinschreibung des Hosts und der Standardport werden normalisiert. Standard: keine. `X-Forwarded-Host`
+  wird nicht ausgewertet.
 - Lifespan-Ende mit laufendem Training: STOP, Historie, dann trennen (siehe Start).
 - **Garmin (Phase 5):** Antworten unter `/api/garmin/…`, `/api/users/{id}/garmin…`, `…/upload`, `…/fit` und `*.fit`
   tragen `Cache-Control: no-store`. Passwort und E-Mail werden nur im Arbeitsspeicher für die Anmeldung gehalten,

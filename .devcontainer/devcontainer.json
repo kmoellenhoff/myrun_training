@@ -1,0 +1,13 @@
+{
+  "name": "myrun Demo (Simulator)",
+  "image": "mcr.microsoft.com/devcontainers/python:1-3.12-bookworm",
+  "postCreateCommand": "pip install -e '.[dev,garmin]'",
+  "forwardPorts": [8080],
+  "portsAttributes": {
+    "8080": {
+      "label": "myrun Demo (Simulator)",
+      "onAutoForward": "openBrowser"
+    }
+  },
+  "postAttachCommand": "bash .devcontainer/start-demo.sh"
+}

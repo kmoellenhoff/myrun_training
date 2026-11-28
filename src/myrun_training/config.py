@@ -9,6 +9,7 @@ import os
 import tomllib
 from dataclasses import dataclass, field, fields
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from .errors import ConfigError
 
@@ -50,6 +51,8 @@ class PathsConfig:
 class WebConfig:
     host: str = "0.0.0.0"
     port: int = 8080
+    # Zusätzlich erlaubte Herkunften (Origin) für schreibende Browser-Anfragen, exakt `https://host[:port]`.
+    allowed_origins: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -95,6 +98,10 @@ def _convert(section: str, key: str, value, default):
         if not isinstance(value, bool):
             raise ConfigError(f"{where}: erwartet true/false, gefunden {value!r}")
         return value
+    if isinstance(default, list):
+        if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+            raise ConfigError(f"{where}: erwartet eine Liste von Texten, gefunden {value!r}")
+        return list(value)
     if isinstance(default, str):
         if not isinstance(value, str):
             raise ConfigError(f"{where}: erwartet Text in Anführungszeichen, gefunden {value!r}")
@@ -122,6 +129,30 @@ def _build(section: str, cls, data: dict):
     return obj
 
 
+def normalize_origin(origin: str) -> str | None:
+    """Normalisiert eine Origin (`scheme://host[:port]`, Kleinschreibung, Standardport entfernt).
+
+    Liefert None, wenn der Text keine gültige Origin ist (nur http/https, kein Pfad, keine Platzhalter)."""
+    o = origin
+    if not o or any(c in o for c in "*?#@ \t\n"):
+        return None
+    try:
+        u = urlsplit(o)
+        port = u.port
+    except ValueError:
+        return None
+    if u.scheme.lower() not in ("http", "https") or not u.hostname or u.path or u.query or u.fragment \
+            or u.username or u.password:
+        return None
+    scheme = u.scheme.lower()
+    host = u.hostname.lower()
+    if ":" in host:
+        host = f"[{host}]"
+    if port is not None and port != (443 if scheme == "https" else 80):
+        host = f"{host}:{port}"
+    return f"{scheme}://{host}"
+
+
 def validate(cfg: Config) -> None:
     """Plausibilitätsprüfung; wirft ConfigError mit deutscher Meldung."""
     t, lim, w, s = cfg.treadmill, cfg.limits, cfg.web, cfg.simulator
@@ -145,6 +176,11 @@ def validate(cfg: Config) -> None:
          "[limits] phase0_max_speed_kmh muss größer als min_speed_kmh und höchstens 3,0 sein "
          "(Aufheben der Sperre nur mit phase0_lock = false, nach Auswertung des Abbruchtests)")
     need(0 < w.port < 65536, "[web] port muss zwischen 1 und 65535 liegen")
+    need(len(w.allowed_origins) <= 10, "[web] allowed_origins darf höchstens 10 Einträge enthalten")
+    for o in w.allowed_origins:
+        need(normalize_origin(o) is not None,
+             f"[web] allowed_origins: ungültiger Eintrag {o!r} (erwartet z. B. \"https://host.example\": "
+             "nur http/https, kein Pfad, keine Platzhalter)")
     need(0 < s.time_scale <= 1000, "[simulator] time_scale muss > 0 und höchstens 1000 sein")
 
 
