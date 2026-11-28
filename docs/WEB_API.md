@@ -32,6 +32,12 @@ Nutzer/Workout existiert), **413** zu groß, **503** Laufband nicht erreichbar. 
 | `GET /api/info` | Version, `sim`, wirksame Grenzen (`phase0_locked`, `speed_limit_source`), Sicherheitshinweis |
 | `GET /api/users`, `POST /api/users` | Liste, anlegen (201; 409 wenn vorhanden) |
 | `GET/PUT/DELETE /api/users/{id}` | Profil lesen/ändern/löschen; Paces als `ref_paces` („m:ss“) und `ref_paces_s_per_km` |
+| `GET /api/hr/scan[?timeout=10]` | HF-Gurte suchen (Heart Rate Service) → `[{name, address, rssi}]`; **409 bei aktivem Training** (die Suche könnte die Laufband-Verbindung stören) oder laufender Suche |
+| `GET /api/hr` | HF-Status: `user`, `state` (`none`/`connecting`/`connected`/`reconnecting`), `connected`, `bpm`, `contact`, `age_s`, `error`, `scanning`, `simulated` (ohne Adresse) |
+| `PUT /api/users/{id}/hr_sensor` `{address, name}` | Gurt koppeln = am Profil merken (400 bei ungültiger Adresse; 409 während des Trainings des Nutzers) |
+| `DELETE /api/users/{id}/hr_sensor` | Kopplung entfernen (stoppt den Monitor, falls er diesen Gurt nutzt) |
+| `POST /api/hr/connect` `{user}` | HF-Monitor für den Gurt des Nutzers starten (409 ohne gekoppelten Gurt; im Training nur, wenn er schon läuft) |
+| `POST /api/hr/disconnect` | HF-Monitor stoppen |
 | `GET /api/workouts[?user=ID]`, `POST /api/workouts` | Liste (mit `user`: Schätzung), anlegen (eigenes JSON) |
 | `GET/PUT/DELETE /api/workouts/{id}` | lesen/ändern/löschen |
 | `GET /api/workouts/{id}/resolved?user=ID` | `steps`, `summary`, `profile_points` |
@@ -82,6 +88,10 @@ Server → Client (JSON):
 
 - Beim Verbinden sofort ein `snapshot` (Engine-Snapshot, sonst `state: "idle"` mit `telemetry`/`connected`),
   danach ca. 1/s und bei jedem Engine-Snapshot bzw. Laufband-Ereignis (zusätzlich `event`).
+- `snapshot.hr` (auch ohne Training): `{bpm, connected, state, zone, hr_max}`; `zone` 1–5 aus dem Maximalpuls
+  des Nutzers (<60, 60–70, 70–80, 80–90, ≥90 %), sonst `null`. `bpm` ist `null`, wenn der letzte gültige Wert
+  älter als 5 s ist. Die HF steuert nichts am Laufband. Ereignisse `hr_connected`/`hr_lost` kommen als `event`.
+  Details: [HF.md](HF.md).
 - Client → Server: nur `{"type": "ping"}` (Antwort `pong`). Befehle gehen ausschließlich über REST.
 - Mehrere Clients gleichzeitig; Queue je Client begrenzt (50), langsame Clients verlieren alte Nachrichten
   bzw. werden nach 5 s Sendeblockade getrennt. Das Training läuft ohne Clients unverändert weiter.

@@ -18,11 +18,22 @@ Start: `myrun-training serve --host 0.0.0.0 --port 8080` (Simulator: `--sim`), d
 | **Bibliothek** | Liste, ZWO-Import (Warnungen werden angezeigt), ZWO-Export, Löschen, Schätzung für einen Nutzer |
 | **Editor** | Blöcke und Segmente anlegen, verschieben, löschen; Wiederholungsblöcke; Dauer (mm:ss) oder Distanz (m); Tempo als % der Pace, km/h oder „halten“ (mit Rampe); Steigung; Vorschau mit Fehlermeldung an der Stelle; Speichern |
 | **Historie** | Läufe je Nutzer, Details mit Diagramm (Tempo Ist/Soll, Steigung, HF), Runden, Alarme, CSV-Download, Löschen |
-| **Nutzer** | anlegen/bearbeiten, Referenz-Paces als „m:ss“, persönliche Grenzen |
+| **Nutzer** | anlegen/bearbeiten, Referenz-Paces als „m:ss“, persönliche Grenzen, Maximalpuls; **HF-Gurt koppeln** (Suchen → Liste → Auswählen; Entfernen) |
 | **Laufband** | Verbinden/Trennen, Status, Fehlerspeicher, letzte Ereignisse |
 
 Bedienung am Telefon: Menü-Knopf oben rechts. Bedienflächen sind mindestens 48 px hoch; Hoch- und
 Querformat werden unterstützt, es gibt keine horizontale Scrollleiste.
+
+## Herzfrequenz
+
+- **Koppeln**: Nutzer bearbeiten → „HF-Gurt koppeln“ → Suche (ca. 10 s, Gurt vorher anlegen/befeuchten) → „Auswählen“.
+  Danach steht „hinterlegt“ am Profil. „Entfernen“ löscht die Kopplung. Während eines Trainings sucht der Pi nicht
+  (Meldung „Während eines Trainings wird nicht nach HF-Gurten gesucht …“).
+- **Live**: Kachel „Herzfrequenz“ mit Wert, Zone (Farbe **und** Text, z. B. „Zone 2 · 60–70 %“) und Status
+  („Gurt wird verbunden …“, „Gurt getrennt – verbinde neu …“, „kein Gurt verbunden“). Ohne Maximalpuls keine Zone.
+- **Historie**: HF-Linie im Diagramm, Ø/Max. HF und Ø/max. HF je Runde.
+- Screenshots: [hf_koppeln_iphone.png](img/hf_koppeln_iphone.png), [live_iphone.png](img/live_iphone.png).
+  Ein HF-Ausfall erzeugt nur einen Hinweis; das Training läuft unverändert weiter. Mehr: [HF.md](HF.md).
 
 ## Ablauf eines Trainings
 

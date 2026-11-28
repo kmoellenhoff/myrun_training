@@ -24,6 +24,7 @@ from ..errors import (CommandNotAllowed, CommandRejected, LimitViolation, NotCon
                       StartNotAllowed)
 from ..safety import GuardResult, SafetyGuard
 from . import protocol as P
+from .coordinator import BleCoordinator, get_coordinator
 
 log = logging.getLogger("myrun_training.ble")
 
@@ -97,8 +98,9 @@ class MyRunTreadmill:
     def __init__(self, config: TreadmillConfig, guard: SafetyGuard,
                  client_factory: ClientFactory | None = None,
                  clock: Callable[[], float] = time.monotonic,
-                 time_scale: float = 1.0):
+                 time_scale: float = 1.0, coordinator: BleCoordinator | None = None):
         self.config = config
+        self._coordinator = coordinator or get_coordinator()
         self.guard = guard
         self._factory = client_factory or default_client_factory
         self._clock = clock
@@ -265,10 +267,12 @@ class MyRunTreadmill:
 
     # ------------------------------------------------------------------ Verbindung
     async def _open_client(self) -> None:
-        client = self._factory(self.config, self._on_disconnected)
-        if inspect.isawaitable(client):
-            client = await client
-        await asyncio.wait_for(client.connect(), float(self.config.connect_timeout_s))
+        # Scan und Verbindungsaufbau gehören zusammen und laufen nie parallel zu einem HF-Scan/-Verbindungsaufbau
+        async with self._coordinator.operation("Laufband verbinden"):
+            client = self._factory(self.config, self._on_disconnected)
+            if inspect.isawaitable(client):
+                client = await client
+            await asyncio.wait_for(client.connect(), float(self.config.connect_timeout_s))
         self._client = client
         self._asm.reset()
         while not self._frames.empty():

@@ -40,6 +40,20 @@ INCLINE_EPS = 0.05
 INCLINE_RAMP_MIN_DELTA = 0.1
 SNAPSHOT_PUSH_S = 1.0           # Echtzeit zwischen Schnappschüssen für Abonnenten
 MAX_HINTS = 5
+HR_LOSS_NOTICE_S = 10.0         # Trainingszeit ohne HF-Wert, ab der ein Hinweis erscheint
+
+HR_ZONE_LIMITS = (0.60, 0.70, 0.80, 0.90)      # Obergrenzen der Zonen 1-4 (Anteil von HFmax)
+
+
+def hr_zone(bpm: int | None, hr_max: int | None) -> int | None:
+    """Zone 1-5 aus HFmax: <60, 60-70, 70-80, 80-90, >=90 %; None ohne Wert oder HFmax."""
+    if bpm is None or not hr_max:
+        return None
+    frac = bpm / hr_max
+    for zone, upper in enumerate(HR_ZONE_LIMITS, start=1):
+        if frac < upper:
+            return zone
+    return 5
 
 
 class EngineError(MyRunError):
@@ -77,8 +91,12 @@ class TrainingEngine:
     def __init__(self, treadmill: MyRunTreadmill, guard: SafetyGuard,
                  clock: Callable[[], float] = time.monotonic, time_scale: float = 1.0,
                  ramp_step_s: float = 5.0, ramp_min_delta_kmh: float = 0.1, tick_s: float = 0.5,
-                 history: "HistoryStore | None" = None, software_version: str = ""):
+                 history: "HistoryStore | None" = None, software_version: str = "",
+                 hr_source: Callable[[], int | None] | None = None,
+                 hr_status: Callable[[], dict] | None = None):
         self.tm = treadmill
+        self.hr_source = hr_source          # liefert bpm oder None; nur Anzeige/Aufzeichnung
+        self.hr_status = hr_status          # optional: Status des HF-Monitors ({connected, state, ...})
         self.guard = guard
         self._clock = clock
         self.time_scale = float(time_scale)
@@ -139,6 +157,12 @@ class TrainingEngine:
         self._cmd_failures = 0
         self._last_push = 0.0
         self._end_task = None
+        self._hr_sum_s = 0.0                # Integral HF * Zeit (bpm * s)
+        self._hr_time_s = 0.0
+        self._hr_max: int | None = None
+        self._hr_seen = False               # überhaupt schon ein Wert in diesem Training
+        self._hr_missing_s = 0.0            # Dauer ohne gültigen Wert seit dem letzten Wert
+        self._hr_alerted = False
 
     @property
     def state(self) -> EngineState:
@@ -295,6 +319,51 @@ class TrainingEngine:
     def _event(self, message: str) -> None:
         self.recorder.event("info", message, self._elapsed)
 
+    # ------------------------------------------------------------------ Herzfrequenz (nur Anzeige/Aufzeichnung)
+    def _hr_bpm(self) -> int | None:
+        """Aktueller Wert der HF-Quelle; jeder Fehler der Quelle ergibt None (stört nie das Training)."""
+        if self.hr_source is None:
+            return None
+        try:
+            v = self.hr_source()
+            return int(round(v)) if v is not None else None
+        except Exception:       # noqa: BLE001
+            log.debug("HF-Quelle liefert einen Fehler", exc_info=True)
+            return None
+
+    def _hr_info(self) -> dict | None:
+        if self.hr_source is None:
+            return None
+        bpm = self._hr_bpm()
+        status: dict = {}
+        if self.hr_status is not None:
+            try:
+                status = dict(self.hr_status() or {})
+            except Exception:       # noqa: BLE001
+                status = {}
+        hr_max = self.user.hr_max if self.user else None
+        return {"bpm": bpm, "connected": bool(status.get("connected", bpm is not None)),
+                "state": status.get("state", "connected" if bpm is not None else "none"),
+                "zone": hr_zone(bpm, hr_max), "hr_max": hr_max}
+
+    def _hr_track(self, dt: float, bpm: int | None) -> None:
+        """Mittel/Maximum und Hinweis bei Ausfall (nur Hinweis, keine Alarmreaktion)."""
+        if bpm is not None:
+            self._hr_sum_s += bpm * dt
+            self._hr_time_s += dt
+            self._hr_max = bpm if self._hr_max is None else max(self._hr_max, bpm)
+            if self._hr_alerted:
+                self._hr_alerted = False
+                self._event("Herzfrequenz: Signal wieder da")
+            self._hr_seen = True
+            self._hr_missing_s = 0.0
+        elif self._hr_seen:
+            self._hr_missing_s += dt
+            if self._hr_missing_s >= HR_LOSS_NOTICE_S and not self._hr_alerted:
+                self._hr_alerted = True
+                self._hint("Herzfrequenz: kein Signal (Gurt prüfen) - das Training läuft normal weiter")
+                self._event("Herzfrequenz: Signal verloren")
+
     def _account(self) -> None:
         """Rechnet die seit dem letzten Aufruf vergangene Zeit dem Training zu - nur im Zustand running."""
         now = self._clock()
@@ -302,10 +371,12 @@ class TrainingEngine:
             dt = (now - self._last_acct) * self.time_scale
             if dt > 0:
                 speed = self.tm.telemetry.speed_meas_kmh or 0.0
+                bpm = self._hr_bpm()
+                self._hr_track(dt, bpm)
                 self._elapsed += dt
                 self._step_elapsed += dt
                 self._dist_integral += speed / 3.6 * dt
-                self.recorder.accumulate(dt, speed)
+                self.recorder.accumulate(dt, speed, bpm)
             self._update_distance()
         self._last_acct = now
 
@@ -408,7 +479,7 @@ class TrainingEngine:
             step_index=self._step_idx + 1 if self._state in ACTIVE else None,
             speed_set_kmh=t.speed_set_kmh, speed_meas_kmh=t.speed_meas_kmh,
             incline_set_pct=t.incline_set_pct, incline_meas_pct=t.incline_meas_pct,
-            distance_m=round(self._distance, 1), hr_bpm=None, connected=self.tm.connected)
+            distance_m=round(self._distance, 1), hr_bpm=self._hr_bpm(), connected=self.tm.connected)
 
     # ------------------------------------------------------------------ Sollwerte senden (nur über das Laufband)
     def _effective_speed(self, v: float) -> tuple[float, float]:
@@ -777,7 +848,7 @@ class TrainingEngine:
         self.recorder.add_sample(
             elapsed_s=round(self._elapsed, 1), state=self._state.value, step_index=self._step_idx + 1,
             speed_set_kmh=t.speed_set_kmh, speed_meas_kmh=t.speed_meas_kmh, incline_set_pct=t.incline_set_pct,
-            incline_meas_pct=t.incline_meas_pct, distance_m=round(self._distance, 1), hr_bpm=None,
+            incline_meas_pct=t.incline_meas_pct, distance_m=round(self._distance, 1), hr_bpm=self._hr_bpm(),
             connected=self.tm.connected)
 
     def build_summary(self) -> dict:
@@ -796,7 +867,9 @@ class TrainingEngine:
             "totals": {"elapsed_s": round(self._elapsed, 1), "total_s": round(wall, 1),
                        "paused_s": round(max(0.0, wall - self._elapsed), 1),
                        "distance_m": round(self._distance, 1),
-                       "avg_speed_kmh": round(self._distance / self._elapsed * 3.6, 2) if self._elapsed > 0 else None},
+                       "avg_speed_kmh": round(self._distance / self._elapsed * 3.6, 2) if self._elapsed > 0 else None,
+                       "avg_hr_bpm": round(self._hr_sum_s / self._hr_time_s, 1) if self._hr_time_s > 0 else None,
+                       "max_hr_bpm": self._hr_max},
             "laps": [lap.to_dict() for lap in self.recorder.laps],
             "events": list(self.recorder.events), "alarms": list(self.alarms),
             "errorlog_at_start": [list(e) for e in self._errorlog_at_start],
@@ -913,7 +986,7 @@ class TrainingEngine:
             "remaining_est_s": None if remaining is None else round(remaining, 1),
             "distance_m": round(self._distance, 1),
             "telemetry": self.tm.telemetry.to_dict(),
-            "hr": None,
+            "hr": self._hr_info(),
             "alarms": [dict(a) for a in self.alarms],
             "hints": list(self.hints),
             "profile": [list(p) for p in profile_points(self.steps)] if self.steps else [],

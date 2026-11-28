@@ -63,6 +63,11 @@ export const api = {
     if (!res.ok) throw new ApiError(res.status, `Rohdaten nicht lesbar (${res.status})`);
     return res.text();
   },
+  // HF-Gurt (nur Anzeige): Suche dauert ca. 10 s
+  hrScan: () => request('GET', '/api/hr/scan', undefined, 45000),
+  hrPair: (user, body) => request('PUT', `/api/users/${q(user)}/hr_sensor`, body),
+  hrUnpair: (user) => request('DELETE', `/api/users/${q(user)}/hr_sensor`),
+  hr: () => request('GET', '/api/hr'),
   treadmill: () => request('GET', '/api/treadmill'),
   connect: () => request('POST', '/api/treadmill/connect', {}),
   disconnect: () => request('POST', '/api/treadmill/disconnect', {}),

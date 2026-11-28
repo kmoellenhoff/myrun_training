@@ -27,8 +27,8 @@ class Lap:
     duration_s: float | None = None
     distance_m: float | None = None
     avg_speed_kmh: float | None = None
-    avg_hr_bpm: float | None = None     # Phase 4
-    max_hr_bpm: float | None = None     # Phase 4
+    avg_hr_bpm: float | None = None
+    max_hr_bpm: float | None = None
     result: str | None = None           # fertig / übersprungen / abgebrochen
 
     def to_dict(self) -> dict:
@@ -45,6 +45,9 @@ class Recorder:
         self._lap: Lap | None = None
         self._lap_speed_s = 0.0         # Integral Ist-Tempo * Zeit (km/h * s)
         self._lap_time_s = 0.0
+        self._lap_hr_s = 0.0            # Integral HF * Zeit (bpm * s), nur Zeiten mit gültigem Wert
+        self._lap_hr_time_s = 0.0
+        self._lap_hr_max: float | None = None
 
     # ------------------------------------------------------------------ Samples
     def maybe_sample(self, engine_t: float, **values) -> bool:
@@ -66,11 +69,17 @@ class Recorder:
         self._lap = Lap(index=index, label=label, start_elapsed_s=round(elapsed_s, 2),
                         start_distance_m=round(distance_m, 1))
         self._lap_speed_s = self._lap_time_s = 0.0
+        self._lap_hr_s = self._lap_hr_time_s = 0.0
+        self._lap_hr_max = None
 
-    def accumulate(self, dt_s: float, speed_kmh: float | None) -> None:
+    def accumulate(self, dt_s: float, speed_kmh: float | None, hr_bpm: float | None = None) -> None:
         if self._lap is not None and dt_s > 0:
             self._lap_speed_s += (speed_kmh or 0.0) * dt_s
             self._lap_time_s += dt_s
+            if hr_bpm is not None:
+                self._lap_hr_s += hr_bpm * dt_s
+                self._lap_hr_time_s += dt_s
+                self._lap_hr_max = hr_bpm if self._lap_hr_max is None else max(self._lap_hr_max, hr_bpm)
 
     def end_lap(self, result: str, elapsed_s: float, distance_m: float) -> Lap | None:
         lap, self._lap = self._lap, None
@@ -80,6 +89,9 @@ class Recorder:
         lap.duration_s = round(elapsed_s - lap.start_elapsed_s, 2)
         lap.distance_m = round(max(0.0, distance_m - lap.start_distance_m), 1)
         lap.avg_speed_kmh = round(self._lap_speed_s / self._lap_time_s, 2) if self._lap_time_s > 0 else None
+        if self._lap_hr_time_s > 0:
+            lap.avg_hr_bpm = round(self._lap_hr_s / self._lap_hr_time_s, 1)
+            lap.max_hr_bpm = round(self._lap_hr_max, 1) if self._lap_hr_max is not None else None
         lap.result = result
         self.laps.append(lap)
         return lap

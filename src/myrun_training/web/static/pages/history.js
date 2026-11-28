@@ -62,25 +62,29 @@ export async function mount(view, { args }) {
     try { s = await api.run(userId, runId); } catch (e) { view.append(h('p', { class: 'err' }, e.message)); return; }
     const t = s.totals || {};
     const chartBox = h('div');
+    const legendBox = h('div');
     view.append(h('h1', null, (s.workout && s.workout.name) || 'Lauf'),
       h('p', { class: 'muted' }, `${name(userId)} · ${dateTime(s.start)} · ${OUTCOME[s.outcome] || s.outcome || ''}${s.reason ? ' – ' + s.reason : ''}`),
       h('div', { class: 'values' },
         stat('Zeit', dur(t.elapsed_s)), stat('Distanz km', km(t.distance_m)),
-        stat('Ø km/h', num(t.avg_speed_kmh)), stat('Pause', dur(t.paused_s))),
-      h('h2', null, 'Verlauf'), chartBox, legend([['#4cc2ff', 'Tempo Ist km/h'], ['#9ad7ff', 'Tempo Soll km/h', true], ['#ffb000', 'Steigung %']]));
+        stat('Ø km/h', num(t.avg_speed_kmh)), stat('Pause', dur(t.paused_s)),
+        t.avg_hr_bpm != null ? stat('Ø HF', num(t.avg_hr_bpm, 0)) : null, t.max_hr_bpm != null ? stat('Max. HF', num(t.max_hr_bpm, 0)) : null),
+      h('h2', null, 'Verlauf'), chartBox, legendBox);
     try {
       const csv = await api.samplesText(userId, runId);
       const cols = parseCsv(csv);
+      const hasHr = cols.hr.some((v) => v != null);
+      legendBox.append(legend([['#4cc2ff', 'Tempo Ist km/h'], ['#9ad7ff', 'Tempo Soll km/h', true], ['#ffb000', 'Steigung %'], ...(hasHr ? [['#ff6b81', 'Herzfrequenz (Schläge/min)']] : [])]));
       if (cols.x.length > 1) chart = runChart(chartBox, cols); else chartBox.append(h('p', { class: 'muted' }, 'Keine Messwerte vorhanden.'));
     } catch (e) { chartBox.append(h('p', { class: 'err' }, e.message)); }
 
     const laps = s.laps || [];
     const lapRow = (l) => h('tr', null, h('td', null, l.index), h('td', null, l.label || ''), h('td', { class: 'num' }, dur(l.duration_s)),
-      h('td', { class: 'num' }, l.distance_m != null ? Math.round(l.distance_m) : '–'), h('td', { class: 'num' }, num(l.avg_speed_kmh)), h('td', null, l.result || ''));
+      h('td', { class: 'num' }, l.distance_m != null ? Math.round(l.distance_m) : '–'), h('td', { class: 'num' }, num(l.avg_speed_kmh)), h('td', { class: 'num' }, l.avg_hr_bpm != null ? `${Math.round(l.avg_hr_bpm)} / ${Math.round(l.max_hr_bpm)}` : '–'), h('td', null, l.result || ''));
     view.append(h('h2', null, 'Runden'));
     if (laps.length) {
       view.append(h('div', { class: 'tablewrap' }, h('table', null,
-        h('thead', null, h('tr', null, ['#', 'Schritt', 'Zeit', 'm', 'Ø km/h', 'Ergebnis'].map((c) => h('th', null, c)))),
+        h('thead', null, h('tr', null, ['#', 'Schritt', 'Zeit', 'm', 'Ø km/h', 'HF Ø / max', 'Ergebnis'].map((c) => h('th', null, c)))),
         h('tbody', null, laps.map(lapRow)))));
     } else view.append(h('p', { class: 'muted' }, 'Keine Runden.'));
     const alarms = s.alarms || [];

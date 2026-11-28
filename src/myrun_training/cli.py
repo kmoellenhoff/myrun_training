@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: EUPL-1.2
-"""Kommandozeile: myrun-training scan | status | console | run | train | users | workouts | history
+"""Kommandozeile: myrun-training scan | status | console | run | train | users | workouts | history | hr | stability
 (auch mit --sim ohne Laufband).
 
 Rückgabewerte:
@@ -22,11 +22,14 @@ import select
 import signal
 import sys
 import threading
+import time
 from datetime import datetime
+from pathlib import Path
 
 from . import __version__
 from .ble import protocol as P
-from .ble.factory import build_treadmill
+from .ble.factory import build_hr_backend, build_treadmill
+from .ble.heartrate import HrEvent
 from .ble.treadmill import MyRunTreadmill, PrepareReport, Telemetry, TreadmillEvent
 from .config import Config, load_config, resolve_paths
 from .engine import EngineError, EngineState, TrainingEngine
@@ -36,6 +39,7 @@ from .history import HistoryStore
 from .safety import SafetyGuard, de
 from .users import (REFERENCE_KEYS, REFERENCE_NAMES, UserProfile, UserStore, format_pace, parse_pace,
                     speed_to_pace)
+from .stability import StabilityTest, summary_text, write_results
 from .workouts.library import WorkoutLibrary, default_examples_dir
 from .workouts.model import resolve, summary
 
@@ -695,6 +699,9 @@ def _train_line(snap: dict) -> str:
                   f"Soll {soll}", f"Ist {fmt(t['speed_meas_kmh'], 1, 'km/h')}",
                   f"Steigung {fmt(t['incline_set_pct'], 1, '%')}"]
     parts.append(f"Distanz {fmt(snap['distance_m'], 0, 'm')}")
+    hr = snap.get("hr")
+    if hr and hr.get("bpm") is not None:
+        parts.append(f"HF {hr['bpm']}" + (f" (Z{hr['zone']})" if hr.get("zone") else ""))
     active = [a["kind"] for a in snap["alarms"] if a["active"]]
     if active:
         parts.append("ALARM: " + ", ".join(active))
@@ -761,8 +768,28 @@ async def cmd_train(args, cfg: Config) -> int:
         return RC_ARGS
     s = Session(args, cfg)
     s.install_sigint()
+    backend = build_hr_backend(sim=args.sim, time_scale=s.tm.time_scale,
+                               speed_source=lambda: s.tm.telemetry.speed_meas_kmh or 0.0)
+    mon = None
+    if user.hr_sensor.address:          # HF nur Anzeige/Aufzeichnung; Fehler stören das Training nie
+        try:
+            mon = backend.make_monitor(user.hr_sensor.address, user.hr_sensor.name)
+            mon.start()
+            out(f"HF-Gurt „{user.hr_sensor.name or 'ohne Namen'}“ wird im Hintergrund verbunden.")
+        except Exception as e:      # noqa: BLE001
+            out(f"HF-Gurt nicht verfügbar ({e}) - Training läuft ohne HF.")
+            mon = None
+
+    async def hr_cleanup() -> None:
+        if mon is not None:
+            await mon.stop()
+        await backend.close()
+
     engine = TrainingEngine(s.tm, s.guard, time_scale=s.tm.time_scale,
-                            history=HistoryStore(paths["data"]), software_version=__version__)
+                            history=HistoryStore(paths["data"]), software_version=__version__,
+                            hr_source=(lambda: mon.bpm) if mon is not None else None,
+                            hr_status=(lambda: {"connected": mon.connected, "state": mon.state})
+                            if mon is not None else None)
     flags: dict = {"started": False, "user_stop": False}
     try:
         engine.load(workout, user)
@@ -781,8 +808,10 @@ async def cmd_train(args, cfg: Config) -> int:
         rc = RC_STOP if flags["started"] else RC_ARGS
     except BaseException:
         await _train_cleanup(s, engine)         # Ausnahme/Abbruch: immer STOP, Historie, trennen
+        await hr_cleanup()
         raise
     stop_ok = await _train_cleanup(s, engine)
+    await hr_cleanup()
     if flags["started"]:
         rc = _train_rc(rc, engine, s, stop_ok, flags)
         out(f"Ergebnis: {'beendet' if engine.state == EngineState.finished else 'abgebrochen'}"
@@ -929,6 +958,8 @@ def cmd_history(args, cfg: Config) -> int:
             f"{' - ' + sm['reason'] if sm.get('reason') else ''}")
         out(f"Trainingszeit {fmt_duration(t.get('elapsed_s', 0))} min, Pausen und Anlauf {fmt_duration(t.get('paused_s', 0))} min, "
             f"Distanz {de(t.get('distance_m', 0) / 1000, 2)} km, Durchschnitt {fmt(t.get('avg_speed_kmh'), 1, 'km/h')}")
+        if t.get("avg_hr_bpm") is not None:
+            out(f"Herzfrequenz: Ø {fmt(t['avg_hr_bpm'], 0, 'bpm')}, max. {fmt(t.get('max_hr_bpm'), 0, 'bpm')}")
         out(f"STOP bestätigt: {'ja' if sm.get('stop_confirmed') else 'NEIN' if sm.get('stop_confirmed') is False else '-'} | "
             f"Phase-0-Sperre: {'aktiv' if sm.get('phase0_lock') else 'aus'} | Software {sm.get('software_version') or '-'} | "
             f"Firmware {sm.get('firmware') or '-'}")
@@ -958,6 +989,92 @@ def cmd_serve(args, cfg: Config) -> int:
         "Der Not-Stopp-Schlüssel ist die eigentliche Sicherung.")
     uvicorn.run(app, host=host, port=port, log_level="info", timeout_graceful_shutdown=10)
     return RC_OK
+
+
+# --------------------------------------------------------------------------- Herzfrequenz, Stabilitätstest
+def _sim_scale(args, cfg: Config) -> float:
+    return (args.time_scale if args.time_scale is not None else cfg.simulator.time_scale) if args.sim else 1.0
+
+
+async def cmd_hr(args, cfg: Config) -> int:
+    backend = build_hr_backend(sim=args.sim, time_scale=_sim_scale(args, cfg))
+    try:
+        if args.hr_command == "scan":
+            out("Suche HF-Gurte (Heart Rate Service, 10 s) ..." if not args.sim else "Simulierter HF-Gurt:")
+            rows = await backend.scan(10.0)
+            for r in rows:
+                out(f"  {(r['name'] or '-'):<28} {r['address']:<20} RSSI {r['rssi']}")
+            out(f"{len(rows)} Gerät(e) gefunden." + ("" if rows else " Gurt anlegen/befeuchten, andere Apps trennen."))
+            return RC_OK
+        return await _hr_monitor(args, backend)
+    finally:
+        await backend.close()
+
+
+async def _hr_monitor(args, backend) -> int:
+    address = args.address or (backend.sim_device.address if backend.sim_device is not None else "")
+    if not address:
+        out("Fehler: --address ADR erforderlich (Adresse aus `hr scan`)")
+        return RC_ARGS
+    mon = backend.make_monitor(address)
+
+    def on_event(ev: HrEvent) -> None:
+        out(f"*** {ev.kind.upper()}: {ev.message}")
+    mon.add_listener(on_event)
+    mon.start()
+    out(f"Verbinde mit dem HF-Gurt{' (Simulator)' if backend.sim_device is not None else ''} ... "
+        "(Strg+C beendet)")
+    t0, n_ok, n = time.monotonic(), 0, 0
+    try:
+        while args.seconds is None or n < args.seconds:
+            await asyncio.sleep(1.0 / backend.time_scale)
+            n += 1
+            bpm, st = mon.bpm, mon.last_sample
+            n_ok += bpm is not None
+            contact = {None: "unbekannt", True: "ja", False: "NEIN"}[st.contact if st else None]
+            out(f"[{n:4d} s] " + (f"{bpm} bpm  (Kontakt: {contact})" if bpm is not None
+                               else f"kein Wert ({'verbunden' if mon.connected else mon.state})"))
+    finally:
+        await mon.stop()
+    out(f"{n_ok} von {n} Sekunden mit gültigem Wert.")
+    return RC_OK if n_ok else RC_ARGS
+
+
+async def cmd_stability(args, cfg: Config) -> int:
+    """Laufband (nur prepare, KEIN START) und HF-Gurt gleichzeitig; alle 2 s @STATUS#, Auswertung am Ende."""
+    s = Session(args, cfg)
+    s.install_sigint()
+    scale = s.tm.time_scale
+    backend = build_hr_backend(sim=args.sim, time_scale=scale,
+                               speed_source=lambda: s.tm.telemetry.speed_meas_kmh or 0.0)
+    mon = None
+    result = None
+    try:
+        rep = await s.open()
+        print_report(rep, s.tm)
+        out("Das Band bleibt stehen: kein START, keine Tempo-/Steigungsbefehle.")
+        address = args.hr_address or (backend.sim_device.address if backend.sim_device is not None else "")
+        if address:
+            mon = backend.make_monitor(address)
+            mon.start()
+            out(f"HF-Gurt wird verbunden ({'Simulator' if args.sim else 'Adresse aus --hr-address'}) ...")
+        else:
+            out("Ohne --hr-address wird nur das Laufband geprüft.")
+        out(f"Test läuft {args.minutes:g} min (Strg+C beendet vorzeitig und wertet aus) ...")
+        test = StabilityTest(s.tm, mon, minutes=args.minutes, interval_s=args.interval, time_scale=scale,
+                             interrupted=s.interrupted.is_set, log=out)
+        result = await test.run()
+    finally:
+        if mon is not None:
+            await mon.stop()
+        await backend.close()
+        await s.shutdown()
+    out("")
+    out(summary_text(result))
+    out_dir = Path(args.output_dir).expanduser() if args.output_dir else resolve_paths(cfg)["data"] / "stability"
+    csv_p, json_p, txt_p = write_results(result, test.rows, out_dir)
+    out(f"Dateien: {csv_p}\n         {json_p}\n         {txt_p}")
+    return RC_INT if s.interrupted.is_set() else RC_OK
 
 
 # --------------------------------------------------------------------------- main
@@ -1022,6 +1139,17 @@ def build_parser() -> argparse.ArgumentParser:
     tr.add_argument("--user", required=True, help="Nutzer-ID")
     tr.add_argument("--workout", required=True, help="Workout-ID aus der Bibliothek")
     tr.add_argument("--yes", action="store_true", help="Bestätigungsabfrage überspringen (nur für Tests/Skripte)")
+    hr = sub.add_parser("hr", help="HF-Gurt (BLE Heart Rate): scan, monitor")
+    hsub_hr = hr.add_subparsers(dest="hr_command", required=True)
+    hsub_hr.add_parser("scan", help="HF-Gurte suchen (Geräte mit Heart Rate Service)")
+    hm = hsub_hr.add_parser("monitor", help="HF anzeigen (je Sekunde eine Zeile)")
+    hm.add_argument("--address", help="BLE-Adresse des Gurts (aus `hr scan`); mit --sim optional")
+    hm.add_argument("--seconds", type=int, help="Dauer in Sekunden (ohne Angabe bis Strg+C)")
+    st = sub.add_parser("stability", help="Stabilitätstest: Laufband (kein START) und HF-Gurt gleichzeitig verbunden")
+    st.add_argument("--minutes", type=float, default=60.0, help="Dauer in Minuten (Standard 60)")
+    st.add_argument("--hr-address", help="BLE-Adresse des HF-Gurts (ohne Angabe nur Laufband)")
+    st.add_argument("--interval", type=float, default=2.0, help="Abstand der @STATUS#-Abfragen in Sekunden")
+    st.add_argument("--output-dir", help="Ausgabeverzeichnis für CSV/JSON/Text (Standard: <data_dir>/stability)")
     sv = sub.add_parser("serve", help="Weboberfläche und API starten (FastAPI/uvicorn, kein Zugriffsschutz)")
     sv.add_argument("--host", help="Adresse (Standard: [web] host der Konfiguration)")
     sv.add_argument("--port", type=int, help="Port (Standard: [web] port der Konfiguration)")
@@ -1064,7 +1192,7 @@ def main(argv: list[str] | None = None) -> int:
             out(f"Fehler: {e}")
             return RC_ARGS
     handler = {"scan": cmd_scan, "status": cmd_status, "console": cmd_console, "run": cmd_run,
-               "train": cmd_train}[args.command]
+               "train": cmd_train, "hr": cmd_hr, "stability": cmd_stability}[args.command]
     try:
         rc = asyncio.run(handler(args, cfg))
     except KeyboardInterrupt:

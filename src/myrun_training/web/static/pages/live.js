@@ -5,6 +5,19 @@ import { profileChart, legend } from '../chart.js';
 import { h, clear, num, dur, km, pace, ACTIVE_STATES } from '../util.js';
 
 const OUTCOME = { finished: 'Training beendet', aborted: 'Training abgebrochen' };
+const ZONE_TEXT = { 1: 'Zone 1 · unter 60 %', 2: 'Zone 2 · 60–70 %', 3: 'Zone 3 · 70–80 %', 4: 'Zone 4 · 80–90 %', 5: 'Zone 5 · ab 90 %' };
+const HR_STATE_TEXT = { none: 'kein Gurt verbunden', stopped: 'kein Gurt verbunden', connecting: 'Gurt wird verbunden …',
+  reconnecting: 'Gurt getrennt – verbinde neu …', connected: 'Gurt verbunden, kein Messwert' };
+
+// HF-Kachel: Wert, Zone (Farbe und Text) und Verbindungsstatus. Nur Anzeige – steuert nichts am Laufband.
+export function hrView(hr, linkUp) {
+  const bpm = linkUp && hr && hr.bpm != null ? Math.round(hr.bpm) : null;
+  if (bpm != null) {
+    const z = hr.zone;
+    return { value: String(bpm), zone: z || 0, sub: z ? ZONE_TEXT[z] : 'Schläge/min (Maximalpuls nicht gesetzt)' };
+  }
+  return { value: '–', zone: 0, sub: !hr ? 'kein Gurt' : (HR_STATE_TEXT[hr.state] || 'kein Gurt verbunden') };
+}
 
 export function mount(view) {
   const R = {};   // Referenzen auf DOM-Knoten
@@ -21,7 +34,7 @@ export function mount(view) {
   R.end = h('div', { class: 'card hidden' });
   const values = h('div', { class: 'values' },
     cell('speed', 'Tempo km/h', 'wide speed'), cell('pace', 'Pace min/km', 'mmss'), cell('incline', 'Steigung %'),
-    cell('remain', 'Restzeit Intervall', 'mmss'), cell('dist', 'Distanz km'), cell('hr', 'Herzfrequenz'));
+    cell('hr', 'Herzfrequenz', 'hr'), cell('remain', 'Restzeit Intervall', 'mmss'), cell('dist', 'Distanz km', 'span'));
   R.stepcur = h('div', { class: 'cur' }, '');
   R.stepnext = h('div', { class: 'muted' }, '');
   R.bar = h('i');
@@ -100,8 +113,10 @@ export function mount(view) {
     const dm = s && active || (s && s.distance_m > 0) ? s.distance_m : tel.distance_m;
     R.dist.textContent = km(dm);
     R.dists.textContent = s && s.elapsed_s != null && (active || s.elapsed_s > 0) ? `Zeit ${dur(s.elapsed_s)}` + (s.remaining_est_s != null && active ? ` · Rest ca. ${dur(s.remaining_est_s)}` : '') : '';
-    R.hr.textContent = s && s.hr != null ? String(Math.round(s.hr)) : '–';
-    R.hrs.textContent = s && s.hr != null ? 'Schläge/min' : 'kein Gurt';
+    const hv = hrView(s && s.hr, connected);
+    R.hr.textContent = hv.value;
+    R.hr.className = 'v num' + (hv.zone ? ` zone${hv.zone}` : '');
+    R.hrs.textContent = hv.sub;
 
     // Schritte
     if (cur) {

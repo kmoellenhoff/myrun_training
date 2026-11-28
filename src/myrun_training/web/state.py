@@ -12,14 +12,15 @@ import time
 from datetime import datetime, timezone
 
 from .. import __version__
-from ..ble.factory import build_treadmill
+from ..ble.factory import build_hr_backend, build_treadmill
+from ..ble.heartrate import HeartRateMonitor, HrEvent
 from ..ble.treadmill import MyRunTreadmill, TreadmillEvent
 from ..config import Config, resolve_paths
 from ..engine import EngineState, TrainingEngine
-from ..engine.runner import ACTIVE
+from ..engine.runner import ACTIVE, hr_zone
 from ..history import HistoryStore
 from ..safety import SafetyGuard
-from ..users import UserStore
+from ..users import UserProfile, UserStore
 from ..workouts.library import WorkoutLibrary, default_examples_dir
 
 log = logging.getLogger("myrun_training.web")
@@ -42,6 +43,14 @@ class AppState:
         self.history = HistoryStore(paths["data"])
         self.engine: TrainingEngine | None = None
         self.lock = asyncio.Lock()          # Lebenszyklus; NIE für STOP
+        # Herzfrequenz (nur Anzeige/Aufzeichnung): Backend (echt/Simulator) und Monitor des aktuellen Nutzers
+        self.hr = build_hr_backend(sim=sim, time_scale=self.time_scale,
+                                   speed_source=lambda: self.tm.telemetry.speed_meas_kmh or 0.0)
+        self.hr_monitor: HeartRateMonitor | None = None
+        self.hr_user: str | None = None
+        self.hr_max: int | None = None
+        self.hr_lock = asyncio.Lock()
+        self.hr_scanning = False
         self._pump: asyncio.Task | None = None
         self._pump_q: asyncio.Queue | None = None
         self._clients: set[asyncio.Queue] = set()
@@ -73,6 +82,7 @@ class AppState:
                 await self._wait_connected(max(0.0, deadline - time.monotonic()))
             if engine is not None:
                 await engine.close()
+            await self.hr_stop()
             await self._stop_pump()
             if not tm.connected and tm.telemetry.state and tm.believed_running():
                 log.warning("Keine Verbindung, Band läuft womöglich: warte auf Wiederverbindung für STOP")
@@ -92,6 +102,72 @@ class AppState:
             finally:
                 if self.sim_device is not None:
                     await self.sim_device.close()
+                await self.hr.close()
+
+    # ------------------------------------------------------------------ Herzfrequenz
+    def hr_bpm(self) -> int | None:
+        m = self.hr_monitor
+        return m.bpm if m is not None else None
+
+    def hr_brief(self) -> dict:
+        m = self.hr_monitor
+        if m is None:
+            return {"connected": False, "state": "none"}
+        return {"connected": m.connected, "state": m.state}
+
+    def hr_info(self) -> dict:
+        """HF-Teil des Snapshots (ohne Engine)."""
+        bpm = self.hr_bpm()
+        return {"bpm": bpm, **self.hr_brief(), "zone": hr_zone(bpm, self.hr_max), "hr_max": self.hr_max}
+
+    def hr_status(self) -> dict:
+        m = self.hr_monitor
+        d = m.status() if m is not None else {"address": "", "name": "", "state": "none", "connected": False,
+                                              "bpm": None, "contact": None, "age_s": None, "error": None}
+        d.pop("address", None)          # Adressen verlassen den Pi nicht unnötig
+        d["user"] = self.hr_user
+        d["scanning"] = self.hr_scanning
+        d["simulated"] = self.hr.sim_device is not None
+        return d
+
+    def _on_hr_event(self, ev: HrEvent) -> None:
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        self.broadcast({"type": "event", "data": {"kind": ev.kind, "message": ev.message, "t": now}})
+
+    async def hr_start(self, user: UserProfile) -> None:
+        """HF-Monitor für den Sensor des Nutzers starten (Nutzerwechsel schaltet um). Wirft nie."""
+        try:
+            async with self.hr_lock:
+                sensor = user.hr_sensor
+                self.hr_max = user.hr_max
+                m = self.hr_monitor
+                if m is not None and (not sensor.address or m.address != sensor.address):
+                    await self._hr_stop_locked()
+                    m = None
+                self.hr_user = user.id if sensor.address else None
+                if not sensor.address:
+                    return
+                if m is None:
+                    m = self.hr.make_monitor(sensor.address, sensor.name)
+                    m.add_listener(self._on_hr_event)
+                    self.hr_monitor = m
+                m.name = sensor.name
+                m.start()
+        except Exception:       # noqa: BLE001 - HF darf nie stören
+            log.exception("HF-Monitor konnte nicht gestartet werden")
+
+    async def _hr_stop_locked(self) -> None:
+        m, self.hr_monitor = self.hr_monitor, None
+        self.hr_user = None
+        if m is not None:
+            try:
+                await m.stop()
+            except Exception:       # noqa: BLE001
+                log.exception("HF-Monitor konnte nicht gestoppt werden")
+
+    async def hr_stop(self) -> None:
+        async with self.hr_lock:
+            await self._hr_stop_locked()
 
     # ------------------------------------------------------------------ Engine
     async def replace_engine(self) -> TrainingEngine:
@@ -100,7 +176,7 @@ class AppState:
             await self._stop_pump()
             await self.engine.close()
         eng = TrainingEngine(self.tm, self.guard, time_scale=self.time_scale, history=self.history,
-                             software_version=__version__)
+                             software_version=__version__, hr_source=self.hr_bpm, hr_status=self.hr_brief)
         self.engine = eng
         self._pump_q = eng.subscribe()
         self._pump = asyncio.get_running_loop().create_task(self._pump_loop(eng, self._pump_q))
@@ -150,6 +226,8 @@ class AppState:
         snap = dict(snap)
         snap["connected"] = self.tm.connected
         snap["limits"] = limits_dict(self.guard)
+        if snap.get("hr") is None:
+            snap["hr"] = self.hr_info()
         return snap
 
     def snapshot(self) -> dict:

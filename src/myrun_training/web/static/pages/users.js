@@ -15,8 +15,9 @@ export async function mount(view) {
     clear(list);
     if (!users.length) list.append(h('p', { class: 'muted' }, 'Noch kein Nutzer. Unten anlegen.'));
     for (const u of users) {
+      const hrs = u.hr_sensor && u.hr_sensor.paired ? h('div', { class: 'muted' }, `HF-Gurt: ${u.hr_sensor.name || 'gekoppelt'}`) : null;
       list.append(h('div', { class: 'card' }, h('strong', null, u.name), h('span', { class: 'muted' }, `  (${u.id})`), h('br'),
-        h('span', { class: 'num muted' }, Object.entries(u.ref_paces || {}).map(([k, v]) => `${k}: ${v}`).join(' · ')),
+        h('span', { class: 'num muted' }, Object.entries(u.ref_paces || {}).map(([k, v]) => `${k}: ${v}`).join(' · ')), hrs,
         h('div', { class: 'row' }, h('button', { class: 'btn small', type: 'button', onclick: () => edit(u.id) }, 'Bearbeiten'),
           h('button', { class: 'btn small danger', type: 'button', onclick: async () => {
             if (!confirm(`Nutzer „${u.name}“ löschen? Die Historie bleibt auf dem Pi erhalten, wird aber nicht mehr angezeigt.`)) return;
@@ -39,6 +40,8 @@ export async function mount(view) {
     const pf = {};
     for (const [k] of REFS) pf[k] = h('input', { type: 'text', inputmode: 'numeric', value: (u.ref_paces || {})[k] || '', placeholder: 'm:ss', autocomplete: 'off' });
     const L = (t, el) => h('div', null, h('label', null, t), el);
+    const hrBox = id ? hrSection(u) : h('div', { class: 'card' }, h('h3', null, 'HF-Gurt'),
+      h('p', { class: 'muted' }, 'Ein Brustgurt kann nach dem Speichern des Nutzers gekoppelt werden.'));
     clear(form);
     form.append(h('div', { class: 'card' },
       L('Kennung (a–z, 0–9, _ -)', f.id), L('Name', f.name),
@@ -46,7 +49,8 @@ export async function mount(view) {
       h('div', { class: 'grid2' }, REFS.map(([k, t]) => L(t, pf[k]))),
       h('h3', null, 'Persönliche Grenzen (nur strenger als global)'),
       h('div', { class: 'grid2' }, L('Höchsttempo km/h', f.maxv), L('Höchststeigung %', f.maxi)),
-      L('Maximalpuls (optional)', f.hrmax),
+      L('Maximalpuls (optional, für die Zonen)', f.hrmax),
+      hrBox,
       h('div', { class: 'row' }, h('button', { class: 'btn go', type: 'button', onclick: save }, 'Speichern'),
         h('button', { class: 'btn', type: 'button', onclick: () => clear(form) }, 'Abbrechen'))));
     f.name.scrollIntoView?.({ block: 'center' });
@@ -70,4 +74,54 @@ export async function mount(view) {
 
   await refresh();
   return {};
+}
+
+// HF-Gurt koppeln: suchen -> Liste -> auswählen (wird am Profil gemerkt) oder entfernen. Nur Anzeige/Aufzeichnung.
+// Während eines Trainings sucht der Pi nicht (die Suche könnte die Laufband-Verbindung stören): der Server antwortet dann mit 409.
+function hrSection(u) {
+  const box = h('div', { class: 'card hrbox' });
+  let devices = null, scanning = false;
+
+  async function scan() {
+    scanning = true; devices = null; paint();
+    try { devices = await api.hrScan(); } catch (e) { ctx.notify(e.message, 'error'); } finally { scanning = false; paint(); }
+  }
+  async function choose(d) {
+    try {
+      const r = await api.hrPair(u.id, { address: d.address, name: d.name || '' });
+      u.hr_sensor = r.hr_sensor;      // das offene Formular behält den neuen Gurt beim Speichern
+      devices = null;
+      ctx.notify(`HF-Gurt „${d.name || 'ohne Namen'}“ gespeichert.`, 'ok');
+    } catch (e) { ctx.notify(e.message, 'error'); }
+    paint();
+  }
+  async function remove() {
+    try { const r = await api.hrUnpair(u.id); u.hr_sensor = r.hr_sensor; ctx.notify('HF-Gurt entfernt.', 'ok'); } catch (e) { ctx.notify(e.message, 'error'); }
+    paint();
+  }
+
+  function paint() {
+    clear(box);
+    const sensor = u.hr_sensor || {};
+    box.append(h('h3', null, 'HF-Gurt'));
+    if (sensor.address) {
+      box.append(h('p', null, h('strong', null, sensor.name || 'Gurt ohne Namen'), ' – hinterlegt'),
+        h('p', { class: 'muted' }, 'Der Gurt verbindet sich automatisch, sobald ein Training geladen wird.'));
+    } else box.append(h('p', { class: 'muted' }, 'Kein Gurt gekoppelt.'));
+    box.append(h('div', { class: 'row' },
+      h('button', { class: 'btn primary', type: 'button', disabled: scanning, onclick: scan },
+        scanning ? 'Suche läuft (ca. 10 s) …' : sensor.address ? 'Anderen Gurt suchen' : 'HF-Gurt koppeln'),
+      sensor.address ? h('button', { class: 'btn danger', type: 'button', disabled: scanning, onclick: remove }, 'Entfernen') : null));
+    if (scanning) box.append(h('p', { class: 'muted' }, 'Gurt anlegen bzw. die Kontaktflächen befeuchten, damit er sendet.'));
+    if (devices) {
+      if (!devices.length) box.append(h('p', { class: 'muted' }, 'Kein HF-Gurt gefunden. Gurt anlegen/befeuchten, andere Apps trennen, dann erneut suchen.'));
+      for (const d of devices) {
+        box.append(h('div', { class: 'row hrdev' },
+          h('div', { class: 'grow' }, h('strong', null, d.name || 'Unbenanntes Gerät'), h('div', { class: 'muted num' }, `${d.address} · Signal ${d.rssi == null ? '–' : d.rssi + ' dBm'}`)),
+          h('button', { class: 'btn go small', type: 'button', onclick: () => choose(d) }, 'Auswählen')));
+      }
+    }
+  }
+  paint();
+  return box;
 }

@@ -70,6 +70,9 @@ myrun-training run --speed 2.5 --incline 1 --duration 600
 myrun-training train --user anna --workout intervalle-5x3min     # Workout ausführen (Phase 2b)
 myrun-training history list --user anna                          # abgeschlossene/abgebrochene Trainings
 myrun-training history show --user anna 20261128_174255_kurz
+myrun-training hr scan                                           # HF-Gurte suchen (Phase 4, siehe HF.md)
+myrun-training hr monitor --address ADR [--seconds N]            # bpm je Sekunde ausgeben
+myrun-training stability --minutes 60 [--hr-address ADR]         # Stabilitätstest, KEIN START des Bandes
 ```
 
 ### `console`
@@ -129,6 +132,15 @@ Rückgabewerte zusätzlich zur Tabelle unten: 0 auch bei vom Nutzer beendetem Tr
 abgebrochenen Training (Fehler, Sicherheitsschlüssel, abgelehnte Befehle); 6, wenn der STOP nicht bestätigt
 wurde oder die Wiederverbindung scheiterte; 130 bei Strg+C bzw. EOF am Terminal.
 
+### `hr` und `stability` (Phase 4)
+
+`hr scan` listet Geräte mit Heart Rate Service (0x180D). `hr monitor --address ADR [--seconds N]` zeigt je
+Sekunde den Wert, Sensorkontakt und Verbindungsereignisse (ohne `--seconds` bis Strg+C; mit `--sim` ist die
+Adresse optional). `stability` verbindet Laufband (nur `prepare()`, kein START, keine Tempo-/Steigungsbefehle)
+und HF-Gurt, fragt alle `--interval` Sekunden (Standard 2) `@STATUS#` ab und schreibt CSV, JSON und Text nach
+`--output-dir` (Standard `<data_dir>/stability/`). Anleitung und Bewertung: [HF.md](HF.md).
+`train` verbindet automatisch den am Nutzer hinterlegten Gurt und zeigt `HF …` in der Statuszeile.
+
 ### `history`
 
 | Aufruf | Wirkung |
@@ -159,7 +171,9 @@ Code darüber läuft unverändert. Das Gerät antwortet im echten Format auf `@S
 sendet 0x2ACD/0x2ADA-Notifications und kennt den Zustandsautomaten `QSWaitForStartRC` → `QSRunningRC` →
 `QSStoppingRC`. START lässt das Band mit 1,2 km/h anlaufen, Beschleunigung ca. 1 km/h je Sekunde, Steigung
 ca. 0,5 %/s. Einstellbare Fehler (in Tests): Verbindungsabbruch (`inject_disconnect`, `allow_reconnect`),
-Hardwarefehler (`inject_hardware_fault`), abgelehnter STOP (`reject_next_stop`).
+Hardwarefehler (`inject_hardware_fault`), abgelehnter STOP (`reject_next_stop`). `--sim` startet außerdem
+einen simulierten HF-Gurt (`SimulatedHrDevice`, Adresse `SIM-HR-00-01`), dessen HF dem Tempo folgt
+(70 + 9 × km/h mit Trägheit).
 
 ```bash
 myrun-training --sim status

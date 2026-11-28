@@ -8,6 +8,7 @@ import dataclasses
 import json
 import logging
 import math
+import re
 from urllib.parse import quote
 
 from fastapi import APIRouter, File, HTTPException, Request, UploadFile
@@ -16,7 +17,8 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from .. import __version__
 from ..engine import EngineError
 from ..engine.runner import ACTIVE, EngineState
-from ..users import (REFERENCE_KEYS, UserError, UserProfile, format_pace, parse_pace, pace_to_speed_kmh)
+from ..users import (REFERENCE_KEYS, HrSensorSettings, UserError, UserProfile, format_pace, parse_pace,
+                     pace_to_speed_kmh)
 from ..workouts.model import FORMAT, VERSION, Workout, WorkoutError, profile_points, resolve, slugify, summary
 from ..workouts.zwo import MAX_BYTES, import_zwo
 from .state import AppState, limits_dict
@@ -30,6 +32,8 @@ SAFETY_NOTICE = ("Der Not-Stopp-Schlüssel ist die eigentliche Sicherung - in Re
 MAX_JSON_BYTES = 1_000_000
 MAX_DELTA_KMH = 5.0
 MAX_DELTA_PCT = 5.0
+HR_ADDRESS_RE = re.compile(r"^[0-9A-Za-z:_.\-]{1,64}$")
+HR_SCAN_MIN_S, HR_SCAN_MAX_S, HR_SCAN_DEFAULT_S = 3.0, 15.0, 10.0
 
 
 def S(request: Request) -> AppState:
@@ -115,7 +119,8 @@ def user_from_body(data: dict, user_id: str | None = None) -> UserProfile:
 @router.get("/users")
 async def users_list(request: Request):
     return [{"id": u.id, "name": u.name, "ref_paces": {k: format_pace(v) for k, v in u.ref_paces_s_per_km.items()},
-             "max_speed_kmh": u.max_speed_kmh, "max_incline_pct": u.max_incline_pct}
+             "max_speed_kmh": u.max_speed_kmh, "max_incline_pct": u.max_incline_pct,
+             "hr_sensor": {"paired": bool(u.hr_sensor.address), "name": u.hr_sensor.name}}
             for u in S(request).users.list()]
 
 
@@ -152,6 +157,97 @@ async def users_delete(request: Request, user_id: str):
         raise err(409, "Der Nutzer trainiert gerade und kann nicht gelöscht werden")
     st.users.delete(user_id)
     return {"deleted": user_id}
+
+
+# --------------------------------------------------------------------------- Herzfrequenz (nur Anzeige)
+def user_busy(st: AppState, user_id: str) -> bool:
+    return st.engine_busy() and st.engine.user is not None and st.engine.user.id == user_id
+
+
+@router.get("/hr/scan")
+async def hr_scan(request: Request, timeout: float = HR_SCAN_DEFAULT_S):
+    st = S(request)
+    if st.engine_busy():
+        raise err(409, "Während eines Trainings wird nicht nach HF-Gurten gesucht (die Suche könnte die "
+                       "Verbindung zum Laufband stören). Nach dem Training erneut versuchen.")
+    if st.hr_scanning:
+        raise err(409, "Es läuft bereits eine Suche nach HF-Gurten")
+    if not math.isfinite(timeout):
+        raise err(400, "timeout: Zahl erwartet")
+    timeout = min(HR_SCAN_MAX_S, max(HR_SCAN_MIN_S, timeout))
+    st.hr_scanning = True
+    try:
+        rows = await asyncio.wait_for(st.hr.scan(timeout), timeout + 20.0)
+    except (asyncio.TimeoutError, TimeoutError) as e:
+        raise err(504, "Suche nach HF-Gurten nicht rechtzeitig beendet") from e
+    except Exception as e:      # noqa: BLE001
+        log.warning("HF-Scan fehlgeschlagen: %s", e)
+        raise err(503, f"Suche nach HF-Gurten fehlgeschlagen: {e or type(e).__name__}") from e
+    finally:
+        st.hr_scanning = False
+    return rows
+
+
+@router.get("/hr")
+async def hr_get(request: Request):
+    return S(request).hr_status()
+
+
+@router.put("/users/{user_id}/hr_sensor")
+async def user_hr_sensor_put(request: Request, user_id: str):
+    st = S(request)
+    data = await body_json(request)
+    address, name = data.get("address"), data.get("name", "")
+    if not isinstance(address, str) or not HR_ADDRESS_RE.match(address.strip()):
+        raise err(400, "address: Geräteadresse des Gurts erforderlich (nur Buchstaben, Ziffern, : _ . -)")
+    if not isinstance(name, str) or len(name.strip()) > 64 or any(ord(c) < 32 for c in name):
+        raise err(400, "name: Text mit höchstens 64 Zeichen erwartet")
+    u = st.users.get(user_id)
+    if user_busy(st, user_id):
+        raise err(409, "Das Profil kann während des Trainings nicht geändert werden")
+    u.hr_sensor = HrSensorSettings(address.strip(), name.strip())
+    st.users.save(u)
+    if st.hr_user == user_id:
+        await st.hr_start(u)        # neuer Gurt: Monitor umschalten
+    return user_json(u)
+
+
+@router.delete("/users/{user_id}/hr_sensor")
+async def user_hr_sensor_delete(request: Request, user_id: str):
+    st = S(request)
+    u = st.users.get(user_id)
+    if user_busy(st, user_id):
+        raise err(409, "Das Profil kann während des Trainings nicht geändert werden")
+    u.hr_sensor = HrSensorSettings()
+    st.users.save(u)
+    if st.hr_user == user_id:
+        await st.hr_stop()
+    return user_json(u)
+
+
+@router.post("/hr/connect")
+async def hr_connect(request: Request):
+    st = S(request)
+    data = await body_json(request)
+    user_id = data.get("user")
+    if not isinstance(user_id, str):
+        raise err(400, "user (Nutzer-ID) erforderlich")
+    u = st.users.get(user_id)
+    if not u.hr_sensor.address:
+        raise err(409, f"Für „{u.name}“ ist kein HF-Gurt gekoppelt")
+    m = st.hr_monitor
+    same = m is not None and m.running and m.address == u.hr_sensor.address
+    if st.engine_busy() and not same:
+        raise err(409, "Während eines Trainings wird der HF-Gurt nicht neu verbunden")
+    await st.hr_start(u)
+    return st.hr_status()
+
+
+@router.post("/hr/disconnect")
+async def hr_disconnect(request: Request):
+    st = S(request)
+    await st.hr_stop()
+    return st.hr_status()
 
 
 # --------------------------------------------------------------------------- Workouts
@@ -366,6 +462,7 @@ async def training_load(request: Request):
             raise err(409, "Es läuft bereits ein Training - zuerst beenden")
         eng = await st.replace_engine()
         eng.load(workout, user)
+        await st.hr_start(user)     # HF-Gurt des Nutzers verbinden (nur Anzeige; Fehler stören nie)
         try:
             rep = await eng.prepare()
         except EngineError:

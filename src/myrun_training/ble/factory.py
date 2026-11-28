@@ -4,10 +4,13 @@
 from __future__ import annotations
 
 import dataclasses
+from collections.abc import Callable
 
 from ..config import Config
 from ..safety import SafetyGuard
+from .heartrate import HeartRateMonitor, scan_hr_devices
 from .sim_device import SimulatedMyRunDevice, sim_client_factory
+from .sim_hr import SimulatedHrDevice, sim_hr_client_factory, sim_scan_hr_devices
 from .treadmill import MyRunTreadmill
 
 
@@ -32,3 +35,33 @@ def build_treadmill(cfg: Config, guard: SafetyGuard, *, sim: bool = False, time_
     elif byte_delay is not None:
         tcfg.byte_delay = byte_delay
     return MyRunTreadmill(tcfg, guard, client_factory=factory, time_scale=scale), device, scale
+
+
+@dataclasses.dataclass
+class HrBackend:
+    """HF-Gurte: Scan und Monitor-Fabrik (echtes BLE oder Simulator)."""
+    sim_device: SimulatedHrDevice | None
+    time_scale: float
+
+    async def scan(self, timeout: float = 10.0) -> list[dict]:
+        if self.sim_device is not None:
+            return await sim_scan_hr_devices(self.sim_device, timeout)
+        return await scan_hr_devices(timeout)
+
+    def make_monitor(self, address: str, name: str = "") -> HeartRateMonitor:
+        if self.sim_device is not None:
+            return HeartRateMonitor(address, name, client_factory=sim_hr_client_factory(self.sim_device),
+                                    time_scale=self.time_scale, connect_timeout_s=5.0)
+        return HeartRateMonitor(address, name)
+
+    async def close(self) -> None:
+        if self.sim_device is not None:
+            await self.sim_device.close()
+
+
+def build_hr_backend(*, sim: bool = False, time_scale: float = 1.0,
+                     speed_source: Callable[[], float] | None = None) -> HrBackend:
+    """Mit `sim` ein SimulatedHrDevice, dessen HF dem Tempo aus `speed_source` (km/h) folgt."""
+    if not sim:
+        return HrBackend(None, 1.0)
+    return HrBackend(SimulatedHrDevice(speed_source=speed_source, time_scale=time_scale), time_scale)
