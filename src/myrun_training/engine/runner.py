@@ -239,6 +239,9 @@ class TrainingEngine:
         try:
             await self.tm.start()
         except (StartNotAllowed, CommandNotAllowed):
+            if self._state != S.starting:   # STOP kam während START: Ende läuft/ist erfolgt
+                await self._safe_stop()
+                return
             self._t0 = None                 # nichts gesendet: zurück auf bereit
             self._set_state(S.ready)
             raise
@@ -246,6 +249,9 @@ class TrainingEngine:
             self._alarm("start_failed", f"START fehlgeschlagen: {e}", "critical")
             await self._end("aborted", f"START fehlgeschlagen: {e}")
             raise
+        if self._state != S.starting:       # STOP/Ende während START: Band nicht laufen lassen
+            await self._safe_stop()
+            return
         self._loop_task = asyncio.get_running_loop().create_task(self._run_loop())
 
     async def _wait_belt_running(self, timeout_s: float, state: EngineState) -> bool:
@@ -554,11 +560,15 @@ class TrainingEngine:
             except EngineError:
                 raise
             except (StartNotAllowed, CommandNotAllowed, CommandRejected, NotConnected, TimeoutError) as e:
+                if self._state != S.resuming and isinstance(e, StartNotAllowed):
+                    await self._safe_stop()     # STOP kam während START
+                    return
                 if self._state == S.resuming:
                     self._set_state(S.paused)
                 raise EngineError(f"Fortsetzen nicht möglich: {e}") from e
             if self._state != S.resuming:
-                return                  # Ereignis während START: dessen Reaktion (STOP/Abbruch) gilt
+                await self._safe_stop()     # Ereignis/STOP während START: Band sicher gestoppt halten
+                return
             if not await self._wait_belt_running(BELT_UP_TIMEOUT_S, S.resuming):
                 if self._state == S.resuming:
                     await self._safe_stop()

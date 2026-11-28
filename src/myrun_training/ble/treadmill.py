@@ -122,6 +122,7 @@ class MyRunTreadmill:
         self._stale = False
         self._watch_task: asyncio.Task | None = None
         self._fault = False
+        self._stop_seq = 0          # zählt STOP-Anforderungen (Schutz vor Wettlauf START/STOP)
         self.errorlog_at_start: list[tuple[str, str]] | None = None
 
         self.telemetry = Telemetry()
@@ -528,10 +529,12 @@ class MyRunTreadmill:
                 raise CommandNotAllowed(f"Steigung {v:.1f} % außerhalb der Grenzen")
 
     async def _ftms(self, payload: bytes, *, priority: bool = False,
-                    timeout: float = FTMS_TIMEOUT_S) -> int | None:
+                    timeout: float = FTMS_TIMEOUT_S, stop_seq: int | None = None) -> int | None:
         """Schreibt auf den Control Point und wartet auf die Indication 80 <op> <res>.
         Liefert den Ergebniscode (1 = SUCCESS) oder None (kein ACK). priority=True (STOP) wartet
-        höchstens kurz auf die FTMS-Sperre und nie auf den Textkanal."""
+        höchstens kurz auf die FTMS-Sperre und nie auf den Textkanal.
+        stop_seq: Wert von _stop_seq beim Beginn des Befehls; hat sich der Zähler bis unmittelbar vor dem
+        Schreiben geändert (STOP angefordert), wird nichts gesendet."""
         self._check_ftms_policy(payload)
         got = False
         if priority:
@@ -548,6 +551,10 @@ class MyRunTreadmill:
             got = True
         try:
             client = self._require_client()
+            if stop_seq is not None and stop_seq != self._stop_seq:
+                if payload[0] == P.OP_START:
+                    raise StartNotAllowed("STOP während des Starts angefordert – START nicht gesendet")
+                raise CommandNotAllowed("STOP angefordert – Befehl nicht gesendet")
             fut = asyncio.get_running_loop().create_future()
             self._pending.setdefault(payload[0], deque()).append(fut)
             log.debug("FTMS TX %s", payload.hex(" "))
@@ -587,6 +594,7 @@ class MyRunTreadmill:
 
     # ------------------------------------------------------------------ Befehle
     async def start(self) -> None:
+        seq = self._stop_seq
         self._require_command_allowed()
         if self.guard.limits.max_speed_kmh < 1.2:
             raise StartNotAllowed("Anlauftempo des Geräts (ca. 1,2 km/h) liegt über der Tempo-Grenze")
@@ -595,17 +603,23 @@ class MyRunTreadmill:
             raise CommandNotAllowed("Hardwarefehler gemeldet: START nicht möglich")
         if info.state not in P.SAFE_START_STATES:
             raise StartNotAllowed(f"START nur im Zustand QSWaitForStart* möglich (aktuell {info.state})")
-        res = await self._ftms(P.start_payload())
+        res = await self._ftms(P.start_payload(), stop_seq=seq)
+        if seq != self._stop_seq:
+            # STOP kam, nachdem START geschrieben wurde: Band könnte anlaufen -> sofort noch einmal STOP
+            log.warning("STOP während START angefordert: sende STOP erneut")
+            await self.stop()
+            raise StartNotAllowed("STOP während des Starts angefordert – Band erneut gestoppt")
         if res != P.RESULT_SUCCESS:
             raise CommandRejected(f"START abgelehnt ({P.ftms_result_name(res)})", P.OP_START, res)
         self._status_at = None      # Zustand hat sich geändert: nächster Status-Bedarf liest frisch
 
     async def set_speed(self, kmh: float) -> GuardResult:
+        seq = self._stop_seq
         self._require_command_allowed()
         g = self.guard.check_speed(kmh)
         if g.clamped:
             self._emit("limited", g.reason or "Tempo begrenzt")
-        res = await self._ftms(P.speed_payload(g.value))
+        res = await self._ftms(P.speed_payload(g.value), stop_seq=seq)
         if res != P.RESULT_SUCCESS:
             raise CommandRejected(f"Tempo {g.value:.2f} km/h abgelehnt ({P.ftms_result_name(res)})",
                                   P.OP_SET_SPEED, res)
@@ -613,12 +627,13 @@ class MyRunTreadmill:
         return g
 
     async def set_incline(self, pct: float) -> GuardResult:
+        seq = self._stop_seq
         self._require_command_allowed()
         running = await self._belt_running()
         g = self.guard.check_incline(pct, running)
         if g.clamped:
             self._emit("limited", g.reason or "Steigung begrenzt")
-        res = await self._ftms(P.incline_payload(g.value))
+        res = await self._ftms(P.incline_payload(g.value), stop_seq=seq)
         if res != P.RESULT_SUCCESS:
             raise CommandRejected(f"Steigung {g.value:.1f} % abgelehnt ({P.ftms_result_name(res)})",
                                   P.OP_SET_INCLINE, res)
@@ -636,6 +651,7 @@ class MyRunTreadmill:
         """STOP. Zuerst Steigung 0 (wenn gesetzt und Band läuft; Fehler ignoriert), dann 08 01.
         Bei Nicht-SUCCESS einmal Init und STOP erneut. True nur bei SUCCESS.
         Wartet nie auf den Textkanal. Ein Software-STOP ersetzt nie den physischen Stopp."""
+        self._stop_seq += 1         # als Erstes, vor jedem await
         if not self._connected or self._client is None:
             log.error("STOP nicht möglich: keine Verbindung - Band physisch prüfen")
             return False
