@@ -123,3 +123,5 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Einheiten aus Pushing Limits. ZWO, geplante FIT-Läufe und MyRun-JSON sind per Datei importierbar.
   374 Tests und Browserprüfung mit nachgebildeter Kalender-API erfolgreich. Der Abgleich mit einem echten Konto ist offen.
   [Einrichtung](BEDIENUNG.md#trainingskalender-mit-pushing-limits)
+- 28.11.2026: Für TrainingPeaks sind Dateiimport und Kalenderabo über Intervals.icu dokumentiert.
+  Der direkte API-Zugang setzt eine Partnerfreigabe voraus. [TrainingPeaks](TRAININGPEAKS.md)
