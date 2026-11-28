@@ -1,0 +1,45 @@
+# Beispielkonfiguration für myrun_training (SPDX-License-Identifier: EUPL-1.2)
+#
+# Diese Datei NICHT mit echten Daten ins Repository einchecken. Kopieren nach
+#   /etc/myrun_training/config.toml   oder   ~/.config/myrun_training/config.toml
+# bzw. Pfad über $MYRUN_TRAINING_CONFIG / --config angeben.
+
+[treadmill]
+# BLE-Adresse des Laufbands; leer = Suche nach dem Namen.
+address = ""
+# Namensteil für die Suche (Groß-/Kleinschreibung egal).
+name = "MyRun"
+# Pause zwischen den Einzelbytes des Textkanals in Sekunden (laut Protokoll ca. 0,04).
+byte_delay = 0.04
+# Abstand der zyklischen @STATUS#-Abfrage in Sekunden.
+status_interval_s = 2.0
+# Zeitlimit für den ersten Verbindungsaufbau in Sekunden.
+connect_timeout_s = 20
+# Wie lange nach einem Verbindungsverlust wiederverbunden wird (Sekunden).
+reconnect_timeout_s = 30
+
+[limits]
+# Globale Obergrenzen (serverseitig erzwungen).
+max_speed_kmh = 20.0
+max_incline_pct = 12.0
+# Kleinstes Tempo, das gesendet wird (Anlauf des Geräts ca. 0,8 km/h).
+min_speed_kmh = 0.8
+min_incline_pct = 0.0
+# Phase-0-Sperre: Tempo <= phase0_max_speed_kmh, bis der BLE-Abbruchtest ausgewertet ist.
+# Nur nach bewusster Auswertung auf false setzen.
+phase0_lock = true
+phase0_max_speed_kmh = 3.0
+
+[paths]
+# Datenverzeichnis (~ wird expandiert).
+data_dir = "~/.local/share/myrun_training"
+# Workout-Bibliothek; leer = <data_dir>/workouts
+workouts_dir = ""
+
+[web]
+host = "0.0.0.0"
+port = 8080
+
+[simulator]
+# Zeitraffer des Simulators (1.0 = Echtzeit).
+time_scale = 1.0

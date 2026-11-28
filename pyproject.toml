@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "myrun_training"
+version = "0.1.0"
+description = "Trainingssteuerung für ein Technogym MyRun über BLE (Raspberry Pi)"
+readme = "README.md"
+license = { text = "EUPL-1.2" }
+requires-python = ">=3.11"
+dependencies = ["bleak>=0.22"]
+
+[project.optional-dependencies]
+dev = ["pytest", "pytest-asyncio"]
+
+[project.scripts]
+myrun-training = "myrun_training.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]

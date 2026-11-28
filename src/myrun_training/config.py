@@ -1,0 +1,193 @@
+# SPDX-License-Identifier: EUPL-1.2
+"""Konfiguration (TOML) mit Standardwerten und Plausibilitätsprüfung."""
+
+from __future__ import annotations
+
+import logging
+import math
+import os
+import tomllib
+from dataclasses import dataclass, field, fields
+from pathlib import Path
+
+from .errors import ConfigError
+
+log = logging.getLogger("myrun_training.config")
+
+ENV_VAR = "MYRUN_TRAINING_CONFIG"
+SYSTEM_PATH = Path("/etc/myrun_training/config.toml")
+USER_PATH = Path("~/.config/myrun_training/config.toml")
+
+
+@dataclass
+class TreadmillConfig:
+    address: str = ""
+    name: str = "MyRun"
+    byte_delay: float = 0.04
+    status_interval_s: float = 2.0
+    connect_timeout_s: float = 20
+    reconnect_timeout_s: float = 30
+
+
+@dataclass
+class LimitsConfig:
+    max_speed_kmh: float = 20.0
+    max_incline_pct: float = 12.0
+    min_speed_kmh: float = 0.8
+    min_incline_pct: float = 0.0
+    phase0_lock: bool = True
+    phase0_max_speed_kmh: float = 3.0
+
+
+@dataclass
+class PathsConfig:
+    data_dir: str = "~/.local/share/myrun_training"
+    workouts_dir: str = ""      # leer -> <data_dir>/workouts
+
+
+@dataclass
+class WebConfig:
+    host: str = "0.0.0.0"
+    port: int = 8080
+
+
+@dataclass
+class SimulatorConfig:
+    time_scale: float = 1.0
+
+
+@dataclass
+class Config:
+    treadmill: TreadmillConfig = field(default_factory=TreadmillConfig)
+    limits: LimitsConfig = field(default_factory=LimitsConfig)
+    paths: PathsConfig = field(default_factory=PathsConfig)
+    web: WebConfig = field(default_factory=WebConfig)
+    simulator: SimulatorConfig = field(default_factory=SimulatorConfig)
+    source: Path | None = None      # geladene Datei (None = Standardwerte)
+
+    @property
+    def data_path(self) -> Path:
+        return Path(self.paths.data_dir).expanduser()
+
+    @property
+    def workouts_path(self) -> Path:
+        if self.paths.workouts_dir:
+            return Path(self.paths.workouts_dir).expanduser()
+        return self.data_path / "workouts"
+
+
+_SECTIONS = {
+    "treadmill": TreadmillConfig,
+    "limits": LimitsConfig,
+    "paths": PathsConfig,
+    "web": WebConfig,
+    "simulator": SimulatorConfig,
+}
+
+_NUMBER_TYPES = {"float": float, "int": int}
+
+
+def _convert(section: str, key: str, value, default):
+    """Prüft den Typ eines Werts anhand des Standardwerts und liefert ihn (ggf. int -> float)."""
+    where = f"[{section}] {key}"
+    if isinstance(default, bool):
+        if not isinstance(value, bool):
+            raise ConfigError(f"{where}: erwartet true/false, gefunden {value!r}")
+        return value
+    if isinstance(default, str):
+        if not isinstance(value, str):
+            raise ConfigError(f"{where}: erwartet Text in Anführungszeichen, gefunden {value!r}")
+        return value
+    if isinstance(default, int) and not isinstance(default, bool) and key == "port":
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise ConfigError(f"{where}: erwartet eine ganze Zahl, gefunden {value!r}")
+        return value
+    # Zahlen (float; int ist als float zulässig, bool nicht)
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ConfigError(f"{where}: erwartet eine Zahl, gefunden {value!r}")
+    if not math.isfinite(value):
+        raise ConfigError(f"{where}: Zahl muss endlich sein")
+    return float(value)
+
+
+def _build(section: str, cls, data: dict):
+    obj = cls()
+    known = {f.name for f in fields(cls)}
+    for key, value in data.items():
+        if key not in known:
+            log.warning("Konfiguration: unbekannter Schlüssel [%s] %s wird ignoriert", section, key)
+            continue
+        setattr(obj, key, _convert(section, key, value, getattr(obj, key)))
+    return obj
+
+
+def validate(cfg: Config) -> None:
+    """Plausibilitätsprüfung; wirft ConfigError mit deutscher Meldung."""
+    t, lim, w, s = cfg.treadmill, cfg.limits, cfg.web, cfg.simulator
+
+    def need(cond: bool, msg: str):
+        if not cond:
+            raise ConfigError(msg)
+
+    need(0 <= t.byte_delay <= 1.0, "[treadmill] byte_delay muss zwischen 0 und 1 s liegen")
+    need(0.5 <= t.status_interval_s <= 60, "[treadmill] status_interval_s muss zwischen 0,5 und 60 s liegen")
+    need(t.connect_timeout_s > 0, "[treadmill] connect_timeout_s muss > 0 sein")
+    need(t.reconnect_timeout_s >= 0, "[treadmill] reconnect_timeout_s darf nicht negativ sein")
+    need(0 < lim.max_speed_kmh <= 25, "[limits] max_speed_kmh muss > 0 und höchstens 25 sein")
+    need(0 <= lim.max_incline_pct <= 15, "[limits] max_incline_pct muss zwischen 0 und 15 liegen")
+    need(0 < lim.min_speed_kmh < lim.max_speed_kmh,
+         "[limits] min_speed_kmh muss > 0 und kleiner als max_speed_kmh sein")
+    need(0 <= lim.min_incline_pct <= lim.max_incline_pct,
+         "[limits] min_incline_pct muss zwischen 0 und max_incline_pct liegen")
+    need(lim.min_speed_kmh < lim.phase0_max_speed_kmh <= 25,
+         "[limits] phase0_max_speed_kmh muss größer als min_speed_kmh und höchstens 25 sein")
+    need(0 < w.port < 65536, "[web] port muss zwischen 1 und 65535 liegen")
+    need(0 < s.time_scale <= 1000, "[simulator] time_scale muss > 0 und höchstens 1000 sein")
+
+
+def _candidates(path: str | Path | None) -> list[Path]:
+    if path is not None:
+        return [Path(path).expanduser()]
+    out = []
+    env = os.environ.get(ENV_VAR)
+    if env:
+        out.append(Path(env).expanduser())
+    out += [SYSTEM_PATH, USER_PATH.expanduser()]
+    return out
+
+
+def load_config(path: str | Path | None = None) -> Config:
+    """Lädt die Konfiguration. Reihenfolge: path, $MYRUN_TRAINING_CONFIG, /etc/..., ~/.config/...
+
+    Ein ausdrücklich angegebener Pfad (Argument oder Umgebungsvariable), der nicht existiert,
+    ist ein Fehler. Wird nichts gefunden, gelten die Standardwerte."""
+    explicit = path is not None
+    chosen: Path | None = None
+    for i, cand in enumerate(_candidates(path)):
+        is_explicit = explicit or (i == 0 and os.environ.get(ENV_VAR))
+        if cand.is_file():
+            chosen = cand
+            break
+        if is_explicit:
+            raise ConfigError(f"Konfigurationsdatei nicht gefunden: {cand}")
+    cfg = Config()
+    if chosen is None:
+        validate(cfg)
+        return cfg
+    try:
+        with open(chosen, "rb") as fh:
+            raw = tomllib.load(fh)
+    except tomllib.TOMLDecodeError as e:
+        raise ConfigError(f"Konfigurationsdatei {chosen} ist kein gültiges TOML: {e}") from e
+    except OSError as e:
+        raise ConfigError(f"Konfigurationsdatei {chosen} nicht lesbar: {e}") from e
+    for name, data in raw.items():
+        if name not in _SECTIONS:
+            log.warning("Konfiguration: unbekannter Abschnitt [%s] wird ignoriert", name)
+            continue
+        if not isinstance(data, dict):
+            raise ConfigError(f"[{name}] muss ein Abschnitt (Tabelle) sein")
+        setattr(cfg, name, _build(name, _SECTIONS[name], data))
+    cfg.source = chosen
+    validate(cfg)
+    return cfg

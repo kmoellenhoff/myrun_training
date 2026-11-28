@@ -1,0 +1,103 @@
+# SPDX-License-Identifier: EUPL-1.2
+import logging
+from pathlib import Path
+
+import pytest
+
+from myrun_training import config as C
+from myrun_training.errors import ConfigError
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+@pytest.fixture(autouse=True)
+def isolate(monkeypatch, tmp_path):
+    monkeypatch.delenv(C.ENV_VAR, raising=False)
+    monkeypatch.setattr(C, "SYSTEM_PATH", tmp_path / "nonexistent_etc.toml")
+    monkeypatch.setattr(C, "USER_PATH", tmp_path / "nonexistent_user.toml")
+
+
+def write(tmp_path, text, name="c.toml"):
+    p = tmp_path / name
+    p.write_text(text, encoding="utf-8")
+    return p
+
+
+def test_defaults():
+    cfg = C.load_config()
+    assert cfg.source is None
+    assert cfg.treadmill.address == "" and cfg.treadmill.name == "MyRun" and cfg.treadmill.byte_delay == 0.04
+    assert cfg.limits.max_speed_kmh == 20.0 and cfg.limits.max_incline_pct == 12.0
+    assert cfg.limits.phase0_lock is True and cfg.limits.phase0_max_speed_kmh == 3.0
+    assert cfg.web.port == 8080 and cfg.simulator.time_scale == 1.0
+    assert cfg.workouts_path == cfg.data_path / "workouts"
+    assert "~" not in str(cfg.data_path)
+
+
+def test_load_from_file(tmp_path):
+    p = write(tmp_path, '[treadmill]\naddress = "XX"\nbyte_delay = 0.05\n[limits]\nmax_speed_kmh = 15\n'
+                        'phase0_lock = false\n[paths]\ndata_dir = "~/x"\nworkouts_dir = "/tmp/w"\n[web]\nport = 9000\n')
+    cfg = C.load_config(p)
+    assert cfg.source == p
+    assert cfg.treadmill.address == "XX" and cfg.treadmill.byte_delay == 0.05
+    assert cfg.limits.max_speed_kmh == 15.0 and isinstance(cfg.limits.max_speed_kmh, float)
+    assert cfg.limits.phase0_lock is False
+    assert cfg.web.port == 9000
+    assert cfg.data_path == Path("~/x").expanduser() and cfg.workouts_path == Path("/tmp/w")
+
+
+def test_env_var(tmp_path, monkeypatch):
+    p = write(tmp_path, "[web]\nport = 9123\n")
+    monkeypatch.setenv(C.ENV_VAR, str(p))
+    assert C.load_config().web.port == 9123
+    monkeypatch.setenv(C.ENV_VAR, str(tmp_path / "fehlt.toml"))
+    with pytest.raises(ConfigError, match="nicht gefunden"):
+        C.load_config()
+
+
+def test_search_order_user_file(tmp_path, monkeypatch):
+    p = write(tmp_path, "[web]\nport = 9555\n", "user.toml")
+    monkeypatch.setattr(C, "USER_PATH", p)
+    assert C.load_config().web.port == 9555
+    q = write(tmp_path, "[web]\nport = 9666\n", "explicit.toml")
+    assert C.load_config(q).web.port == 9666           # explizit vor Suchpfad
+
+
+def test_unknown_keys_warn(tmp_path, caplog):
+    p = write(tmp_path, "[treadmill]\nfoo = 1\n[unbekannt]\nx = 2\n")
+    with caplog.at_level(logging.WARNING, logger="myrun_training.config"):
+        cfg = C.load_config(p)
+    assert cfg.treadmill.name == "MyRun"
+    assert "foo" in caplog.text and "unbekannt" in caplog.text
+
+
+@pytest.mark.parametrize("text, fragment", [
+    ('[limits]\nmax_speed_kmh = "schnell"\n', "erwartet eine Zahl"),
+    ('[limits]\nphase0_lock = 1\n', "true/false"),
+    ('[treadmill]\naddress = 5\n', "Text"),
+    ('[web]\nport = 80.5\n', "ganze Zahl"),
+    ('[limits]\nmax_speed_kmh = 30\n', "höchstens 25"),
+    ('[limits]\nmax_incline_pct = 20\n', "max_incline_pct"),
+    ('[limits]\nmin_speed_kmh = 25\nmax_speed_kmh = 20\n', "min_speed_kmh"),
+    ('[limits]\nmin_incline_pct = 13\n', "min_incline_pct"),
+    ('[treadmill]\nbyte_delay = -1\n', "byte_delay"),
+    ('[web]\nport = 0\n', "port"),
+    ('[limits]\nmax_speed_kmh = nan\n', "endlich"),
+    ('[limits\n', "kein gültiges TOML"),
+    ('limits = 3\n', "Abschnitt"),
+])
+def test_errors(tmp_path, text, fragment):
+    with pytest.raises(ConfigError, match=fragment):
+        C.load_config(write(tmp_path, text))
+
+
+def test_example_config_loads_and_has_no_address():
+    cfg = C.load_config(ROOT / "install" / "config.example.toml")
+    assert cfg.treadmill.address == ""
+    assert cfg.limits.phase0_lock is True
+    # alle Schlüssel der Dataclasses stehen in der Beispieldatei
+    import dataclasses
+    text = (ROOT / "install" / "config.example.toml").read_text(encoding="utf-8")
+    for sec in ("treadmill", "limits", "paths", "web", "simulator"):
+        for f in dataclasses.fields(type(getattr(cfg, sec))):
+            assert f.name in text, f"{sec}.{f.name} fehlt in config.example.toml"

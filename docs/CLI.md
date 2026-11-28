@@ -1,0 +1,136 @@
+# Kommandozeile (Phase 1)
+
+`myrun-training` steuert das Laufband über BLE oder – mit `--sim` – einen Simulator ohne Hardware.
+Plan und Architektur: [PLAN.md](PLAN.md). Der Abbruchtest zum Verhalten bei Verbindungsverlust:
+[PHASE0_BLE_ABBRUCHTEST.md](PHASE0_BLE_ABBRUCHTEST.md).
+
+## Sicherheit (bitte zuerst lesen)
+
+- **Der Not-Stopp-Schlüssel ist die eigentliche Sicherung.** Er gehört an den Körper bzw. in Reichweite.
+  Ein Software-STOP ersetzt nie den physischen Stopp; nach jedem STOP das Band **physisch prüfen**.
+- **Phase-0-Sperre:** Solange der BLE-Abbruchtest nicht ausgewertet ist, gilt `phase0_lock = true`:
+  Tempo **höchstens 3,0 km/h**, egal welche anderen Grenzen gelten. Höhere Werte werden auf 3,0 begrenzt
+  und gemeldet. Aufheben nur nach bewusster Auswertung in der Konfiguration.
+- **Grenzen werden serverseitig erzwungen** (Minimum aus globaler Konfiguration, Nutzergrenze und
+  Phase-0-Sperre) – jeder Tempo-/Steigungsbefehl läuft durch den SafetyGuard, zusätzlich vor dem
+  Schreiben auf das Gerät.
+- **Steigung nur bei laufendem Band** (Zustand `QSRunning*` und Ist-Tempo > 0,2 km/h). Beim STOP wird
+  zuerst die Steigung auf 0 % gesetzt, dann gestoppt.
+- Es werden ausschließlich belegte Befehle gesendet (FTMS-Init, `@DISABLE_PACE#`, `@SSIUNITS#`,
+  `@RJSK_EN 1#`, `@LJSK_EN 1#`, FTMS 0x07/0x02/0x03/0x08 sowie die Lesebefehle `@STATUS#`, `@RERRORLOG#`,
+  `@FWVER#`, `@RENC#`, `@DUMPIO#`). Alles andere wird abgelehnt (kein `@SETDATE#`).
+- Meldet das Gerät `QSHardwareFault`, sind START, Tempo und Steigung gesperrt; nur STOP bleibt erlaubt.
+- Erster Test am echten Gerät: nur mit Tempo ≤ 3 km/h und jemandem am Not-Stopp.
+
+## Installation für die Entwicklung
+
+Python ≥ 3.11 (getestet mit 3.13).
+
+```bash
+python3 -m venv .venv
+. .venv/bin/activate
+pip install -e '.[dev]'
+python -m pytest -q          # alle Tests laufen mit dem Simulator, Dauer ca. 12 s
+myrun-training --help
+```
+
+## Konfiguration
+
+TOML-Datei außerhalb des Repos. Suchreihenfolge: `--config`, `$MYRUN_TRAINING_CONFIG`,
+`/etc/myrun_training/config.toml`, `~/.config/myrun_training/config.toml`; ohne Datei gelten die
+Standardwerte. Vorlage: [install/config.example.toml](../install/config.example.toml) (alle Schlüssel,
+ohne echte Adresse). Unbekannte Schlüssel erzeugen eine Warnung, ungültige Werte einen Fehler
+(Rückgabewert 2).
+
+Wichtige Schlüssel: `[treadmill] address` (BLE-Adresse, leer = Suche nach Namensteil `name`),
+`byte_delay` (Standard 0,04 s), `[limits]` (`max_speed_kmh`, `max_incline_pct`, `phase0_lock`, …).
+Die BLE-Adresse des eigenen Geräts gehört in die lokale Konfiguration, nie ins Repo.
+
+## Globale Optionen
+
+| Option | Bedeutung |
+|---|---|
+| `--config DATEI` | Konfigurationsdatei |
+| `--sim` | Simulator statt BLE (kein Adapter, kein Laufband nötig) |
+| `--address ADRESSE` | BLE-Adresse (überschreibt die Konfiguration) |
+| `--time-scale F` | Zeitraffer des Simulators (Standard aus `[simulator] time_scale`) |
+| `--byte-delay S` | Pause zwischen Textkanal-Bytes (Simulator: Standard 0) |
+| `-v`, `-vv` | ausführlichere Logs |
+
+Globale Optionen stehen **vor** dem Unterbefehl.
+
+## Unterbefehle
+
+```bash
+myrun-training scan                         # BLE-Geräte 10 s suchen (Name, Adresse, RSSI)
+myrun-training status                       # verbinden, Firmware, Fehlerspeicher, Zustand; kein START
+myrun-training console                      # interaktive Steuerung
+myrun-training run --speed 2.5 --incline 1 --duration 600
+```
+
+### `console`
+
+Nach dem Verbinden erscheinen Sicherheitshinweis und aktive Grenzen. Befehle:
+
+| Eingabe | Wirkung |
+|---|---|
+| `start` | Band starten (Bestätigung mit `ja`); Anlauf mit ca. 1,2 km/h |
+| `speed 2.5` | Tempo setzen (begrenzt und gemeldet, wenn über der Grenze) |
+| `incline 1.5` | Steigung setzen (nur bei laufendem Band) |
+| `+` / `-` | Tempo ±0,1 km/h |
+| `stop` | STOP (Steigung zuerst auf 0 %) |
+| `status` | Telemetrie: Zustand, Soll-/Ist-Tempo, Steigung, Distanz |
+| `errorlog` | Fehlerspeicher lesen, neue Einträge seit dem Start markieren |
+| Enter (leere Zeile) oder `s` | **STOP sofort** |
+| `quit`, EOF, Strg+C | beenden: STOP, falls das Band laufen könnte, dann trennen |
+
+Ereignisse (Verbindungsverlust, Hardwarefehler) werden sofort ausgegeben.
+
+### `run`
+
+Sicherheitshinweis, Bestätigung mit `ja` (Überspringen nur für Skripte/Tests: `--yes`), START, nach dem
+Anlauf Tempo und Steigung, danach jede Sekunde eine Zeile mit Zustand, Soll/Ist-Tempo, Steigung und
+Distanz. Nach `--duration` Sekunden oder bei Strg+C: STOP und Trennen. Ohne `--duration` läuft der Befehl
+bis Strg+C. Tempo und Steigung werden vor dem Verbinden geprüft; Unzulässiges wird nicht gesendet.
+
+### Rückgabewerte
+
+| Wert | Bedeutung |
+|---|---|
+| 0 | ok |
+| 1 | nicht bestätigt (kein START) |
+| 2 | Argument-, Konfigurations- oder Verbindungsproblem |
+| 3 | interner oder BLE-Fehler |
+| 4 | START nicht erlaubt (Gerät nicht in `QSWaitForStart*`) |
+| 5 | Hardwarefehler gemeldet oder Befehl abgelehnt |
+| 6 | STOP nicht bestätigt bzw. Verbindung nicht wiederhergestellt – Band physisch prüfen |
+| 130 | Abbruch durch Strg+C (nach vorherigem STOP) |
+
+## Simulator
+
+`--sim` ersetzt nur den bleak-Client durch ein simuliertes MyRun (`SimulatedMyRunDevice`); der gesamte
+Code darüber läuft unverändert. Das Gerät antwortet im echten Format auf `@STATUS#`, `@RERRORLOG#`,
+`@FWVER#`, `@RENC#`, `@DUMPIO#` und die Setup-Befehle, quittiert FTMS-Befehle (`80 <op> <ergebnis>`),
+sendet 0x2ACD/0x2ADA-Notifications und kennt den Zustandsautomaten `QSWaitForStartRC` → `QSRunningRC` →
+`QSStoppingRC`. START lässt das Band mit 1,2 km/h anlaufen, Beschleunigung ca. 1 km/h je Sekunde, Steigung
+ca. 0,5 %/s. Einstellbare Fehler (in Tests): Verbindungsabbruch (`inject_disconnect`, `allow_reconnect`),
+Hardwarefehler (`inject_hardware_fault`), abgelehnter STOP (`reject_next_stop`).
+
+```bash
+myrun-training --sim status
+myrun-training --sim run --speed 2.5 --duration 5 --yes
+myrun-training --sim --time-scale 20 console
+```
+
+## Verhalten bei Verbindungsverlust (vorläufig)
+
+Bis zur Auswertung des Phase-0-Tests gilt (siehe [PLAN.md](PLAN.md), Abschnitt 7):
+
+1. Ereignis `connection_lost`, automatische Wiederverbindung bis `reconnect_timeout_s` (Standard 30 s).
+2. Nach der Wiederverbindung: FTMS-Init, Setup, Status. Läuft das Band (Zustand `QSRunning*` oder
+   Ist-Tempo > 0,2 km/h), sendet die Software **STOP** (Ereignisse `reconnected`, `auto_stop`).
+   Es gibt **kein automatisches Weiterlaufen**.
+3. Gelingt die Wiederverbindung nicht, meldet die Software `reconnect_failed`. Dann kann sie nichts mehr
+   am Band ändern: **Not-Stopp-Schlüssel ziehen** bzw. das Band physisch stoppen.
+
+Was das Band bei einem Abbruch selbst tut, klärt der [Phase-0-Test](PHASE0_BLE_ABBRUCHTEST.md).
