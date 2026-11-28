@@ -1,0 +1,333 @@
+# SPDX-License-Identifier: EUPL-1.2
+"""ZWO-Import/-Export (Zwift-Workout-Dateien, Laufvariante). Siehe docs/ZWO.md.
+
+Power wird als Anteil der Referenzgeschwindigkeit gelesen (nicht offiziell belegt, Entscheidung des Nutzers)."""
+
+from __future__ import annotations
+
+import re
+import xml.etree.ElementTree as ET     # nur zum Schreiben; Lesen fremder Dateien über defusedxml
+
+from defusedxml import ElementTree as DET
+from defusedxml.common import DefusedXmlException
+
+from ..users import UserProfile
+from .model import (PACE_PCT_RANGE, Message, Repeat, Segment, Workout, WorkoutError,
+                    slugify)
+
+MAX_BYTES = 1_000_000
+PACE_INDEX = {0: "mile", 1: "5k", 2: "10k", 3: "half", 4: "marathon"}
+PACE_INDEX_REV = {v: k for k, v in PACE_INDEX.items()}
+POWER_MIN, POWER_MAX = PACE_PCT_RANGE[0] / 100.0, PACE_PCT_RANGE[1] / 100.0   # 0,3 .. 2,0
+
+
+class ZwoError(WorkoutError):
+    """ZWO-Datei nicht importierbar bzw. nicht exportierbar."""
+
+
+def _lower(attrs) -> dict[str, str]:
+    return {k.lower(): v for k, v in attrs.items()}
+
+
+class _Ctx:
+    def __init__(self):
+        self.warnings: list[str] = []
+        self.distance_mode = False
+
+    def warn(self, msg: str):
+        if msg not in self.warnings:
+            self.warnings.append(msg)
+
+
+def _float(attrs: dict, key: str, el: str, required: bool = True, default: float | None = None) -> float | None:
+    if key not in attrs:
+        if required:
+            raise ZwoError(f"Element {el}: Attribut {key} fehlt")
+        return default
+    try:
+        v = float(attrs[key].replace(",", "."))
+    except ValueError:
+        raise ZwoError(f"Element {el}: Attribut {key}=„{attrs[key]}“ ist keine Zahl") from None
+    if v != v or v in (float("inf"), float("-inf")):
+        raise ZwoError(f"Element {el}: Attribut {key} ist keine endliche Zahl")
+    return v
+
+
+def _power_pct(v: float, el: str, ctx: _Ctx) -> float:
+    if v < POWER_MIN or v > POWER_MAX:
+        ctx.warn(f"{el}: Power {v:g} außerhalb von {POWER_MIN:g} bis {POWER_MAX:g} - begrenzt")
+        v = min(max(v, POWER_MIN), POWER_MAX)
+    return round(v * 100.0, 4)
+
+
+def _reference(attrs: dict, el: str, ctx: _Ctx) -> str:
+    if "pace" not in attrs:
+        return "10k"
+    try:
+        idx = int(float(attrs["pace"]))
+    except ValueError:
+        idx = -1
+    if idx not in PACE_INDEX:
+        ctx.warn(f"{el}: pace=„{attrs['pace']}“ unbekannt - 10-km-Referenz verwendet")
+        return "10k"
+    return PACE_INDEX[idx]
+
+
+def _messages(node, ctx: _Ctx) -> list[Message]:
+    out = []
+    for child in node:
+        if child.tag.lower() != "textevent":
+            continue
+        a = _lower(child.attrib)
+        try:
+            off = float(a.get("timeoffset", "0"))
+        except ValueError:
+            ctx.warn("textevent mit ungültigem timeoffset übersprungen")
+            continue
+        text = (a.get("message") or "").strip()
+        if not text or off < 0:
+            ctx.warn("textevent ohne Text oder mit negativem timeoffset übersprungen")
+            continue
+        out.append(Message(off, text[:200]))
+    return out
+
+
+def _warn_unknown(node, known: set[str], ctx: _Ctx, el: str):
+    for k in node.attrib:
+        if k.lower() not in known:
+            ctx.warn(f"{el}: unbekanntes Attribut {k} ignoriert")
+    for child in node:
+        if child.tag.lower() != "textevent":
+            ctx.warn(f"{el}: unbekanntes Unterelement {child.tag} ignoriert")
+
+
+def _dur(seg_kw: dict, value: float, ctx: _Ctx) -> None:
+    if ctx.distance_mode:
+        seg_kw["distance_m"] = value
+    else:
+        seg_kw["duration_s"] = value
+
+
+def _import_element(node, ctx: _Ctx) -> Segment | Repeat | None:
+    el = node.tag
+    name = el.lower()
+    a = _lower(node.attrib)
+    ref = _reference(a, el, ctx)
+    msgs = _messages(node, ctx)
+    base = {"reference": ref, "messages": msgs}
+    if name in ("steadystate", "warmup", "cooldown", "ramp", "freeride", "maxeffort"):
+        d = _float(a, "duration", el)
+        if d <= 0:
+            ctx.warn(f"{el}: Duration {d:g} ist nicht positiv - Element übersprungen")
+            return None
+        _dur(base, d, ctx)
+    if name == "steadystate":
+        _warn_unknown(node, {"duration", "power", "pace"}, ctx, el)
+        p = _power_pct(_float(a, "power", el), el, ctx)
+        return Segment(label="Gleichmäßig", speed_mode="pace_pct", pace_pct_start=p, pace_pct_end=p, **base)
+    if name in ("warmup", "cooldown", "ramp"):
+        _warn_unknown(node, {"duration", "powerlow", "powerhigh", "power", "pace"}, ctx, el)
+        if "powerlow" in a or "powerhigh" in a:
+            lo = _float(a, "powerlow", el)
+            hi = _float(a, "powerhigh", el)
+        else:
+            lo = hi = _float(a, "power", el)
+        label = {"warmup": "Einlaufen", "cooldown": "Auslaufen", "ramp": "Rampe"}[name]
+        return Segment(label=label, speed_mode="pace_pct", pace_pct_start=_power_pct(lo, el, ctx),
+                       pace_pct_end=_power_pct(hi, el, ctx), **base)
+    if name in ("freeride", "maxeffort"):
+        _warn_unknown(node, {"duration", "pace", "flatroad", "ftptest"}, ctx, el)
+        ctx.warn(f"{el}: kein Sollwert - Tempo bleibt wie zuvor, bitte manuell steuern")
+        return Segment(label="Frei" if name == "freeride" else "Maximal", speed_mode="hold", **base)
+    if name == "intervalst":
+        _warn_unknown(node, {"repeat", "onduration", "offduration", "onpower", "offpower", "pace",
+                             "poweronlow", "poweronhigh", "powerofflow", "poweroffhigh"}, ctx, el)
+        if any(k in a for k in ("poweronlow", "poweronhigh", "powerofflow", "poweroffhigh")):
+            ctx.warn(f"{el}: PowerOnLow/PowerOnHigh/PowerOffLow/PowerOffHigh werden ignoriert")
+        n = _float(a, "repeat", el)
+        if n != int(n):
+            raise ZwoError(f"Element {el}: Repeat muss ganzzahlig sein")
+        on_d, off_d = _float(a, "onduration", el), _float(a, "offduration", el)
+        if on_d <= 0 or off_d <= 0:
+            raise ZwoError(f"Element {el}: OnDuration/OffDuration müssen positiv sein")
+        on_p = _power_pct(_float(a, "onpower", el), el, ctx)
+        off_p = _power_pct(_float(a, "offpower", el), el, ctx)
+        on_kw: dict = {"reference": ref, "messages": msgs}
+        off_kw: dict = {"reference": ref}
+        _dur(on_kw, on_d, ctx)
+        _dur(off_kw, off_d, ctx)
+        return Repeat(count=int(n), segments=[
+            Segment(label="An", speed_mode="pace_pct", pace_pct_start=on_p, pace_pct_end=on_p, **on_kw),
+            Segment(label="Aus", speed_mode="pace_pct", pace_pct_start=off_p, pace_pct_end=off_p, **off_kw)])
+    ctx.warn(f"Unbekanntes Element {el} übersprungen")
+    return None
+
+
+def import_zwo(data: bytes, filename: str = "", allow_non_run: bool = False) -> tuple[Workout, list[str]]:
+    if isinstance(data, str):
+        data = data.encode("utf-8")
+    if len(data) > MAX_BYTES:
+        raise ZwoError(f"ZWO-Datei zu groß ({len(data)} Bytes, höchstens {MAX_BYTES})")
+    try:
+        root = DET.fromstring(data, forbid_dtd=True, forbid_entities=True, forbid_external=True)
+    except DefusedXmlException as e:
+        raise ZwoError(f"ZWO-Datei abgelehnt (DTD/Entities nicht erlaubt): {e}") from e
+    except ET.ParseError as e:
+        raise ZwoError(f"ZWO-Datei ist kein gültiges XML: {e}") from e
+    ctx = _Ctx()
+    if root.tag.lower() != "workout_file":
+        raise ZwoError(f"Wurzelelement „{root.tag}“ statt workout_file - keine ZWO-Datei")
+    meta: dict[str, str] = {}
+    tags: list[str] = []
+    workout_node = None
+    for child in root:
+        t = child.tag.lower()
+        if t in ("author", "name", "description", "sporttype", "durationtype"):
+            meta[t] = (child.text or "").strip()
+        elif t == "tags":
+            tags += [x.attrib.get("name", "").strip() for x in child if x.tag.lower() == "tag"
+                     and x.attrib.get("name", "").strip()]
+        elif t == "workout":
+            workout_node = child
+        else:
+            ctx.warn(f"Unbekanntes Element {child.tag} übersprungen")
+    sport = meta.get("sporttype", "")
+    if not sport:
+        ctx.warn("sportType fehlt - als Lauf angenommen")
+    elif sport.lower() != "run":
+        if not allow_non_run:
+            raise ZwoError(f"sportType „{sport}\" ist kein Laufworkout (nur „run“ wird importiert)")
+        ctx.warn(f"sportType „{sport}“ ist kein Lauf - trotzdem importiert")
+    if meta.get("durationtype", "time").lower() == "distance":
+        ctx.distance_mode = True
+        ctx.warn("durationType=distance ist nicht belegt - Duration als Meter gelesen")
+    elif meta.get("durationtype", "time").lower() not in ("time", ""):
+        ctx.warn(f"durationType „{meta['durationtype']}“ unbekannt - Zeit in Sekunden angenommen")
+    if workout_node is None:
+        raise ZwoError("Element workout fehlt")
+    blocks = []
+    for node in workout_node:
+        b = _import_element(node, ctx)
+        if b is not None:
+            blocks.append(b)
+    if not blocks:
+        raise ZwoError("Die Datei enthält keine importierbaren Workout-Elemente")
+    stem = re.sub(r"\.zwo$", "", filename.replace("\\", "/").split("/")[-1], flags=re.I)
+    name = meta.get("name") or stem or "Workout"
+    w = Workout(id=slugify(stem or name), name=name, description=meta.get("description", ""),
+                author=meta.get("author", ""), tags=tags, blocks=blocks,
+                source=f"zwo:{filename.replace(chr(92), '/').split('/')[-1]}" if filename else "zwo")
+    try:
+        w.validate()
+    except WorkoutError as e:
+        raise ZwoError(f"Ungültige Werte in der ZWO-Datei - {e}") from e
+    return w, ctx.warnings
+
+
+# --------------------------------------------------------------------------- Export
+def _ref_key(seg: Segment, user: UserProfile) -> str:
+    return seg.reference if seg.reference in user.ref_paces_s_per_km else "10k"
+
+
+def _pct_range(seg: Segment, user: UserProfile | None, what: str) -> tuple[float, float] | None:
+    """Tempo des Segments als Prozent der Referenz (None bei hold)."""
+    if seg.speed_mode == "hold":
+        return None
+    if seg.speed_mode == "pace_pct":
+        return seg.pace_pct_start, seg.pace_pct_end
+    if user is None:
+        raise ZwoError(f"{what}: absolutes Tempo lässt sich ohne Nutzer (Referenzpace) nicht als Power "
+                       f"ausdrücken - bitte einen Nutzer angeben")
+    ref = user.reference_speed_kmh(_ref_key(seg, user))
+    return seg.speed_kmh_start / ref * 100.0, seg.speed_kmh_end / ref * 100.0
+
+
+def _seconds(seg: Segment, user: UserProfile | None, what: str, warns: list[str]) -> int:
+    if seg.duration_s is not None:
+        return max(1, round(seg.duration_s))
+    if user is None:
+        raise ZwoError(f"{what}: Distanz lässt sich ohne Nutzer nicht in Zeit umrechnen - bitte Nutzer angeben")
+    ref = user.reference_speed_kmh(_ref_key(seg, user))
+    pr = _pct_range(seg, user, what)
+    mean = ref if pr is None else ref * (pr[0] + pr[1]) / 200.0
+    warns.append("Distanz in Zeit umgerechnet")
+    return max(1, round(seg.distance_m / (mean / 3.6)))
+
+
+def _p(v: float) -> str:
+    return f"{v / 100.0:.4f}".rstrip("0").rstrip(".")
+
+
+def _add_messages(el: ET.Element, seg: Segment):
+    for m in seg.messages:
+        ET.SubElement(el, "textevent", {"timeoffset": str(round(m.offset_s)), "message": m.text})
+
+
+def export_zwo(workout: Workout, user: UserProfile | None = None) -> tuple[str, list[str]]:
+    warns: list[str] = []
+    root = ET.Element("workout_file")
+    ET.SubElement(root, "author").text = workout.author
+    ET.SubElement(root, "name").text = workout.name
+    ET.SubElement(root, "description").text = workout.description
+    ET.SubElement(root, "sportType").text = "run"
+    ET.SubElement(root, "durationType").text = "time"
+    tags = ET.SubElement(root, "tags")
+    for t in workout.tags:
+        ET.SubElement(tags, "tag", {"name": t})
+    wo = ET.SubElement(root, "workout")
+
+    def pace_attr(seg: Segment) -> dict:
+        return {"pace": str(PACE_INDEX_REV[seg.reference])}
+
+    def emit(seg: Segment, what: str, first: bool, last: bool):
+        dur = _seconds(seg, user, what, warns)
+        pr = _pct_range(seg, user, what)
+        if seg.distance_m is not None and seg.speed_mode == "hold":
+            warns.append(f"{what}: Tempo unbekannt (hold) - Dauer über die Referenzpace geschätzt")
+        if pr is None:
+            warns.append(f"{what}: kein Sollwert (hold) - als FreeRide exportiert")
+            el = ET.SubElement(wo, "FreeRide", {"Duration": str(dur), **pace_attr(seg)})
+        elif abs(pr[0] - pr[1]) < 1e-9:
+            el = ET.SubElement(wo, "SteadyState", {"Duration": str(dur), "Power": _p(pr[0]), **pace_attr(seg)})
+        else:
+            tag = "Ramp"
+            if first and pr[1] > pr[0]:
+                tag = "Warmup"
+            elif last and pr[1] < pr[0]:
+                tag = "Cooldown"
+            el = ET.SubElement(wo, tag, {"Duration": str(dur), "PowerLow": _p(pr[0]), "PowerHigh": _p(pr[1]),
+                                         **pace_attr(seg)})
+        _add_messages(el, seg)
+
+    def constant(seg: Segment, what: str):
+        pr = _pct_range(seg, user, what)
+        return pr is not None and abs(pr[0] - pr[1]) < 1e-9 and not seg.messages
+
+    n = len(workout.blocks)
+    for bi, b in enumerate(workout.blocks, 1):
+        what = f"Block {bi}"
+        if isinstance(b, Repeat):
+            segs = b.segments
+            if (len(segs) == 2 and all(constant(s, what) for s in segs) and segs[0].reference == segs[1].reference):
+                on, off = segs
+                ET.SubElement(wo, "IntervalsT", {
+                    "Repeat": str(b.count), "OnDuration": str(_seconds(on, user, what, warns)),
+                    "OffDuration": str(_seconds(off, user, what, warns)),
+                    "OnPower": _p(_pct_range(on, user, what)[0]), "OffPower": _p(_pct_range(off, user, what)[0]),
+                    **pace_attr(on)})
+            else:
+                for r in range(b.count):
+                    for s in segs:
+                        emit(s, f"{what} (Wdh. {r + 1})", False, False)
+        else:
+            emit(b, what, bi == 1, bi == n)
+    allsegs = [s for b in workout.blocks for s in (b.segments if isinstance(b, Repeat) else [b])]
+    if any(s.incline_pct_start != 0 or s.incline_pct_end != 0 for s in allsegs):
+        warns.append("ZWO kennt keine Steigung - geht verloren")
+    ET.indent(root)
+    xml = ET.tostring(root, encoding="unicode")
+    seen: list[str] = []
+    for w in warns:
+        if w not in seen:
+            seen.append(w)
+    return '<?xml version="1.0" encoding="UTF-8"?>\n' + xml + "\n", seen

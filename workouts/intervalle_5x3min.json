@@ -1,0 +1,26 @@
+{
+  "format": "myrun_training.workout",
+  "version": 1,
+  "id": "intervalle-5x3min",
+  "name": "Intervalle 5×3 min",
+  "description": "5 Wiederholungen: 3 min zügig, 2 min locker; mit Ein- und Auslaufen.",
+  "author": "",
+  "tags": ["intervall"],
+  "source": "editor",
+  "blocks": [
+    {"type": "segment", "label": "Einlaufen", "duration_s": 600, "speed_mode": "pace_pct",
+     "pace_pct_start": 70, "pace_pct_end": 85, "incline_pct_start": 1, "incline_pct_end": 1, "reference": "10k",
+     "messages": []},
+    {"type": "repeat", "count": 5, "segments": [
+      {"type": "segment", "label": "An", "duration_s": 180, "speed_mode": "pace_pct",
+       "pace_pct_start": 105, "pace_pct_end": 105, "incline_pct_start": 1, "incline_pct_end": 1,
+       "reference": "10k", "messages": [{"offset_s": 0, "text": "Zügig"}]},
+      {"type": "segment", "label": "Aus", "duration_s": 120, "speed_mode": "pace_pct",
+       "pace_pct_start": 75, "pace_pct_end": 75, "incline_pct_start": 1, "incline_pct_end": 1,
+       "reference": "10k", "messages": []}
+    ]},
+    {"type": "segment", "label": "Auslaufen", "duration_s": 300, "speed_mode": "pace_pct",
+     "pace_pct_start": 80, "pace_pct_end": 60, "incline_pct_start": 0, "incline_pct_end": 0, "reference": "10k",
+     "messages": []}
+  ]
+}

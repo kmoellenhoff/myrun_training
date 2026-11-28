@@ -1,0 +1,18 @@
+{
+  "format": "myrun_training.workout",
+  "version": 1,
+  "id": "einlaufen-20min",
+  "name": "Einlaufen 20 min",
+  "description": "Lockeres Einlaufen mit leichter Steigung.",
+  "author": "",
+  "tags": ["locker", "einsteiger"],
+  "source": "editor",
+  "blocks": [
+    {"type": "segment", "label": "Aufwärmen", "duration_s": 300, "speed_mode": "pace_pct",
+     "pace_pct_start": 70, "pace_pct_end": 80, "incline_pct_start": 1, "incline_pct_end": 1, "reference": "10k",
+     "messages": [{"offset_s": 0, "text": "Locker beginnen"}]},
+    {"type": "segment", "label": "Locker", "duration_s": 900, "speed_mode": "pace_pct",
+     "pace_pct_start": 80, "pace_pct_end": 80, "incline_pct_start": 1, "incline_pct_end": 1, "reference": "10k",
+     "messages": []}
+  ]
+}

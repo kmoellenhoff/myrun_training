@@ -1,0 +1,21 @@
+{
+  "format": "myrun_training.workout",
+  "version": 1,
+  "id": "distanz-test-3km",
+  "name": "Distanz-Test 3 km",
+  "description": "Distanzbasiertes Workout: 1 km locker, 1 km zügig, 1 km locker (absolute Tempi).",
+  "author": "",
+  "tags": ["distanz", "test"],
+  "source": "editor",
+  "blocks": [
+    {"type": "segment", "label": "Locker 1", "distance_m": 1000, "speed_mode": "absolute",
+     "speed_kmh_start": 8, "speed_kmh_end": 8, "incline_pct_start": 0, "incline_pct_end": 0,
+     "reference": "10k", "messages": []},
+    {"type": "segment", "label": "Zügig", "distance_m": 1000, "speed_mode": "pace_pct",
+     "pace_pct_start": 100, "pace_pct_end": 100, "incline_pct_start": 0, "incline_pct_end": 0,
+     "reference": "10k", "messages": []},
+    {"type": "segment", "label": "Locker 2", "distance_m": 1000, "speed_mode": "absolute",
+     "speed_kmh_start": 8, "speed_kmh_end": 8, "incline_pct_start": 0, "incline_pct_end": 0,
+     "reference": "10k", "messages": []}
+  ]
+}

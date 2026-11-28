@@ -11,7 +11,7 @@ Arbeitsschritt aktualisieren und mit committen.
 |---|---|---|
 | 0 | Plan, BLE-Abbruchtest-Skript + Anleitung | **fertig** – Test am Gerät durch den Nutzer **offen** |
 | 1 | BLE-Kern, SafetyGuard, Konfiguration, GATT-Simulator, CLI | **fertig** (113 Tests grün), am echten Gerät noch nicht getestet |
-| 2a | Workout-Modell, ZWO-Import/-Export, Bibliothek, Nutzerprofile | **in Arbeit** – Auftrag [auftraege/PHASE2A.md](auftraege/PHASE2A.md) |
+| 2a | Workout-Modell, ZWO-Import/-Export, Bibliothek, Nutzerprofile | **in Arbeit** – Auftrag [auftraege/PHASE2A.md](auftraege/PHASE2A.md); Commits mit „WIP“ sind ungeprüfte Zwischenstände |
 | 2b | TrainingEngine, Aufzeichnung, Historie, CLI `train` | offen – Auftrag [auftraege/PHASE2B.md](auftraege/PHASE2B.md) |
 | 3 | Weboberfläche | offen – Gerüst [auftraege/PHASE3_BIS_6.md](auftraege/PHASE3_BIS_6.md) |
 | 4 | HF-Gurt | offen – Gerüst wie oben |

@@ -9,7 +9,7 @@ description = "Trainingssteuerung für ein Technogym MyRun über BLE (Raspberry 
 readme = "README.md"
 license = { text = "EUPL-1.2" }
 requires-python = ">=3.11"
-dependencies = ["bleak>=0.22"]
+dependencies = ["bleak>=0.22", "defusedxml>=0.7"]
 
 [project.optional-dependencies]
 dev = ["pytest", "pytest-asyncio"]

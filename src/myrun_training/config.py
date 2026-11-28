@@ -191,3 +191,8 @@ def load_config(path: str | Path | None = None) -> Config:
     cfg.source = chosen
     validate(cfg)
     return cfg
+
+
+def resolve_paths(cfg: Config) -> dict[str, Path]:
+    """Liefert die aufgelösten Verzeichnisse (data, workouts, users)."""
+    return {"data": cfg.data_path, "workouts": cfg.workouts_path, "users": cfg.data_path / "users"}

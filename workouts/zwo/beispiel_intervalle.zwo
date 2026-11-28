@@ -1,0 +1,17 @@
+<workout_file>
+  <author>Beispiel</author>
+  <name>Beispiel Intervalle</name>
+  <description>Selbst geschriebenes Beispiel: Einlaufen, 6 x (2 min zügig / 1 min locker), Auslaufen.</description>
+  <sportType>run</sportType>
+  <durationType>time</durationType>
+  <tags>
+    <tag name="Intervall"/>
+  </tags>
+  <workout>
+    <Warmup Duration="600" PowerLow="0.7" PowerHigh="0.85" pace="2">
+      <textevent timeoffset="0" message="Locker einlaufen"/>
+    </Warmup>
+    <IntervalsT Repeat="6" OnDuration="120" OffDuration="60" OnPower="1.05" OffPower="0.75" pace="2"/>
+    <Cooldown Duration="300" PowerLow="0.8" PowerHigh="0.6" pace="2"/>
+  </workout>
+</workout_file>

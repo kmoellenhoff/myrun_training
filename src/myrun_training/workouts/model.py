@@ -1,0 +1,319 @@
+# SPDX-License-Identifier: EUPL-1.2
+"""Workout-Modell (eigenes JSON-Format) und Auflösung in konkrete Schritte für einen Nutzer.
+
+Die echten Tempo-/Steigungsgrenzen erzwingt später der SafetyGuard; die Prüfungen hier sind nur
+Plausibilitätsgrenzen des Modells."""
+
+from __future__ import annotations
+
+import math
+import re
+from dataclasses import dataclass, field
+
+from ..errors import MyRunError
+from ..users import REFERENCE_KEYS, REFERENCE_NAMES, SLUG_RE, UserProfile
+
+FORMAT = "myrun_training.workout"
+VERSION = 1
+
+SPEED_MODES = ("pace_pct", "absolute", "hold")
+PACE_PCT_RANGE = (30.0, 200.0)
+SPEED_RANGE = (0.8, 25.0)
+INCLINE_RANGE = (-3.0, 15.0)
+REPEAT_RANGE = (1, 100)
+
+
+class WorkoutError(MyRunError):
+    """Ungültiges Workout."""
+
+
+def slugify(text: str, fallback: str = "workout") -> str:
+    t = text.strip().lower()
+    for a, b in (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("ß", "ss")):
+        t = t.replace(a, b)
+    t = re.sub(r"[^a-z0-9_-]+", "-", t).strip("-_")[:32].strip("-_")
+    return t or fallback
+
+
+@dataclass
+class Message:
+    offset_s: float
+    text: str
+
+
+@dataclass
+class Segment:
+    label: str = ""
+    duration_s: float | None = None
+    distance_m: float | None = None
+    speed_mode: str = "pace_pct"
+    pace_pct_start: float | None = None
+    pace_pct_end: float | None = None
+    speed_kmh_start: float | None = None
+    speed_kmh_end: float | None = None
+    incline_pct_start: float = 0.0
+    incline_pct_end: float = 0.0
+    reference: str = "10k"
+    messages: list[Message] = field(default_factory=list)
+
+    def validate(self, where: str = "Segment") -> None:
+        def bad(msg: str):
+            raise WorkoutError(f"{where}: {msg}")
+
+        def num(v, name, lo=None, hi=None, unit=""):
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+                bad(f"{name} muss eine Zahl sein")
+            if lo is not None and not lo <= v <= hi:
+                bad(f"{name} ({v:g}) muss zwischen {lo:g} und {hi:g}{unit} liegen")
+
+        if not isinstance(self.label, str):
+            bad("label muss Text sein")
+        if (self.duration_s is None) == (self.distance_m is None):
+            bad("duration_s oder distance_m angeben (genau eines von beiden)")
+        if self.duration_s is not None:
+            num(self.duration_s, "duration_s")
+            if self.duration_s <= 0:
+                bad("duration_s muss größer als 0 sein")
+        if self.distance_m is not None:
+            num(self.distance_m, "distance_m")
+            if self.distance_m <= 0:
+                bad("distance_m muss größer als 0 sein")
+        if self.speed_mode not in SPEED_MODES:
+            bad(f"speed_mode „{self.speed_mode}“ unbekannt (erlaubt: {', '.join(SPEED_MODES)})")
+        if self.speed_mode == "pace_pct":
+            if self.pace_pct_start is None:
+                bad("pace_pct_start fehlt")
+            if self.pace_pct_end is None:
+                self.pace_pct_end = self.pace_pct_start
+            num(self.pace_pct_start, "pace_pct_start", *PACE_PCT_RANGE, unit=" %")
+            num(self.pace_pct_end, "pace_pct_end", *PACE_PCT_RANGE, unit=" %")
+        elif self.speed_mode == "absolute":
+            if self.speed_kmh_start is None:
+                bad("speed_kmh_start fehlt")
+            if self.speed_kmh_end is None:
+                self.speed_kmh_end = self.speed_kmh_start
+            num(self.speed_kmh_start, "speed_kmh_start", *SPEED_RANGE, unit=" km/h")
+            num(self.speed_kmh_end, "speed_kmh_end", *SPEED_RANGE, unit=" km/h")
+        num(self.incline_pct_start, "incline_pct_start", *INCLINE_RANGE, unit=" %")
+        num(self.incline_pct_end, "incline_pct_end", *INCLINE_RANGE, unit=" %")
+        if self.reference not in REFERENCE_KEYS:
+            bad(f"reference „{self.reference}“ unbekannt (erlaubt: {', '.join(REFERENCE_KEYS)})")
+        for i, m in enumerate(self.messages, 1):
+            if isinstance(m.offset_s, bool) or not isinstance(m.offset_s, (int, float)) or m.offset_s < 0:
+                bad(f"Meldung {i}: offset_s muss eine Zahl >= 0 sein")
+            if not isinstance(m.text, str) or not m.text.strip() or len(m.text) > 200:
+                bad(f"Meldung {i}: text muss ein nichtleerer Text (höchstens 200 Zeichen) sein")
+
+    def to_dict(self) -> dict:
+        d: dict = {"type": "segment", "label": self.label}
+        if self.duration_s is not None:
+            d["duration_s"] = self.duration_s
+        if self.distance_m is not None:
+            d["distance_m"] = self.distance_m
+        d["speed_mode"] = self.speed_mode
+        if self.speed_mode == "pace_pct":
+            d["pace_pct_start"], d["pace_pct_end"] = self.pace_pct_start, self.pace_pct_end
+        elif self.speed_mode == "absolute":
+            d["speed_kmh_start"], d["speed_kmh_end"] = self.speed_kmh_start, self.speed_kmh_end
+        d["incline_pct_start"], d["incline_pct_end"] = self.incline_pct_start, self.incline_pct_end
+        d["reference"] = self.reference
+        d["messages"] = [{"offset_s": m.offset_s, "text": m.text} for m in self.messages]
+        return d
+
+    @classmethod
+    def from_dict(cls, d: dict, where: str = "Segment") -> "Segment":
+        if not isinstance(d, dict):
+            raise WorkoutError(f"{where}: Objekt erwartet")
+        msgs = []
+        raw = d.get("messages") or []
+        if not isinstance(raw, list):
+            raise WorkoutError(f"{where}: messages muss eine Liste sein")
+        for i, m in enumerate(raw, 1):
+            if not isinstance(m, dict):
+                raise WorkoutError(f"{where}: Meldung {i} muss ein Objekt sein")
+            msgs.append(Message(m.get("offset_s", 0), m.get("text", "")))
+        inc_s = d.get("incline_pct_start", 0.0)
+        seg = cls(label=d.get("label", ""), duration_s=d.get("duration_s"), distance_m=d.get("distance_m"),
+                  speed_mode=d.get("speed_mode", "pace_pct"),
+                  pace_pct_start=d.get("pace_pct_start"), pace_pct_end=d.get("pace_pct_end"),
+                  speed_kmh_start=d.get("speed_kmh_start"), speed_kmh_end=d.get("speed_kmh_end"),
+                  incline_pct_start=inc_s, incline_pct_end=d.get("incline_pct_end", inc_s),
+                  reference=d.get("reference", "10k"), messages=msgs)
+        seg.validate(where)
+        return seg
+
+
+@dataclass
+class Repeat:
+    count: int
+    segments: list[Segment] = field(default_factory=list)
+
+    def validate(self, where: str = "Wiederholung") -> None:
+        if isinstance(self.count, bool) or not isinstance(self.count, int) or \
+                not REPEAT_RANGE[0] <= self.count <= REPEAT_RANGE[1]:
+            raise WorkoutError(f"{where}: count muss eine ganze Zahl zwischen 1 und 100 sein")
+        if not self.segments:
+            raise WorkoutError(f"{where}: mindestens ein Segment erforderlich")
+        for j, s in enumerate(self.segments, 1):
+            s.validate(f"{where}, Segment {j}")
+
+    def to_dict(self) -> dict:
+        return {"type": "repeat", "count": self.count, "segments": [s.to_dict() for s in self.segments]}
+
+
+Block = Segment | Repeat
+
+
+@dataclass
+class Workout:
+    id: str
+    name: str
+    description: str = ""
+    author: str = ""
+    tags: list[str] = field(default_factory=list)
+    blocks: list[Block] = field(default_factory=list)
+    source: str = "editor"
+
+    def validate(self) -> None:
+        if not isinstance(self.id, str) or not SLUG_RE.match(self.id):
+            raise WorkoutError("Workout-ID: 1 bis 32 Zeichen aus a-z, 0-9, _ und - erlaubt")
+        if not isinstance(self.name, str) or not self.name.strip():
+            raise WorkoutError("Name darf nicht leer sein")
+        if not isinstance(self.tags, list) or not all(isinstance(t, str) for t in self.tags):
+            raise WorkoutError("tags muss eine Liste von Texten sein")
+        if not self.blocks:
+            raise WorkoutError("Das Workout enthält keine Blöcke")
+        for i, b in enumerate(self.blocks, 1):
+            if isinstance(b, Repeat):
+                b.validate(f"Block {i}")
+            else:
+                b.validate(f"Block {i}")
+
+    def to_dict(self) -> dict:
+        return {"format": FORMAT, "version": VERSION, "id": self.id, "name": self.name,
+                "description": self.description, "author": self.author, "tags": list(self.tags),
+                "source": self.source, "blocks": [b.to_dict() for b in self.blocks]}
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "Workout":
+        if not isinstance(d, dict):
+            raise WorkoutError("Workout muss ein JSON-Objekt sein")
+        if d.get("format") != FORMAT:
+            raise WorkoutError(f"Kein Workout-Format (erwartet \"format\": \"{FORMAT}\")")
+        if d.get("version") != VERSION:
+            raise WorkoutError(f"Workout-Version {d.get('version')!r} nicht unterstützt (erwartet {VERSION})")
+        raw_blocks = d.get("blocks")
+        if not isinstance(raw_blocks, list) or not raw_blocks:
+            raise WorkoutError("blocks muss eine nichtleere Liste sein")
+        blocks: list[Block] = []
+        for i, b in enumerate(raw_blocks, 1):
+            where = f"Block {i}"
+            if not isinstance(b, dict):
+                raise WorkoutError(f"{where}: Objekt erwartet")
+            kind = b.get("type") or ("repeat" if "segments" in b else "segment")
+            if kind == "repeat":
+                segs_raw = b.get("segments")
+                if not isinstance(segs_raw, list):
+                    raise WorkoutError(f"{where}: segments muss eine Liste sein")
+                segs = []
+                for j, s in enumerate(segs_raw, 1):
+                    if isinstance(s, dict) and (s.get("type") == "repeat" or "segments" in s):
+                        raise WorkoutError(f"{where}, Segment {j}: verschachtelte Wiederholungen sind nicht erlaubt")
+                    segs.append(Segment.from_dict(s, f"{where}, Segment {j}"))
+                rep = Repeat(count=b.get("count", 1), segments=segs)
+                rep.validate(where)
+                blocks.append(rep)
+            elif kind == "segment":
+                blocks.append(Segment.from_dict(b, where))
+            else:
+                raise WorkoutError(f"{where}: unbekannter Typ „{kind}“")
+        w = cls(id=d.get("id", ""), name=d.get("name", ""), description=str(d.get("description", "")),
+                author=str(d.get("author", "")), tags=d.get("tags") or [], blocks=blocks,
+                source=str(d.get("source", "editor")))
+        w.validate()
+        return w
+
+
+# --------------------------------------------------------------------------- Auflösung
+@dataclass
+class ResolvedStep:
+    index: int
+    label: str
+    block_index: int
+    repeat_index: int | None
+    repeat_count: int | None
+    duration_s: float | None
+    distance_m: float | None
+    speed_start_kmh: float | None
+    speed_end_kmh: float | None
+    incline_start_pct: float
+    incline_end_pct: float
+    messages: list[Message]
+    est_duration_s: float
+    est_distance_m: float | None
+    reference: str = "10k"
+    notes: list[str] = field(default_factory=list)
+
+
+def resolve(workout: Workout, user: UserProfile, use_reference_keys: bool = False) -> list[ResolvedStep]:
+    """Rollt Wiederholungen aus und rechnet Tempi für den Nutzer in km/h um."""
+    steps: list[ResolvedStep] = []
+
+    def one(seg: Segment, block_i: int, rep_i: int | None, rep_n: int | None) -> None:
+        notes: list[str] = []
+        key = seg.reference if use_reference_keys else "10k"
+        if key not in user.ref_paces_s_per_km:
+            notes.append(f"Referenz {REFERENCE_NAMES[key]} fehlt im Profil - 10-km-Pace verwendet")
+            key = "10k"
+        ref = user.reference_speed_kmh(key)
+        if seg.speed_mode == "pace_pct":
+            s0, s1 = ref * seg.pace_pct_start / 100.0, ref * seg.pace_pct_end / 100.0
+        elif seg.speed_mode == "absolute":
+            s0, s1 = seg.speed_kmh_start, seg.speed_kmh_end
+        else:
+            s0 = s1 = None
+        mean = (s0 + s1) / 2.0 if s0 is not None else ref
+        if seg.duration_s is not None:
+            est_t = seg.duration_s
+            est_d = mean * seg.duration_s / 3.6 if s0 is not None else None
+        else:
+            est_d = seg.distance_m
+            est_t = seg.distance_m / (mean / 3.6)
+        steps.append(ResolvedStep(
+            index=len(steps) + 1, label=seg.label, block_index=block_i, repeat_index=rep_i, repeat_count=rep_n,
+            duration_s=seg.duration_s, distance_m=seg.distance_m, speed_start_kmh=s0, speed_end_kmh=s1,
+            incline_start_pct=seg.incline_pct_start, incline_end_pct=seg.incline_pct_end,
+            messages=list(seg.messages), est_duration_s=est_t, est_distance_m=est_d, reference=key,
+            notes=notes))
+
+    for bi, b in enumerate(workout.blocks, 1):
+        if isinstance(b, Repeat):
+            for r in range(1, b.count + 1):
+                for s in b.segments:
+                    one(s, bi, r, b.count)
+        else:
+            one(b, bi, None, None)
+    return steps
+
+
+def summary(steps: list[ResolvedStep]) -> dict:
+    speeds = [v for s in steps for v in (s.speed_start_kmh, s.speed_end_kmh) if v is not None]
+    inclines = [v for s in steps for v in (s.incline_start_pct, s.incline_end_pct)]
+    return {"total_est_duration_s": sum(s.est_duration_s for s in steps),
+            "total_est_distance_m": sum(s.est_distance_m or 0.0 for s in steps),
+            "max_speed_kmh": max(speeds) if speeds else None,
+            "max_incline_pct": max(inclines) if inclines else None}
+
+
+def profile_points(steps: list[ResolvedStep]) -> list[tuple]:
+    """(t_start, t_end, speed_start, speed_end, incline_start, incline_end) je Schritt.
+
+    Bei hold-Segmenten bleibt das zuletzt bekannte Tempo (None, falls noch keines bekannt)."""
+    pts, t, last = [], 0.0, None
+    for s in steps:
+        s0 = s.speed_start_kmh if s.speed_start_kmh is not None else last
+        s1 = s.speed_end_kmh if s.speed_end_kmh is not None else s0
+        pts.append((t, t + s.est_duration_s, s0, s1, s.incline_start_pct, s.incline_end_pct))
+        t += s.est_duration_s
+        last = s1
+    return pts
