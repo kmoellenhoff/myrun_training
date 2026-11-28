@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: EUPL-1.2
 # Gemeinsame Hilfen für install.sh, update.sh und uninstall.sh (wird mit `source` geladen).
+# Die aufrufenden Skripte verwenden die hier definierten Variablen.
+# shellcheck disable=SC2034
 
 APP=myrun_training
 SERVICE=myrun-training.service

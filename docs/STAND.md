@@ -50,9 +50,11 @@ Plan und Architektur: [PLAN.md](PLAN.md). Entscheidungen des Nutzers: PLAN.md Ab
 
 ## Entwicklung
 
+Die vollständige Testsuite benötigt Python 3.12 oder neuer und das Extra `garmin`.
+
 ```bash
-python3 -m venv .venv && . .venv/bin/activate
-pip install -e '.[dev]'
+python3.12 -m venv .venv && . .venv/bin/activate
+pip install -e '.[dev,garmin]'
 python -m pytest -q
 myrun-training --sim status
 myrun-training --sim run --speed 2.5 --duration 10 --yes
@@ -68,8 +70,7 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
    mit aktivem WLAN (kein START; Anleitung docs/HF.md), Ergebnis-Dateien weitergeben.
 6. Garmin mit echtem Konto testen (Anmeldung + MFA, Upload, Darstellung in Garmin Connect, Token-Laufzeit).
 7. Installation auf dem Pi 5 testen (`sudo install/install.sh`), dabei prüfen: BlueZ-Zugriff trotz Härtung der
-   systemd-Unit, Watchdog, Dienststart bei laufendem Band → STOP. `shellcheck -x -s bash install/*.sh` ausführen
-   (hier nicht installiert).
+   systemd-Unit, Watchdog, Dienststart bei laufendem Band → STOP.
 8. Kleinigkeit: Tempo-Schritt in der Weboberfläche ±0,2 km/h, in der CLI ±0,1 km/h – ggf. vereinheitlichen.
    Hinweis zu 6: `fit-file-faker` 2.3.0 pinnt `openpyxl==2.5.12` und `bitstruct==8.11.1`.
 4. Von der Engine festgelegt, ggf. anpassen: 3 abgelehnte Befehle in Folge → Abbruch mit STOP;
@@ -103,3 +104,5 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
 - 28.11.2026: Phase 6b fertig. `phase0_max_speed_kmh` auf höchstens 3,0 begrenzt (Sperre nur mit `phase0_lock = false`
   aufhebbar); klarere Meldung bei unlesbarer Konfiguration (CLI auf dem Pi mit sudo). **Alle Phasen 0–6 umgesetzt;
   nächster Schritt: Tests am echten Gerät durch den Nutzer (offene Punkte oben).**
+- 28.11.2026: ShellCheck-Befunde in den Installationsskripten behoben. Alle 370 Tests grün,
+  einschließlich ShellCheck 0.11.0 und der Trockenläufe. START und STOP im Simulator geprüft.

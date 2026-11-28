@@ -25,7 +25,13 @@ while [ $# -gt 0 ]; do
 done
 
 require_root "$@"
-[ -x "$APP_DIR/venv/bin/python" ] || { [ "$DRY_RUN" -eq 1 ] && warn "keine Installation in ${APP_DIR} gefunden" || die "keine Installation in ${APP_DIR} gefunden – zuerst install.sh ausführen"; }
+if [ ! -x "$APP_DIR/venv/bin/python" ]; then
+    if [ "$DRY_RUN" -eq 1 ]; then
+        warn "keine Installation in ${APP_DIR} gefunden"
+    else
+        die "keine Installation in ${APP_DIR} gefunden – zuerst install.sh ausführen"
+    fi
+fi
 
 # ------------------------------------------------------------------ Training aktiv?
 port=$(configured_port)

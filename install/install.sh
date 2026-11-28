@@ -61,7 +61,13 @@ platform_ok=1
 if [ "$platform_ok" -eq 0 ]; then
     confirm "Trotzdem fortfahren?" || die "abgebrochen"
 fi
-command -v systemctl > /dev/null 2>&1 || { [ "$DRY_RUN" -eq 1 ] && warn "systemctl nicht gefunden" || die "systemd (systemctl) nicht gefunden"; }
+if ! command -v systemctl > /dev/null 2>&1; then
+    if [ "$DRY_RUN" -eq 1 ]; then
+        warn "systemctl nicht gefunden"
+    else
+        die "systemd (systemctl) nicht gefunden"
+    fi
+fi
 
 # ------------------------------------------------------------------ 2. Pakete
 info "== 2. Systempakete (bluez, curl, ca-certificates, python3-venv)"
