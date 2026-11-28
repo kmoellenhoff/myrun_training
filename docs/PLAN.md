@@ -1,6 +1,6 @@
 # Plan: myrun_training
 
-Stand: 28.11.2026, Entwurf zur Freigabe. Grundlage: BLE-Wissen aus
+Stand: 28.11.2026, vom Nutzer freigegeben (Entscheidungen in Abschnitt 7). Grundlage: BLE-Wissen aus
 [myrun_diagnostics](https://github.com/kmoellenhoff/myrun_diagnostics) (`docs/BLE_PROTOKOLL.md`,
 `docs/SKRIPTE.md`, `myrun_fast_monitor.py`).
 
@@ -44,9 +44,12 @@ Wesentliche Entscheidungen:
   Steigung nur bei laufendem Band (Zustand `QSRunning*` und `MeasSpeed` > 0). Beim Ende/Abbruch erst
   Steigung 0 %, dann STOP (wie im Fast-Monitor). Werte außerhalb werden abgelehnt bzw. auf die Grenze
   begrenzt und im Log/UI gemeldet.
-- **Simulator** mit derselben Schnittstelle wie das echte Laufband (Zustandsautomat
-  `QSWaitForStartRC → QSRunningRC → QSStoppingRC`, Anlauf mit 1,2 km/h, endliche Beschleunigung,
-  einstellbare Fehler: Verbindungsabbruch, `QSHardwareFault`, abgelehnter STOP). Alle Tests laufen damit.
+- **Simulator auf GATT-Ebene:** Ein simuliertes MyRun-Gerät (`SimulatedMyRunDevice`) ersetzt nur den
+  bleak-Client und beantwortet Textbefehle (`@STATUS#` im echten Antwortformat …), FTMS-Control-Point-
+  Befehle (Indication `80 op res`) und sendet 0x2ACD/0x2ADA-Notifications. Damit läuft im Simulator
+  **derselbe Code** wie am echten Laufband. Zustandsautomat `QSWaitForStartRC → QSRunningRC →
+  QSStoppingRC`, Anlauf mit 1,2 km/h, endliche Beschleunigung, Zeitraffer für Tests, einstellbare Fehler
+  (Verbindungsabbruch, `QSHardwareFault`, abgelehnter STOP, Fehlerspeicher-Eintrag).
 - **Frontend ohne Build-Schritt:** statisches HTML/CSS/JS, vanilla JS (ES-Module), Diagramme mit
   [uPlot](https://github.com/leeoniya/uPlot) (MIT, klein), lokal im Repo abgelegt (Pi und Browser brauchen
   kein Internet). Große Ziffern, dunkles Thema, Hoch-/Querformat.
@@ -70,7 +73,7 @@ myrun_training/
 │   │   ├── protocol.py         UUIDs, FTMS-Init, Frame-Parser, Payloads, STATUS/0x2ACD-Parser
 │   │   ├── treadmill.py        abstrakte Schnittstelle + Telemetrie-Datentyp
 │   │   ├── myrun.py            bleak-Implementierung, Warteschlangen, Wiederverbindung
-│   │   ├── simulator.py        SimulatedTreadmill
+│   │   ├── sim_device.py       SimulatedMyRunDevice (Ersatz für den bleak-Client)
 │   │   └── heartrate.py        HF-Gurt / Uhr (0x180D, 0x2A37)              (Phase 4)
 │   ├── workouts/
 │   │   ├── model.py            Workout, Segment (Dauer|Distanz, Tempo %|absolut, Steigung, Rampe, Wiederholung)
@@ -154,3 +157,14 @@ Ob `Power` linear zur Geschwindigkeit oder zur Pace-Zeit gilt, ist nicht belegt;
 
 Jede Phase endet mit Tests, kurzem Bericht, Commit und Push. Ausführung durch Agenten (höchstens
 sonnet/medium), Prüfung durch Claude.
+
+## 7. Entscheidungen (28.11.2026)
+
+| Frage | Entscheidung |
+|---|---|
+| Zugriffsschutz Weboberfläche | vorerst offen (kein Schutz); später ggf. PIN. Hinweis in der Doku: nur im vertrauenswürdigen Heimnetz betreiben |
+| Pace-Prozent | Anteil der **Geschwindigkeit** (110 % = 10 % schneller als die Referenzgeschwindigkeit), passend zu ZWO `Power` |
+| Branch | Entwicklung auf `main` |
+| Python | Installationsskript legt die venv mit Python 3.12 über `uv` an; Code bleibt 3.11-kompatibel, soweit Abhängigkeiten es zulassen |
+| Hardware | Raspberry Pi 5 (vermutlich, eingebauter Adapter), einfacher BLE-Brustgurt (Modell folgt) |
+| Verbindungsverlust | vorläufig: Wiederverbindung, dann STOP, kein automatisches Weiterlaufen – endgültig nach Phase-0-Auswertung |
