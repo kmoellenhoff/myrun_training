@@ -92,8 +92,6 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
    Rückgabewerte `train` 0/5/6/130 (docs/CLI.md).
 7. Kleinigkeit: Tempo-Schritt in der Weboberfläche ±0,2 km/h, in der CLI ±0,1 km/h – ggf. vereinheitlichen.
    Hinweis zu Garmin: `fit-file-faker` 2.3.0 pinnt `openpyxl==2.5.12` und `bitstruct==8.11.1`.
-8. GitHub: Standard-Branch auf `main` umstellen (Settings → Branches), alter Branch
-   `ccr-4376a6b9-9wvo4q` kann danach gelöscht werden.
 9. Kalender mit echten Konten prüfen. Einen Pushing-Limits-Lauf mit FIT über Intervals.icu abrufen und die
    Vorschau prüfen. Bei TrainingPeaks Premium die Terminanzeige nach dem Kalenderabo in Intervals.icu und den
    direkten FIT-Dateiimport prüfen. [Bedienung](BEDIENUNG.md#trainingskalender-mit-pushing-limits) ·
@@ -141,3 +139,4 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
 - 28.11.2026: Demo über GitHub Codespaces (`.devcontainer/`, startet nur den Simulator, Phase-0-Sperre bleibt aktiv) und
   lokal (README „Demo ausprobieren“). Neu: `[web] allowed_origins` / `serve --allow-origin` (nur exakte Origins,
   Standard leer). 382 Tests grün. Im echten Codespace noch ungetestet.
+- 28.11.2026: Standard-Branch ist `main`; alter Branch `ccr-4376a6b9-9wvo4q` entfernt.
