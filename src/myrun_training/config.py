@@ -27,6 +27,7 @@ class TreadmillConfig:
     status_interval_s: float = 2.0
     connect_timeout_s: float = 20
     reconnect_timeout_s: float = 30
+    connect_on_start: bool = True   # beim Dienststart Band verbinden und sicheren Zustand herstellen
 
 
 @dataclass

@@ -14,7 +14,14 @@ myrun-training --sim --time-scale 30 serve      # Simulator im Zeitraffer
 myrun-training serve --host 0.0.0.0 --port 8080 # echtes Laufband (Standard aus [web] der Konfiguration)
 ```
 
-Beispiel-Workouts werden beim Start in eine leere Bibliothek kopiert. Ctrl+C beendet den Server sauber:
+Beispiel-Workouts (Paketdaten) werden beim Start in eine leere Bibliothek kopiert.
+
+**Sicherer Zustand beim Start** (`[treadmill] connect_on_start = true`, Standard): im Hintergrund wird das Band
+verbunden, initialisiert und `@STATUS#` gelesen; läuft es, folgt STOP (nie START). Der Webserver wartet nicht
+darauf. Ergebnis als Dienst-Alarm in `alarms` jedes Snapshots (REST und WebSocket): `restart_band_stopped`,
+`restart_stop_failed`, `no_connection_on_start` (Verbindungsversuche alle 5 s weiter). Details:
+[INSTALLATION.md](INSTALLATION.md). Für Tests: `serve --sim --sim-running` (Band läuft beim Start).
+Mit systemd (`$NOTIFY_SOCKET`) sendet der Dienst `READY=1` und alle 10 s `WATCHDOG=1`. Ctrl+C beendet den Server sauber:
 Ein laufendes Training wird mit STOP beendet und in der Historie gespeichert, danach wird getrennt (ohne
 Verbindung: bis zu `reconnect_timeout_s` auf Wiederverbindung warten, dann STOP; sonst Warnung im Log).
 

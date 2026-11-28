@@ -1085,7 +1085,11 @@ def cmd_serve(args, cfg: Config) -> int:
     from .web.app import create_app
     host = args.host or cfg.web.host
     port = args.port if args.port is not None else cfg.web.port
-    app = create_app(cfg, sim=args.sim, time_scale=args.time_scale)
+    if getattr(args, "sim_running", False) and not args.sim:
+        out("Fehler: --sim-running nur zusammen mit --sim")
+        return RC_ARGS
+    app = create_app(cfg, sim=args.sim, time_scale=args.time_scale,
+                     sim_running=bool(getattr(args, "sim_running", False)))
     out(f"Weboberfläche auf http://{host}:{port}/ ({'Simulator' if args.sim else 'echtes Laufband'})")
     out("ACHTUNG: kein Zugriffsschutz - nur im vertrauenswürdigen Heimnetz betreiben. "
         "Der Not-Stopp-Schlüssel ist die eigentliche Sicherung.")
@@ -1259,6 +1263,8 @@ def build_parser() -> argparse.ArgumentParser:
                     help="simuliertes Laufband (wie die globale Option --sim)")
     sv.add_argument("--time-scale", type=float, default=argparse.SUPPRESS,
                     help="Zeitraffer des Simulators (wie die globale Option)")
+    sv.add_argument("--sim-running", action="store_true",
+                    help="nur mit --sim: das simulierte Band läuft beim Start (Test des sicheren Zustands)")
     hi = sub.add_parser("history", help="Historie (list, show)")
     hsub = hi.add_subparsers(dest="action", required=True)
     hl = hsub.add_parser("list", help="Trainings eines Nutzers auflisten (neueste zuerst)")

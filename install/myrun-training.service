@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: EUPL-1.2
+[Unit]
+Description=myrun_training - Trainingssteuerung für das Technogym MyRun (Weboberfläche)
+Documentation=https://github.com/kmoellenhoff/myrun_training
+After=bluetooth.target network-online.target
+Wants=bluetooth.target network-online.target
+
+[Service]
+# sd_notify: READY=1 beim Start, WATCHDOG=1 alle 10 s aus der Ereignisschleife. Hängt sie, startet systemd
+# den Dienst neu; beim Start stoppt der Dienst ein womöglich noch laufendes Band (connect_on_start).
+Type=notify
+NotifyAccess=main
+WatchdogSec=30
+User=myrun
+Group=myrun
+SupplementaryGroups=bluetooth
+Environment=MYRUN_TRAINING_CONFIG=/etc/myrun_training/config.toml
+ExecStart=/opt/myrun_training/venv/bin/myrun-training serve
+Restart=on-failure
+RestartSec=5
+# Beim Beenden (SIGTERM) sendet der Dienst STOP und speichert das Training; dafür genug Zeit lassen.
+TimeoutStopSec=60
+
+# Härtung. BlueZ wird über den System-D-Bus erreicht (/run/dbus/system_bus_socket bleibt lesbar);
+# am Raspberry Pi prüfen: journalctl -u myrun-training, dann "Laufband verbinden" in der Oberfläche.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/myrun_training
+ProtectHome=yes
+PrivateTmp=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

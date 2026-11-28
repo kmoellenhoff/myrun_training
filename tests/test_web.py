@@ -27,7 +27,8 @@ def wk(wid="kurz", dur=600, v=2.0):
 def make_config(tmp_path, lock=True):
     return Config(paths=PathsConfig(data_dir=str(tmp_path / "data")),
                   limits=LimitsConfig(phase0_lock=lock),
-                  treadmill=TreadmillConfig(status_interval_s=2.0, reconnect_timeout_s=1.0, connect_timeout_s=5))
+                  treadmill=TreadmillConfig(status_interval_s=2.0, reconnect_timeout_s=1.0, connect_timeout_s=5,
+                                            connect_on_start=False))
 
 
 @pytest.fixture

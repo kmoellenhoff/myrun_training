@@ -8,6 +8,7 @@ from myrun_training.workouts.library import WorkoutLibrary
 from myrun_training.workouts.model import Segment, Workout, WorkoutError
 
 REPO = Path(__file__).resolve().parents[1]
+EXAMPLES = REPO / "src" / "myrun_training" / "examples" / "workouts"
 USER = UserProfile(id="u", name="U", ref_paces_s_per_km={"10k": 300.0})
 
 
@@ -40,14 +41,14 @@ def test_id_traversal_rejected(tmp_path):
 
 def test_examples_and_zwo_import_export(tmp_path):
     lib = WorkoutLibrary(tmp_path / "w")
-    assert lib.ensure_examples(REPO / "workouts") == 3
-    assert lib.ensure_examples(REPO / "workouts") == 0          # nicht leer
+    assert lib.ensure_examples(EXAMPLES) == 3
+    assert lib.ensure_examples(EXAMPLES) == 0          # nicht leer
     ids = {e["id"] for e in lib.list(USER)}
     assert {"einlaufen-20min", "intervalle-5x3min", "distanz-test-3km"} <= ids
-    w, warns = lib.import_zwo_file(REPO / "workouts" / "zwo" / "beispiel_intervalle.zwo")
+    w, warns = lib.import_zwo_file(EXAMPLES / "zwo" / "beispiel_intervalle.zwo")
     assert w.id == "beispiel_intervalle" and warns == []
     with pytest.raises(WorkoutError, match="existiert bereits"):
-        lib.import_zwo_file(REPO / "workouts" / "zwo" / "beispiel_intervalle.zwo")
+        lib.import_zwo_file(EXAMPLES / "zwo" / "beispiel_intervalle.zwo")
     xml, _ = lib.export_zwo("intervalle-5x3min", USER)
     assert "IntervalsT" in xml and 'Repeat="5"' in xml
     xml, warns = lib.export_zwo("distanz-test-3km", USER)

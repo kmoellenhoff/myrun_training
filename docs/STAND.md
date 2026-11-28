@@ -16,7 +16,7 @@ Arbeitsschritt aktualisieren und mit committen.
 | 3 | Weboberfläche | **fertig** (244 Tests grün) – Backend [WEB_API.md](WEB_API.md), Oberfläche [WEB_UI.md](WEB_UI.md), Screenshots `docs/img/`; iOS-Safari, Warnton und Wake Lock am echten Gerät ungetestet |
 | 4 | HF-Gurt | **fertig** (300 Tests grün) – Doku [HF.md](HF.md); Stabilitätstest am Pi 5 offen (Nutzer) |
 | 5 | FIT-Export, Fit File Faker, Garmin-Upload | **fertig** (350 Tests grün) – Doku [GARMIN.md](GARMIN.md); mit echtem Garmin-Konto ungetestet |
-| 6 | Installation, systemd, README, Doku für Dritte | **in Arbeit** – Auftrag [auftraege/PHASE6.md](auftraege/PHASE6.md); Commits mit „WIP“ sind ungeprüfte Zwischenstände |
+| 6 | Installation, systemd, README, Doku für Dritte | **in Arbeit** – 6a fertig (sicherer Zustand beim Dienststart, Paketierung, install/update/uninstall.sh, systemd mit Watchdog; 368 Tests grün; [INSTALLATION.md](INSTALLATION.md)); 6b README/Doku läuft. Auftrag [auftraege/PHASE6.md](auftraege/PHASE6.md) |
 
 Plan und Architektur: [PLAN.md](PLAN.md). Entscheidungen des Nutzers: PLAN.md Abschnitt 7.
 
@@ -67,7 +67,10 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
 3. Modell des HF-Gurts; Stabilitätstest am Pi 5: `myrun-training stability --minutes 60 --hr-address <ADR>`
    mit aktivem WLAN (kein START; Anleitung docs/HF.md), Ergebnis-Dateien weitergeben.
 6. Garmin mit echtem Konto testen (Anmeldung + MFA, Upload, Darstellung in Garmin Connect, Token-Laufzeit).
-   Hinweis: `fit-file-faker` 2.3.0 pinnt `openpyxl==2.5.12` und `bitstruct==8.11.1`.
+7. Installation auf dem Pi 5 testen (`sudo install/install.sh`), dabei prüfen: BlueZ-Zugriff trotz Härtung der
+   systemd-Unit, Watchdog, Dienststart bei laufendem Band → STOP. `shellcheck -x -s bash install/*.sh` ausführen
+   (hier nicht installiert).
+   Hinweis zu 6: `fit-file-faker` 2.3.0 pinnt `openpyxl==2.5.12` und `bitstruct==8.11.1`.
 4. Von der Engine festgelegt, ggf. anpassen: 3 abgelehnte Befehle in Folge → Abbruch mit STOP;
    Rückgabewerte `train` 0/5/6/130 (docs/CLI.md).
 5. GitHub: Standard-Branch auf `main` umstellen (Settings → Branches), alter Branch
@@ -94,3 +97,5 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
 - 28.11.2026: Phase 4 fertig (HF-Gurt, Zonen, Stabilitätstest; Laufband-Vorrang im BLE-Koordinator). Phase 5 begonnen.
 - 28.11.2026: Phase 5 fertig (FIT-Export, validiert mit garmin-fit-sdk und fitdecode; Fit File Faker; Garmin-Anmeldung
   mit MFA, nur Token gespeichert; Auto-Upload abschaltbar, Standard aus). Phase 6 begonnen.
+- 28.11.2026: Phase 6a fertig (Dienststart stoppt laufendes Band, auch wenn die Statusabfrage scheitert; Beispiele als
+  Paketdaten; Installationsskripte; systemd mit sd_notify-Watchdog). Phase 6b (README, Doku für Dritte) begonnen.

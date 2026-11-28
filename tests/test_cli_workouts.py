@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from myrun_training.cli import main
+from myrun_training.workouts.library import default_examples_dir
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -49,7 +50,7 @@ def test_workouts_flow(cfg, capsys, tmp_path):
     assert rc == 0 and "intervalle-5x3min" in o and "min," in o
     rc, o = run(cfg, capsys, "workouts", "show", "intervalle-5x3min", "--user", "anna")
     assert rc == 0 and "12,6" in o and "Steigung" in o and "Gesamt" in o
-    zwo = REPO / "workouts" / "zwo" / "beispiel_intervalle.zwo"
+    zwo = default_examples_dir() / "zwo" / "beispiel_intervalle.zwo"
     rc, o = run(cfg, capsys, "workouts", "import", str(zwo))
     assert rc == 0 and "beispiel_intervalle" in o
     assert run(cfg, capsys, "workouts", "import", str(zwo))[0] == 2

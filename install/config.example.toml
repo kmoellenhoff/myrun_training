@@ -17,6 +17,9 @@ status_interval_s = 2.0
 connect_timeout_s = 20
 # Wie lange nach einem Verbindungsverlust wiederverbunden wird (Sekunden).
 reconnect_timeout_s = 30
+# Beim Start des Dienstes (serve) im Hintergrund das Laufband verbinden und, falls es noch läuft, STOP
+# senden (sicherer Zustand nach Absturz, Neustart oder Update). Nur zum Testen abschalten.
+connect_on_start = true
 
 [limits]
 # Globale Obergrenzen (serverseitig erzwungen).

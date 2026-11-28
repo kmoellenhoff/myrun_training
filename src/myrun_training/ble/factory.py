@@ -15,12 +15,13 @@ from .treadmill import MyRunTreadmill
 
 
 def build_treadmill(cfg: Config, guard: SafetyGuard, *, sim: bool = False, time_scale: float | None = None,
-                    byte_delay: float | None = None, address: str | None = None
+                    byte_delay: float | None = None, address: str | None = None,
+                    sim_running: bool = False
                     ) -> tuple[MyRunTreadmill, SimulatedMyRunDevice | None, float]:
     """Liefert (Laufband, Simulator oder None, wirksamer time_scale).
 
     Mit `sim` spricht das Laufband einen SimulatedMyRunDevice an (Standard-byte_delay 0, time_scale aus
-    `time_scale` bzw. der Konfiguration); sonst die echte BLE-Verbindung (time_scale immer 1)."""
+    `time_scale` bzw. der Konfiguration; `sim_running`: Gerät startet im Zustand „läuft“); sonst die echte BLE-Verbindung (time_scale immer 1)."""
     tcfg = dataclasses.replace(cfg.treadmill)
     if address:
         tcfg.address = address
@@ -31,6 +32,8 @@ def build_treadmill(cfg: Config, guard: SafetyGuard, *, sim: bool = False, time_
         scale = time_scale if time_scale is not None else cfg.simulator.time_scale
         tcfg.byte_delay = byte_delay if byte_delay is not None else 0.0
         device = SimulatedMyRunDevice(time_scale=scale)
+        if sim_running:
+            device.start_running()
         factory = sim_client_factory(device)
     elif byte_delay is not None:
         tcfg.byte_delay = byte_delay

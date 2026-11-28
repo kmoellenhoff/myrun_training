@@ -187,6 +187,11 @@ class SimulatedMyRunDevice:
         self.state = "QSHardwareFault"
         self.errorlog.insert(0, ("904", "2026/01/02,12:00"))
 
+    def start_running(self, speed_kmh: float = 3.0) -> None:
+        """Gerät läuft bereits (z. B. nach Dienstneustart während eines Laufs); nur für Tests/Simulation."""
+        self.state = "QSRunningRC"
+        self.speed_set = self.meas_speed = float(speed_kmh)
+
     # ------------------------------------------------------------------ Hilfen
     def _spawn(self, coro) -> None:
         t = asyncio.get_running_loop().create_task(coro)

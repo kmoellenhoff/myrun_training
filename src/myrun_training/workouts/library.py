@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+from importlib import resources
 from pathlib import Path
 
 from ..users import SLUG_RE, UserProfile
@@ -13,8 +14,8 @@ from .zwo import MAX_BYTES, ZwoError, export_zwo, import_zwo
 
 
 def default_examples_dir() -> Path:
-    """Beispiel-Workouts im Repository (nur bei editierbarer Installation; Phase 6: neu lösen)."""
-    return Path(__file__).resolve().parents[3] / "workouts"
+    """Beispiel-Workouts als Paketdaten (`myrun_training/examples/workouts`), auch im installierten Wheel."""
+    return Path(str(resources.files("myrun_training") / "examples" / "workouts"))
 
 
 class WorkoutLibrary:

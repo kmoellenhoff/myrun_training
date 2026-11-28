@@ -28,17 +28,19 @@ log = logging.getLogger("myrun_training.web")
 
 CLIENT_QUEUE_MAX = 50
 TICK_S = 1.0
+SAFE_START_RETRY_S = 5.0        # Pause zwischen Verbindungsversuchen nach dem Dienststart
 
 
 class AppState:
-    def __init__(self, config: Config, sim: bool = False, time_scale: float | None = None):
+    def __init__(self, config: Config, sim: bool = False, time_scale: float | None = None,
+                 sim_running: bool = False):
         self.config = config
         self.sim = sim
         paths = resolve_paths(config)
         self.guard = SafetyGuard(config.limits)
         self.tm: MyRunTreadmill
         self.tm, self.sim_device, self.time_scale = build_treadmill(
-            config, self.guard, sim=sim, time_scale=time_scale)
+            config, self.guard, sim=sim, time_scale=time_scale, sim_running=sim_running)
         self.users = UserStore(paths["data"])
         self.library = WorkoutLibrary(paths["workouts"])
         self.history = HistoryStore(paths["data"])
@@ -57,6 +59,10 @@ class AppState:
         self._pump: asyncio.Task | None = None
         self._pump_q: asyncio.Queue | None = None
         self._clients: set[asyncio.Queue] = set()
+        self.service_alarms: list[dict] = []        # Alarme des Dienstes (nicht des Trainings), im Snapshot
+        self.safe_start_retry_s = SAFE_START_RETRY_S
+        self.safe_start_done = False
+        self._safe_task: asyncio.Task | None = None
         self.tm.add_listener(self._on_tm_event)
 
     # ------------------------------------------------------------------ Start/Ende
@@ -67,6 +73,83 @@ class AppState:
                 log.info("%d Beispiel-Workouts angelegt", n)
         except Exception:       # noqa: BLE001
             log.warning("Beispiel-Workouts konnten nicht angelegt werden", exc_info=True)
+        if self.config.treadmill.connect_on_start:
+            self._safe_task = asyncio.get_running_loop().create_task(self._safe_start())
+        else:
+            log.warning("connect_on_start = false: Zustand des Bandes beim Dienststart wird NICHT geprüft")
+
+    # ------------------------------------------------------------------ sicherer Zustand beim Dienststart
+    def _service_alarm(self, kind: str, message: str, level: str) -> None:
+        for a in self.service_alarms:
+            if a["kind"] == kind and a["active"]:
+                a["message"] = message
+                break
+        else:
+            self.service_alarms.append({"kind": kind, "message": message, "level": level, "t": 0.0,
+                                        "wallclock": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                                        "active": True})
+        log.warning("Dienst-Alarm %s: %s", kind, message)
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        self.broadcast({"type": "event", "data": {"kind": kind, "message": message, "t": now}})
+        self.broadcast({"type": "snapshot", "data": self.snapshot()})
+
+    def _clear_service_alarm(self, *kinds: str) -> None:
+        changed = False
+        for a in self.service_alarms:
+            if a["kind"] in kinds and a["active"]:
+                a["active"] = False
+                changed = True
+        if changed:
+            self.broadcast({"type": "snapshot", "data": self.snapshot()})
+
+    async def _safe_start(self) -> None:
+        """Nach dem Dienststart: Band verbinden, Zustand lesen, laufendes Band stoppen (nur erlaubte Befehle:
+        Init, Setup, Lesebefehle, STOP; nie START). Läuft im Hintergrund, Versuche wiederholen sich."""
+        tm = self.tm
+        failed_once = False
+        while True:
+            try:
+                async with self.lock:
+                    if not tm.connected:
+                        await tm.connect()
+                    await tm.prepare()
+                    if self.engine_busy():
+                        log.info("Dienststart: Training bereits aktiv, keine Prüfung des Bandzustands")
+                    elif tm.believed_running():
+                        ok = await tm.stop()
+                        if ok:
+                            self._service_alarm("restart_band_stopped", "Dienst neu gestartet – Band lief und "
+                                                "wurde gestoppt. Band physisch prüfen.", "warning")
+                        else:
+                            self._service_alarm("restart_stop_failed", "Dienst neu gestartet – Band lief, STOP "
+                                                "wurde NICHT bestätigt! Band physisch prüfen, "
+                                                "Not-Stopp-Schlüssel ziehen!", "critical")
+                            raise RuntimeError("STOP nach Dienststart nicht bestätigt")
+                    else:
+                        log.info("Dienststart: Band steht, sicherer Zustand bestätigt")
+                self._clear_service_alarm("no_connection_on_start", "restart_stop_failed")
+                self.safe_start_done = True
+                return
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:      # noqa: BLE001
+                log.warning("Dienststart: Prüfung des Bandes fehlgeschlagen (%s: %s), neuer Versuch",
+                            type(e).__name__, e)
+                if not failed_once and not tm.connected:
+                    failed_once = True
+                    self._service_alarm("no_connection_on_start", "Keine Verbindung zum Laufband nach "
+                                        "Dienststart – Band physisch prüfen. Versuche laufen weiter.", "critical")
+                if tm.connected and not self.engine_busy():
+                    # Zustand unklar (z. B. Status-Abfrage gescheitert): vorsichtshalber STOP – schadet nie.
+                    try:
+                        await tm.stop()
+                    except Exception:   # noqa: BLE001
+                        log.debug("STOP nach Fehlversuch fehlgeschlagen", exc_info=True)
+                try:
+                    await tm.disconnect()
+                except Exception:       # noqa: BLE001
+                    log.debug("Trennen nach Fehlversuch fehlgeschlagen", exc_info=True)
+                await asyncio.sleep(self.safe_start_retry_s)
 
     async def _wait_connected(self, timeout_s: float) -> bool:
         end = time.monotonic() + timeout_s
@@ -77,6 +160,13 @@ class AppState:
     async def shutdown(self) -> None:
         """Laufendes Training mit STOP beenden (Historie wird gespeichert), danach trennen."""
         tm, engine = self.tm, self.engine
+        t, self._safe_task = self._safe_task, None
+        if t is not None:
+            t.cancel()
+            try:
+                await t
+            except (asyncio.CancelledError, Exception):     # noqa: BLE001
+                pass
         deadline = time.monotonic() + float(self.config.treadmill.reconnect_timeout_s)
         try:
             if engine is not None and engine.state in ACTIVE and not tm.connected:
@@ -176,6 +266,7 @@ class AppState:
     # ------------------------------------------------------------------ Engine
     async def replace_engine(self) -> TrainingEngine:
         """Neue Engine anlegen (nur unter `lock`, nur wenn die alte nicht aktiv ist)."""
+        self._clear_service_alarm("restart_band_stopped")
         if self.engine is not None:
             await self._stop_pump()
             await self.engine.close()
@@ -230,6 +321,8 @@ class AppState:
     def _decorate(self, snap: dict) -> dict:
         snap = dict(snap)
         snap["connected"] = self.tm.connected
+        if self.service_alarms:
+            snap["alarms"] = [dict(a) for a in self.service_alarms] + list(snap.get("alarms") or [])
         snap["limits"] = limits_dict(self.guard)
         if snap.get("hr") is None:
             snap["hr"] = self.hr_info()

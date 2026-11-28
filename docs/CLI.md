@@ -64,7 +64,7 @@ Globale Optionen stehen **vor** dem Unterbefehl.
 ```bash
 myrun-training scan                         # BLE-Geräte 10 s suchen (Name, Adresse, RSSI)
 myrun-training status                       # verbinden, Firmware, Fehlerspeicher, Zustand; kein START
-myrun-training serve [--host H] [--port P]    # Weboberfläche/API (siehe WEB_API.md; kein Zugriffsschutz)
+myrun-training serve [--host H] [--port P] [--sim-running]   # Weboberfläche/API (siehe WEB_API.md; kein Zugriffsschutz)
 myrun-training console                      # interaktive Steuerung
 myrun-training run --speed 2.5 --incline 1 --duration 600
 myrun-training train --user anna --workout intervalle-5x3min     # Workout ausführen (Phase 2b)

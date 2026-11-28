@@ -21,6 +21,7 @@ from ..config import Config
 from ..errors import (CommandNotAllowed, CommandRejected, InclineNotAllowed, MyRunError, NotConnected,
                       StartNotAllowed)
 from ..engine import EngineError
+from .. import sdnotify
 from .api import router
 from .state import TICK_S, AppState, put_drop_oldest
 
@@ -51,16 +52,21 @@ def same_origin(origin: str | None, host: str | None) -> bool:
     return bool(host) and urlsplit(origin).netloc == host
 
 
-def create_app(config: Config, sim: bool = False, time_scale: float | None = None) -> FastAPI:
-    state = AppState(config, sim=sim, time_scale=time_scale)
+def create_app(config: Config, sim: bool = False, time_scale: float | None = None,
+               sim_running: bool = False) -> FastAPI:
+    state = AppState(config, sim=sim, time_scale=time_scale, sim_running=sim_running)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         state.startup()
+        sdnotify.notify("READY=1")
+        wd = asyncio.get_running_loop().create_task(sdnotify.watchdog_loop())
         try:
             yield
         finally:
+            sdnotify.notify("STOPPING=1")
             await state.shutdown()
+            wd.cancel()
 
     app = FastAPI(title="myrun_training", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.app_state = state
