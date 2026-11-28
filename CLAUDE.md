@@ -9,6 +9,8 @@ https://github.com/kmoellenhoff/myrun_diagnostics (nur lesen, nicht verändern).
 
 ## Git
 - Nach jeder abgeschlossenen Änderung committen und pushen.
+- Häufig committen (kleine Schritte), Branch `main`. `docs/STAND.md` (Übergabe/Projektstand) nach jedem
+  Arbeitsschritt aktualisieren – andere Agenten (z. B. Codex, siehe AGENTS.md) sollen jederzeit übernehmen können.
 - Relative Links in .md-Dateien nach Änderungen prüfen.
 
 ## Datenschutz und Zugangsdaten

@@ -1,0 +1,21 @@
+# Hinweise für KI-Agenten (Codex u. a.)
+
+Dieses Repo wurde mit Claude Code begonnen. Die verbindlichen Arbeitsregeln stehen in
+[CLAUDE.md](CLAUDE.md) und gelten für alle Agenten gleichermaßen (Sprache Deutsch, Sicherheitsregeln,
+keine Zugangsdaten/persönlichen Daten im Repo, nach jeder Änderung committen und pushen).
+
+So geht es weiter:
+
+1. [docs/STAND.md](docs/STAND.md) lesen – aktueller Stand, offene Punkte, nächste Phase.
+2. Den Auftrag der nächsten offenen Phase in [docs/auftraege/](docs/auftraege/) umsetzen.
+3. Vorher und nachher `python -m pytest -q` (alle Tests müssen grün bleiben).
+4. `docs/STAND.md` aktualisieren (Status, Verlauf, offene Punkte), committen, pushen.
+
+Besonders wichtig (Laufband mit Motor, Verletzungsgefahr):
+
+- An die Laufbandsteuerung gehen nur die Befehle aus der Whitelist in
+  `src/myrun_training/ble/protocol.py`. Keine neuen Befehle ohne Beleg in
+  https://github.com/kmoellenhoff/myrun_diagnostics und ohne Freigabe des Nutzers.
+- Tempo/Steigung immer über `MyRunTreadmill` (SafetyGuard), nie direkt.
+- `phase0_lock` (max. 3 km/h) nicht entfernen oder umgehen; aufheben darf nur der Nutzer per Konfiguration.
+- Verhalten bei Verbindungsverlust nicht lockern (kein automatisches Weiterlaufen).

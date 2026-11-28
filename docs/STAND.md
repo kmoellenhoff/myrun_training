@@ -1,0 +1,70 @@
+# Projektstand myrun_training
+
+Diese Datei ist die Übergabe für jeden, der weiterarbeitet (Claude, Codex oder Mensch). Nach jedem
+Arbeitsschritt aktualisieren und mit committen.
+
+**Stand: 28.11.2026**
+
+## Überblick
+
+| Phase | Inhalt | Status |
+|---|---|---|
+| 0 | Plan, BLE-Abbruchtest-Skript + Anleitung | **fertig** – Test am Gerät durch den Nutzer **offen** |
+| 1 | BLE-Kern, SafetyGuard, Konfiguration, GATT-Simulator, CLI | **fertig** (113 Tests grün), am echten Gerät noch nicht getestet |
+| 2a | Workout-Modell, ZWO-Import/-Export, Bibliothek, Nutzerprofile | **in Arbeit** – Auftrag [auftraege/PHASE2A.md](auftraege/PHASE2A.md) |
+| 2b | TrainingEngine, Aufzeichnung, Historie, CLI `train` | offen – Auftrag [auftraege/PHASE2B.md](auftraege/PHASE2B.md) |
+| 3 | Weboberfläche | offen – Gerüst [auftraege/PHASE3_BIS_6.md](auftraege/PHASE3_BIS_6.md) |
+| 4 | HF-Gurt | offen – Gerüst wie oben |
+| 5 | FIT-Export, Fit File Faker, Garmin-Upload | offen – Gerüst wie oben |
+| 6 | Installation, systemd, README, Doku für Dritte | offen – Gerüst wie oben |
+
+Plan und Architektur: [PLAN.md](PLAN.md). Entscheidungen des Nutzers: PLAN.md Abschnitt 7.
+
+## Wichtige Dateien
+
+- Phase 0: `tools/phase0_ble_abbruchtest.py` (eigenständig, nicht mit dem Paket verknüpfen),
+  Anleitung [PHASE0_BLE_ABBRUCHTEST.md](PHASE0_BLE_ABBRUCHTEST.md).
+- Paket `src/myrun_training/`:
+  - `ble/protocol.py` – UUIDs, Payloads, Whitelist (`check_text_command`, `check_ftms_payload`), Parser.
+  - `ble/treadmill.py` – `MyRunTreadmill` (einzige Laufband-Implementierung; Textkanal und FTMS getrennt
+    gesperrt; STOP wartet nie auf den Textkanal; Wiederverbindung mit Alarm `reconnect_failed` und
+    Weiterversuchen; nach Wiederverbindung bei laufendem Band STOP; `status_stale`/`status_ok`).
+  - `ble/sim_device.py` – `SimulatedMyRunDevice` (ersetzt den bleak-Client; Fehlerinjektion).
+  - `safety.py` – `SafetyGuard` (Minimum aus global/Nutzer/Phase-0-Sperre 3 km/h; Steigung nur bei
+    laufendem Band).
+  - `config.py` – TOML-Konfiguration außerhalb des Repos; Beispiel `install/config.example.toml`.
+  - `cli.py` – `myrun-training [--sim] scan|status|console|run` (Doku: [CLI.md](CLI.md)).
+- Tests: `tests/` (pytest, alles mit Simulator).
+
+## Entwicklung
+
+```bash
+python3 -m venv .venv && . .venv/bin/activate
+pip install -e '.[dev]'
+python -m pytest -q
+myrun-training --sim status
+myrun-training --sim run --speed 2.5 --duration 10 --yes
+```
+
+## Offene Punkte / Warten auf den Nutzer
+
+1. **Phase-0-Abbruchtest am Gerät** (Anleitung PHASE0_BLE_ABBRUCHTEST.md). Bis zur Auswertung bleibt
+   `phase0_lock = true` (max. 3 km/h). Danach Verhalten bei Verbindungsverlust endgültig festlegen
+   (vorläufig: Wiederverbindung, dann STOP, kein Weiterlaufen) und PLAN.md Abschnitt 7 aktualisieren.
+2. CLI-Test am echten Gerät (`status`, dann `run --speed 2 --duration 30`, Band leer).
+3. Modell des HF-Gurts (Phase 4).
+4. GitHub: Standard-Branch auf `main` umstellen (Settings → Branches), alter Branch
+   `ccr-4376a6b9-9wvo4q` kann danach gelöscht werden.
+
+## Arbeitsweise (Kurzfassung, verbindlich: CLAUDE.md)
+
+- Deutsch für Doku/UI/Commits, Code-Bezeichner englisch.
+- Nach jeder abgeschlossenen Änderung committen und pushen (Branch `main`).
+- Keine Zugangsdaten, Tokens, BLE-Adressen realer Geräte oder persönlichen Daten ins Repo.
+- Sicherheitsregeln aus CLAUDE.md sind verbindlich (Whitelist der Befehle, Grenzen serverseitig,
+  Steigung nur bei laufendem Band, Phase-0-Sperre).
+- Am Ende jeder Phase: Tests, kurzer Bericht (hier eintragen), Commit, Push.
+
+## Verlauf
+
+- 28.11.2026: Phase 0 (Plan, Abbruchtest) und Phase 1 (BLE-Kern, Simulator, CLI) fertig; Phase 2a begonnen.
