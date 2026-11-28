@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: EUPL-1.2
 # Update von myrun_training: git pull im Checkout, Paket neu installieren, Dienst neu starten.
-# Bricht ab, wenn gerade ein Training läuft.  Aufruf:  sudo install/update.sh [--dry-run] [--with-garmin]
+# Bricht ab, wenn gerade ein Training läuft.  Aufruf:  sudo install/update.sh [--dry-run] [--with-garmin] [--os debian|fedora]
 set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -14,8 +14,13 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --dry-run) DRY_RUN=1 ;;
         --with-garmin) WITH_GARMIN=1 ;;
+        --os)
+            [ $# -ge 2 ] || die "--os braucht debian oder fedora"
+            OS_OVERRIDE="$2"
+            shift
+            ;;
         -h | --help)
-            echo "Aufruf: sudo install/update.sh [--dry-run] [--with-garmin]"
+            echo "Aufruf: sudo install/update.sh [--dry-run] [--with-garmin] [--os debian|fedora]"
             echo "  Das Extra garmin bleibt erhalten, wenn es bereits installiert ist."
             exit 0
             ;;
@@ -25,6 +30,9 @@ while [ $# -gt 0 ]; do
 done
 
 require_root "$@"
+detect_os
+[ -n "$OS_FAMILY" ] || { warn "Systemfamilie nicht erkannt (ID=${OS_ID:-unbekannt}); Update läuft trotzdem"; OS_FAMILY=debian; }
+info "System: ${OS_PRETTY:-${OS_ID:-unbekannt}} (Familie ${OS_FAMILY})"
 if [ ! -x "$APP_DIR/venv/bin/python" ]; then
     if [ "$DRY_RUN" -eq 1 ]; then
         warn "keine Installation in ${APP_DIR} gefunden"
@@ -63,12 +71,20 @@ if [ "$WITH_GARMIN" -eq 1 ] || "$APP_DIR/venv/bin/python" -c "import garminconne
     pkg="${REPO_DIR}[garmin]"
 fi
 info "== Paket neu installieren"
-run "$APP_DIR/bootstrap/bin/uv" pip install --python "$APP_DIR/venv/bin/python" --reinstall-package "$APP" "$pkg"
+UV=$(find_uv)
+run "$UV" pip install --python "$APP_DIR/venv/bin/python" --reinstall-package "$APP" "$pkg"
 run chmod -R go+rX "$APP_DIR"
+restore_selinux_contexts
 
-if [ -f "$SCRIPT_DIR/myrun-training.service" ] && ! cmp -s "$SCRIPT_DIR/myrun-training.service" "$UNIT_PATH"; then
+if [ ! -e "$UNIT_PATH" ] && [ "$DRY_RUN" -eq 0 ]; then
+    info "Kein systemd-Dienst eingerichtet (install.sh --no-service?) – Neustart entfällt; ein laufendes Programm von Hand neu starten."
+    info "Update abgeschlossen."
+    exit 0
+fi
+
+if [ -f "$SCRIPT_DIR/myrun-training.service" ] && ! render_unit | cmp -s - "$UNIT_PATH"; then
     info "== systemd-Unit aktualisieren"
-    run install -m 644 "$SCRIPT_DIR/myrun-training.service" "$UNIT_PATH"
+    install_unit
     run systemctl daemon-reload
 fi
 

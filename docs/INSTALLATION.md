@@ -1,11 +1,28 @@
-# Installation auf dem Raspberry Pi
+# Installation auf dem Raspberry Pi (und Fedora-Notebook)
 
-Diese Anleitung richtet myrun_training als Dienst auf einem Raspberry Pi ein. Zurück zur [README](../README.md);
+Diese Anleitung richtet myrun_training als Dienst auf einem Raspberry Pi ein. Das Installationsskript erkennt
+das System selbst und unterstützt auch Fedora (zum Testen auf einem Notebook, siehe unten und
+[FEDORA_NOTEBOOK.md](FEDORA_NOTEBOOK.md)). Zurück zur [README](../README.md);
 nach der Installation geht es mit [BEDIENUNG.md](BEDIENUNG.md) weiter.
 
 > **Sicherheit:** Es gibt keinen Zugriffsschutz – nur im vertrauenswürdigen Heimnetz betreiben. Solange der
 > BLE-Abbruchtest (Phase 0) nicht ausgewertet ist, gilt `phase0_lock = true` (Tempo höchstens 3 km/h). Der
 > Not-Stopp-Schlüssel bleibt die eigentliche Sicherung. Alles dazu: [SICHERHEIT.md](SICHERHEIT.md).
+
+## Unterstützte Systeme
+
+`install/install.sh` liest `/etc/os-release` und wählt die passende Variante:
+
+| System | Rolle | Pakete | Python |
+|---|---|---|---|
+| Raspberry Pi OS Bookworm/Trixie, 64 bit (auch Debian, Ubuntu) | **Ziel** (Raspberry Pi 5) | `apt` | 3.13 über `uv` (nach `/opt/myrun_training/python`) |
+| Fedora 43 bis 45 (x86_64) | Notebook zum Testen | `dnf` | System-Python 3.14 (`python3.14`), `uv` aus dem Fedora-Paket |
+
+Die Python-Version lässt sich mit `--python X.Y` übersteuern (mindestens 3.12). Getestet ist die gesamte
+Testsuite mit Python 3.13, 3.14 und 3.15. Auf Fedora 45 ist `python3` bereits 3.15; das Skript nimmt trotzdem
+das parallel installierbare `python3.14`. Ist es nicht installierbar, fällt es mit Hinweis auf `/usr/bin/python3`
+zurück (sofern mindestens 3.12). Andere Systeme: Das Skript bricht ab; `--os debian` oder `--os fedora` erzwingt
+eine Variante auf eigene Gefahr (gedacht für Tests und Trockenläufe).
 
 ## 1. Voraussetzungen
 
@@ -51,9 +68,12 @@ Der Checkout muss für `update.sh` später erhalten bleiben (Ordner nicht lösch
 | Option | Wirkung |
 |---|---|
 | `--dry-run` | zeigt nur, was getan würde (Befehle mit `+`); ändert nichts, kein root nötig |
-| `--with-garmin` | installiert zusätzlich das Extra `garmin` (Fit File Faker, garminconnect) für den Garmin-Upload |
+| `--with-garmin` | installiert zusätzlich das Extra `garmin` (Fit File Faker, garminconnect) für den Garmin-Upload; dafür wird ein C-Compiler gebraucht (`bitstruct` gibt es nur als Quellpaket), das Skript installiert ihn mit |
+| `--no-service` | richtet **keinen** systemd-Dienst ein (Notebook zum Testen: Start von Hand) |
+| `--python X.Y` | Python-Version, mindestens 3.12 (Standard: 3.13 auf Debian/Pi OS, 3.14 auf Fedora) |
+| `--os debian\|fedora` | Systemerkennung übersteuern (Tests, Trockenläufe) |
 | `--port N` | Port der Weboberfläche, **nur für eine neue Konfiguration** (Standard 8080) |
-| `--yes` | keine Rückfragen (auch nicht bei abweichender Plattform) |
+| `--yes` | keine Rückfragen (auch nicht bei nicht getesteter Version/Plattform) |
 | `-h`, `--help` | Hilfe |
 
 Das Skript ist idempotent: Mehrfaches Ausführen ist unbedenklich, eine vorhandene Konfiguration bleibt
@@ -61,22 +81,57 @@ unverändert. Es führt kein `curl | sh` aus.
 
 ### Was das Skript tut
 
-1. **Prüfungen:** Bookworm, 64 bit (aarch64), root. Bei abweichender Plattform fragt es nach (außer mit `--yes`).
-2. **Systempakete:** `bluez`, `curl`, `ca-certificates`, `python3-venv` über `apt-get`.
-3. **Systemnutzer `myrun`** ohne Login, in der Gruppe `bluetooth` (für den Zugriff auf BlueZ).
-4. **Python-Umgebung:** Bookworm bringt Python 3.11 mit, der Garmin-Teil braucht 3.12. Das Skript legt deshalb
-   eine Bootstrap-venv (`/opt/myrun_training/bootstrap`) an, installiert darin `uv`, lädt damit Python 3.12 nach
-   `/opt/myrun_training/python` und erzeugt die Laufzeit-venv `/opt/myrun_training/venv`.
+1. **Prüfungen:** Systemerkennung (Familie, Version, Architektur werden ausgegeben), root. Bei nicht getesteter
+   Version fragt es nach (außer mit `--yes`); bei nicht unterstütztem System bricht es ab.
+2. **Systempakete:** Debian/Pi OS: `bluez`, `curl`, `ca-certificates`, `python3-venv` über `apt-get`
+   (mit `--with-garmin` zusätzlich `gcc`, `libc6-dev`). Fedora: `bluez`, `python3.14`, `uv` über `dnf`
+   (mit `--with-garmin` zusätzlich `gcc`, `python3.14-devel`, `redhat-rpm-config`).
+3. **Systemnutzer `myrun`** ohne Login. Er kommt in die Gruppe `bluetooth`, **wenn es sie gibt**. Fedora legt
+   sie nicht an; BlueZ erlaubt den Zugriff über den System-D-Bus dort (und unter Debian) auch ohne Gruppe.
+4. **Python-Umgebung:** Debian/Pi OS: Bootstrap-venv (`/opt/myrun_training/bootstrap`) mit `uv`, damit
+   Python 3.13 nach `/opt/myrun_training/python` laden und die Laufzeit-venv `/opt/myrun_training/venv` anlegen.
+   Fedora: kein Bootstrap nötig; `uv venv --python /usr/bin/python3.14 /opt/myrun_training/venv` mit dem
+   System-Python (keine Downloads).
 5. **Paket:** wird aus dem Checkout nicht editierbar in die venv installiert (mit `--with-garmin` inklusive
    Extra).
 6. **Konfiguration und Daten:** `/etc/myrun_training/config.toml` aus `install/config.example.toml`, **nur wenn
    sie fehlt** (Besitzer root, Gruppe myrun, Rechte 640; `data_dir = "/var/lib/myrun_training"`). Datenverzeichnis
    `/var/lib/myrun_training` (myrun:myrun, 750) mit `secrets/` (700).
-7. **Dienst:** Unit nach `/etc/systemd/system/myrun-training.service`, `daemon-reload`, `enable --now`;
-   Bluetooth wird eingeschaltet (`bluetoothctl power on`).
+7. **Bluetooth:** `systemctl enable --now bluetooth`, `rfkill unblock bluetooth`, `bluetoothctl power on`.
+8. **Firewall und SELinux:** Läuft `firewalld` und ist der Port der Weboberfläche nicht offen, wird er
+   geöffnet (`firewall-cmd --permanent --add-port=<port>/tcp`, `--reload`) und in
+   `/var/lib/myrun_training/firewall-ports` vermerkt, damit `uninstall.sh` nur diesen Port wieder schließt. Ist
+   SELinux aktiv, setzt `restorecon -R` die Kontexte von `/opt/myrun_training`, `/var/lib/myrun_training` und
+   `/etc/myrun_training`.
+9. **Dienst** (entfällt mit `--no-service`): Unit nach `/etc/systemd/system/myrun-training.service`
+   (ohne Gruppe `bluetooth` wird die Zeile `SupplementaryGroups=bluetooth` weggelassen, sonst startet der Dienst
+   nicht; die Datei im Repo bleibt Vorlage), `daemon-reload`, `enable --now`.
 
 Am Ende nennt das Skript die Adresse, z. B. `http://myrun.local:8080`. Läuft der Dienst bei einem erneuten
 Aufruf schon, startet `install.sh` ihn nicht neu (das macht `update.sh`, das ein laufendes Training prüft).
+
+### Fedora
+
+Auf Fedora (Notebook zum Testen) genügt:
+
+```bash
+sudo dnf install -y git
+git clone https://github.com/kmoellenhoff/myrun_training && cd myrun_training
+sudo install/install.sh --dry-run --no-service        # zeigt alle Schritte
+sudo install/install.sh --no-service                  # ohne Dienst, Start von Hand
+```
+
+Mit `--no-service` startet nichts von selbst; das Skript nennt am Ende den Startbefehl
+(`sudo -u myrun /opt/myrun_training/venv/bin/myrun-training --config /etc/myrun_training/config.toml serve`,
+bzw. `… --config … --sim serve` für den Simulator). Ohne `--no-service` läuft myrun_training wie auf dem Pi als
+Dienst. Den kompletten Ablauf für den ersten Test (auch ohne Installation) beschreibt
+[FEDORA_NOTEBOOK.md](FEDORA_NOTEBOOK.md).
+
+**Firewall:** Die Zone `FedoraWorkstation` öffnet TCP 1025 bis 65535 schon; der Standardport 8080 ist dort offen.
+Bei einem Port bis 1024 oder einer anderen Zone (z. B. `FedoraServer`) öffnet das Skript den Port selbst.
+Prüfen: `sudo firewall-cmd --list-all`.
+**SELinux** bleibt aktiv; das Skript ruft `restorecon` auf. Kein Python aus dem Home-Verzeichnis verwenden (die
+venv liegt bewusst unter `/opt`). Bei Verdacht auf SELinux-Sperren: [FEHLERSUCHE.md](FEHLERSUCHE.md).
 
 ## 4. Konfiguration
 
@@ -211,6 +266,9 @@ cd ~/myrun_training
 sudo install/update.sh [--dry-run] [--with-garmin]
 ```
 
+Das Skript erkennt das System wie `install.sh`. Wurde ohne Dienst installiert (`--no-service`), aktualisiert es nur
+den Quellcode und das Paket; ein laufendes Programm ist dann von Hand neu zu starten.
+
 `update.sh` bricht ab, wenn laut `/api/training` ein Training aktiv ist. Sonst holt es per `git pull --ff-only`
 den neuen Stand (mit den Rechten des Checkout-Besitzers), installiert das Paket neu (das Extra `garmin` bleibt,
 wenn es schon installiert ist), erneuert bei Änderung die systemd-Unit und startet den Dienst neu. Dabei wird ein
@@ -226,7 +284,8 @@ sudo install/uninstall.sh [--dry-run] [--purge] [--yes]
 Ohne `--purge` werden Dienst und Programmdateien (`/opt/myrun_training`) entfernt, **Konfiguration und Daten
 bleiben**. Mit `--purge` werden zusätzlich `/etc/myrun_training`, `/var/lib/myrun_training` (Nutzerprofile,
 Workouts, Historie, Garmin-Token) und der Systemnutzer gelöscht – unwiderruflich, mit Rückfrage. Vorher ggf.
-Historie und eigene Workouts sichern (Ordner `/var/lib/myrun_training`).
+Historie und eigene Workouts sichern (Ordner `/var/lib/myrun_training`). Eine von `install.sh` geöffnete
+firewalld-Freigabe wird dabei wieder geschlossen (andere Freigaben bleiben unberührt).
 
 ## 8. Datensicherung
 

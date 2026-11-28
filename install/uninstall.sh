@@ -37,6 +37,24 @@ run systemctl disable --now "$SERVICE" || warn "Dienst war nicht aktiv"
 run rm -f "$UNIT_PATH"
 run systemctl daemon-reload
 
+# Firewall-Ports schließen, die install.sh geöffnet hat (Marker); fremde Freigaben bleiben unberührt.
+if [ -r "$FIREWALL_MARKER" ]; then
+    info "== Firewall-Ports schließen, die install.sh geöffnet hat"
+    if command -v firewall-cmd > /dev/null 2>&1 && firewall-cmd --state > /dev/null 2>&1; then
+        while IFS= read -r portspec; do
+            case "$portspec" in
+                [0-9]*/tcp)
+                    run firewall-cmd --permanent --remove-port="$portspec" || warn "Port ${portspec} nicht entfernt"
+                    ;;
+            esac
+        done < "$FIREWALL_MARKER"
+        run firewall-cmd --reload
+        run rm -f "$FIREWALL_MARKER"
+    else
+        warn "firewalld läuft nicht; Ports aus ${FIREWALL_MARKER} bleiben eingetragen (ggf. von Hand entfernen)"
+    fi
+fi
+
 info "== Programmdateien entfernen (${APP_DIR})"
 run rm -rf "$APP_DIR"
 

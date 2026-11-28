@@ -68,6 +68,10 @@ Ausführlich: [docs/INSTALLATION.md](docs/INSTALLATION.md).
 Beim ersten Mal die BLE-Adresse des Laufbands in `/etc/myrun_training/config.toml` eintragen (oder leer lassen,
 dann wird nach dem Namen „MyRun“ gesucht), siehe [docs/INSTALLATION.md](docs/INSTALLATION.md).
 
+Das Skript erkennt das System selbst (Raspberry Pi OS/Debian oder Fedora). Zum ersten Test auf einem
+Fedora-Notebook (mit oder ohne Installation, `install.sh --no-service`) siehe
+[docs/FEDORA_NOTEBOOK.md](docs/FEDORA_NOTEBOOK.md).
+
 ## Demo ausprobieren
 
 Die Demo läuft ausschließlich mit dem Simulator, ohne Laufband und ohne Bluetooth. Die Phase-0-Sperre ist aktiv
@@ -105,6 +109,7 @@ läuft er im Zeitraffer. Für die Tests `pip install -e '.[dev]'` und `python -m
 | Dokument | Inhalt |
 |---|---|
 | [docs/INSTALLATION.md](docs/INSTALLATION.md) | Pi vorbereiten, Installation, Konfiguration, Update, Deinstallation, Dienst |
+| [docs/FEDORA_NOTEBOOK.md](docs/FEDORA_NOTEBOOK.md) | Erster Test auf einem Fedora-Notebook (Simulator, Installation ohne Dienst, Test am Laufband) |
 | [docs/BEDIENUNG.md](docs/BEDIENUNG.md) | Erste Schritte in der Weboberfläche, Training, Historie, Garmin |
 | [docs/SICHERHEIT.md](docs/SICHERHEIT.md) | Alle Sicherheitsmechanismen und ihre Grenzen |
 | [docs/FEHLERSUCHE.md](docs/FEHLERSUCHE.md) | Typische Probleme und was dann zu tun ist |

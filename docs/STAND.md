@@ -140,3 +140,8 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   lokal (README „Demo ausprobieren“). Neu: `[web] allowed_origins` / `serve --allow-origin` (nur exakte Origins,
   Standard leer). 382 Tests grün. Im echten Codespace noch ungetestet.
 - 28.11.2026: Standard-Branch ist `main`; alter Branch `ccr-4376a6b9-9wvo4q` entfernt.
+- 28.11.2026: Installationsskripte erkennen das System (Raspberry Pi OS/Debian bzw. Fedora 43–45, Override `--os`);
+  Fedora: dnf, System-Python 3.14, keine Gruppe `bluetooth`, firewalld/SELinux berücksichtigt; Pi: Python 3.13;
+  `--with-garmin` installiert gcc (bitstruct 8.11.1 nur als Quellpaket); neue Optionen `--no-service`, `--python`.
+  Testsuite inkl. Extras unter Python 3.13, 3.14.10 und 3.15.2 grün; 407 Tests. Doku: [FEDORA_NOTEBOOK.md](FEDORA_NOTEBOOK.md).
+  Auf echtem Fedora/Pi noch ungetestet.

@@ -127,7 +127,10 @@ immer auf dem Pi und lässt sich per „FIT herunterladen“ von Hand bei Garmin
 4. **Gerät im gleichen Netz?** Gastnetz, VPN oder „AP-Isolation“ im Router trennen Geräte. Test vom Laptop:
    `curl http://<adresse>:8080/api/info`.
 5. **Firewall:** Bei Raspberry Pi OS ist standardmäßig keine aktiv. Falls `ufw` o. ä. läuft:
-   `sudo ufw allow 8080/tcp`. Lauscht der Dienst nur lokal? `[web] host` muss `0.0.0.0` sein (Standard).
+   `sudo ufw allow 8080/tcp`. **Fedora (firewalld):** Die Zone `FedoraWorkstation` öffnet TCP 1025 bis 65535, die
+   Zone `FedoraServer` nicht. Prüfen mit `sudo firewall-cmd --get-active-zones` und
+   `sudo firewall-cmd --query-port=8080/tcp`; öffnen mit
+   `sudo firewall-cmd --permanent --add-port=8080/tcp && sudo firewall-cmd --reload`. Lauscht der Dienst nur lokal? `[web] host` muss `0.0.0.0` sein (Standard).
 6. **Seite lädt, aber „Verbindung zum Pi unterbrochen“:** WebSocket blockiert, etwa durch einen Proxy; Seite neu laden,
    anderen Browser testen. Läuft die Seite hinter einem Reverse-Proxy, muss `Host` durchgereicht werden.
 7. **Fehlermeldung 403 beim Speichern/Starten:** Die Anfrage kam von einer anderen Herkunft (Origin) als der
@@ -162,7 +165,19 @@ prüfen und diese schwärzen.
 7. **Zugriff auf Bluetooth unter der systemd-Härtung:** Erscheinen Meldungen zu D-Bus oder „Operation not permitted“,
    dies melden – an echter Hardware ist das noch nicht erprobt ([STAND.md](STAND.md)). Zum Testen lässt sich die
    Kommandozeile als root ohne Dienst nutzen.
-8. **Neu installieren:** `sudo install/install.sh` ist idempotent und lässt Konfiguration und Daten unverändert.
+8. **Fedora: SELinux** kann Zugriffe blockieren (der Dienst startet nicht, Dateien nicht lesbar, D-Bus verweigert).
+   Nachsehen: `sudo ausearch -m avc -ts recent` bzw. `sudo journalctl -t setroubleshoot`. Zuerst die Kontexte
+   erneuern: `sudo restorecon -R /opt/myrun_training /var/lib/myrun_training /etc/myrun_training`. Die venv muss
+   unter `/opt` liegen, **nicht** im Home-Verzeichnis (Python aus `$HOME` startet ein Dienst unter SELinux nicht
+   zuverlässig). Zum Eingrenzen kurz `sudo setenforce 0` (nur Test, danach `sudo setenforce 1`); SELinux dauerhaft
+   auszuschalten ist keine Lösung – stattdessen die `ausearch`-Meldung melden.
+9. **Fedora: „Gruppe bluetooth fehlt“:** Normal. Fedora legt die Gruppe nicht an, BlueZ erlaubt den Zugriff über den
+   System-D-Bus trotzdem. `install.sh` lässt die Gruppe dann weg (auch `SupplementaryGroups=bluetooth` in der Unit).
+   Fehlermeldung „Failed to determine group credentials“ oder „bluetooth“ im Dienst-Log: die Zeile
+   `SupplementaryGroups=bluetooth` aus `/etc/systemd/system/myrun-training.service` entfernen und
+   `sudo systemctl daemon-reload && sudo systemctl restart myrun-training` (**nie während eines Trainings**) –
+   oder `sudo install/update.sh`, das die Unit passend neu erzeugt.
+10. **Neu installieren:** `sudo install/install.sh` ist idempotent und lässt Konfiguration und Daten unverändert.
 
 ## Weiterhelfen
 
