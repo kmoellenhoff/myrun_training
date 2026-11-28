@@ -1,0 +1,131 @@
+# Plan: myrun_training
+
+Stand: 28.11.2026, Entwurf zur Freigabe. Grundlage: BLE-Wissen aus
+[myrun_diagnostics](https://github.com/kmoellenhoff/myrun_diagnostics) (`docs/BLE_PROTOKOLL.md`,
+`docs/SKRIPTE.md`, `myrun_fast_monitor.py`).
+
+## 1. Architektur
+
+Ein einziger Python-Prozess (asyncio) auf dem Raspberry Pi, gestartet als systemd-Dienst:
+
+```text
+ Browser (iPhone/iPad/Laptop)            Raspberry Pi (Dienst myrun-training)
+ ┌──────────────────────┐   HTTP/REST   ┌───────────────────────────────────────────────┐
+ │ statisches HTML/JS   │──────────────▶│ FastAPI (uvicorn)                             │
+ │ Live, Editor,        │◀──WebSocket───│   └─ liest Zustand, sendet nur Befehle        │
+ │ Bibliothek, Historie │   Live-Daten  │ TrainingEngine (läuft unabhängig vom Browser) │
+ └──────────────────────┘               │   ├─ Workout-Ablauf (Intervalle, Rampen)      │
+                                        │   ├─ Recorder (CSV/JSON, später FIT)          │
+                                        │   └─ SafetyGuard (Grenzen, Regeln)            │
+                                        │ Treadmill-Schnittstelle                       │
+                                        │   ├─ MyRunTreadmill (bleak, BLE)              │
+                                        │   └─ SimulatedTreadmill (ohne Laufband)       │
+                                        │ HeartRateMonitor (bleak, 0x180D)              │
+                                        └───────────────────────────────────────────────┘
+```
+
+Wesentliche Entscheidungen:
+
+- **Training serverseitig:** Die `TrainingEngine` ist eine asyncio-Task im Dienst. Browser verbinden sich per
+  WebSocket, bekommen beim (Wieder-)Verbinden einen vollständigen Zustands-Schnappschuss und danach
+  Aktualisierungen (ca. 1/s). Schließen des Browsers oder WLAN-Ausfall beeinflussen das Training nicht.
+- **Zwei Kanäle zum Laufband, getrennt serialisiert:**
+  - Technogym-Textkanal (`@…#`, Byte für Byte mit 0,04 s, eine Antwort ≈ 1–2 s): eigene Warteschlange,
+    immer nur ein Befehl. Nur Lesebefehle im Betrieb (`@STATUS#` zyklisch, `@RERRORLOG#` am Anfang/Ende).
+  - FTMS Control Point (START/Tempo/Steigung/STOP): eigene Sperre, **nicht** hinter dem Textkanal
+    eingereiht, damit ein STOP nie auf eine laufende `@STATUS#`-Abfrage warten muss.
+- **Messwerte:** Sollwerte aus FTMS 0x2ACD und den Quittungen; **Ist-Tempo aus `MeasSpeed` (`@STATUS#`)**,
+  weil 0x2ACD auf dieser Firmware nur den Sollwert liefert (siehe BLE_PROTOKOLL.md, Abschnitt 5).
+  Distanz aus `@STATUS#` (`Distance`, Meter) bzw. Integration von `MeasSpeed`; Zustand
+  `QSHardwareFault` und neue Fehlerspeicher-Einträge brechen das Training ab.
+- **SafetyGuard in der Laufband-Schicht:** Jeder Tempo-/Steigungsbefehl – aus Workout, manuellem ±,
+  CLI oder API – läuft durch dieselbe Prüfung. Grenze = Minimum aus globaler Konfiguration
+  (Standard 20 km/h, 12 %), Nutzerprofil und Phase-0-Sperre (3 km/h, siehe Abschnitt 4).
+  Steigung nur bei laufendem Band (Zustand `QSRunning*` und `MeasSpeed` > 0). Beim Ende/Abbruch erst
+  Steigung 0 %, dann STOP (wie im Fast-Monitor). Werte außerhalb werden abgelehnt bzw. auf die Grenze
+  begrenzt und im Log/UI gemeldet.
+- **Simulator** mit derselben Schnittstelle wie das echte Laufband (Zustandsautomat
+  `QSWaitForStartRC → QSRunningRC → QSStoppingRC`, Anlauf mit 1,2 km/h, endliche Beschleunigung,
+  einstellbare Fehler: Verbindungsabbruch, `QSHardwareFault`, abgelehnter STOP). Alle Tests laufen damit.
+- **Frontend ohne Build-Schritt:** statisches HTML/CSS/JS, vanilla JS (ES-Module), Diagramme mit
+  [uPlot](https://github.com/leeoniya/uPlot) (MIT, klein), lokal im Repo abgelegt (Pi und Browser brauchen
+  kein Internet). Große Ziffern, dunkles Thema, Hoch-/Querformat.
+- **Konfiguration** als TOML außerhalb des Repos, Suchreihenfolge: `$MYRUN_TRAINING_CONFIG`,
+  `/etc/myrun_training/config.toml`, `~/.config/myrun_training/config.toml`. Daten (Nutzer, Historie,
+  Tokens) in `data_dir` (Standard `~/.local/share/myrun_training`). Geheimnisse je Nutzer in
+  `data_dir/secrets/<nutzer>/` (Verzeichnis 700, Dateien 600).
+
+## 2. Dateistruktur
+
+```text
+myrun_training/
+├── LICENSE                     EUPL-1.2 (aus myrun_diagnostics)
+├── README.md                   Überblick, Screenshots, Schnellstart (Phase 6)
+├── CLAUDE.md                   Arbeitsregeln
+├── pyproject.toml              Paket myrun_training, Einstiegspunkt `myrun-training`
+├── src/myrun_training/
+│   ├── config.py               TOML laden, Standardwerte, Pfade
+│   ├── safety.py               SafetyGuard (Grenzen, Steigungsregel, Phase-0-Sperre)
+│   ├── ble/
+│   │   ├── protocol.py         UUIDs, FTMS-Init, Frame-Parser, Payloads, STATUS/0x2ACD-Parser
+│   │   ├── treadmill.py        abstrakte Schnittstelle + Telemetrie-Datentyp
+│   │   ├── myrun.py            bleak-Implementierung, Warteschlangen, Wiederverbindung
+│   │   ├── simulator.py        SimulatedTreadmill
+│   │   └── heartrate.py        HF-Gurt / Uhr (0x180D, 0x2A37)              (Phase 4)
+│   ├── workouts/
+│   │   ├── model.py            Workout, Segment (Dauer|Distanz, Tempo %|absolut, Steigung, Rampe, Wiederholung)
+│   │   ├── zwo.py              ZWO-Import/-Export
+│   │   └── library.py          Bibliothek im Ordner workouts/
+│   ├── engine/
+│   │   ├── runner.py           TrainingEngine (Zustandsautomat, Intervalle, Pause, Überspringen, ±)
+│   │   └── recorder.py         Messreihen, CSV/JSON
+│   ├── users.py                Nutzerprofile, Referenz-Paces
+│   ├── history.py              abgeschlossene Trainings
+│   ├── fit/
+│   │   ├── export.py           FIT-Aktivität (Laufen/Laufband, Records, Runden)   (Phase 5)
+│   │   └── garmin.py           Fit File Faker, Upload, Token je Nutzer             (Phase 5)
+│   ├── web/
+│   │   ├── app.py              FastAPI: REST + WebSocket /ws
+│   │   └── static/             index.html, *.js, style.css, vendor/uPlot
+│   └── cli.py                  scan, status, start/speed/incline/stop, run (auch --sim)
+├── workouts/                   gemeinsame Bibliothek (JSON), Beispiele
+├── tools/phase0_ble_abbruchtest.py   Phase-0-Test (eigenständig)
+├── install/                    install.sh, myrun-training.service, config.example.toml
+├── docs/                       PLAN.md, PHASE0_BLE_ABBRUCHTEST.md, ZWO.md, SICHERHEIT.md, INSTALLATION.md
+└── tests/                      pytest (Simulator, Parser, ZWO, Engine, Safety, FIT)
+```
+
+## 3. Workout-Modell (Kurzfassung, Details in Phase 2)
+
+- Segment: `duration_s` **oder** `distance_m`; Tempo als `pace_pct` (Anteil der
+  Referenzgeschwindigkeit, 100 % = 10-km-Wettkampftempo des Nutzers) **oder** `speed_kmh` absolut;
+  optional Rampe (`*_start` → `*_end`, linear); Steigung `incline_pct`; Wiederholungsblöcke.
+- ZWO: `Power` = Anteil der Referenzgeschwindigkeit, `pace`-Attribut wählt die Referenz (1 Meile … Marathon);
+  vorerst wird immer die 10-km-Pace benutzt, die übrigen werden gespeichert. Die genaue Interpretation
+  dokumentiere ich in `docs/ZWO.md` (Recherche läuft).
+- Rampen werden in kleinen Stufen gefahren (z. B. alle 5 s bzw. ≥ 0,1 km/h), um den Textkanal nicht zu fluten.
+
+## 4. Sicherheit
+
+- Phase 0 zuerst: Abbruchtest nach [PHASE0_BLE_ABBRUCHTEST.md](PHASE0_BLE_ABBRUCHTEST.md).
+- Bis zur Auswertung gilt im Code `phase0_lock = true`: **Tempo ≤ 3,0 km/h**, unabhängig von allen
+  anderen Grenzen. Aufheben nur durch bewusste Änderung der Konfiguration nach Auswertung.
+- Verhalten bei Verbindungsverlust wird nach dem Test festgelegt; bis dahin: Training pausiert als
+  „Verbindung verloren“, Warnung im UI, Wiederverbindung, danach **STOP** (kein automatisches Weiterlaufen).
+- UI-Hinweis überall sichtbar: „Der Not-Stopp-Schlüssel ist die eigentliche Sicherung.“
+- Keine Befehle an die Steuerung außer den in myrun_diagnostics belegten (siehe CLAUDE.md).
+
+## 5. Phasen
+
+| Phase | Inhalt | Ergebnis / Prüfung |
+|---|---|---|
+| 0 | Plan, Abbruchtest-Skript + Anleitung | Nutzer führt Test aus, Auswertung, Festlegung Verbindungsverlust |
+| 1 | BLE-Kern, SafetyGuard, Simulator, CLI | pytest mit Simulator; CLI-Test am Gerät ≤ 3 km/h |
+| 2 | Workout-Modell, ZWO-Import/-Export, Engine, Nutzerprofile | pytest (ZWO-Beispiele, Engine im Simulator mit Zeitraffer) |
+| 3 | Weboberfläche: Live, Editor, Bibliothek, Historie, Nutzer | Playwright-Screenshots (iPhone/iPad), Simulator |
+| 4 | HF-Gurt/Uhr parallel zum Laufband | Test mit Simulator; Stabilitätstest am Pi (Anleitung) |
+| 5 | FIT-Export, Fit File Faker, Auto-Upload je Nutzer | FIT-Validierung (fitdecode / Garmin FIT SDK) |
+| 6 | Installationsskript, systemd, README mit Screenshots, Doku für Dritte | Test auf frischem Bookworm (Anleitung) |
+
+Jede Phase endet mit Tests, kurzem Bericht, Commit und Push. Ausführung durch Agenten (höchstens
+sonnet/medium), Prüfung durch Claude.

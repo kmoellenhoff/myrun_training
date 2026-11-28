@@ -1,0 +1,40 @@
+# Arbeitsregeln für dieses Repo (myrun_training)
+
+Trainingssteuerung für ein Technogym MyRun über einen Raspberry Pi (BLE, FastAPI, Weboberfläche).
+Plan, Architektur und Phasen: [docs/PLAN.md](docs/PLAN.md). BLE-Grundlagen stammen aus
+https://github.com/kmoellenhoff/myrun_diagnostics (nur lesen, nicht verändern).
+
+## Sprache
+- Deutsch für Doku, UI-Texte und Commit-Nachrichten. Code-Bezeichner (Variablen, Funktionen, Module) englisch.
+
+## Git
+- Nach jeder abgeschlossenen Änderung committen und pushen.
+- Relative Links in .md-Dateien nach Änderungen prüfen.
+
+## Datenschutz und Zugangsdaten
+- **Keine Zugangsdaten, Tokens, Passwörter oder persönlichen Daten ins Repo** (auch keine BLE-Adressen
+  realer Geräte, Namen, Garmin-Konten, Trainingsdaten echter Personen).
+- Konfiguration liegt außerhalb des Repos (`/etc/myrun_training/` bzw. `~/.config/myrun_training/`),
+  Daten in einem konfigurierbaren lokalen Verzeichnis. Geheimnisse pro Nutzer mit Dateirechten 600.
+- Passwörter nie loggen; im UI nach dem Speichern nur „hinterlegt“ anzeigen.
+
+## Sicherheit (verbindlich)
+- Grenzen für Tempo/Steigung serverseitig erzwingen, nicht nur im UI. Steigungsänderungen nur bei laufendem Band.
+- Keine Schreib- oder Konfigurationsbefehle an die Steuerung außer den in myrun_diagnostics belegten
+  (FTMS-Init, `@DISABLE_PACE#`, `@SSIUNITS#`, `@RJSK_EN 1#`, `@LJSK_EN 1#`, FTMS 0x07/0x02/0x03/0x08)
+  und den belegten Lesebefehlen (`@STATUS#`, `@RERRORLOG#`, `@DUMPIO#`, `@RENC#`, `@FWVER#` …). Kein `@SETDATE#`.
+- Solange der BLE-Abbruchtest (Phase 0) nicht ausgewertet ist: kein Training mit Tempo > 3 km/h.
+- Der Not-Stopp-Schlüssel bleibt die eigentliche Sicherung; ein Software-STOP ersetzt nie den physischen Stopp.
+
+## Arbeitsweise mit Agenten
+- Claude (Hauptagent) plant, Agenten führen aus.
+- Ausführende Agenten: **höchstens Modell `sonnet` mit Aufwand `medium`**. Einfache Aufgaben
+  (Suchen, Kopieren, Formatieren) an `haiku` mit Aufwand `low`.
+- Größere Modelle für Agenten nur nach ausdrücklicher Freigabe des Nutzers.
+- Am Ende prüft Claude das Ergebnis selbst (Code lesen, Tests ausführen, gegen Plan und Sicherheitsregeln).
+- Bei Unzufriedenheit Kritik einmal an einen Agenten zurückgeben; passt es dann nicht, den Nutzer fragen.
+- Bei Unklarheiten nachfragen, nicht raten.
+
+## Phasen
+Arbeit in Phasen (siehe docs/PLAN.md). Am Ende jeder Phase: Tests (pytest, Simulator), kurzer Bericht,
+Commit und Push.
