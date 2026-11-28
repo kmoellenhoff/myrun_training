@@ -11,8 +11,8 @@ Arbeitsschritt aktualisieren und mit committen.
 |---|---|---|
 | 0 | Plan, BLE-Abbruchtest-Skript + Anleitung | **fertig** – Test am Gerät durch den Nutzer **offen** |
 | 1 | BLE-Kern, SafetyGuard, Konfiguration, GATT-Simulator, CLI | **fertig** (113 Tests grün), am echten Gerät noch nicht getestet |
-| 2a | Workout-Modell, ZWO-Import/-Export, Bibliothek, Nutzerprofile | **in Arbeit** – Auftrag [auftraege/PHASE2A.md](auftraege/PHASE2A.md); Commits mit „WIP“ sind ungeprüfte Zwischenstände |
-| 2b | TrainingEngine, Aufzeichnung, Historie, CLI `train` | offen – Auftrag [auftraege/PHASE2B.md](auftraege/PHASE2B.md) |
+| 2a | Workout-Modell, ZWO-Import/-Export, Bibliothek, Nutzerprofile | **fertig** (169 Tests grün); Doku ZWO: [ZWO.md](ZWO.md) |
+| 2b | TrainingEngine, Aufzeichnung, Historie, CLI `train` | **in Arbeit** – Auftrag [auftraege/PHASE2B.md](auftraege/PHASE2B.md); Commits mit „WIP“ sind ungeprüfte Zwischenstände |
 | 3 | Weboberfläche | offen – Gerüst [auftraege/PHASE3_BIS_6.md](auftraege/PHASE3_BIS_6.md) |
 | 4 | HF-Gurt | offen – Gerüst wie oben |
 | 5 | FIT-Export, Fit File Faker, Garmin-Upload | offen – Gerüst wie oben |
@@ -34,6 +34,9 @@ Plan und Architektur: [PLAN.md](PLAN.md). Entscheidungen des Nutzers: PLAN.md Ab
     laufendem Band).
   - `config.py` – TOML-Konfiguration außerhalb des Repos; Beispiel `install/config.example.toml`.
   - `cli.py` – `myrun-training [--sim] scan|status|console|run` (Doku: [CLI.md](CLI.md)).
+  - `users.py` – Nutzerprofile (`UserStore`, Paces), `workouts/` – Modell (`resolve`), ZWO (defusedxml), Bibliothek.
+- Beispiel-Workouts: `workouts/` (JSON) und `workouts/zwo/`. Achtung Phase 6: Beispielpfad wird über
+  `parents[2]` gefunden (nur bei editierbarer Installation) – bei der Installation neu lösen.
 - Tests: `tests/` (pytest, alles mit Simulator).
 
 ## Entwicklung
@@ -67,4 +70,5 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
 
 ## Verlauf
 
-- 28.11.2026: Phase 0 (Plan, Abbruchtest) und Phase 1 (BLE-Kern, Simulator, CLI) fertig; Phase 2a begonnen.
+- 28.11.2026: Phase 0 (Plan, Abbruchtest) und Phase 1 (BLE-Kern, Simulator, CLI) fertig.
+- 28.11.2026: Phase 2a fertig (Nutzer, Workout-Modell, ZWO-Import/-Export, Bibliothek, CLI users/workouts); Phase 2b begonnen.

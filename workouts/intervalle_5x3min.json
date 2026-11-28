@@ -14,7 +14,7 @@
     {"type": "repeat", "count": 5, "segments": [
       {"type": "segment", "label": "An", "duration_s": 180, "speed_mode": "pace_pct",
        "pace_pct_start": 105, "pace_pct_end": 105, "incline_pct_start": 1, "incline_pct_end": 1,
-       "reference": "10k", "messages": [{"offset_s": 0, "text": "Zügig"}]},
+       "reference": "10k", "messages": []},
       {"type": "segment", "label": "Aus", "duration_s": 120, "speed_mode": "pace_pct",
        "pace_pct_start": 75, "pace_pct_end": 75, "incline_pct_start": 1, "incline_pct_end": 1,
        "reference": "10k", "messages": []}

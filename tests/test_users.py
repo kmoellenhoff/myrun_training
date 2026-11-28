@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: EUPL-1.2
+import json
+
+import pytest
+
+from myrun_training.users import (UserError, UserProfile, UserStore, format_pace, pace_to_speed_kmh, parse_pace,
+                                  speed_to_pace)
+
+
+def make(uid="anna", pace=300.0, **kw):
+    return UserProfile(id=uid, name=uid.title(), ref_paces_s_per_km={"10k": pace}, **kw)
+
+
+def test_pace_helpers():
+    assert parse_pace("4:30") == 270.0
+    assert parse_pace(" 4:30 min/km ") == 270.0
+    assert format_pace(270) == "4:30" and format_pace(305.4) == "5:05"
+    assert pace_to_speed_kmh(300) == pytest.approx(12.0)
+    assert speed_to_pace(12) == pytest.approx(300)
+    for bad in ("4,30", "abc", "4:75", ""):
+        with pytest.raises(UserError, match="nicht lesbar"):
+            parse_pace(bad)
+
+
+def test_reference_speed():
+    u = make(pace=300)
+    assert u.reference_speed_kmh() == pytest.approx(12.0)
+    with pytest.raises(UserError):
+        u.reference_speed_kmh("5k")
+
+
+@pytest.mark.parametrize("kw", [
+    {"uid": "Bad Id"}, {"uid": ""}, {"uid": "x" * 33}, {"pace": 100}, {"pace": 1000},
+    {"max_speed_kmh": 0.5}, {"max_speed_kmh": 26}, {"max_incline_pct": 16}, {"max_incline_pct": -1},
+    {"hr_max": 99}, {"hr_max": 231}])
+def test_validation(kw):
+    with pytest.raises(UserError):
+        make(**kw).validate()
+
+
+def test_10k_required():
+    with pytest.raises(UserError, match="10-km"):
+        UserProfile(id="a", name="A", ref_paces_s_per_km={"5k": 280}).validate()
+
+
+def test_store_roundtrip_multiple_users(tmp_path):
+    st = UserStore(tmp_path)
+    assert st.list() == []
+    st.save(make("anna", hr_max=185))
+    st.save(make("ben", pace=330, max_speed_kmh=14))
+    assert [u.id for u in st.list()] == ["anna", "ben"]
+    assert st.get("ben").max_speed_kmh == 14 and st.exists("anna")
+    assert not list((tmp_path / "users").glob("*.tmp"))
+    data = json.loads((tmp_path / "users" / "anna.json").read_text(encoding="utf-8"))
+    assert set(data) == {"id", "name", "ref_paces_s_per_km", "max_speed_kmh", "max_incline_pct", "hr_max",
+                         "garmin", "hr_sensor"}
+    st.delete("anna")
+    assert [u.id for u in st.list()] == ["ben"]
+    with pytest.raises(UserError):
+        st.get("anna")
+
+
+def test_store_rejects_path_traversal(tmp_path):
+    with pytest.raises(UserError):
+        UserStore(tmp_path).get("../x")

@@ -28,10 +28,14 @@ from . import __version__
 from .ble import protocol as P
 from .ble.sim_device import SimulatedMyRunDevice, sim_client_factory
 from .ble.treadmill import MyRunTreadmill, PrepareReport, Telemetry, TreadmillEvent
-from .config import Config, load_config
+from .config import Config, load_config, resolve_paths
 from .errors import (CommandNotAllowed, CommandRejected, ConfigError, InclineNotAllowed, LimitViolation,
                      MyRunError, NotConnected, StartNotAllowed)
 from .safety import SafetyGuard, de
+from .users import (REFERENCE_KEYS, REFERENCE_NAMES, UserProfile, UserStore, format_pace, parse_pace,
+                    speed_to_pace)
+from .workouts.library import WorkoutLibrary
+from .workouts.model import resolve, summary
 
 RC_OK, RC_DECLINED, RC_ARGS, RC_INTERNAL, RC_START, RC_FAULT, RC_STOP, RC_INT = 0, 1, 2, 3, 4, 5, 6, 130
 
@@ -506,6 +510,147 @@ async def _console_command(s: Session, reader: StdinReader, cmd: str) -> bool:
     return True
 
 
+# --------------------------------------------------------------------------- Nutzer und Workouts (ohne BLE)
+def fmt_duration(seconds: float) -> str:
+    total = int(round(seconds))
+    h, rem = divmod(total, 3600)
+    m, sec = divmod(rem, 60)
+    return f"{h}:{m:02d}:{sec:02d}" if h else f"{m}:{sec:02d}"
+
+
+def _stores(cfg: Config) -> tuple[UserStore, WorkoutLibrary]:
+    paths = resolve_paths(cfg)
+    return UserStore(paths["data"]), WorkoutLibrary(paths["workouts"])
+
+
+def _examples_dir():
+    from pathlib import Path
+    return Path(__file__).resolve().parents[2] / "workouts"
+
+
+def _user_text(u: UserProfile) -> str:
+    paces = ", ".join(f"{REFERENCE_NAMES[k]} {format_pace(u.ref_paces_s_per_km[k])}"
+                      for k in REFERENCE_KEYS if k in u.ref_paces_s_per_km)
+    return f"{u.id}: {u.name} | Pace min/km: {paces}"
+
+
+def cmd_users(args, cfg: Config) -> int:
+    store, _ = _stores(cfg)
+    if args.action == "list":
+        users = store.list()
+        if not users:
+            out("Keine Nutzer angelegt.")
+        for u in users:
+            out(_user_text(u))
+        return RC_OK
+    if args.action == "add":
+        paces = {}
+        for key, val in (("mile", args.pace_mile), ("5k", args.pace_5k), ("10k", args.pace_10k),
+                         ("half", args.pace_half), ("marathon", args.pace_marathon)):
+            if val is not None:
+                paces[key] = parse_pace(val)
+        if not store.exists(args.id) or args.overwrite:
+            prof = UserProfile(id=args.id, name=args.name, ref_paces_s_per_km=paces,
+                               max_speed_kmh=args.max_speed, max_incline_pct=args.max_incline, hr_max=args.hr_max)
+            store.save(prof)
+            out(f"Nutzer „{args.id}“ gespeichert.")
+            return RC_OK
+        out(f"Nutzer „{args.id}“ existiert bereits (--overwrite zum Ersetzen).")
+        return RC_ARGS
+    if args.action == "show":
+        u = store.get(args.id)
+        out(_user_text(u))
+        out(f"Höchsttempo: {fmt(u.max_speed_kmh, 1, 'km/h')} | Höchststeigung: {fmt(u.max_incline_pct, 1, '%')} | "
+            f"Maximalpuls: {u.hr_max if u.hr_max is not None else '-'}")
+        out(f"Garmin-Upload: {'ein' if u.garmin.upload_enabled else 'aus'}"
+            f"{' (Gerät ' + u.garmin.device + ')' if u.garmin.device else ''}")
+        return RC_OK
+    if args.action == "delete":
+        store.get(args.id)
+        if not args.yes:
+            try:
+                answer = input(f"Nutzer „{args.id}“ wirklich löschen? [j/N] ")
+            except EOFError:
+                answer = ""
+            if answer.strip().lower() not in ("j", "ja"):
+                out("Nicht gelöscht.")
+                return RC_DECLINED
+        store.delete(args.id)
+        out(f"Nutzer „{args.id}“ gelöscht.")
+        return RC_OK
+    return RC_ARGS
+
+
+def _print_warnings(warns: list[str]) -> None:
+    for w in warns:
+        out(f"Hinweis: {w}")
+
+
+def cmd_workouts(args, cfg: Config) -> int:
+    store, lib = _stores(cfg)
+    if args.action == "list":
+        lib.ensure_examples(_examples_dir())
+        user = store.get(args.user) if args.user else None
+        rows = lib.list(user)
+        if not rows:
+            out("Keine Workouts in der Bibliothek.")
+        for r in rows:
+            if "error" in r:
+                out(f"{r['id']}: FEHLERHAFT - {r['error']}")
+                continue
+            line = f"{r['id']}: {r['name']}"
+            if r["est_duration_s"] is not None:
+                line += f" | ca. {fmt_duration(r['est_duration_s'])} min, {de(r['est_distance_m'] / 1000, 2)} km"
+            else:
+                line += f" | {r['segments']} Segmente"
+            if r["tags"]:
+                line += " | " + ", ".join(r["tags"])
+            out(line)
+        return RC_OK
+    if args.action == "show":
+        w = lib.get(args.id)
+        user = store.get(args.user)
+        steps = resolve(w, user)
+        out(f"{w.name} ({w.id}) - Nutzer {user.name}, Referenz 10-km-Pace {format_pace(user.ref_paces_s_per_km['10k'])}")
+        out(f"{'Nr':>3}  {'Label':<14} {'Dauer/Distanz':>14}  {'Tempo km/h':>12}  {'Pace min/km':>12}  {'Steigung %':>11}")
+        for s in steps:
+            dd = fmt_duration(s.duration_s) if s.duration_s is not None else f"{de(s.distance_m / 1000, 2)} km"
+            if s.speed_start_kmh is None:
+                sp, pc = "halten", "-"
+            elif abs(s.speed_start_kmh - s.speed_end_kmh) < 1e-9:
+                sp, pc = de(s.speed_start_kmh), format_pace(speed_to_pace(s.speed_start_kmh))
+            else:
+                sp = f"{de(s.speed_start_kmh)}-{de(s.speed_end_kmh)}"
+                pc = f"{format_pace(speed_to_pace(s.speed_start_kmh))}-{format_pace(speed_to_pace(s.speed_end_kmh))}"
+            inc = (de(s.incline_start_pct) if s.incline_start_pct == s.incline_end_pct
+                   else f"{de(s.incline_start_pct)}-{de(s.incline_end_pct)}")
+            out(f"{s.index:>3}  {s.label[:14]:<14} {dd:>14}  {sp:>12}  {pc:>12}  {inc:>11}")
+            for n in s.notes:
+                out(f"     Hinweis: {n}")
+        sm = summary(steps)
+        out(f"Gesamt (geschätzt): {fmt_duration(sm['total_est_duration_s'])} min, "
+            f"{de(sm['total_est_distance_m'] / 1000, 2)} km, höchstes Tempo {fmt(sm['max_speed_kmh'], 1, 'km/h')}, "
+            f"höchste Steigung {fmt(sm['max_incline_pct'], 1, '%')}")
+        return RC_OK
+    if args.action == "import":
+        w, warns = lib.import_zwo_file(args.file, overwrite=args.overwrite, allow_non_run=args.allow_non_run)
+        out(f"Workout „{w.id}“ ({w.name}) importiert.")
+        _print_warnings(warns)
+        return RC_OK
+    if args.action == "export":
+        user = store.get(args.user) if args.user else None
+        xml, warns = lib.export_zwo(args.id, user)
+        _print_warnings(warns)
+        if args.output:
+            from pathlib import Path
+            Path(args.output).write_text(xml, encoding="utf-8")
+            out(f"ZWO geschrieben: {args.output}")
+        else:
+            print(xml, end="")
+        return RC_OK
+    return RC_ARGS
+
+
 # --------------------------------------------------------------------------- main
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
@@ -529,6 +674,41 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--incline", type=float, help="Steigung in %% (nach dem Anlauf)")
     r.add_argument("--duration", type=float, help="Dauer in Sekunden (ohne Angabe bis Strg+C)")
     r.add_argument("--yes", action="store_true", help="Bestätigungsabfrage überspringen (nur für Tests/Skripte)")
+    u = sub.add_parser("users", help="Nutzerprofile verwalten (list, add, show, delete)")
+    usub = u.add_subparsers(dest="action", required=True)
+    usub.add_parser("list", help="Nutzer auflisten")
+    ua = usub.add_parser("add", help="Nutzer anlegen")
+    ua.add_argument("--id", required=True)
+    ua.add_argument("--name", required=True)
+    ua.add_argument("--pace-10k", required=True, help="10-km-Pace, z. B. 5:00 (min/km)")
+    ua.add_argument("--pace-mile", help="Pace 1 Meile (min/km)")
+    ua.add_argument("--pace-5k", help="Pace 5 km (min/km)")
+    ua.add_argument("--pace-half", help="Pace Halbmarathon (min/km)")
+    ua.add_argument("--pace-marathon", help="Pace Marathon (min/km)")
+    ua.add_argument("--max-speed", type=float, help="Höchsttempo in km/h")
+    ua.add_argument("--max-incline", type=float, help="Höchststeigung in %%")
+    ua.add_argument("--hr-max", type=int, help="Maximalpuls")
+    ua.add_argument("--overwrite", action="store_true", help="vorhandenen Nutzer ersetzen")
+    ush = usub.add_parser("show", help="Nutzer anzeigen")
+    ush.add_argument("id")
+    ud = usub.add_parser("delete", help="Nutzer löschen")
+    ud.add_argument("id")
+    ud.add_argument("--yes", action="store_true", help="ohne Rückfrage löschen")
+    wk = sub.add_parser("workouts", help="Workouts (list, show, import, export)")
+    wsub = wk.add_subparsers(dest="action", required=True)
+    wl = wsub.add_parser("list", help="Bibliothek auflisten")
+    wl.add_argument("--user", help="Nutzer-ID (für geschätzte Dauer/Distanz)")
+    ws = wsub.add_parser("show", help="aufgelöste Schritte für einen Nutzer anzeigen")
+    ws.add_argument("id")
+    ws.add_argument("--user", required=True, help="Nutzer-ID")
+    wi = wsub.add_parser("import", help="ZWO-Datei importieren")
+    wi.add_argument("file")
+    wi.add_argument("--overwrite", action="store_true", help="vorhandenes Workout ersetzen")
+    wi.add_argument("--allow-non-run", action="store_true", help="auch Nicht-Lauf-Dateien (z. B. Rad) importieren")
+    we = wsub.add_parser("export", help="als ZWO exportieren")
+    we.add_argument("id")
+    we.add_argument("--user", help="Nutzer-ID (nötig bei absoluten Tempi/Distanzsegmenten)")
+    we.add_argument("-o", "--output", help="Zieldatei (sonst Standardausgabe)")
     return ap
 
 
@@ -542,6 +722,12 @@ def main(argv: list[str] | None = None) -> int:
     except ConfigError as e:
         out(f"Konfigurationsfehler: {e}")
         return RC_ARGS
+    if args.command in ("users", "workouts"):
+        try:
+            return {"users": cmd_users, "workouts": cmd_workouts}[args.command](args, cfg)
+        except MyRunError as e:
+            out(f"Fehler: {e}")
+            return RC_ARGS
     handler = {"scan": cmd_scan, "status": cmd_status, "console": cmd_console, "run": cmd_run}[args.command]
     try:
         rc = asyncio.run(handler(args, cfg))

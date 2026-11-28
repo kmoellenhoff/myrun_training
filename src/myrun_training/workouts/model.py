@@ -56,6 +56,12 @@ class Segment:
     reference: str = "10k"
     messages: list[Message] = field(default_factory=list)
 
+    def __post_init__(self):
+        if self.pace_pct_end is None:
+            self.pace_pct_end = self.pace_pct_start
+        if self.speed_kmh_end is None:
+            self.speed_kmh_end = self.speed_kmh_start
+
     def validate(self, where: str = "Segment") -> None:
         def bad(msg: str):
             raise WorkoutError(f"{where}: {msg}")
