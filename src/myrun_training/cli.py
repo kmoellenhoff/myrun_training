@@ -146,6 +146,7 @@ class Session:
         self.tm = MyRunTreadmill(tcfg, self.guard, client_factory=factory, time_scale=time_scale)
         self.events: list[TreadmillEvent] = []
         self.interrupted = asyncio.Event()
+        self.sigint_count = 0
         self.tm.add_listener(self._on_event)
 
     def _on_event(self, ev: TreadmillEvent) -> None:
@@ -160,9 +161,13 @@ class Session:
 
     def install_sigint(self) -> None:
         try:
-            asyncio.get_running_loop().add_signal_handler(signal.SIGINT, self.interrupted.set)
+            asyncio.get_running_loop().add_signal_handler(signal.SIGINT, self._on_sigint)
         except (NotImplementedError, RuntimeError):
             pass
+
+    def _on_sigint(self) -> None:
+        self.sigint_count += 1
+        self.interrupted.set()
 
     async def open(self) -> PrepareReport:
         out(f"Verbinde mit dem {'simulierten ' if self.sim else ''}Laufband ...")
@@ -178,12 +183,8 @@ class Session:
                 out("Sende STOP ...")
                 ok = await self.tm.stop()
                 out("STOP bestätigt." if ok else "STOP NICHT bestätigt - Not-Stopp-Schlüssel ziehen!")
-            elif not self.tm.connected and self.tm.telemetry.state and self.tm.believed_running():
-                out("Keine Verbindung - STOP nicht möglich!")
-                ok = False
-        except Exception as e:      # noqa: BLE001
-            out(f"STOP fehlgeschlagen: {e}")
-            ok = False
+            elif not self.tm.connected and self.tm.believed_running():
+                ok = await self._wait_reconnect_and_stop()
         try:
             await self.tm.disconnect()
         finally:
@@ -191,6 +192,28 @@ class Session:
                 await self.sim.close()
         out("Band physisch prüfen (steht es?). Der Not-Stopp-Schlüssel ist die eigentliche Sicherung.")
         return ok
+
+    async def _wait_reconnect_and_stop(self) -> bool:
+        """Ohne Verbindung und mit womöglich laufendem Band nicht aufgeben: Die Wiederverbindungsversuche der
+        Laufband-Schicht laufen weiter; nach der Wiederverbindung wird gestoppt. Nur ein (weiteres) Strg+C beendet
+        vorher - dann bleibt der Not-Stopp-Schlüssel."""
+        needed = 2 if self.interrupted.is_set() else 1
+        out("!!! Keine Verbindung - warte auf Wiederverbindung, um STOP zu senden. "
+            "Strg+C erneut = trotzdem beenden (dann Not-Stopp-Schlüssel ziehen!)")
+        while not self.tm.connected:
+            if self.sigint_count >= needed:
+                out("Beendet ohne Verbindung - STOP NICHT gesendet! Not-Stopp-Schlüssel ziehen, Band physisch prüfen!")
+                return False
+            await asyncio.sleep(0.1)
+        out("Verbindung wieder da.")
+        await asyncio.sleep(0.2)            # die Laufband-Schicht stoppt ein laufendes Band selbst
+        if self.tm.believed_running():
+            out("Sende STOP ...")
+            ok = await self.tm.stop()
+            out("STOP bestätigt." if ok else "STOP NICHT bestätigt - Not-Stopp-Schlüssel ziehen!")
+            return ok
+        out("Band steht (nach Wiederverbindung gestoppt).")
+        return True
 
     async def sleep_or_interrupt(self, seconds: float) -> bool:
         """True, wenn Strg+C kam."""
