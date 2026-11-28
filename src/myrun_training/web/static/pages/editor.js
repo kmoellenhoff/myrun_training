@@ -1,0 +1,193 @@
+// Editor: Blöcke/Segmente, Wiederholungen, Vorschau über /api/workouts/validate, Speichern.
+import { api } from '../api.js';
+import { ctx } from '../ctx.js';
+import { profileChart, legend } from '../chart.js';
+import { h, clear, num, dur, km, parseNum, parseDur, store } from '../util.js';
+
+const REFS = [['10k', '10 km'], ['5k', '5 km'], ['mile', '1 Meile'], ['half', 'Halbmarathon'], ['marathon', 'Marathon']];
+const fmtNum = (v) => (v == null ? '' : String(v).replace('.', ','));
+const fmtDur = (s) => (s == null ? '' : dur(s));
+
+function newSeg(label = '') {
+  return { type: 'segment', label, durMode: 'time', duration: '5:00', distance: '', speedMode: 'pace_pct',
+    pStart: '90', pEnd: '', kStart: '10', kEnd: '', iStart: '0', iEnd: '', reference: '10k', messages: [] };
+}
+
+function segFromJson(d) {
+  const s = newSeg(d.label || '');
+  s.durMode = d.distance_m != null ? 'dist' : 'time';
+  s.duration = fmtDur(d.duration_s); s.distance = fmtNum(d.distance_m);
+  s.speedMode = d.speed_mode || 'pace_pct';
+  s.pStart = fmtNum(d.pace_pct_start); s.pEnd = d.pace_pct_end !== d.pace_pct_start ? fmtNum(d.pace_pct_end) : '';
+  s.kStart = fmtNum(d.speed_kmh_start); s.kEnd = d.speed_kmh_end !== d.speed_kmh_start ? fmtNum(d.speed_kmh_end) : '';
+  s.iStart = fmtNum(d.incline_pct_start ?? 0); s.iEnd = d.incline_pct_end !== d.incline_pct_start ? fmtNum(d.incline_pct_end) : '';
+  s.reference = d.reference || '10k'; s.messages = d.messages || [];
+  return s;
+}
+
+export async function mount(view, { args }) {
+  const editId = args[0] || null;
+  let model = { name: '', description: '', tags: '', blocks: [newSeg('Einlaufen'), newSeg('Hauptteil')], source: 'editor', author: '' };
+  let users = [], userId = store('myrun.user') || '', timer = null, token = 0, chart = null, saving = false;
+
+  if (editId) {
+    try {
+      const w = await api.workout(editId);
+      model = { name: w.name, description: w.description || '', tags: (w.tags || []).join(', '), source: w.source || 'editor', author: w.author || '',
+        blocks: w.blocks.map((b) => (b.type === 'repeat' ? { type: 'repeat', count: String(b.count), segments: b.segments.map(segFromJson) } : segFromJson(b))) };
+    } catch (e) { ctx.notify(e.message, 'error'); view.append(h('p', { class: 'err' }, e.message), h('a', { class: 'btn', href: '#/bibliothek' }, 'Zur Bibliothek')); return {}; }
+  }
+  try { users = await api.users(); } catch (e) { ctx.notify(e.message, 'error'); }
+  if (!users.some((u) => u.id === userId)) userId = users[0] ? users[0].id : '';
+
+  const R = { blocks: h('div'), prev: h('div'), msg: h('p', { class: 'err' }) };
+
+  // ---- Modell -> JSON (null im Fehlerfall mit Ort)
+  function segJson(s, where) {
+    const o = { type: 'segment', label: s.label, speed_mode: s.speedMode, reference: s.reference, messages: s.messages };
+    if (s.durMode === 'time') {
+      const d = parseDur(s.duration);
+      if (d == null || Number.isNaN(d)) throw new Error(`${where}: Dauer als mm:ss angeben`);
+      o.duration_s = d;
+    } else {
+      const m = parseNum(s.distance);
+      if (m == null || Number.isNaN(m)) throw new Error(`${where}: Distanz in Metern angeben`);
+      o.distance_m = m;
+    }
+    const pair = (a, b, name, k1, k2) => {
+      const v1 = parseNum(a), v2 = parseNum(b);
+      if (v1 == null || Number.isNaN(v1)) throw new Error(`${where}: ${name} Start fehlt oder ist keine Zahl`);
+      if (Number.isNaN(v2)) throw new Error(`${where}: ${name} Ende ist keine Zahl`);
+      o[k1] = v1; o[k2] = v2 == null ? v1 : v2;
+    };
+    if (s.speedMode === 'pace_pct') pair(s.pStart, s.pEnd, 'Tempo (% der Pace)', 'pace_pct_start', 'pace_pct_end');
+    else if (s.speedMode === 'absolute') pair(s.kStart, s.kEnd, 'Tempo (km/h)', 'speed_kmh_start', 'speed_kmh_end');
+    pair(s.iStart || '0', s.iEnd, 'Steigung', 'incline_pct_start', 'incline_pct_end');
+    return o;
+  }
+  function toJson() {
+    const tags = model.tags.split(',').map((t) => t.trim()).filter(Boolean);
+    const blocks = model.blocks.map((b, i) => {
+      if (b.type === 'repeat') {
+        const c = parseNum(b.count);
+        if (c == null || Number.isNaN(c) || !Number.isInteger(c)) throw new Error(`Block ${i + 1}: Anzahl muss eine ganze Zahl sein`);
+        return { type: 'repeat', count: c, segments: b.segments.map((s, j) => segJson(s, `Block ${i + 1}, Segment ${j + 1}`)) };
+      }
+      return segJson(b, `Block ${i + 1}`);
+    });
+    return { name: model.name, description: model.description, author: model.author, tags, source: model.source, blocks };
+  }
+
+  // ---- Vorschau
+  function schedule() { clearTimeout(timer); timer = setTimeout(preview, 450); }
+  async function preview() {
+    const my = ++token;
+    let body;
+    try { body = toJson(); } catch (e) { showPrev({ error: e.message }); return; }
+    try {
+      const r = await api.validate(body, userId || undefined);
+      if (my === token) showPrev(r);
+    } catch (e) { if (my === token) showPrev({ error: e.message }); }
+  }
+  function showPrev(r) {
+    if (chart) { chart.destroy(); chart = null; }
+    clear(R.prev);
+    if (r.error || r.valid === false) { R.prev.append(h('div', { class: 'banner warn', role: 'status' }, h('strong', null, 'Prüfung: '), r.error)); return; }
+    if (!r.summary) { R.prev.append(h('p', { class: 'muted' }, 'Für die Vorschau einen Nutzer wählen.')); return; }
+    const sm = r.summary;
+    const cb = h('div');
+    R.prev.append(h('p', { class: 'okc num' }, `Gültig · ${r.steps.length} Schritte · Dauer ca. ${dur(sm.total_est_duration_s)} · Distanz ca. ${km(sm.total_est_distance_m)} km · max. ${num(sm.max_speed_kmh)} km/h`),
+      cb, legend([['#4cc2ff', 'Tempo km/h'], ['#ffb000', 'Steigung %', true]]));
+    chart = profileChart(cb, r.profile_points);
+  }
+
+  // ---- Oberfläche
+  const input = (value, onin, attrs = {}) => {
+    const i = h('input', { type: 'text', value, autocomplete: 'off', ...attrs });
+    i.addEventListener('input', () => { onin(i.value); schedule(); });
+    return i;
+  };
+  const field = (label, el, cls = '') => h('div', { class: cls }, h('label', null, label), el);
+  const select = (opts, value, onch, structural = false) => {
+    const s = h('select', null, opts.map(([v, t]) => h('option', { value: v }, t)));
+    s.value = value;
+    s.addEventListener('change', () => { onch(s.value); if (structural) draw(); schedule(); });
+    return s;
+  };
+
+  function segCard(s, list, idx, title) {
+    const f = [];
+    f.push(field('Bezeichnung', input(s.label, (v) => { s.label = v; }, { maxlength: 60 }), 'full'));
+    f.push(field('Länge', select([['time', 'Dauer'], ['dist', 'Distanz']], s.durMode, (v) => { s.durMode = v; }, true)));
+    f.push(s.durMode === 'time' ? field('Dauer (mm:ss)', input(s.duration, (v) => { s.duration = v; }, { inputmode: 'numeric', placeholder: '5:00' }))
+      : field('Distanz (m)', input(s.distance, (v) => { s.distance = v; }, { inputmode: 'decimal', placeholder: '1000' })));
+    f.push(field('Tempo-Art', select([['pace_pct', '% der Pace'], ['absolute', 'km/h'], ['hold', 'halten']], s.speedMode, (v) => { s.speedMode = v; }, true)));
+    if (s.speedMode === 'pace_pct') {
+      f.push(field('Start %', input(s.pStart, (v) => { s.pStart = v; }, { inputmode: 'decimal' })), field('Ende % (Rampe)', input(s.pEnd, (v) => { s.pEnd = v; }, { inputmode: 'decimal', placeholder: 'wie Start' })));
+      f.push(field('Referenz', select(REFS, s.reference, (v) => { s.reference = v; })));
+    } else if (s.speedMode === 'absolute') {
+      f.push(field('Start km/h', input(s.kStart, (v) => { s.kStart = v; }, { inputmode: 'decimal' })), field('Ende km/h (Rampe)', input(s.kEnd, (v) => { s.kEnd = v; }, { inputmode: 'decimal', placeholder: 'wie Start' })));
+    }
+    f.push(field('Steigung Start %', input(s.iStart, (v) => { s.iStart = v; }, { inputmode: 'decimal' })), field('Steigung Ende %', input(s.iEnd, (v) => { s.iEnd = v; }, { inputmode: 'decimal', placeholder: 'wie Start' })));
+    return h('div', { class: 'blk seg' },
+      h('header', null, h('strong', null, title), tools(list, idx)),
+      h('div', { class: 'fields' }, f));
+  }
+
+  function tools(list, idx) {
+    const mv = (d) => () => { const j = idx + d; if (j < 0 || j >= list.length) return; [list[idx], list[j]] = [list[j], list[idx]]; draw(); schedule(); };
+    return h('div', { class: 'tools' },
+      h('button', { class: 'btn small', type: 'button', 'aria-label': 'Nach oben', disabled: idx === 0, onclick: mv(-1) }, '↑'),
+      h('button', { class: 'btn small', type: 'button', 'aria-label': 'Nach unten', disabled: idx === list.length - 1, onclick: mv(1) }, '↓'),
+      h('button', { class: 'btn small danger', type: 'button', 'aria-label': 'Entfernen', onclick: () => { list.splice(idx, 1); draw(); schedule(); } }, '✕'));
+  }
+
+  function draw() {
+    clear(R.blocks);
+    model.blocks.forEach((b, i) => {
+      if (b.type === 'repeat') {
+        const inner = h('div', { class: 'inner' });
+        b.segments.forEach((s, j) => inner.append(segCard(s, b.segments, j, `Segment ${j + 1}`)));
+        inner.append(h('button', { class: 'btn small', type: 'button', onclick: () => { b.segments.push(newSeg()); draw(); schedule(); } }, '+ Segment in Wiederholung'));
+        R.blocks.append(h('div', { class: 'blk rep' },
+          h('header', null, h('strong', null, `Block ${i + 1}: Wiederholung`), tools(model.blocks, i)),
+          field('Anzahl Wiederholungen', input(b.count, (v) => { b.count = v; }, { inputmode: 'numeric' })), inner));
+      } else {
+        R.blocks.append(segCard(b, model.blocks, i, `Block ${i + 1}: Segment`));
+      }
+    });
+  }
+
+  async function save() {
+    if (saving) return;
+    let body;
+    try { body = toJson(); } catch (e) { ctx.notify(e.message, 'error'); return; }
+    if (!body.name.trim()) { ctx.notify('Bitte einen Namen eingeben.', 'error'); return; }
+    saving = true;
+    try {
+      if (editId) await api.workoutSave(editId, body); else await api.workoutCreate(body);
+      ctx.notify('Workout gespeichert.', 'ok');
+      location.hash = '#/bibliothek';
+    } catch (e) { ctx.notify(e.message, 'error'); } finally { saving = false; }
+  }
+
+  const userSel = h('select', { 'aria-label': 'Nutzer für Vorschau' }, h('option', { value: '' }, 'ohne Vorschau'), users.map((u) => h('option', { value: u.id }, u.name)));
+  userSel.value = userId;
+  userSel.addEventListener('change', () => { userId = userSel.value; if (userId) store('myrun.user', userId); schedule(); });
+
+  view.append(h('h1', null, editId ? 'Workout bearbeiten' : 'Neues Workout'),
+    field('Name', input(model.name, (v) => { model.name = v; }, { maxlength: 80, placeholder: 'z. B. Intervalle 4×4' })),
+    field('Beschreibung', input(model.description, (v) => { model.description = v; })),
+    field('Tags (Komma getrennt)', input(model.tags, (v) => { model.tags = v; })),
+    h('h2', null, 'Ablauf'), R.blocks,
+    h('div', { class: 'row' },
+      h('button', { class: 'btn', type: 'button', onclick: () => { model.blocks.push(newSeg()); draw(); schedule(); } }, '+ Segment'),
+      h('button', { class: 'btn', type: 'button', onclick: () => { model.blocks.push({ type: 'repeat', count: '3', segments: [newSeg('An'), newSeg('Aus')] }); draw(); schedule(); } }, '+ Wiederholung')),
+    h('h2', null, 'Vorschau'), field('Nutzer (für Tempo-Umrechnung)', userSel), R.prev,
+    h('div', { class: 'row' },
+      h('button', { class: 'btn go', type: 'button', style: 'min-height:60px', onclick: save }, 'Speichern'),
+      h('a', { class: 'btn', href: '#/bibliothek' }, 'Abbrechen')));
+  draw();
+  preview();
+  return { destroy() { clearTimeout(timer); token++; if (chart) chart.destroy(); } };
+}

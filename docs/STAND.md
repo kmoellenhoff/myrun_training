@@ -13,8 +13,8 @@ Arbeitsschritt aktualisieren und mit committen.
 | 1 | BLE-Kern, SafetyGuard, Konfiguration, GATT-Simulator, CLI | **fertig** (113 Tests grün), am echten Gerät noch nicht getestet |
 | 2a | Workout-Modell, ZWO-Import/-Export, Bibliothek, Nutzerprofile | **fertig** (169 Tests grün); Doku ZWO: [ZWO.md](ZWO.md) |
 | 2b | TrainingEngine, Aufzeichnung, Historie, CLI `train`/`history` | **fertig** (197 Tests grün); Doku [ENGINE.md](ENGINE.md) |
-| 3 | Weboberfläche | **in Arbeit** – 3a Backend **fertig** (219 Tests grün, Doku [WEB_API.md](WEB_API.md)); 3b Frontend in Arbeit. Auftrag [auftraege/PHASE3.md](auftraege/PHASE3.md); Commits mit „WIP“ sind ungeprüfte Zwischenstände |
-| 4 | HF-Gurt | offen – Gerüst wie oben |
+| 3 | Weboberfläche | **fertig** (244 Tests grün) – Backend [WEB_API.md](WEB_API.md), Oberfläche [WEB_UI.md](WEB_UI.md), Screenshots `docs/img/`; iOS-Safari, Warnton und Wake Lock am echten Gerät ungetestet |
+| 4 | HF-Gurt | **nächste Phase** – Gerüst [auftraege/PHASE3_BIS_6.md](auftraege/PHASE3_BIS_6.md) (vor Beginn verfeinern) |
 | 5 | FIT-Export, Fit File Faker, Garmin-Upload | offen – Gerüst wie oben |
 | 6 | Installation, systemd, README, Doku für Dritte | offen – Gerüst wie oben |
 
@@ -38,6 +38,8 @@ Plan und Architektur: [PLAN.md](PLAN.md). Entscheidungen des Nutzers: PLAN.md Ab
   - `engine/runner.py` – `TrainingEngine` (Zustandsautomat, Pause = STOP/START, Watchdog), `engine/recorder.py`,
     `history.py` (`HistoryStore`).
   - CLI `shutdown()` wartet ohne Verbindung auf Wiederverbindung, um STOP zu senden (2. Strg+C beendet).
+  - `web/` – FastAPI (`app.py`, `api.py`, `state.py`), Oberfläche `web/static/` (vanilla JS, uPlot lokal).
+  - Weitere Kanäle zum MyRun (RFCOMM/SPP laut qdomyos-zwift, für uns gesperrt): [QZ_KANAELE.md](QZ_KANAELE.md).
 - Beispiel-Workouts: `workouts/` (JSON) und `workouts/zwo/`. Achtung Phase 6: Beispielpfad wird über
   `parents[2]` gefunden (nur bei editierbarer Installation) – bei der Installation neu lösen.
 - Tests: `tests/` (pytest, alles mit Simulator).
@@ -80,3 +82,5 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
 - 28.11.2026: Phase 2b fertig (Engine, Aufzeichnung, Historie, CLI train/history); Phase 3a begonnen.
 - 28.11.2026: Phase 3a fertig (FastAPI, REST, WebSocket, `/api/stop`, Origin-Prüfung, `serve`); Wettlauf START/STOP behoben
   (`_stop_seq` in MyRunTreadmill: kein START/Tempo/Steigung nach angefordertem STOP). Phase 3b begonnen.
+- 28.11.2026: Phase 3b fertig (Weboberfläche, Screenshots). Handversatz bezieht sich jetzt auf das gekappte
+  Plantempo (vorher z. B. „-4,2“ unter der Phase-0-Sperre). QZ-Recherche: docs/QZ_KANAELE.md.

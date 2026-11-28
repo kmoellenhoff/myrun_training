@@ -1,0 +1,197 @@
+// Rahmen der Oberfläche: Kopf, Navigation, Verbindungs- und Alarmbanner, STOP-Leiste, Router.
+import { api } from './api.js';
+import { ctx } from './ctx.js';
+import { connectLive } from './ws.js';
+import { sound } from './sound.js';
+import { h, clear, num, ACTIVE_STATES } from './util.js';
+
+const ROUTES = {
+  live: () => import('./pages/live.js'),
+  training: () => import('./pages/training.js'),
+  bibliothek: () => import('./pages/library.js'),
+  editor: () => import('./pages/editor.js'),
+  historie: () => import('./pages/history.js'),
+  nutzer: () => import('./pages/users.js'),
+  laufband: () => import('./pages/treadmill.js'),
+};
+const NAV = [['live', 'Live'], ['training', 'Training'], ['bibliothek', 'Bibliothek'],
+  ['historie', 'Historie'], ['nutzer', 'Nutzer'], ['laufband', 'Laufband']];
+
+const $ = (id) => document.getElementById(id);
+let current = null, navToken = 0;
+
+// ------------------------------------------------------------------ Meldungen
+let toastTimer = null;
+ctx.notify = (text, kind = 'info') => {
+  const t = $('toast');
+  clear(t);
+  t.className = 'toast ' + kind;
+  t.append(h('span', { text }), h('button', { class: 'x', 'aria-label': 'Schließen', onclick: () => { t.className = 'toast hidden'; } }, '✕'));
+  clearTimeout(toastTimer);
+  if (kind !== 'error') toastTimer = setTimeout(() => { t.className = 'toast hidden'; }, 6000);
+};
+
+// ------------------------------------------------------------------ Kopf, Navigation
+function buildHeader() {
+  const nav = $('nav');
+  for (const [id, label] of NAV) nav.append(h('a', { href: `#/${id}`, 'data-route': id, class: 'navlink' }, label));
+  $('menu').addEventListener('click', () => {
+    const open = nav.classList.toggle('open');
+    $('menu').setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  nav.addEventListener('click', () => { nav.classList.remove('open'); $('menu').setAttribute('aria-expanded', 'false'); });
+  const snd = $('sound');
+  const paint = () => { snd.textContent = sound.muted ? 'Ton aus' : 'Ton an'; snd.classList.toggle('off', sound.muted); snd.setAttribute('aria-pressed', sound.muted ? 'true' : 'false'); };
+  snd.addEventListener('click', () => { sound.setMuted(!sound.muted); if (!sound.muted) sound.test(); paint(); });
+  paint();
+}
+
+function renderLimits() {
+  const box = $('limits');
+  const lim = ctx.limits();
+  clear(box);
+  if (!lim) { box.append(h('span', { class: 'muted' }, 'Grenzen werden geladen …')); return; }
+  const src = { phase0: 'Phase-0-Sperre', global: 'global', user: 'Nutzer' }[lim.speed_limit_source] || lim.speed_limit_source;
+  box.append(h('span', { title: `Quelle der Tempogrenze: ${src}` }, 'Grenzen: Tempo max. ', h('strong', null, `${num(lim.max_speed_kmh)} km/h`),
+    ` · Steigung ${num(lim.min_incline_pct, 0)}–${num(lim.max_incline_pct, 0)} %`));
+  if (lim.phase0_locked) box.append(h('span', { class: 'phase0', title: 'BLE-Abbruchtest noch nicht ausgewertet' }, 'PHASE-0-SPERRE AKTIV'));
+  if (ctx.info && ctx.info.sim) box.append(h('span', { class: 'simtag' }, 'SIMULATOR'));
+}
+
+// ------------------------------------------------------------------ Banner (Verbindung, Alarme)
+function activeAlarms() {
+  const s = ctx.snap;
+  return s && Array.isArray(s.alarms) ? s.alarms.filter((a) => a.active) : [];
+}
+
+function wasActive() {
+  const s = ctx.snap;
+  return !!s && ACTIVE_STATES.includes(s.state);
+}
+
+function renderBanners() {
+  const box = $('banners');
+  clear(box);
+  const criticalKeys = new Set();
+  if (ctx.link !== 'up') {
+    const connecting = ctx.link === 'connecting';
+    const msg = connecting ? 'Verbinde mit dem Pi …' : 'Verbindung zum Pi unterbrochen – verbinde neu …';
+    const cls = connecting ? 'banner info' : 'banner critical blink';
+    const kids = [h('strong', null, msg)];
+    if (!connecting) {
+      kids.push(h('div', null, wasActive()
+        ? 'Das Training läuft auf dem Pi weiter. Angezeigte Werte sind nicht aktuell. Not-Stopp-Schlüssel in Reichweite halten; STOP unten versucht weiter zu senden.'
+        : 'Angezeigte Werte sind nicht aktuell.'));
+      if (wasActive()) criticalKeys.add('link_down');
+    }
+    box.append(h('div', { class: cls, role: 'alert' }, kids));
+  }
+  if (ctx.link === 'up' && ctx.snap && ctx.snap.connected === false) {
+    box.append(h('div', { class: wasActive() ? 'banner critical blink' : 'banner warn', role: 'alert' },
+      h('strong', null, 'Keine Verbindung vom Pi zum Laufband'),
+      wasActive() ? h('div', null, 'Der Pi versucht die Wiederverbindung. Band ggf. physisch prüfen, Not-Stopp-Schlüssel bereithalten.') : null));
+  }
+  for (const a of activeAlarms()) {
+    const crit = a.level === 'critical';
+    if (crit) criticalKeys.add(`${a.kind}@${a.wallclock || a.t}`);
+    box.append(h('div', { class: `banner ${crit ? 'critical blink' : a.level === 'info' ? 'info' : 'warn'}`, role: 'alert' },
+      h('strong', null, crit ? 'ALARM: ' : a.level === 'info' ? 'Hinweis: ' : 'Warnung: '), a.message));
+  }
+  const unlockHint = criticalKeys.size > 0 && !sound.muted && !sound.unlocked;
+  if (unlockHint) box.append(h('div', { class: 'banner warn' }, 'Warnton noch nicht freigeschaltet – den Bildschirm einmal berühren.'));
+  sound.update(criticalKeys);
+}
+
+// ------------------------------------------------------------------ STOP
+function buildStop() {
+  const btn = $('stop');
+  btn.addEventListener('click', async () => {
+    const res = $('stopresult');
+    btn.classList.add('sending');
+    const label = btn.querySelector('.lbl');
+    label.textContent = 'STOP wird gesendet …';
+    try {
+      const r = await api.stop();
+      showStop(!!r.stop_confirmed, r.message || (r.stop_confirmed ? 'STOP bestätigt.' : 'STOP nicht bestätigt.'));
+    } catch (e) {
+      showStop(false, `STOP konnte nicht gesendet werden: ${e.message}. Band physisch prüfen, Not-Stopp-Schlüssel ziehen!`);
+    } finally {
+      btn.classList.remove('sending');
+      label.textContent = 'STOP';
+    }
+    res.focus?.();
+  });
+}
+
+let stopTimer = null;
+function showStop(ok, text) {
+  const res = $('stopresult');
+  clearTimeout(stopTimer);
+  if (ok) stopTimer = setTimeout(() => { res.className = 'stopresult hidden'; }, 8000);
+  clear(res);
+  res.className = 'stopresult ' + (ok ? 'ok' : 'fail');
+  res.append(h('span', { class: 'msg' }, h('strong', null, ok ? 'STOP bestätigt. ' : 'STOP NICHT bestätigt! '), text.replace(/^STOP (bestätigt|NICHT bestätigt)[.:]?\s*/, '')),
+    h('button', { class: 'x', 'aria-label': 'Meldung schließen', onclick: () => { res.className = 'stopresult hidden'; } }, '✕'));
+}
+
+// ------------------------------------------------------------------ Router
+function parseHash() {
+  const raw = location.hash.replace(/^#\/?/, '');
+  const [path, query = ''] = raw.split('?');
+  const parts = path.split('/').filter(Boolean).map(decodeURIComponent);
+  return { route: parts[0] || 'live', args: parts.slice(1), query: new URLSearchParams(query) };
+}
+
+async function route() {
+  const { route: name, args, query } = parseHash();
+  const loader = ROUTES[name] || ROUTES.live;
+  const token = ++navToken;
+  if (current && current.destroy) { try { current.destroy(); } catch (e) { console.error(e); } }
+  current = null;
+  const view = $('view');
+  clear(view);
+  for (const a of document.querySelectorAll('.navlink')) a.classList.toggle('active', a.dataset.route === name || (name === 'editor' && a.dataset.route === 'bibliothek'));
+  window.scrollTo(0, 0);
+  try {
+    const mod = await loader();
+    if (token !== navToken) return;
+    current = (await mod.mount(view, { args, query })) || null;
+  } catch (e) {
+    console.error(e);
+    view.append(h('div', { class: 'banner critical' }, `Seite konnte nicht geladen werden: ${e.message}`));
+  }
+}
+
+// ------------------------------------------------------------------ Bildschirm anlassen (Wake Lock)
+let wake = null;
+async function wakeSync() {
+  const need = wasActive() && !document.hidden;
+  try {
+    if (need && !wake && 'wakeLock' in navigator) {
+      wake = await navigator.wakeLock.request('screen');
+      wake.addEventListener('release', () => { wake = null; });
+    } else if (!need && wake) { await wake.release(); wake = null; }
+  } catch (e) { wake = null; /* z. B. unsicherer Kontext (http): einfach weglassen */ }
+}
+
+// ------------------------------------------------------------------ Start
+function start() {
+  buildHeader();
+  buildStop();
+  ctx.on(() => { renderLimits(); renderBanners(); wakeSync(); });
+  document.addEventListener('visibilitychange', wakeSync);
+  window.addEventListener('hashchange', route);
+  api.info().then((i) => { ctx.info = i; ctx.emit(); }).catch(() => {});
+  connectLive({
+    onSnapshot: (s) => { ctx.setSnap(s); },
+    onEvent: (e) => ctx.addEvent(e),
+    onStatus: (up) => {
+      ctx.setLink(up ? 'up' : 'down');
+      if (up && !ctx.info) api.info().then((i) => { ctx.info = i; ctx.emit(); }).catch(() => {});
+    },
+  });
+  renderLimits(); renderBanners();
+  route();
+}
+
+start();

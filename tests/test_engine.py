@@ -264,6 +264,20 @@ async def test_adjust_speed_capped_by_phase0_lock(er_lock):
     assert er_lock.engine.snapshot()["manual_offsets"]["speed_kmh"] == pytest.approx(0.5)
 
 
+async def test_adjust_offset_relative_to_capped_plan_speed(er_lock):
+    """Plan 7,2 km/h unter Phase-0-Sperre (3,0): Versatz bezieht sich auf 3,0, nicht auf 7,2."""
+    await er_lock.go(workout(seg("a", dur=60, v0=7.2)))
+    await er_lock.until_step(1)
+    await wait_until(lambda: abs(er_lock.sim.speed_set - 3.0) < 1e-9, what="Tempo 3,0 (begrenzt)")
+    assert await er_lock.engine.adjust_speed(0.2) == pytest.approx(0.0)       # schon am Maximum
+    assert await er_lock.engine.adjust_speed(-0.2) == pytest.approx(-0.2)
+    assert er_lock.sim.speed_set == pytest.approx(2.8)
+    snap = er_lock.engine.snapshot()
+    assert snap["manual_offsets"]["speed_kmh"] == pytest.approx(-0.2)
+    assert snap["current_step"]["target_speed"]["kmh"] == pytest.approx(2.8)
+    assert max(er_lock.speeds()) <= 3.0
+
+
 async def test_user_stop_aborts_with_reason_and_history(er):
     await er.go(workout(seg("a", dur=60, v0=4, i0=1.0)))
     await er.until_step(1)

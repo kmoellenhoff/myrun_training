@@ -357,6 +357,14 @@ class TrainingEngine:
         p = self._progress(step)
         return step.speed_start_kmh + (step.speed_end_kmh - step.speed_start_kmh) * p
 
+    def _target_speed(self, base: float) -> float:
+        """Soll-Tempo inkl. Handversatz. Der Versatz bezieht sich auf das durch die Grenzen gekappte
+        Plantempo (sonst wirkte z. B. unter der Phase-0-Sperre ein Versatz von -0,2 nicht). Ohne Versatz
+        wird das ungekappte Plantempo gesendet, damit die Laufband-Schicht die Begrenzung meldet."""
+        if not self._off_speed:
+            return round(base, 2)
+        return round(min(base, self.guard.limits.max_speed_kmh) + self._off_speed, 2)
+
     def _incline_base(self, step: ResolvedStep) -> float:
         return step.incline_start_pct + (step.incline_end_pct - step.incline_start_pct) * self._progress(step)
 
@@ -451,7 +459,7 @@ class TrainingEngine:
         self._speed_sent_for_step = True
         if base is None:
             return
-        send_v, eff = self._effective_speed(round(base + self._off_speed, 2))
+        send_v, eff = self._effective_speed(self._target_speed(base))
         last = self._last_sent_speed
         ramp = step.speed_start_kmh != step.speed_end_kmh
         if last is None:
@@ -613,12 +621,13 @@ class TrainingEngine:
             if base is None:
                 raise EngineError("Aktuelles Soll-Tempo unbekannt - Tempo kann nicht verstellt werden")
             try:
-                g = await self.tm.set_speed(round(base + self._off_speed + float(delta_kmh), 2))
+                capped = min(base, self.guard.limits.max_speed_kmh)
+                g = await self.tm.set_speed(round(capped + self._off_speed + float(delta_kmh), 2))
             except (LimitViolation, CommandNotAllowed, CommandRejected, NotConnected, TimeoutError) as e:
                 if isinstance(e, NotConnected):
                     self._on_not_connected()
                 raise EngineError(f"Tempo nicht geändert: {e}") from e
-            self._off_speed = round(g.value - base, 2)
+            self._off_speed = round(g.value - min(base, self.guard.limits.max_speed_kmh), 2)
             self._last_sent_speed = g.value
             self._last_speed_cmd_t = self._clock()
             self._speed_sent_for_step = True
@@ -879,7 +888,7 @@ class TrainingEngine:
             s = self._step()
             p = self._progress(s)
             base = self._speed_base(s)
-            tgt = None if base is None else round(base + self._off_speed, 2)
+            tgt = None if base is None else self._target_speed(base)
             inc = round(self._incline_base(s) + self._off_incline, 1)
             cur = {**self._step_brief(s), "target_speed": self._speed_info(tgt), "target_incline_pct": inc,
                    "progress": round(p, 3),

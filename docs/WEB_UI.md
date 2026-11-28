@@ -1,0 +1,76 @@
+# Weboberfläche (Phase 3b)
+
+Statisches Frontend ohne Build-Schritt in `src/myrun_training/web/static/` (ES-Module, Hash-Router,
+Diagramme mit [uPlot](https://github.com/leeoniya/uPlot) lokal unter `vendor/uplot/`, MIT-Lizenz liegt bei).
+Es werden keine Inhalte aus dem Internet geladen. API: [WEB_API.md](WEB_API.md).
+
+> **Nur im vertrauenswürdigen Heimnetz betreiben – es gibt keinen Zugriffsschutz.**
+> Der Not-Stopp-Schlüssel ist die eigentliche Sicherung; ein Software-STOP ersetzt nie den physischen Stopp.
+
+Start: `myrun-training serve --host 0.0.0.0 --port 8080` (Simulator: `--sim`), dann im Browser öffnen.
+
+## Seiten
+
+| Seite | Inhalt |
+|---|---|
+| **Live** (`#/live`) | Tempo (km/h), Pace, Steigung, Restzeit im Intervall, Distanz, Herzfrequenz in sehr großen Ziffern; aktuelles und nächstes Intervall, Profil mit Positionsmarke, Pause/Fortsetzen, Überspringen, Tempo ±0,2, Steigung ±0,5, Hinweise der Engine |
+| **Training** (`#/training`) | Nutzer wählen, Workout mit Vorschau (Schritte, Profil, Warnung bei Tempo über Grenze), „Laden und Laufband vorbereiten“, Sicherheitsbestätigung, START |
+| **Bibliothek** | Liste, ZWO-Import (Warnungen werden angezeigt), ZWO-Export, Löschen, Schätzung für einen Nutzer |
+| **Editor** | Blöcke und Segmente anlegen, verschieben, löschen; Wiederholungsblöcke; Dauer (mm:ss) oder Distanz (m); Tempo als % der Pace, km/h oder „halten“ (mit Rampe); Steigung; Vorschau mit Fehlermeldung an der Stelle; Speichern |
+| **Historie** | Läufe je Nutzer, Details mit Diagramm (Tempo Ist/Soll, Steigung, HF), Runden, Alarme, CSV-Download, Löschen |
+| **Nutzer** | anlegen/bearbeiten, Referenz-Paces als „m:ss“, persönliche Grenzen |
+| **Laufband** | Verbinden/Trennen, Status, Fehlerspeicher, letzte Ereignisse |
+
+Bedienung am Telefon: Menü-Knopf oben rechts. Bedienflächen sind mindestens 48 px hoch; Hoch- und
+Querformat werden unterstützt, es gibt keine horizontale Scrollleiste.
+
+## Ablauf eines Trainings
+
+1. Seite **Training**: Nutzer und Workout wählen, „Laden und Laufband vorbereiten“ (verbindet bei Bedarf, liest Status).
+2. Erst wenn der Zustand „bereit“ ist, erscheint der Startbereich. **START bleibt gesperrt**, bis das Kästchen
+   „Band frei, niemand steht darauf, Not-Stopp-Schlüssel befestigt“ angehakt ist; dann `POST /api/training/start`
+   mit `{"confirm": true}`.
+3. **Live**: Bedienung während des Laufs. „Fortsetzen“ kann bis ca. 20 s dauern – der Knopf ist dann gesperrt
+   und zeigt „Band läuft an …“.
+4. Nach dem Ende erscheint ein Link zum Lauf in der Historie.
+
+## Sicherheitsverhalten
+
+- **STOP**: roter Knopf fest am unteren Rand **jeder** Seite, ruft `POST /api/stop`. Nie hinter einer Rückfrage,
+  nie gesperrt (auch wiederholtes Drücken ist möglich). Das Ergebnis erscheint groß über der Leiste: grün
+  „STOP bestätigt. Band physisch prüfen.“ (verschwindet nach 8 s) oder rot „STOP NICHT bestätigt“ bzw.
+  „STOP konnte nicht gesendet werden“ (bleibt, bis geschlossen) mit dem Hinweis, den Not-Stopp-Schlüssel zu ziehen.
+- **Dauerhafter Hinweis** „Der Not-Stopp-Schlüssel ist die eigentliche Sicherung“ und die **aktiven Grenzen**
+  (Tempo max., Steigung, Quelle) im Kopf jeder Seite; die **Phase-0-Sperre** ist als orange Marke hervorgehoben.
+  Die Grenzen erzwingt der Server; die Oberfläche zeigt sie nur an (Vorschau warnt, wenn Schritte darüber liegen;
+  „Soll“ auf der Live-Seite wird auf die Grenze gekappt angezeigt).
+- **Alarme** aus dem Snapshot (`alarms`, nur aktive) erscheinen als Banner: kritisch rot und blinkend
+  (bei „reduzierte Bewegung“ ohne Blinken), Warnung gelb, Hinweis blau.
+- **Warnton** (Web Audio): Der Browser erlaubt Ton erst nach der ersten Berührung – bis dahin zeigt ein Banner
+  „Warnton noch nicht freigeschaltet“. Bei jedem neuen kritischen Alarm ertönt ein Signal, solange ein kritischer
+  Alarm aktiv ist alle 2 s erneut. Schalter „Ton an/aus“ im Kopf (wird im Browser gemerkt).
+- **Verbindung zum Pi weg** (WebSocket ohne Nachricht > 5 s oder getrennt): rotes blinkendes Banner
+  „Verbindung zum Pi unterbrochen – verbinde neu …“ mit dem Hinweis, dass **das Training auf dem Pi weiterläuft**
+  und die angezeigten Werte nicht aktuell sind; Warnton wie bei kritischem Alarm, wenn zuvor ein Training aktiv war.
+  Wiederverbindung automatisch (Abstand 0,5 bis 3 s). Meldet der Pi, dass die Verbindung zum Laufband fehlt,
+  erscheint ein eigenes Banner.
+- **Fehler der API** (`detail`) werden als Meldung über der STOP-Leiste angezeigt.
+- **XSS**: Texte aus Dateien und Eingaben (Namen, Workout-Titel, Labels) werden nur als Textknoten eingefügt,
+  nirgends als HTML (ein Test prüft, dass kein `innerHTML` vorkommt). Zusätzlich beschränkt eine
+  Content-Security-Policy in `index.html` alles auf die eigene Herkunft.
+- **Bildschirm an**: Wake Lock API während eines Trainings, soweit der Browser sie anbietet (auf reinem http
+  meist nicht – dann entfällt sie ohne Fehler; Bildschirmsperre am Gerät ausschalten).
+
+## Screenshots (Simulator, Testnutzer)
+
+| | |
+|---|---|
+| ![Live iPhone](img/live_iphone.png) | ![Training wählen](img/training_waehlen_iphone.png) |
+| ![Live iPad quer](img/live_ipad_quer.png) | ![Editor](img/editor_iphone.png) |
+| ![Bibliothek](img/bibliothek_laptop.png) | ![Historie](img/historie_laptop.png) |
+
+## Prüfung
+
+- `tests/test_web_ui.py`: Dateien werden ausgeliefert, keine externen URLs, kein `innerHTML`, STOP ohne Dialog.
+- Ende-zu-Ende mit Playwright gegen `serve --sim` (Nutzer anlegen → Workout laden → bestätigen → START →
+  Live → Pause/Fortsetzen → STOP → Editor speichern → Historie); die Screenshots stammen aus diesem Ablauf.

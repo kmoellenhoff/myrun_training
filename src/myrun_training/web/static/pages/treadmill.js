@@ -1,0 +1,55 @@
+// Laufband: Verbindung, Status, Telemetrie, Fehlerspeicher.
+import { api } from '../api.js';
+import { ctx } from '../ctx.js';
+import { h, clear, num, dur, km, ACTIVE_STATES } from '../util.js';
+
+export async function mount(view) {
+  const R = { status: h('div', { class: 'card' }), log: h('div'), events: h('div') };
+  let busy = false;
+  const connectBtn = h('button', { class: 'btn primary', type: 'button', onclick: () => act(() => api.connect(), 'Verbindung hergestellt.') }, 'Verbinden');
+  const discBtn = h('button', { class: 'btn', type: 'button', onclick: () => act(() => api.disconnect(), 'Getrennt.') }, 'Trennen');
+  const logBtn = h('button', { class: 'btn', type: 'button', onclick: loadLog }, 'Fehlerspeicher lesen');
+  view.append(h('h1', null, 'Laufband'), R.status,
+    h('div', { class: 'row' }, connectBtn, discBtn, logBtn), R.log,
+    h('h2', null, 'Letzte Ereignisse'), R.events);
+
+  async function act(fn, okText) {
+    if (busy) return;
+    busy = true;
+    try { await fn(); ctx.notify(okText, 'ok'); } catch (e) { ctx.notify(e.message, 'error'); }
+    busy = false; await refresh();
+  }
+  async function loadLog() {
+    clear(R.log);
+    try {
+      const e = await api.errorlog();
+      R.log.append(h('div', { class: 'card' }, h('strong', null, 'Fehlerspeicher'), e.length ? h('table', null, h('tbody', null, e.map((x) => h('tr', null, h('td', null, x.code), h('td', null, x.time))))) : h('p', null, 'leer')));
+    } catch (e) { ctx.notify(e.message, 'error'); }
+  }
+  async function refresh() {
+    let t;
+    try { t = await api.treadmill(); } catch (e) { clear(R.status); R.status.append(h('p', { class: 'err' }, e.message)); return; }
+    const tel = t.telemetry || {};
+    const active = ctx.snap && ACTIVE_STATES.includes(ctx.snap.state);
+    clear(R.status);
+    R.status.append(h('p', null, 'Verbindung Pi ↔ Laufband: ', h('strong', { class: t.connected ? 'okc' : 'err' }, t.connected ? 'verbunden' : 'nicht verbunden'), t.sim ? ' (Simulator)' : ''),
+      t.fault ? h('p', { class: 'err' }, 'Hardwarefehler gemeldet!') : null,
+      h('table', null, h('tbody', null,
+        row('Zustand (Gerät)', tel.state || '–'), row('Tempo Ist', `${num(tel.speed_meas_kmh)} km/h`), row('Tempo Soll', `${num(tel.speed_set_kmh)} km/h`),
+        row('Steigung', `${num(tel.incline_meas_pct ?? tel.incline_set_pct)} %`), row('Distanz', `${km(tel.distance_m)} km`),
+        row('Alter des Status', t.status_age_s == null ? '–' : `${num(t.status_age_s)} s`), row('Letzte Meldung', tel.last_message || '–'))));
+    discBtn.disabled = !t.connected || !!active;
+    connectBtn.disabled = !!t.connected;
+  }
+  const row = (k, v) => h('tr', null, h('th', null, k), h('td', { class: 'num' }, v));
+  function paintEvents() {
+    clear(R.events);
+    if (!ctx.events.length) R.events.append(h('p', { class: 'muted' }, 'Keine Ereignisse seit dem Öffnen der Seite.'));
+    for (const e of ctx.events.slice(0, 15)) R.events.append(h('p', null, h('span', { class: 'muted num' }, (e.t || '').slice(11, 19) + ' '), `${e.kind}: ${e.message}`));
+  }
+  paintEvents();
+  const off = ctx.on(paintEvents);
+  const iv = setInterval(refresh, 3000);
+  await refresh();
+  return { destroy() { off(); clearInterval(iv); } };
+}

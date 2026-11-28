@@ -1,0 +1,79 @@
+// REST-Zugriff. Fehler der API ({"detail": "..."}) werden als ApiError mit deutscher Meldung geworfen.
+
+export class ApiError extends Error {
+  constructor(status, detail) { super(detail); this.status = status; this.detail = detail; }
+}
+
+async function request(method, path, body, timeoutMs = 30000) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeoutMs);
+  const init = { method, signal: ctl.signal, headers: {} };
+  if (body !== undefined) {
+    if (body instanceof FormData) init.body = body;
+    else { init.headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(body); }
+  }
+  let res;
+  try {
+    res = await fetch(path, init);
+  } catch (e) {
+    throw new ApiError(0, ctl.signal.aborted ? 'Zeitüberschreitung: keine Antwort vom Pi'
+      : 'Keine Verbindung zum Pi – Anfrage nicht gesendet');
+  } finally {
+    clearTimeout(timer);
+  }
+  const ctype = res.headers.get('content-type') || '';
+  let data = null;
+  if (ctype.includes('application/json')) {
+    try { data = await res.json(); } catch (e) { data = null; }
+  }
+  if (!res.ok) {
+    const d = data && typeof data.detail === 'string' ? data.detail : `Fehler ${res.status}`;
+    throw new ApiError(res.status, d);
+  }
+  return data;
+}
+
+const q = encodeURIComponent;
+
+export const api = {
+  info: () => request('GET', '/api/info'),
+  users: () => request('GET', '/api/users'),
+  user: (id) => request('GET', `/api/users/${q(id)}`),
+  userCreate: (u) => request('POST', '/api/users', u),
+  userSave: (id, u) => request('PUT', `/api/users/${q(id)}`, u),
+  userDelete: (id) => request('DELETE', `/api/users/${q(id)}`),
+  workouts: (user) => request('GET', '/api/workouts' + (user ? `?user=${q(user)}` : '')),
+  workout: (id) => request('GET', `/api/workouts/${q(id)}`),
+  workoutCreate: (w) => request('POST', '/api/workouts', w),
+  workoutSave: (id, w) => request('PUT', `/api/workouts/${q(id)}`, w),
+  workoutDelete: (id) => request('DELETE', `/api/workouts/${q(id)}`),
+  resolved: (id, user) => request('GET', `/api/workouts/${q(id)}/resolved?user=${q(user)}`),
+  validate: (w, user) => request('POST', '/api/workouts/validate' + (user ? `?user=${q(user)}` : ''), w),
+  importZwo: (file, overwrite) => {
+    const fd = new FormData(); fd.append('file', file);
+    return request('POST', '/api/workouts/import' + (overwrite ? '?overwrite=true' : ''), fd);
+  },
+  exportUrl: (id, user) => `/api/workouts/${q(id)}/export.zwo` + (user ? `?user=${q(user)}` : ''),
+  history: (user) => request('GET', `/api/history/${q(user)}`),
+  run: (user, run) => request('GET', `/api/history/${q(user)}/${q(run)}`),
+  runDelete: (user, run) => request('DELETE', `/api/history/${q(user)}/${q(run)}`),
+  samplesUrl: (user, run) => `/api/history/${q(user)}/${q(run)}/samples.csv`,
+  samplesText: async (user, run) => {
+    const res = await fetch(`/api/history/${q(user)}/${q(run)}/samples.csv`);
+    if (!res.ok) throw new ApiError(res.status, `Rohdaten nicht lesbar (${res.status})`);
+    return res.text();
+  },
+  treadmill: () => request('GET', '/api/treadmill'),
+  connect: () => request('POST', '/api/treadmill/connect', {}),
+  disconnect: () => request('POST', '/api/treadmill/disconnect', {}),
+  errorlog: () => request('GET', '/api/treadmill/errorlog', undefined, 15000),
+  load: (user, workout) => request('POST', '/api/training/load', { user, workout }, 60000),
+  start: () => request('POST', '/api/training/start', { confirm: true }, 60000),
+  pause: () => request('POST', '/api/training/pause', {}, 60000),
+  resume: () => request('POST', '/api/training/resume', {}, 60000),
+  skip: () => request('POST', '/api/training/skip', {}),
+  adjust: (d) => request('POST', '/api/training/adjust', d),
+  training: () => request('GET', '/api/training'),
+  // Not-STOP: kurze Frist, nie hinter einer Rückfrage
+  stop: () => request('POST', '/api/stop', {}, 10000),
+};

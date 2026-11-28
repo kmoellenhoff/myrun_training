@@ -2,12 +2,33 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d10">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' ws: wss:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'none'">
 <title>myrun_training</title>
+<link rel="stylesheet" href="vendor/uplot/uPlot.min.css">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-<h1>myrun_training</h1>
-<p>Die Weboberfläche folgt (Phase 3b). Die API ist unter <code>/api/info</code> erreichbar.</p>
-<p>Der Not-Stopp-Schlüssel ist die eigentliche Sicherung.</p>
+<header class="top">
+  <div class="bar">
+    <a class="brand" href="#/live">myrun</a>
+    <button id="sound" class="chip" type="button" aria-pressed="false">Ton an</button>
+    <button id="menu" class="chip menu" type="button" aria-controls="nav" aria-expanded="false">Menü</button>
+  </div>
+  <nav id="nav" class="nav" aria-label="Hauptmenü"></nav>
+  <p class="keynote"><strong>Der Not-Stopp-Schlüssel ist die eigentliche Sicherung.</strong> <span class="long"> Ein Software-STOP ersetzt nie den physischen Stopp.</span></p>
+  <div id="limits" class="limits"></div>
+</header>
+<div id="banners" class="banners" aria-live="assertive"></div>
+<noscript><p class="banner critical">Diese Oberfläche benötigt JavaScript. Den Not-Stopp-Schlüssel am Laufband bereithalten.</p></noscript>
+<main id="view" class="view"></main>
+<div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+<div id="stopresult" class="stopresult hidden" role="alert" tabindex="-1"></div>
+<footer class="stopbar">
+  <button id="stop" class="stop" type="button"><span class="lbl">STOP</span></button>
+</footer>
+<script src="vendor/uplot/uPlot.iife.min.js"></script>
+<script type="module" src="app.js"></script>
 </body>
 </html>

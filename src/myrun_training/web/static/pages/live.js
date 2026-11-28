@@ -1,0 +1,157 @@
+// Live-Seite: große Werte, Intervall, Profil mit Fortschrittsmarke, Bedienung.
+import { api } from '../api.js';
+import { ctx } from '../ctx.js';
+import { profileChart, legend } from '../chart.js';
+import { h, clear, num, dur, km, pace, ACTIVE_STATES } from '../util.js';
+
+const OUTCOME = { finished: 'Training beendet', aborted: 'Training abgebrochen' };
+
+export function mount(view) {
+  const R = {};   // Referenzen auf DOM-Knoten
+  let busy = false, chart = null, chartKey = null, resuming = false;
+
+  const cell = (id, label, cls = '') => {
+    R[id] = h('div', { class: 'v num' }, '–');
+    R[id + 's'] = h('div', { class: 's' }, '');
+    return h('div', { class: 'val ' + cls }, h('div', { class: 'k' }, label), R[id], R[id + 's']);
+  };
+
+  R.status = h('div', { class: 'statusline' });
+  R.idle = h('div', { class: 'card hidden' });
+  R.end = h('div', { class: 'card hidden' });
+  const values = h('div', { class: 'values' },
+    cell('speed', 'Tempo km/h', 'wide speed'), cell('pace', 'Pace min/km', 'mmss'), cell('incline', 'Steigung %'),
+    cell('remain', 'Restzeit Intervall', 'mmss'), cell('dist', 'Distanz km'), cell('hr', 'Herzfrequenz'));
+  R.stepcur = h('div', { class: 'cur' }, '');
+  R.stepnext = h('div', { class: 'muted' }, '');
+  R.bar = h('i');
+  R.chartBox = h('div');
+  R.hints = h('ul', { class: 'hints' });
+
+  const mk = (label, fn, cls = '') => {
+    const b = h('button', { class: 'btn ' + cls, type: 'button', onclick: () => run(fn) }, label);
+    return b;
+  };
+  R.pause = h('button', { class: 'btn', type: 'button' }, 'Pause');
+  R.pause.addEventListener('click', () => {
+    const s = ctx.snap && ctx.snap.state;
+    if (s === 'paused') { resuming = true; paint(); run(() => api.resume()).finally(() => { resuming = false; paint(); }); } else run(() => api.pause());
+  });
+  R.skip = mk('Überspringen', () => api.skip());
+  R.vm = mk('Tempo −0,2', () => api.adjust({ speed_delta_kmh: -0.2 }));
+  R.vp = mk('Tempo +0,2', () => api.adjust({ speed_delta_kmh: 0.2 }));
+  R.im = mk('Steigung −0,5', () => api.adjust({ incline_delta_pct: -0.5 }));
+  R.ip = mk('Steigung +0,5', () => api.adjust({ incline_delta_pct: 0.5 }));
+  R.pause.classList.add('full');
+  R.controls = h('div', { class: 'controls' }, R.pause, R.vm, R.vp, R.im, R.ip, R.skip);
+
+  async function run(fn) {
+    if (busy) return;
+    busy = true; paint();
+    try {
+      const snap = await fn();
+      if (snap && snap.state) ctx.setSnap(snap);
+    } catch (e) {
+      ctx.notify(e.message, 'error');
+    } finally { busy = false; paint(); }
+  }
+
+  view.append(h('h1', null, 'Live'), R.status, R.idle,
+    h('div', { class: 'livegrid' },
+      h('div', null, values),
+      h('div', null,
+        h('div', { class: 'stepbox' }, R.stepcur, h('div', { class: 'progressbar' }, R.bar), R.stepnext),
+        R.controls, R.end,
+        h('h3', null, 'Verlauf des Workouts'), R.chartBox, legend([['#4cc2ff', 'Tempo km/h'], ['#ffb000', 'Steigung %', true], ['#ffffff', 'aktuelle Position']]),
+        R.hints)));
+
+  function paint() {
+    const s = ctx.snap;
+    const st = s ? s.state : 'idle';
+    const active = ACTIVE_STATES.includes(st);
+    const tel = (s && s.telemetry) || {};
+    const connected = ctx.link === 'up';
+
+    // Statuszeile
+    clear(R.status);
+    if (s && s.workout) {
+      R.status.append(h('span', { class: 'wname' }, s.workout.name), h('span', { class: 'muted' }, s.user ? s.user.name : ''));
+    }
+    R.status.append(h('span', { class: `badge ${st}` }, s ? s.state_text : 'keine Daten'));
+    if (s && s.step_count && active) R.status.append(h('span', { class: 'muted num' }, `Schritt ${s.step_index}/${s.step_count}`));
+
+    // Werte
+    const cur = s && s.current_step;
+    const measured = tel.speed_meas_kmh != null ? tel.speed_meas_kmh : tel.speed_set_kmh;
+    const shown = connected ? measured : null;
+    R.speed.textContent = num(shown);
+    const lim = ctx.limits();
+    const tgt = cur && cur.target_speed ? { kmh: cur.target_speed.kmh == null || !lim ? cur.target_speed.kmh : Math.min(cur.target_speed.kmh, lim.max_speed_kmh) } : null;
+    if (tgt) tgt.pace = tgt.kmh > 0 ? pace(tgt.kmh) : null;
+    R.speeds.textContent = tgt && tgt.kmh != null ? `Soll ${num(tgt.kmh)} km/h` + (s.manual_offsets && s.manual_offsets.speed_kmh ? ` (Handversatz ${s.manual_offsets.speed_kmh > 0 ? '+' : ''}${num(s.manual_offsets.speed_kmh)})` : '') : (active ? 'Soll: halten' : '');
+    R.pace.textContent = pace(shown);
+    R.paces.textContent = tgt && tgt.pace ? `Soll ${tgt.pace}` : '';
+    const incl = tel.incline_meas_pct != null ? tel.incline_meas_pct : tel.incline_set_pct;
+    R.incline.textContent = connected ? num(incl) : '–';
+    R.inclines.textContent = cur ? `Soll ${num(cur.target_incline_pct)} %` : '';
+    if (cur && cur.remaining_s != null) { R.remain.textContent = dur(cur.remaining_s); R.remains.textContent = 'Restzeit im Intervall'; }
+    else if (cur && cur.remaining_m != null) { R.remain.textContent = `${Math.round(cur.remaining_m)} m`; R.remains.textContent = 'Restdistanz im Intervall'; }
+    else { R.remain.textContent = '–'; R.remains.textContent = ''; }
+    const dm = s && active || (s && s.distance_m > 0) ? s.distance_m : tel.distance_m;
+    R.dist.textContent = km(dm);
+    R.dists.textContent = s && s.elapsed_s != null && (active || s.elapsed_s > 0) ? `Zeit ${dur(s.elapsed_s)}` + (s.remaining_est_s != null && active ? ` · Rest ca. ${dur(s.remaining_est_s)}` : '') : '';
+    R.hr.textContent = s && s.hr != null ? String(Math.round(s.hr)) : '–';
+    R.hrs.textContent = s && s.hr != null ? 'Schläge/min' : 'kein Gurt';
+
+    // Schritte
+    if (cur) {
+      R.stepcur.textContent = `Jetzt: ${cur.label || 'Schritt ' + cur.index}`;
+      R.bar.style.width = `${Math.round((cur.progress || 0) * 100)}%`;
+      const n = s.next_step;
+      R.stepnext.textContent = n ? `Danach: ${n.label || 'Schritt ' + n.index}` + (n.duration_s != null ? ` (${dur(n.duration_s)})` : n.distance_m != null ? ` (${Math.round(n.distance_m)} m)` : '') : 'Danach: Ende des Workouts';
+    } else { R.stepcur.textContent = ''; R.stepnext.textContent = ''; R.bar.style.width = '0'; }
+
+    // Hinweise
+    clear(R.hints);
+    for (const t of (s && s.hints) || []) R.hints.append(h('li', null, t));
+
+    // Leerlauf / bereit / Ende
+    R.idle.classList.toggle('hidden', !(st === 'idle' || st === 'ready'));
+    clear(R.idle);
+    if (st === 'ready') R.idle.append(h('strong', null, 'Training bereit.'), h('p', null, 'Der Start erfolgt mit Sicherheitsbestätigung auf der Seite „Training“.'), h('a', { class: 'btn go', href: '#/training' }, 'Zum Start'));
+    else if (st === 'idle') R.idle.append(h('p', null, 'Kein Training aktiv.'), h('a', { class: 'btn primary', href: '#/training' }, 'Training wählen'));
+    const ended = st === 'finished' || st === 'aborted';
+    R.end.classList.toggle('hidden', !ended);
+    clear(R.end);
+    if (ended) {
+      R.end.append(h('strong', null, OUTCOME[st] || s.state_text), s.reason ? h('p', null, s.reason) : null,
+        s.user && s.run_id ? h('a', { class: 'btn primary', href: `#/historie/${encodeURIComponent(s.user.id)}/${encodeURIComponent(s.run_id)}` }, 'Lauf in der Historie ansehen') : null);
+    }
+
+    // Bedienung
+    const canAdj = st === 'running';
+    const waiting = busy || resuming || st === 'resuming' || st === 'starting' || st === 'pausing';
+    R.pause.disabled = !(st === 'running' || st === 'paused') || (busy && !resuming) || resuming || st === 'resuming';
+    R.pause.textContent = (resuming || st === 'resuming') ? 'Band läuft an …' : st === 'paused' ? 'Fortsetzen' : 'Pause';
+    R.pause.classList.toggle('go', st === 'paused' || resuming || st === 'resuming');
+    for (const b of [R.vm, R.vp, R.im, R.ip, R.skip]) b.disabled = !canAdj || waiting || !connected;
+
+    // Diagramm
+    const prof = (s && s.profile) || [];
+    const key = prof.length ? `${s.workout && s.workout.id}:${prof.length}:${prof[prof.length - 1][1]}` : null;
+    if (key !== chartKey) {
+      chartKey = key;
+      if (chart) { chart.destroy(); chart = null; }
+      if (prof.length) chart = profileChart(R.chartBox, prof);
+      else clear(R.chartBox);
+    }
+    if (chart && prof.length && cur) {
+      const p = prof[Math.max(0, Math.min(prof.length - 1, s.step_index - 1))];
+      chart.setMarker((p[0] + (p[1] - p[0]) * (cur.progress || 0)) / 60);
+    } else if (chart) chart.setMarker(null);
+  }
+
+  const off = ctx.on(paint);
+  paint();
+  return { destroy() { off(); if (chart) chart.destroy(); } };
+}
