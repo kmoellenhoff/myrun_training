@@ -20,6 +20,16 @@ Arbeitsschritt aktualisieren und mit committen.
 
 Plan und Architektur: [PLAN.md](PLAN.md). Entscheidungen des Nutzers: PLAN.md Abschnitt 7.
 
+## Kalender und Trainingsvorschläge in Arbeit
+
+- Die Startseite soll die für den heutigen Tag geplanten Läufe vorschlagen. Im Wochenkalender soll
+  eine Einheit direkt für das Laufband geladen werden können, ohne sie in die Bibliothek aufzunehmen.
+- Geplant sind `GET /api/calendar/{user_id}/{event_id}/preview` und
+  `POST /api/calendar/{user_id}/{event_id}/load`. Das Laden bereitet das Training vor. Erst die
+  ausdrückliche Sicherheitsbestätigung über den vorhandenen Startdialog gibt den Start frei.
+- Die Anbindungsmöglichkeiten für TrainingPeaks werden geprüft. Der Test mit einem echten
+  Intervals.icu-/Pushing-Limits-Konto steht aus.
+
 ## Wichtige Dateien
 
 - Phase 0: `tools/phase0_ble_abbruchtest.py` (eigenständig, nicht mit dem Paket verknüpfen),
