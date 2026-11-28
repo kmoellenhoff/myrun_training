@@ -17,8 +17,8 @@ Start: `myrun-training serve --host 0.0.0.0 --port 8080` (Simulator: `--sim`), d
 | **Training** (`#/training`) | Nutzer wählen, Workout mit Vorschau (Schritte, Profil, Warnung bei Tempo über Grenze), „Laden und Laufband vorbereiten“, Sicherheitsbestätigung, START |
 | **Bibliothek** | Liste, ZWO-Import (Warnungen werden angezeigt), ZWO-Export, Löschen, Schätzung für einen Nutzer |
 | **Editor** | Blöcke und Segmente anlegen, verschieben, löschen; Wiederholungsblöcke; Dauer (mm:ss) oder Distanz (m); Tempo als % der Pace, km/h oder „halten“ (mit Rampe); Steigung; Vorschau mit Fehlermeldung an der Stelle; Speichern |
-| **Historie** | Läufe je Nutzer, Details mit Diagramm (Tempo Ist/Soll, Steigung, HF), Runden, Alarme, CSV-Download, Löschen |
-| **Nutzer** | anlegen/bearbeiten, Referenz-Paces als „m:ss“, persönliche Grenzen, Maximalpuls; **HF-Gurt koppeln** (Suchen → Liste → Auswählen; Entfernen) |
+| **Historie** | Läufe je Nutzer (mit Garmin-Upload-Status), Details mit Diagramm (Tempo Ist/Soll, Steigung, HF), Runden, Alarme, **FIT-Download** (`activity.fit` und für Garmin umgeschrieben), Garmin-Upload-Status mit „Zu Garmin hochladen“/„Erneut hochladen“, CSV-Download, Löschen |
+| **Nutzer** | anlegen/bearbeiten, Referenz-Paces als „m:ss“, persönliche Grenzen, Maximalpuls; **HF-Gurt koppeln** (Suchen → Liste → Auswählen; Entfernen); **Garmin Connect** (Gerät, Seriennummer, Auto-Upload, Anmelden/Abmelden) |
 | **Laufband** | Verbinden/Trennen, Status, Fehlerspeicher, letzte Ereignisse |
 
 Bedienung am Telefon: Menü-Knopf oben rechts. Bedienflächen sind mindestens 48 px hoch; Hoch- und
@@ -35,6 +35,25 @@ Querformat werden unterstützt, es gibt keine horizontale Scrollleiste.
 - Screenshots: [hf_koppeln_iphone.png](img/hf_koppeln_iphone.png), [live_iphone.png](img/live_iphone.png).
   Ein HF-Ausfall erzeugt nur einen Hinweis; das Training läuft unverändert weiter. Mehr: [HF.md](HF.md).
 
+## Garmin und FIT (Phase 5)
+
+- **Nutzer bearbeiten → „Garmin Connect (inoffizielle Schnittstelle)“**: Status „nicht hinterlegt“ / „hinterlegt“
+  (mit Zeitpunkt) / „abgelaufen – neu anmelden nötig“, Gerät (Liste aus Fit File Faker, Uhren zuerst; Standard
+  Forerunner 965), Seriennummer (leer = automatisch), Schalter „Nach dem Training automatisch hochladen“
+  (Standard aus), „Garmin-Einstellungen speichern“ (wirkt sofort am Profil). Darunter die Anmeldung: E-Mail und
+  Passwort → „Anmelden“; fragt Garmin nach einem MFA-Code, erscheint ein Feld „MFA-Code“ mit „Bestätigen“. Das
+  Passwortfeld wird beim Absenden **sofort geleert**, E-Mail und Passwort landen weder im Browser-Speicher noch
+  auf dem Pi; danach steht dort nur „hinterlegt“ und „Abmelden (Token löschen)“. Fehlen Fit File Faker oder
+  garminconnect (Python < 3.12), zeigt der Abschnitt einen Hinweis und sperrt „Anmelden“.
+- **Historie → Lauf**: Abschnitt „FIT und Garmin“ mit Downloads „FIT herunterladen“ und „FIT für Garmin“, dem
+  Upload-Status (läuft / hochgeladen / bereits bei Garmin vorhanden / fehlgeschlagen / übersprungen, mit
+  Meldung) und „Zu Garmin hochladen“ bzw. „Erneut hochladen“. Läuft ein Upload, fragt die Seite alle 2 s nach.
+  Fehlt die FIT-Datei oder schlug der Export fehl, steht der Grund da und „FIT-Datei erzeugen“.
+- **Live** (nach dem Ende): Hinweis „Garmin-Upload: …“ unter dem Ergebnis, solange ein Upload angestoßen wurde.
+- Screenshots (Simulator, Nutzer „Läufer A“; Anmeldung im Browser abgefangen, ohne Garmin-Zugriff):
+  [garmin_iphone.png](img/garmin_iphone.png), [garmin_iphone_mfa.png](img/garmin_iphone_mfa.png),
+  [historie_fit_iphone.png](img/historie_fit_iphone.png). Hintergrund und Sicherheit: [GARMIN.md](GARMIN.md).
+
 ## Ablauf eines Trainings
 
 1. Seite **Training**: Nutzer und Workout wählen, „Laden und Laufband vorbereiten“ (verbindet bei Bedarf, liest Status).
@@ -43,7 +62,8 @@ Querformat werden unterstützt, es gibt keine horizontale Scrollleiste.
    mit `{"confirm": true}`.
 3. **Live**: Bedienung während des Laufs. „Fortsetzen“ kann bis ca. 20 s dauern – der Knopf ist dann gesperrt
    und zeigt „Band läuft an …“.
-4. Nach dem Ende erscheint ein Link zum Lauf in der Historie.
+4. Nach dem Ende erscheint ein Link zum Lauf in der Historie (die FIT-Datei ist dann erzeugt; bei aktivem
+   Auto-Upload zeigt die Seite den Upload-Status).
 
 ## Sicherheitsverhalten
 

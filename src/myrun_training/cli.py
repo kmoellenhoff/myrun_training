@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: EUPL-1.2
-"""Kommandozeile: myrun-training scan | status | console | run | train | users | workouts | history | hr | stability
-(auch mit --sim ohne Laufband).
+"""Kommandozeile: myrun-training scan | status | console | run | train | users | workouts | history | fit | garmin |
+hr | stability | serve (auch mit --sim ohne Laufband).
 
 Rückgabewerte:
   0    ok
@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import getpass
 import logging
 import select
 import signal
@@ -33,6 +34,7 @@ from .ble.heartrate import HrEvent
 from .ble.treadmill import MyRunTreadmill, PrepareReport, Telemetry, TreadmillEvent
 from .config import Config, load_config, resolve_paths
 from .engine import EngineError, EngineState, TrainingEngine
+from .fit.garmin import GarminError, GarminService, install_log_redaction, list_devices
 from .errors import (CommandNotAllowed, CommandRejected, ConfigError, InclineNotAllowed, LimitViolation,
                      MyRunError, NotConnected, StartNotAllowed)
 from .history import HistoryStore
@@ -44,6 +46,9 @@ from .workouts.library import WorkoutLibrary, default_examples_dir
 from .workouts.model import resolve, summary
 
 RC_OK, RC_DECLINED, RC_ARGS, RC_INTERNAL, RC_START, RC_FAULT, RC_STOP, RC_INT = 0, 1, 2, 3, 4, 5, 6, 130
+
+UPLOAD_TEXT = {"pending": "läuft", "ok": "hochgeladen", "duplicate": "bereits vorhanden", "failed": "fehlgeschlagen",
+               "skipped": "übersprungen"}
 
 SAFETY_BANNER = """\
 ==================== SICHERHEITSHINWEIS ====================
@@ -785,11 +790,14 @@ async def cmd_train(args, cfg: Config) -> int:
             await mon.stop()
         await backend.close()
 
+    history = HistoryStore(paths["data"])
+    garmin = GarminService(paths["data"], history, store, software_version=__version__)
     engine = TrainingEngine(s.tm, s.guard, time_scale=s.tm.time_scale,
-                            history=HistoryStore(paths["data"]), software_version=__version__,
+                            history=history, software_version=__version__,
                             hr_source=(lambda: mon.bpm) if mon is not None else None,
                             hr_status=(lambda: {"connected": mon.connected, "state": mon.state})
-                            if mon is not None else None)
+                            if mon is not None else None,
+                            on_saved=garmin.on_run_saved)
     flags: dict = {"started": False, "user_stop": False}
     try:
         engine.load(workout, user)
@@ -818,7 +826,27 @@ async def cmd_train(args, cfg: Config) -> int:
             f"{' - ' + engine._reason if engine._reason else ''}")
         if engine.run_id:
             out(f"Historie: {engine.run_id}  (myrun-training history show --user {user.id} {engine.run_id})")
+            await _train_upload_report(garmin, history, user, engine.run_id)
     return rc
+
+
+async def _train_upload_report(garmin: GarminService, history: HistoryStore, user: UserProfile, run_id: str) -> None:
+    """FIT-Datei melden und einen angestoßenen Garmin-Upload abwarten (Laufband ist da längst gestoppt)."""
+    try:
+        sm = history.get(user.id, run_id)
+    except MyRunError:
+        return
+    fit = sm.get("fit") or {}
+    if fit.get("state") == "ok":
+        out(f"FIT-Datei: {history.run_dir(user.id, run_id) / 'activity.fit'}")
+    elif fit:
+        out(f"FIT-Datei nicht erzeugt: {fit.get('message')}")
+    if user.garmin.upload_enabled and fit.get("state") == "ok":
+        out("Garmin-Upload läuft im Hintergrund ...")
+        await asyncio.get_running_loop().run_in_executor(None, garmin.wait, 180.0)
+        up = garmin.upload_info(user.id, run_id) or {}
+        out(f"Garmin-Upload: {UPLOAD_TEXT.get(up.get('state'), up.get('state') or '-')}"
+            f"{' - ' + up['message'] if up.get('message') else ''}")
 
 
 def _train_rc(rc: int, engine: TrainingEngine, s: Session, stop_ok: bool, flags: dict) -> int:
@@ -971,6 +999,80 @@ def cmd_history(args, cfg: Config) -> int:
             out(f"Alarm {a['kind']} (bei {fmt_duration(a['t'])}): {a['message']}")
         if sm.get("errorlog_new"):
             out("Neue Fehlerspeicher-Einträge: " + ", ".join(f"{c} {d}" for c, d in sm["errorlog_new"]))
+        return RC_OK
+    return RC_ARGS
+
+
+
+# --------------------------------------------------------------------------- FIT und Garmin
+def _garmin_service(cfg: Config) -> tuple[GarminService, HistoryStore, UserStore]:
+    paths = resolve_paths(cfg)
+    hs, us = HistoryStore(paths["data"]), UserStore(paths["data"])
+    return GarminService(paths["data"], hs, us, software_version=__version__), hs, us
+
+
+def cmd_fit(args, cfg: Config) -> int:
+    garmin, hs, us = _garmin_service(cfg)
+    if args.action == "export":
+        serial = us.get(args.user).garmin.serial_number if us.exists(args.user) else None
+        path = hs.export_fit(args.user, args.run_id, serial, __version__)
+        out(f"FIT-Datei: {path}")
+        if args.garmin:
+            gpath = garmin.build_garmin_fit(args.user, args.run_id)
+            out(f"Für Garmin umgeschrieben: {gpath}")
+        return RC_OK
+    return RC_ARGS
+
+
+def cmd_garmin(args, cfg: Config) -> int:
+    install_log_redaction()
+    garmin, hs, us = _garmin_service(cfg)
+    if args.action == "status":
+        st = garmin.status(args.user)
+        pk = st["packages"]
+        out(f"Garmin-Konto: {'hinterlegt' if st['linked'] else 'nicht hinterlegt'}"
+            f"{' (neu anmelden nötig)' if st['needs_relogin'] else ''}"
+            f"{' seit ' + _local(st['login_at']) if st['login_at'] else ''}")
+        out(f"Auto-Upload: {'an' if st['upload_enabled'] else 'aus'} | Gerät: {st['device_name'] or st['device'] or 'Standard'}"
+            f" | Seriennummer: {st['effective_serial']}")
+        out(f"Pakete: Fit File Faker {'ja' if pk['fit_file_faker'] else 'NEIN'}, garminconnect "
+            f"{'ja' if pk['garminconnect'] else 'NEIN'} (Python {pk['python']}, benötigt ≥ 3.12)")
+        return RC_OK
+    if args.action == "devices":
+        for d in list_devices(resolve_paths(cfg)["data"], args.all):
+            out(f"{d['id']:>6}  {d['name']}  [{d['category']}]")
+        return RC_OK
+    if args.action == "logout":
+        garmin.logout(args.user)
+        out("Garmin-Token gelöscht.")
+        return RC_OK
+    if args.action == "upload":
+        garmin.schedule_upload(args.user, args.run_id)
+        out("Upload läuft ...")
+        garmin.wait(300.0)
+        up = garmin.upload_info(args.user, args.run_id) or {}
+        out(f"Garmin-Upload: {UPLOAD_TEXT.get(up.get('state'), up.get('state') or '-')}"
+            f"{' - ' + up['message'] if up.get('message') else ''}")
+        return RC_OK if up.get("state") in ("ok", "duplicate") else RC_INTERNAL
+    if args.action == "login":
+        email = args.email or input("Garmin-E-Mail: ").strip()
+        password = getpass.getpass("Garmin-Passwort (wird nicht angezeigt und nicht gespeichert): ")
+        try:
+            res = garmin.login(args.user, email, password)
+        finally:
+            del password
+        while res["state"] == "needs_mfa":
+            code = input("MFA-Code (leer = abbrechen): ").strip()
+            if not code:
+                out("Abgebrochen.")
+                return RC_DECLINED
+            try:
+                res = garmin.submit_mfa(args.user, res["mfa_id"], code)
+            except GarminError as e:
+                out(f"Fehler: {e}")
+                if "Kein offener" in str(e):
+                    return RC_INTERNAL
+        out("Angemeldet - nur das Token wurde gespeichert (nicht das Passwort).")
         return RC_OK
     return RC_ARGS
 
@@ -1164,6 +1266,27 @@ def build_parser() -> argparse.ArgumentParser:
     hs_ = hsub.add_parser("show", help="ein Training im Detail anzeigen")
     hs_.add_argument("--user", required=True, help="Nutzer-ID")
     hs_.add_argument("run_id")
+    ft = sub.add_parser("fit", help="FIT-Datei eines Laufs erzeugen (export)")
+    fsub = ft.add_subparsers(dest="action", required=True)
+    fe = fsub.add_parser("export", help="activity.fit (neu) aus der Historie erzeugen")
+    fe.add_argument("--user", required=True, help="Nutzer-ID")
+    fe.add_argument("--garmin", action="store_true", help="zusätzlich activity_garmin.fit (Fit File Faker)")
+    fe.add_argument("run_id")
+
+    ga = sub.add_parser("garmin", help="Garmin Connect: login, upload, status, logout, devices (inoffizielle Schnittstelle)")
+    gsub = ga.add_subparsers(dest="action", required=True)
+    gl = gsub.add_parser("login", help="anmelden (Passwort per Eingabe ohne Echo, MFA-Abfrage; nur das Token wird gespeichert)")
+    gl.add_argument("--user", required=True, help="Nutzer-ID")
+    gl.add_argument("--email", help="Garmin-E-Mail (sonst Abfrage; wird nicht gespeichert)")
+    gu = gsub.add_parser("upload", help="einen Lauf zu Garmin Connect hochladen (wiederholbar)")
+    gu.add_argument("--user", required=True, help="Nutzer-ID")
+    gu.add_argument("run_id")
+    gs = gsub.add_parser("status", help="Anmeldestatus und Einstellungen anzeigen")
+    gs.add_argument("--user", required=True, help="Nutzer-ID")
+    go = gsub.add_parser("logout", help="Token löschen")
+    go.add_argument("--user", required=True, help="Nutzer-ID")
+    gd = gsub.add_parser("devices", help="wählbare Geräte (aus Fit File Faker) auflisten")
+    gd.add_argument("--all", action="store_true", help="alle, nicht nur Uhren und aktuelle Radcomputer")
     return ap
 
 
@@ -1185,9 +1308,10 @@ def main(argv: list[str] | None = None) -> int:
         except MyRunError as e:
             out(f"Fehler: {e}")
             return RC_INTERNAL
-    if args.command in ("users", "workouts", "history"):
+    if args.command in ("users", "workouts", "history", "fit", "garmin"):
         try:
-            return {"users": cmd_users, "workouts": cmd_workouts, "history": cmd_history}[args.command](args, cfg)
+            return {"users": cmd_users, "workouts": cmd_workouts, "history": cmd_history, "fit": cmd_fit,
+                    "garmin": cmd_garmin}[args.command](args, cfg)
         except MyRunError as e:
             out(f"Fehler: {e}")
             return RC_ARGS

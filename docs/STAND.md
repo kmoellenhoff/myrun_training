@@ -15,8 +15,8 @@ Arbeitsschritt aktualisieren und mit committen.
 | 2b | TrainingEngine, Aufzeichnung, Historie, CLI `train`/`history` | **fertig** (197 Tests grün); Doku [ENGINE.md](ENGINE.md) |
 | 3 | Weboberfläche | **fertig** (244 Tests grün) – Backend [WEB_API.md](WEB_API.md), Oberfläche [WEB_UI.md](WEB_UI.md), Screenshots `docs/img/`; iOS-Safari, Warnton und Wake Lock am echten Gerät ungetestet |
 | 4 | HF-Gurt | **fertig** (300 Tests grün) – Doku [HF.md](HF.md); Stabilitätstest am Pi 5 offen (Nutzer) |
-| 5 | FIT-Export, Fit File Faker, Garmin-Upload | **in Arbeit** – Auftrag [auftraege/PHASE5.md](auftraege/PHASE5.md); Commits mit „WIP“ sind ungeprüfte Zwischenstände |
-| 6 | Installation, systemd, README, Doku für Dritte | offen – Gerüst wie oben |
+| 5 | FIT-Export, Fit File Faker, Garmin-Upload | **fertig** (350 Tests grün) – Doku [GARMIN.md](GARMIN.md); mit echtem Garmin-Konto ungetestet |
+| 6 | Installation, systemd, README, Doku für Dritte | **in Arbeit** – Auftrag [auftraege/PHASE6.md](auftraege/PHASE6.md); Commits mit „WIP“ sind ungeprüfte Zwischenstände |
 
 Plan und Architektur: [PLAN.md](PLAN.md). Entscheidungen des Nutzers: PLAN.md Abschnitt 7.
 
@@ -41,6 +41,8 @@ Plan und Architektur: [PLAN.md](PLAN.md). Entscheidungen des Nutzers: PLAN.md Ab
   - `web/` – FastAPI (`app.py`, `api.py`, `state.py`), Oberfläche `web/static/` (vanilla JS, uPlot lokal).
   - `ble/heartrate.py`, `ble/sim_hr.py` (HF), `ble/coordinator.py` (Scan/Verbinden nacheinander; **Laufband hat
     Vorrang** und verdrängt HF-Vorgänge), `stability.py` (Stabilitätstest).
+  - `fit/export.py` (FIT mit fit-tool, manufacturer development), `fit/garmin.py` (Fit File Faker, Anmeldung mit
+    MFA, **nur Token** in `<data_dir>/secrets/<nutzer>/garmin/` mit 700/600, Upload im Hintergrund).
   - Weitere Kanäle zum MyRun (RFCOMM/SPP laut qdomyos-zwift, für uns gesperrt): [QZ_KANAELE.md](QZ_KANAELE.md).
 - Beispiel-Workouts: `workouts/` (JSON) und `workouts/zwo/`. Achtung Phase 6: Beispielpfad wird über
   `parents[2]` gefunden (nur bei editierbarer Installation) – bei der Installation neu lösen.
@@ -64,6 +66,8 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
 2. CLI-Test am echten Gerät (`status`, dann `run --speed 2 --duration 30`, Band leer).
 3. Modell des HF-Gurts; Stabilitätstest am Pi 5: `myrun-training stability --minutes 60 --hr-address <ADR>`
    mit aktivem WLAN (kein START; Anleitung docs/HF.md), Ergebnis-Dateien weitergeben.
+6. Garmin mit echtem Konto testen (Anmeldung + MFA, Upload, Darstellung in Garmin Connect, Token-Laufzeit).
+   Hinweis: `fit-file-faker` 2.3.0 pinnt `openpyxl==2.5.12` und `bitstruct==8.11.1`.
 4. Von der Engine festgelegt, ggf. anpassen: 3 abgelehnte Befehle in Folge → Abbruch mit STOP;
    Rückgabewerte `train` 0/5/6/130 (docs/CLI.md).
 5. GitHub: Standard-Branch auf `main` umstellen (Settings → Branches), alter Branch
@@ -88,3 +92,5 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
 - 28.11.2026: Phase 3b fertig (Weboberfläche, Screenshots). Handversatz bezieht sich jetzt auf das gekappte
   Plantempo (vorher z. B. „-4,2“ unter der Phase-0-Sperre). QZ-Recherche: docs/QZ_KANAELE.md.
 - 28.11.2026: Phase 4 fertig (HF-Gurt, Zonen, Stabilitätstest; Laufband-Vorrang im BLE-Koordinator). Phase 5 begonnen.
+- 28.11.2026: Phase 5 fertig (FIT-Export, validiert mit garmin-fit-sdk und fitdecode; Fit File Faker; Garmin-Anmeldung
+  mit MFA, nur Token gespeichert; Auto-Upload abschaltbar, Standard aus). Phase 6 begonnen.

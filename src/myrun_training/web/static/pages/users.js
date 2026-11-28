@@ -1,7 +1,8 @@
-// Nutzerverwaltung: anlegen, bearbeiten (Paces „m:ss“), löschen. Passwörter/Konten gibt es hier nicht.
+// Nutzerverwaltung: anlegen, bearbeiten (Paces „m:ss“), löschen. Garmin: nur Einstellungen und Anmeldung (das Passwort
+// wird nie gespeichert, hier nur kurz im Formular gehalten und nach dem Absenden sofort geleert).
 import { api } from '../api.js';
 import { ctx } from '../ctx.js';
-import { h, clear, parseNum } from '../util.js';
+import { h, clear, parseNum, dateTime } from '../util.js';
 
 const REFS = [['mile', '1 Meile'], ['5k', '5 km'], ['10k', '10 km (Pflicht)'], ['half', 'Halbmarathon'], ['marathon', 'Marathon']];
 
@@ -42,6 +43,8 @@ export async function mount(view) {
     const L = (t, el) => h('div', null, h('label', null, t), el);
     const hrBox = id ? hrSection(u) : h('div', { class: 'card' }, h('h3', null, 'HF-Gurt'),
       h('p', { class: 'muted' }, 'Ein Brustgurt kann nach dem Speichern des Nutzers gekoppelt werden.'));
+    const garminBox = id ? garminSection(u) : h('div', { class: 'card' }, h('h3', null, 'Garmin Connect'),
+      h('p', { class: 'muted' }, 'Garmin kann nach dem Speichern des Nutzers eingerichtet werden.'));
     clear(form);
     form.append(h('div', { class: 'card' },
       L('Kennung (a–z, 0–9, _ -)', f.id), L('Name', f.name),
@@ -50,7 +53,7 @@ export async function mount(view) {
       h('h3', null, 'Persönliche Grenzen (nur strenger als global)'),
       h('div', { class: 'grid2' }, L('Höchsttempo km/h', f.maxv), L('Höchststeigung %', f.maxi)),
       L('Maximalpuls (optional, für die Zonen)', f.hrmax),
-      hrBox,
+      hrBox, garminBox,
       h('div', { class: 'row' }, h('button', { class: 'btn go', type: 'button', onclick: save }, 'Speichern'),
         h('button', { class: 'btn', type: 'button', onclick: () => clear(form) }, 'Abbrechen'))));
     f.name.scrollIntoView?.({ block: 'center' });
@@ -123,5 +126,114 @@ function hrSection(u) {
     }
   }
   paint();
+  return box;
+}
+
+// Garmin Connect: Gerät und Auto-Upload einstellen, anmelden (E-Mail + Passwort, bei Bedarf MFA-Code), abmelden.
+// Der Server speichert nur das Token. Passwort und E-Mail verbleiben nicht im Formular und nicht im Browser-Speicher.
+const CATEGORY = { multisport_watch: 'Uhren', bike_computer: 'Radcomputer', trainer: 'Trainer-Apps', other: 'Weitere' };
+
+function garminSection(u) {
+  const box = h('div', { class: 'card garminbox' });
+  const f = {
+    email: h('input', { type: 'email', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: 'E-Mail-Adresse', 'aria-label': 'Garmin-E-Mail' }),
+    password: h('input', { type: 'password', autocomplete: 'new-password', placeholder: 'Passwort', 'aria-label': 'Garmin-Passwort' }),
+    code: h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', placeholder: 'MFA-Code', 'aria-label': 'MFA-Code' }),
+    device: h('select', { 'aria-label': 'Garmin-Gerät' }),
+    serial: h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'off', placeholder: 'automatisch', 'aria-label': 'Seriennummer' }),
+    auto: h('input', { type: 'checkbox', id: 'garmin-auto' }),
+  };
+  let st = null, devices = null, devErr = '', mfaId = null, busy = false;
+
+  async function load() {
+    try { st = await api.garmin(u.id); } catch (e) { ctx.notify(e.message, 'error'); }
+    try { devices = (await api.garminDevices()).devices; devErr = ''; } catch (e) { devices = null; devErr = e.message; }
+    if (st) { f.serial.value = st.serial_number == null ? '' : String(st.serial_number); f.auto.checked = !!st.upload_enabled; }
+    paint();
+  }
+  async function act(fn, ok) {
+    if (busy) return;
+    busy = true; paint();
+    try { await fn(); if (ok) ctx.notify(ok, 'ok'); } catch (e) { ctx.notify(e.message, 'error'); } finally { busy = false; await load(); }
+  }
+  const save = () => act(async () => {
+    const t = f.serial.value.trim();
+    if (t && !/^\d{10}$/.test(t)) throw new Error('Seriennummer: 10 Ziffern (1000000000 bis 4294967295) oder leer');
+    st = await api.garminSave(u.id, { upload_enabled: f.auto.checked, device: f.device.value, serial_number: t ? Number(t) : null });
+  }, 'Garmin-Einstellungen gespeichert.');
+  const login = () => act(async () => {
+    const email = f.email.value.trim(), password = f.password.value;
+    f.password.value = '';                       // sofort leeren: das Passwort bleibt nicht im Formular
+    if (!email || !password) throw new Error('E-Mail und Passwort eingeben');
+    const r = await api.garminLogin(u.id, { email, password });
+    f.email.value = '';
+    if (r.state === 'needs_mfa') { mfaId = r.mfa_id; ctx.notify('Garmin verlangt einen MFA-Code (E-Mail/App).', 'info'); } else { mfaId = null; }
+  }, null);
+  const mfa = () => act(async () => {
+    const code = f.code.value.trim();
+    f.code.value = '';
+    await api.garminMfa(u.id, { mfa_id: mfaId, code });
+    mfaId = null;
+  }, 'Bei Garmin angemeldet (nur das Token wurde gespeichert).');
+  const logout = () => act(async () => {
+    if (!confirm('Garmin-Token löschen? Danach ist eine neue Anmeldung nötig.')) return;
+    await api.garminLogout(u.id); mfaId = null;
+  }, null);
+
+  function deviceOptions() {
+    clear(f.device);
+    const cur = st ? st.device : '';
+    const def = devices && devices.find((d) => d.id === '4315');
+    f.device.append(h('option', { value: '' }, `Standard${def ? ' (' + def.name + ')' : ''}`));
+    if (devices) {
+      const groups = {};
+      for (const d of devices) (groups[d.category] = groups[d.category] || []).push(d);
+      for (const [cat, list] of Object.entries(groups)) {
+        f.device.append(h('optgroup', { label: CATEGORY[cat] || cat }, list.map((d) => h('option', { value: d.id }, d.name))));
+      }
+      if (cur && !devices.some((d) => d.id === cur)) f.device.append(h('option', { value: cur }, cur));
+    } else if (cur) f.device.append(h('option', { value: cur }, st.device_name || cur));
+    f.device.value = cur || '';
+    f.device.disabled = !devices;
+  }
+
+  function paint() {
+    clear(box);
+    box.append(h('h3', null, 'Garmin Connect (inoffizielle Schnittstelle)'));
+    if (!st) { box.append(h('p', { class: 'muted' }, 'Status wird geladen …')); return; }
+    const pk = st.packages || {};
+    const stateText = !st.linked ? 'nicht hinterlegt' : st.needs_relogin ? 'abgelaufen – neu anmelden nötig' : 'hinterlegt';
+    box.append(h('p', null, 'Konto: ', h('span', { class: 'state ' + (st.linked && !st.needs_relogin ? 'ok' : 'warn') }, stateText),
+      st.linked && st.login_at ? h('span', { class: 'muted' }, ` · angemeldet ${dateTime(st.login_at)}`) : null));
+    if (!pk.python_ok || !pk.fit_file_faker || !pk.garminconnect) {
+      box.append(h('p', { class: 'banner warn', style: 'margin:8px 0' }, `Fit File Faker oder garminconnect fehlt (Python ${pk.python || '?'}, benötigt ≥ 3.12): pip install 'myrun_training[garmin]'`));
+    }
+    deviceOptions();
+    box.append(h('label', null, 'Gerät, als das die Aktivität erscheint'), f.device);
+    if (devErr) box.append(h('p', { class: 'muted' }, devErr));
+    box.append(h('label', null, 'Seriennummer (10 Ziffern, optional)'), f.serial,
+      h('label', { class: 'switch', for: 'garmin-auto' }, f.auto, h('span', null, 'Nach dem Training automatisch hochladen')),
+      h('p', { class: 'muted' }, 'Aus ist der Standard. Der Upload läuft im Hintergrund und beeinflusst das Laufband nie; die FIT-Datei bleibt immer auf dem Pi.'),
+      h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'button', disabled: busy, onclick: save }, 'Garmin-Einstellungen speichern')));
+
+    const form = h('div', { class: 'loginform' });
+    if (mfaId) {
+      form.append(h('p', null, 'Garmin hat einen Bestätigungscode geschickt (E-Mail oder Authenticator-App).'), h('label', null, 'MFA-Code'), f.code,
+        h('div', { class: 'row' }, h('button', { class: 'btn go', type: 'button', disabled: busy, onclick: mfa }, busy ? 'Prüfe …' : 'Bestätigen'),
+          h('button', { class: 'btn', type: 'button', disabled: busy, onclick: () => { mfaId = null; paint(); } }, 'Abbrechen')));
+    } else {
+      form.append(h('p', { class: 'muted' }, st.linked && !st.needs_relogin
+        ? 'Gespeichert ist nur ein Token, nicht das Passwort.'
+        : 'Das Passwort wird nur für die Anmeldung verwendet und nie gespeichert; die E-Mail-Adresse ebenfalls nicht.'));
+      if (!st.linked || st.needs_relogin) {
+        form.append(h('label', null, 'Garmin-E-Mail'), f.email, h('label', null, 'Garmin-Passwort'), f.password,
+          h('div', { class: 'row' }, h('button', { class: 'btn go', type: 'button', disabled: busy || !pk.garminconnect || !pk.python_ok, onclick: login }, busy ? 'Melde an …' : 'Anmelden')));
+      }
+      if (st.linked) form.append(h('div', { class: 'row' }, h('button', { class: 'btn danger', type: 'button', disabled: busy, onclick: logout }, 'Abmelden (Token löschen)')));
+    }
+    box.append(form);
+  }
+  paint();
+  load();
   return box;
 }

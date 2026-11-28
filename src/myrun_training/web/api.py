@@ -11,14 +11,15 @@ import math
 import re
 from urllib.parse import quote
 
-from fastapi import APIRouter, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 
 from .. import __version__
 from ..engine import EngineError
 from ..engine.runner import ACTIVE, EngineState
-from ..users import (REFERENCE_KEYS, HrSensorSettings, UserError, UserProfile, format_pace, parse_pace,
-                     pace_to_speed_kmh)
+from ..fit.garmin import list_devices, packages_status, resolve_device
+from ..users import (REFERENCE_KEYS, GarminSettings, HrSensorSettings, UserError, UserProfile, format_pace,
+                     parse_pace, pace_to_speed_kmh)
 from ..workouts.model import FORMAT, VERSION, Workout, WorkoutError, profile_points, resolve, slugify, summary
 from ..workouts.zwo import MAX_BYTES, import_zwo
 from .state import AppState, limits_dict
@@ -157,6 +158,87 @@ async def users_delete(request: Request, user_id: str):
         raise err(409, "Der Nutzer trainiert gerade und kann nicht gelöscht werden")
     st.users.delete(user_id)
     return {"deleted": user_id}
+
+
+# --------------------------------------------------------------------------- Garmin (nur Status und Token, nie Passwörter)
+def serial_from_body(v) -> int | None:
+    if v is None or v == "":
+        return None
+    if isinstance(v, str) and v.strip().isdigit():
+        v = int(v.strip())
+    if isinstance(v, bool) or not isinstance(v, int):
+        raise err(400, "serial_number: ganze Zahl oder leer erwartet")
+    return v
+
+
+@router.get("/garmin/devices")
+async def garmin_devices(request: Request, show_all: bool = Query(False, alias="all")):
+    """Wählbare Geräte aus Fit File Faker (Uhren zuerst); 503, wenn das Paket fehlt."""
+    st = S(request)
+    pk = packages_status()
+    devices = await asyncio.to_thread(list_devices, st.config.data_path, show_all)
+    return {"devices": devices, "packages": pk}
+
+
+@router.get("/users/{user_id}/garmin")
+async def garmin_get(request: Request, user_id: str):
+    return await asyncio.to_thread(S(request).garmin.status, user_id)
+
+
+@router.put("/users/{user_id}/garmin")
+async def garmin_put(request: Request, user_id: str):
+    st = S(request)
+    data = await body_json(request)
+    u = st.users.get(user_id)
+    if user_busy(st, user_id):
+        raise err(409, "Das Profil kann während des Trainings nicht geändert werden")
+    g = GarminSettings(u.garmin.upload_enabled, u.garmin.device, u.garmin.serial_number)
+    if "upload_enabled" in data:
+        if not isinstance(data["upload_enabled"], bool):
+            raise err(400, "upload_enabled: true/false erwartet")
+        g.upload_enabled = data["upload_enabled"]
+    if "device" in data:
+        dev = data["device"]
+        if dev is None:
+            dev = ""
+        if not isinstance(dev, str) or len(dev) > 64:
+            raise err(400, "device: Text mit höchstens 64 Zeichen erwartet")
+        dev = dev.strip()
+        if dev:
+            pk = packages_status()
+            if pk["fit_file_faker"] and pk["python_ok"]:
+                await asyncio.to_thread(resolve_device, st.config.data_path, dev)    # 400, wenn unbekannt
+        g.device = dev
+    if "serial_number" in data:
+        g.serial_number = serial_from_body(data["serial_number"])
+    u.garmin = g
+    st.users.save(u)            # prüft Bereich der Seriennummer
+    return await asyncio.to_thread(st.garmin.status, user_id)
+
+
+@router.post("/users/{user_id}/garmin/login")
+async def garmin_login(request: Request, user_id: str):
+    """Passwort nur für diesen Vorgang im Speicher; Antwort: {state: ok|needs_mfa, mfa_id}."""
+    st = S(request)
+    data = await body_json(request)
+    email, password = data.get("email"), data.get("password")
+    del data
+    res = await asyncio.to_thread(st.garmin.login, user_id, email, password)
+    return res
+
+
+@router.post("/users/{user_id}/garmin/mfa")
+async def garmin_mfa(request: Request, user_id: str):
+    st = S(request)
+    data = await body_json(request)
+    return await asyncio.to_thread(st.garmin.submit_mfa, user_id, data.get("mfa_id"), data.get("code"))
+
+
+@router.delete("/users/{user_id}/garmin/login")
+async def garmin_logout(request: Request, user_id: str):
+    st = S(request)
+    await asyncio.to_thread(st.garmin.logout, user_id)
+    return await asyncio.to_thread(st.garmin.status, user_id)
 
 
 # --------------------------------------------------------------------------- Herzfrequenz (nur Anzeige)
@@ -371,9 +453,47 @@ async def history_samples(request: Request, user_id: str, run_id: str):
     return FileResponse(path, media_type="text/csv", filename=f"{user_id}_{run_id}.csv")
 
 
+@router.get("/history/{user_id}/{run_id}/activity.fit")
+async def history_fit_file(request: Request, user_id: str, run_id: str):
+    path = S(request).history.fit_path(user_id, run_id)
+    return FileResponse(path, media_type="application/octet-stream", filename=f"{user_id}_{run_id}.fit")
+
+
+@router.get("/history/{user_id}/{run_id}/activity_garmin.fit")
+async def history_garmin_fit_file(request: Request, user_id: str, run_id: str):
+    """Mit Fit File Faker umgeschriebene Datei; wird bei jedem Abruf frisch erzeugt (Gerät/Seriennummer aktuell)."""
+    st = S(request)
+    path = await asyncio.to_thread(st.garmin.build_garmin_fit, user_id, run_id)
+    return FileResponse(path, media_type="application/octet-stream", filename=f"{user_id}_{run_id}_garmin.fit")
+
+
+@router.post("/history/{user_id}/{run_id}/fit")
+async def history_fit_make(request: Request, user_id: str, run_id: str):
+    """activity.fit (neu) erzeugen, z. B. nach einem früheren Fehler."""
+    st = S(request)
+    serial = None
+    if st.users.exists(user_id):
+        serial = st.users.get(user_id).garmin.serial_number
+    await asyncio.to_thread(st.history.export_fit, user_id, run_id, serial, __version__)
+    return {"fit": st.history.get(user_id, run_id).get("fit"), "files": st.history.files(user_id, run_id)}
+
+
+@router.post("/history/{user_id}/{run_id}/upload", status_code=202)
+async def history_upload(request: Request, user_id: str, run_id: str):
+    """Upload zu Garmin Connect im Hintergrund starten (wiederholbar); Status steht in der Lauf-Zusammenfassung."""
+    st = S(request)
+    return {"upload": await asyncio.to_thread(st.garmin.schedule_upload, user_id, run_id)}
+
+
 @router.get("/history/{user_id}/{run_id}")
 async def history_get(request: Request, user_id: str, run_id: str):
-    return S(request).history.get(user_id, run_id)
+    st = S(request)
+    s = st.history.get(user_id, run_id)
+    s["files"] = st.history.files(user_id, run_id)
+    live = st.garmin.upload_info(user_id, run_id)
+    if live is not None:
+        s["upload"] = live
+    return s
 
 
 @router.delete("/history/{user_id}/{run_id}")

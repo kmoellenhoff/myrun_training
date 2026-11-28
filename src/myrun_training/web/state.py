@@ -18,6 +18,7 @@ from ..ble.treadmill import MyRunTreadmill, TreadmillEvent
 from ..config import Config, resolve_paths
 from ..engine import EngineState, TrainingEngine
 from ..engine.runner import ACTIVE, hr_zone
+from ..fit.garmin import GarminService
 from ..history import HistoryStore
 from ..safety import SafetyGuard
 from ..users import UserProfile, UserStore
@@ -41,6 +42,8 @@ class AppState:
         self.users = UserStore(paths["data"])
         self.library = WorkoutLibrary(paths["workouts"])
         self.history = HistoryStore(paths["data"])
+        # FIT-Umschreiben, Garmin-Anmeldung und Upload (Hintergrund-Threads, ohne Einfluss auf Laufband/Engine)
+        self.garmin = GarminService(paths["data"], self.history, self.users, software_version=__version__)
         self.engine: TrainingEngine | None = None
         self.lock = asyncio.Lock()          # Lebenszyklus; NIE für STOP
         # Herzfrequenz (nur Anzeige/Aufzeichnung): Backend (echt/Simulator) und Monitor des aktuellen Nutzers
@@ -82,6 +85,7 @@ class AppState:
                 await self._wait_connected(max(0.0, deadline - time.monotonic()))
             if engine is not None:
                 await engine.close()
+            await asyncio.to_thread(self.garmin.wait, 10.0)       # laufenden Upload kurz abwarten (nie das Band)
             await self.hr_stop()
             await self._stop_pump()
             if not tm.connected and tm.telemetry.state and tm.believed_running():
@@ -176,7 +180,8 @@ class AppState:
             await self._stop_pump()
             await self.engine.close()
         eng = TrainingEngine(self.tm, self.guard, time_scale=self.time_scale, history=self.history,
-                             software_version=__version__, hr_source=self.hr_bpm, hr_status=self.hr_brief)
+                             software_version=__version__, hr_source=self.hr_bpm, hr_status=self.hr_brief,
+                             on_saved=self.garmin.on_run_saved)
         self.engine = eng
         self._pump_q = eng.subscribe()
         self._pump = asyncio.get_running_loop().create_task(self._pump_loop(eng, self._pump_q))
@@ -228,6 +233,11 @@ class AppState:
         snap["limits"] = limits_dict(self.guard)
         if snap.get("hr") is None:
             snap["hr"] = self.hr_info()
+        u, rid = snap.get("user"), snap.get("run_id")
+        if u and rid and snap.get("state") in ("finished", "aborted"):
+            info = self.garmin.upload_info(u["id"], rid)
+            if info is not None:
+                snap["upload"] = info
         return snap
 
     def snapshot(self) -> dict:

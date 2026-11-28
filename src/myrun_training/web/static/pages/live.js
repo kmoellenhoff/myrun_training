@@ -2,7 +2,7 @@
 import { api } from '../api.js';
 import { ctx } from '../ctx.js';
 import { profileChart, legend } from '../chart.js';
-import { h, clear, num, dur, km, pace, ACTIVE_STATES } from '../util.js';
+import { h, clear, num, dur, km, pace, ACTIVE_STATES, UPLOAD_TEXT } from '../util.js';
 
 const OUTCOME = { finished: 'Training beendet', aborted: 'Training abgebrochen' };
 const ZONE_TEXT = { 1: 'Zone 1 · unter 60 %', 2: 'Zone 2 · 60–70 %', 3: 'Zone 3 · 70–80 %', 4: 'Zone 4 · 80–90 %', 5: 'Zone 5 · ab 90 %' };
@@ -139,7 +139,9 @@ export function mount(view) {
     R.end.classList.toggle('hidden', !ended);
     clear(R.end);
     if (ended) {
+      const up = s.upload;
       R.end.append(h('strong', null, OUTCOME[st] || s.state_text), s.reason ? h('p', null, s.reason) : null,
+        up ? h('p', null, 'Garmin-Upload: ', h('span', { class: `upstate ${up.state}` }, UPLOAD_TEXT[up.state] || up.state), up.message ? h('span', { class: 'muted' }, ` ${up.message}`) : null) : null,
         s.user && s.run_id ? h('a', { class: 'btn primary', href: `#/historie/${encodeURIComponent(s.user.id)}/${encodeURIComponent(s.run_id)}` }, 'Lauf in der Historie ansehen') : null);
     }
 

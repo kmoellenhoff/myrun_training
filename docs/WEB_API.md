@@ -31,6 +31,12 @@ Nutzer/Workout existiert), **413** zu groß, **503** Laufband nicht erreichbar. 
 |---|---|
 | `GET /api/info` | Version, `sim`, wirksame Grenzen (`phase0_locked`, `speed_limit_source`), Sicherheitshinweis |
 | `GET /api/users`, `POST /api/users` | Liste, anlegen (201; 409 wenn vorhanden) |
+| `GET /api/users/{id}/garmin` | Garmin-Status: `linked` („hinterlegt“), `needs_relogin`, `login_at`, `upload_enabled`, `device`, `device_name`, `serial_number`, `effective_serial`, `mfa_pending`, `packages` (nie Token, nie E-Mail) |
+| `PUT /api/users/{id}/garmin` `{upload_enabled?, device?, serial_number?}` | Einstellungen am Profil (400 bei unbekanntem Gerät/ungültiger Seriennummer; 409 während des Trainings des Nutzers) → Status |
+| `POST /api/users/{id}/garmin/login` `{email, password}` | Anmeldung → `{state: "ok"}` oder `{state: "needs_mfa", mfa_id}`; 400 abgelehnt, 429 Rate-Limit, 502 Garmin nicht erreichbar, 503 Pakete fehlen. Das Passwort wird nie gespeichert und nie zurückgegeben |
+| `POST /api/users/{id}/garmin/mfa` `{mfa_id, code}` | MFA-Code → `{state: "ok"}` (Vorgang verfällt nach 10 min / 3 Fehlversuchen) |
+| `DELETE /api/users/{id}/garmin/login` | Token löschen (Abmelden) → Status |
+| `GET /api/garmin/devices[?all=1]` | wählbare Geräte aus Fit File Faker: `{devices: [{id, name, product_id, category, description}], packages}`; 503 ohne Paket |
 | `GET/PUT/DELETE /api/users/{id}` | Profil lesen/ändern/löschen; Paces als `ref_paces` („m:ss“) und `ref_paces_s_per_km` |
 | `GET /api/hr/scan[?timeout=10]` | HF-Gurte suchen (Heart Rate Service) → `[{name, address, rssi}]`; **409 bei aktivem Training** (die Suche könnte die Laufband-Verbindung stören) oder laufender Suche |
 | `GET /api/hr` | HF-Status: `user`, `state` (`none`/`connecting`/`connected`/`reconnecting`), `connected`, `bpm`, `contact`, `age_s`, `error`, `scanning`, `simulated` (ohne Adresse) |
@@ -47,6 +53,10 @@ Nutzer/Workout existiert), **413** zu groß, **503** Laufband nicht erreichbar. 
 | `GET /api/history/{user}` | Läufe, neueste zuerst |
 | `GET /api/history/{user}/{run}` | `summary.json` |
 | `GET /api/history/{user}/{run}/samples.csv` | Rohdaten |
+| `GET /api/history/{user}/{run}/activity.fit` | FIT-Aktivität (404, wenn nicht erzeugt); `summary.json` zeigt `fit {state, message}` und `files {fit, garmin_fit}` |
+| `GET /api/history/{user}/{run}/activity_garmin.fit` | mit Fit File Faker umgeschriebene Datei (bei jedem Abruf frisch; 503 ohne Fit File Faker) |
+| `POST /api/history/{user}/{run}/fit` | `activity.fit` neu erzeugen → `{fit, files}` |
+| `POST /api/history/{user}/{run}/upload` | Upload zu Garmin im Hintergrund starten → **202** `{upload: {state: "pending", …}}`; 409 ohne Anmeldung oder wenn für den Lauf schon ein Upload läuft; Status später in `summary.json` (`upload {state: pending/ok/duplicate/failed/skipped, message, t}`) |
 | `DELETE /api/history/{user}/{run}` | Lauf löschen |
 | `GET /api/treadmill` | verbunden?, Telemetrie, letzter Status, Fehler |
 | `POST /api/treadmill/connect`, `/disconnect` | Verbindung (Trennen nur ohne aktives Training) |
@@ -113,4 +123,8 @@ Server → Client (JSON):
   Browser) werden mit 403 abgelehnt, ebenso fremde WebSocket-Herkunft; `/api/stop` bleibt immer erlaubt.
   curl und Skripte ohne `Origin` sind nicht betroffen. Hinter einem Reverse-Proxy muss `Host` durchgereicht werden.
 - Lifespan-Ende mit laufendem Training: STOP, Historie, dann trennen (siehe Start).
-- Keine Zugangsdaten in dieser Phase.
+- **Garmin (Phase 5):** Antworten unter `/api/garmin/…`, `/api/users/{id}/garmin…`, `…/upload`, `…/fit` und `*.fit`
+  tragen `Cache-Control: no-store`. Passwort und E-Mail werden nur im Arbeitsspeicher für die Anmeldung gehalten,
+  nie gespeichert, geloggt oder zurückgegeben; gespeichert wird nur das Token unter `<data_dir>/secrets/` (700/600),
+  das über keine Route erreichbar ist. Der Upload läuft in einem Hintergrund-Thread ohne Bezug zu Engine und
+  Laufband. Details: [GARMIN.md](GARMIN.md).

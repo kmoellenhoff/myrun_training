@@ -1,0 +1,141 @@
+# SPDX-License-Identifier: EUPL-1.2
+"""FIT-Export: synthetische Aufzeichnung -> beide Decoder (garmin-fit-sdk, fitdecode) -> Werte prüfen."""
+
+import pytest
+from fitdata import START, synthetic_run
+
+from myrun_training.fit.export import FitExportError, SERIAL_MAX, SERIAL_MIN, build_fit, derive_serial
+from myrun_training.history import HistoryError, HistoryStore
+
+fitdecode = pytest.importorskip("fitdecode")
+sdk = pytest.importorskip("garmin_fit_sdk")
+
+
+def frames(path_or_bytes):
+    import io
+    src = io.BytesIO(path_or_bytes) if isinstance(path_or_bytes, bytes) else path_or_bytes
+    out: dict[str, list] = {}
+    with fitdecode.FitReader(src) as r:
+        for f in r:
+            if f.frame_type == fitdecode.FIT_FRAME_DATA:
+                out.setdefault(f.name, []).append({x.name: x.value for x in f.fields})
+    return out
+
+
+def test_valid_for_garmin_sdk_and_fitdecode():
+    summary, samples = synthetic_run()
+    data = build_fit(summary, samples, serial_number=1234567890, software_version="0.1.0")
+    # garmin-fit-sdk: Kopf, CRC, Struktur und Dekodierung ohne Fehler
+    dec = sdk.Decoder(sdk.Stream.from_byte_array(bytearray(data)))
+    assert dec.is_fit() and dec.check_integrity()
+    messages, errors = sdk.Decoder(sdk.Stream.from_byte_array(bytearray(data))).read()
+    assert errors == []
+    assert len(messages["record_mesgs"]) == 120 and len(messages["lap_mesgs"]) == 2
+    assert messages["session_mesgs"][0]["sport"] == "running"
+    assert messages["session_mesgs"][0]["sub_sport"] == "treadmill"
+    # fitdecode: Werte zurücklesen
+    f = frames(data)
+    assert len(f["record"]) == 120                     # 60 + 60 mit laufendem Band, keine Records in der Pause
+    fid = f["file_id"][0]
+    assert fid["type"] == "activity" and fid["manufacturer"] == "development" and fid["serial_number"] == 1234567890
+    assert fid["product"] == 0
+    sess = f["session"][0]
+    assert sess["sport"] == "running" and sess["sub_sport"] == "treadmill"
+    assert sess["total_timer_time"] == pytest.approx(120, abs=1)
+    assert sess["total_elapsed_time"] == pytest.approx(140, abs=2)           # inklusive 20 s Pause
+    assert sess["total_distance"] == pytest.approx(summary["totals"]["distance_m"], abs=2)
+    assert sess["avg_heart_rate"] == 115 and sess["max_heart_rate"] >= 130
+    assert sess["start_time"] == START and sess["num_laps"] == 2
+    assert [lap["lap_trigger"] for lap in f["lap"]] == ["time", "session_end"]
+    assert f["lap"][0]["total_timer_time"] == 60 and f["lap"][1]["total_distance"] == pytest.approx(50, abs=1)
+    act = f["activity"][0]
+    assert act["num_sessions"] == 1 and act["local_timestamp"] is not None
+    # Timer: zwei Abschnitte (Pause dazwischen)
+    ev = [(e["event_type"], e["timestamp"]) for e in f["event"] if e["event"] == "timer"]
+    assert [e[0] for e in ev] == ["start", "stop_all", "start", "stop_all"]
+    gap = (ev[2][1] - ev[1][1]).total_seconds()
+    assert gap == pytest.approx(20, abs=2)
+    # Records: streng aufsteigende Zeit, Distanz monoton, HF, Geschwindigkeit in m/s, Steigung
+    recs = f["record"]
+    ts = [r["timestamp"] for r in recs]
+    assert all(b > a for a, b in zip(ts, ts[1:]))
+    dist = [r["distance"] for r in recs]
+    assert all(b >= a for a, b in zip(dist, dist[1:]))
+    assert recs[0]["heart_rate"] == 100 and recs[-1]["heart_rate"] == 130
+    assert recs[10]["enhanced_speed"] == pytest.approx(2.5 / 3.6, abs=0.01)
+    assert recs[-1]["enhanced_speed"] == pytest.approx(3.0 / 3.6, abs=0.01)
+    assert recs[-1]["grade"] == 2.0 and recs[0]["grade"] == 0.0
+
+
+def test_without_heart_rate_and_default_serial():
+    summary, samples = synthetic_run(with_hr=False)
+    data = build_fit(summary, samples)
+    f = frames(data)
+    assert "heart_rate" not in f["record"][5] or f["record"][5]["heart_rate"] is None
+    assert "avg_heart_rate" not in f["session"][0] or f["session"][0]["avg_heart_rate"] is None
+    s = f["file_id"][0]["serial_number"]
+    assert SERIAL_MIN <= s <= SERIAL_MAX and s == derive_serial("anna")
+    assert derive_serial("anna") != derive_serial("ben")
+
+
+def test_without_laps_gets_single_lap_and_skipped_lap_is_manual():
+    summary, samples = synthetic_run()
+    summary["laps"] = []
+    f = frames(build_fit(summary, samples))
+    assert len(f["lap"]) == 1 and f["lap"][0]["lap_trigger"] == "session_end"
+    summary, samples = synthetic_run()
+    summary["laps"][0]["result"] = "übersprungen"
+    assert frames(build_fit(summary, samples))["lap"][0]["lap_trigger"] == "manual"
+    summary, samples = synthetic_run()
+    summary["steps"][0] = {"index": 1, "duration_s": None, "distance_m": 100.0}
+    assert frames(build_fit(summary, samples))["lap"][0]["lap_trigger"] == "distance"
+
+
+def test_time_scale_scales_only_the_pause():
+    """Im Zeitraffer gilt für laufende Abschnitte die Trainingszeit, für Pausen die Wanduhr mal Zeitraffer."""
+    summary, samples = synthetic_run()
+    summary["time_scale"] = 30.0
+    f = frames(build_fit(summary, samples))
+    assert f["session"][0]["total_timer_time"] == pytest.approx(120, abs=1)
+    ev = [e["timestamp"] for e in f["event"] if e["event"] == "timer"]
+    assert (ev[2] - ev[1]).total_seconds() == pytest.approx(20 * 30, abs=40)
+
+
+def test_no_running_samples_raises():
+    summary, samples = synthetic_run()
+    for s in samples:
+        s["state"] = "paused"
+    with pytest.raises(FitExportError):
+        build_fit(summary, samples)
+
+
+def test_history_export_writes_file_and_status(tmp_path):
+    hs = HistoryStore(tmp_path)
+    summary, samples = synthetic_run()
+    rid = hs.save("anna", "test", START, summary, samples)
+    path = hs.export_fit("anna", rid, serial_number=1_500_000_000, software_version="0.1.0")
+    assert path.name == "activity.fit" and path.stat().st_size > 500
+    assert not list(path.parent.glob(".*.tmp"))
+    s = hs.get("anna", rid)
+    assert s["fit"]["state"] == "ok" and s["fit"]["bytes"] == path.stat().st_size
+    assert hs.files("anna", rid) == {"fit": True, "garmin_fit": False}
+    assert frames(path.read_bytes())["file_id"][0]["serial_number"] == 1_500_000_000
+    assert hs.list("anna")[0]["fit"] == "ok"
+    with pytest.raises(HistoryError):
+        hs.fit_path("anna", rid, garmin=True)
+    with pytest.raises(HistoryError):
+        hs.export_fit("anna", "20200101_000000_x")
+
+
+def test_history_export_failure_is_recorded_and_run_stays(tmp_path):
+    hs = HistoryStore(tmp_path)
+    summary, samples = synthetic_run()
+    for s in samples:
+        s["state"] = "paused"
+    rid = hs.save("anna", "test", START, summary, samples)
+    with pytest.raises(FitExportError):
+        hs.export_fit("anna", rid)
+    s = hs.get("anna", rid)
+    assert s["fit"]["state"] == "failed" and "Keine Messwerte" in s["fit"]["message"]
+    assert hs.get("anna", rid, include_samples=True)["samples"]       # Lauf bleibt gespeichert
+    assert not (hs.dir / "anna" / rid / "activity.fit").exists()

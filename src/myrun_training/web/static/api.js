@@ -57,6 +57,17 @@ export const api = {
   history: (user) => request('GET', `/api/history/${q(user)}`),
   run: (user, run) => request('GET', `/api/history/${q(user)}/${q(run)}`),
   runDelete: (user, run) => request('DELETE', `/api/history/${q(user)}/${q(run)}`),
+  fitUrl: (user, run) => `/api/history/${q(user)}/${q(run)}/activity.fit`,
+  garminFitUrl: (user, run) => `/api/history/${q(user)}/${q(run)}/activity_garmin.fit`,
+  fitMake: (user, run) => request('POST', `/api/history/${q(user)}/${q(run)}/fit`, {}, 60000),
+  upload: (user, run) => request('POST', `/api/history/${q(user)}/${q(run)}/upload`, {}),
+  // Garmin: nur Status und Token, nie Passwörter zurück. Anmeldung kann bis ca. 1 Minute dauern.
+  garmin: (user) => request('GET', `/api/users/${q(user)}/garmin`),
+  garminSave: (user, body) => request('PUT', `/api/users/${q(user)}/garmin`, body),
+  garminLogin: (user, body) => request('POST', `/api/users/${q(user)}/garmin/login`, body, 90000),
+  garminMfa: (user, body) => request('POST', `/api/users/${q(user)}/garmin/mfa`, body, 90000),
+  garminLogout: (user) => request('DELETE', `/api/users/${q(user)}/garmin/login`),
+  garminDevices: () => request('GET', '/api/garmin/devices', undefined, 30000),
   samplesUrl: (user, run) => `/api/history/${q(user)}/${q(run)}/samples.csv`,
   samplesText: async (user, run) => {
     const res = await fetch(`/api/history/${q(user)}/${q(run)}/samples.csv`);

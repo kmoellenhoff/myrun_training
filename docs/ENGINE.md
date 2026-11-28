@@ -94,7 +94,11 @@ Sekunde Suffix `_2`, …):
   `finished`/`aborted` mit Grund, Summen (Trainingszeit, Pausen, Distanz), Runden, Ereignisse, Alarme,
   `errorlog_at_start`/`errorlog_new`, Firmware, Software-Version, Phase-0-Sperre aktiv, Grenzen,
   `stop_confirmed`, Zeitraffer (`time_scale`).
-- später `activity.fit` (Phase 5).
+- `activity.fit` (Phase 5) – FIT-Aktivität, nach dem Speichern von `samples.csv`/`summary.json` erzeugt; Fehler
+  stehen in `summary.json` unter `fit`, der Lauf bleibt gespeichert. `summary.json` bekommt nachträglich `fit`
+  und ggf. `upload` (Status des Garmin-Uploads); optional `activity_garmin.fit`. Die Engine ruft nach dem
+  Speichern den Haken `on_saved(user, run_id)` auf (Garmin-Upload im Hintergrund, nie blockierend).
+  Details: [GARMIN.md](GARMIN.md).
 
 Geschrieben wird in ein temporäres Verzeichnis, das erst am Ende umbenannt wird (atomar). Zugriff:
 `HistoryStore` (`list`, `get`, `delete`; Lauf-IDs werden gegen Pfadangriffe geprüft), CLI `history`.

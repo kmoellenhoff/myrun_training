@@ -52,11 +52,15 @@ def speed_to_pace(kmh: float) -> float:
     return 3600.0 / kmh
 
 
+SERIAL_MIN, SERIAL_MAX = 1_000_000_000, 4_294_967_295     # FIT uint32z, wie Fit File Faker es verlangt
+
+
 @dataclass
 class GarminSettings:
+    """Nur Einstellungen - nie E-Mail, Passwort oder Token (die liegen unter <data_dir>/secrets/)."""
     upload_enabled: bool = False
-    device: str = ""                 # Geräteauswahl für Fit File Faker, z. B. "EDGE_830"
-    serial_number: int | None = None
+    device: str = ""                 # Gerät für Fit File Faker: Produktnummer als Text (z. B. "4315") oder FIT-Name
+    serial_number: int | None = None  # leer = stabile Nummer aus der Nutzer-ID
 
 
 @dataclass
@@ -100,6 +104,14 @@ class UserProfile:
             raise UserError("Höchsttempo muss zwischen 1 und 25 km/h liegen")
         if self.max_incline_pct is not None and not 0 <= _num(self.max_incline_pct, "Höchststeigung") <= 15:
             raise UserError("Höchststeigung muss zwischen 0 und 15 % liegen")
+        g = self.garmin
+        if not isinstance(g.upload_enabled, bool):
+            raise UserError("garmin.upload_enabled muss true/false sein")
+        if not isinstance(g.device, str) or len(g.device) > 64 or any(ord(c) < 32 for c in g.device):
+            raise UserError("garmin.device: Text mit höchstens 64 Zeichen erwartet")
+        if g.serial_number is not None and (isinstance(g.serial_number, bool) or not isinstance(g.serial_number, int)
+                                            or not SERIAL_MIN <= g.serial_number <= SERIAL_MAX):
+            raise UserError(f"garmin.serial_number: ganze Zahl zwischen {SERIAL_MIN} und {SERIAL_MAX} oder leer")
         if self.hr_max is not None:
             if isinstance(self.hr_max, bool) or not isinstance(self.hr_max, int) or not 100 <= self.hr_max <= 230:
                 raise UserError("Maximalpuls muss eine ganze Zahl zwischen 100 und 230 sein")

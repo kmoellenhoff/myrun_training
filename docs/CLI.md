@@ -73,6 +73,12 @@ myrun-training history show --user anna 20261128_174255_kurz
 myrun-training hr scan                                           # HF-Gurte suchen (Phase 4, siehe HF.md)
 myrun-training hr monitor --address ADR [--seconds N]            # bpm je Sekunde ausgeben
 myrun-training stability --minutes 60 [--hr-address ADR]         # Stabilitätstest, KEIN START des Bandes
+myrun-training fit export --user anna [--garmin] 20261128_174255_kurz   # activity.fit (Phase 5, siehe GARMIN.md)
+myrun-training garmin login --user anna [--email ADR]            # Anmeldung (Passwort per getpass, MFA-Abfrage)
+myrun-training garmin upload --user anna 20261128_174255_kurz    # Lauf zu Garmin Connect hochladen
+myrun-training garmin status --user anna                         # hinterlegt? Auto-Upload, Gerät, Pakete
+myrun-training garmin logout --user anna                         # Token löschen
+myrun-training garmin devices [--all]                            # wählbare Geräte (Fit File Faker)
 ```
 
 ### `console`
@@ -140,6 +146,24 @@ Adresse optional). `stability` verbindet Laufband (nur `prepare()`, kein START, 
 und HF-Gurt, fragt alle `--interval` Sekunden (Standard 2) `@STATUS#` ab und schreibt CSV, JSON und Text nach
 `--output-dir` (Standard `<data_dir>/stability/`). Anleitung und Bewertung: [HF.md](HF.md).
 `train` verbindet automatisch den am Nutzer hinterlegten Gurt und zeigt `HF …` in der Statuszeile.
+
+### `fit` und `garmin` (Phase 5)
+
+Details, Sicherheit und Ablauf: [GARMIN.md](GARMIN.md). **`train` erzeugt am Ende automatisch `activity.fit`** im
+Historienordner (Meldung „FIT-Datei: …“). Ist am Nutzer `garmin.upload_enabled` gesetzt (Weboberfläche) und ein
+Token vorhanden, lädt `train` danach im Hintergrund hoch und wartet bis zu 3 Minuten auf das Ergebnis
+(„Garmin-Upload: hochgeladen / bereits vorhanden / fehlgeschlagen / übersprungen“); das Band ist da längst gestoppt.
+
+| Aufruf | Wirkung |
+|---|---|
+| `fit export --user ID [--garmin] LAUF_ID` | `activity.fit` aus der Historie (neu) erzeugen; mit `--garmin` zusätzlich `activity_garmin.fit` (Fit File Faker, Gerät/Seriennummer aus dem Profil) |
+| `garmin login --user ID [--email ADR]` | fragt E-Mail (falls nicht angegeben) und Passwort (`getpass`, ohne Echo, nie als Argument), danach bei Bedarf den MFA-Code; gespeichert wird nur das Token (`<data_dir>/secrets/ID/garmin/`, 700/600) |
+| `garmin upload --user ID LAUF_ID` | Lauf hochladen und auf das Ergebnis warten (0 bei hochgeladen/bereits vorhanden, 3 bei Fehler, 2 bei fehlender Anmeldung/ungültiger Lauf) |
+| `garmin status --user ID` | „hinterlegt“/„nicht hinterlegt“, Auto-Upload, Gerät, Seriennummer, Pakete |
+| `garmin logout --user ID` | Token löschen |
+| `garmin devices [--all]` | Geräteliste aus Fit File Faker (Produktnummer, Name, Kategorie) |
+
+`fit-file-faker` und `garminconnect` brauchen Python ≥ 3.12 (`pip install 'myrun_training[garmin]'`).
 
 ### `history`
 

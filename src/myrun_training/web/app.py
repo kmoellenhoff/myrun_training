@@ -33,6 +33,8 @@ WS_SEND_TIMEOUT_S = 5.0
 
 
 def error_status(e: MyRunError) -> int:
+    if getattr(e, "http_status", None):
+        return e.http_status
     if isinstance(e, STATE_ERRORS):
         return 409
     msg = str(e)
@@ -94,6 +96,16 @@ def create_app(config: Config, sim: bool = False, time_scale: float | None = Non
                 and not same_origin(request.headers.get("origin"), request.headers.get("host"))):
             return JSONResponse({"detail": "Anfrage von fremder Herkunft abgelehnt"}, status_code=403)
         return await call_next(request)
+
+    # Antworten rund um Garmin und FIT nie zwischenspeichern (Token-Status, Anmeldung, Upload)
+    @app.middleware("http")
+    async def _no_store(request: Request, call_next):
+        resp = await call_next(request)
+        path = request.url.path
+        if path.startswith("/api/") and ("/garmin" in path or path.endswith(("/upload", "/fit"))
+                                         or path.endswith(".fit")):
+            resp.headers["Cache-Control"] = "no-store"
+        return resp
 
     app.include_router(router)
 

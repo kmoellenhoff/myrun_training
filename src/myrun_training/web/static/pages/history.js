@@ -2,7 +2,7 @@
 import { api } from '../api.js';
 import { ctx } from '../ctx.js';
 import { runChart, legend } from '../chart.js';
-import { h, clear, num, dur, km, dateTime, store } from '../util.js';
+import { h, clear, num, dur, km, dateTime, store, UPLOAD_TEXT } from '../util.js';
 
 const OUTCOME = { finished: 'beendet', aborted: 'abgebrochen' };
 
@@ -32,9 +32,10 @@ export async function mount(view, { args }) {
   if (!userId) userId = store('myrun.user') || '';
   if (!users.some((u) => u.id === userId)) userId = users[0] ? users[0].id : '';
   const name = (id) => (users.find((u) => u.id === id) || { name: id }).name;
-  let chart = null;
+  let chart = null, pollTimer = null;
+  const destroy = () => { if (chart) chart.destroy(); clearTimeout(pollTimer); pollTimer = null; };
 
-  if (runId) { await detail(); return { destroy() { if (chart) chart.destroy(); } }; }
+  if (runId) { await detail(); return { destroy }; }
 
   const sel = h('select', { 'aria-label': 'Nutzer' }, users.map((u) => h('option', { value: u.id }, u.name)));
   sel.value = userId;
@@ -51,6 +52,7 @@ export async function mount(view, { args }) {
       list.append(h('a', { class: 'card', href: `#/historie/${encodeURIComponent(userId)}/${encodeURIComponent(r.run_id)}`, style: 'display:block;color:inherit;text-decoration:none' },
         h('strong', null, r.workout_name || r.workout_id || r.run_id), h('span', { class: 'muted' }, `  ${dateTime(r.start)}`), h('br'),
         h('span', { class: 'num' }, `${dur(r.elapsed_s)} · ${km(r.distance_m)} km · ${OUTCOME[r.outcome] || r.outcome || '–'}`),
+        r.upload ? h('span', { class: `upstate ${r.upload}`, style: 'margin-left:8px' }, `Garmin: ${UPLOAD_TEXT[r.upload] || r.upload}`) : null,
         r.error ? h('span', { class: 'err' }, ` ${r.error}`) : null));
     }
   }
@@ -89,6 +91,35 @@ export async function mount(view, { args }) {
     } else view.append(h('p', { class: 'muted' }, 'Keine Runden.'));
     const alarms = s.alarms || [];
     if (alarms.length) view.append(h('h2', null, 'Alarme'), h('ul', null, alarms.map((a) => h('li', { class: a.level === 'critical' ? 'err' : '' }, `${dur(a.t)} – ${a.message}`))));
+    // FIT-Datei und Garmin-Upload (Status aus summary.json; während „läuft“ wird nachgefragt)
+    const fitBox = h('div', { class: 'card' });
+    view.append(h('h2', null, 'FIT und Garmin'), fitBox);
+    function paintFit(sum) {
+      clear(fitBox);
+      const fit = sum.fit || {}, up = sum.upload, files = sum.files || {};
+      if (files.fit) {
+        fitBox.append(h('div', { class: 'row' },
+          h('a', { class: 'btn primary', href: api.fitUrl(userId, runId), download: `${userId}_${runId}.fit` }, 'FIT herunterladen'),
+          h('a', { class: 'btn', href: api.garminFitUrl(userId, runId), download: `${userId}_${runId}_garmin.fit` }, 'FIT für Garmin')));
+      } else {
+        fitBox.append(h('p', { class: fit.state === 'failed' ? 'err' : 'muted' }, fit.state === 'failed' ? `FIT-Datei nicht erzeugt: ${fit.message}` : 'Noch keine FIT-Datei.'),
+          h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', onclick: async () => {
+            try { await api.fitMake(userId, runId); ctx.notify('FIT-Datei erzeugt.', 'ok'); await refreshFit(); } catch (e) { ctx.notify(e.message, 'error'); }
+          } }, 'FIT-Datei erzeugen')));
+      }
+      const pending = up && up.state === 'pending';
+      fitBox.append(h('p', null, 'Garmin-Upload: ', up ? h('span', { class: `upstate ${up.state}` }, UPLOAD_TEXT[up.state] || up.state) : h('span', { class: 'muted' }, 'nicht hochgeladen'),
+        up && up.message ? h('span', { class: 'muted' }, ` ${up.message}`) : null),
+        h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', disabled: pending || !files.fit, onclick: async () => {
+          try { await api.upload(userId, runId); ctx.notify('Upload gestartet.', 'ok'); await refreshFit(); } catch (e) { ctx.notify(e.message, 'error'); }
+        } }, up && up.state !== 'skipped' ? 'Erneut hochladen' : 'Zu Garmin hochladen')));
+      clearTimeout(pollTimer);
+      if (pending) pollTimer = setTimeout(refreshFit, 2000);
+    }
+    async function refreshFit() {
+      try { paintFit(await api.run(userId, runId)); } catch (e) { clearTimeout(pollTimer); }
+    }
+    paintFit(s);
     view.append(h('div', { class: 'row' },
       h('a', { class: 'btn primary', href: api.samplesUrl(userId, runId), download: `${userId}_${runId}.csv` }, 'CSV herunterladen'),
       h('button', { class: 'btn danger', type: 'button', onclick: async () => {
@@ -97,5 +128,5 @@ export async function mount(view, { args }) {
       } }, 'Lauf löschen')));
   }
   function stat(k, v) { return h('div', { class: 'val' }, h('div', { class: 'k' }, k), h('div', { class: 'v num', style: 'font-size:2.2rem' }, v)); }
-  return { destroy() { if (chart) chart.destroy(); } };
+  return { destroy };
 }

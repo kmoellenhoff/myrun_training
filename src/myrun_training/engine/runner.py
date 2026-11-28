@@ -93,7 +93,8 @@ class TrainingEngine:
                  ramp_step_s: float = 5.0, ramp_min_delta_kmh: float = 0.1, tick_s: float = 0.5,
                  history: "HistoryStore | None" = None, software_version: str = "",
                  hr_source: Callable[[], int | None] | None = None,
-                 hr_status: Callable[[], dict] | None = None):
+                 hr_status: Callable[[], dict] | None = None,
+                 on_saved: Callable[[UserProfile, str], None] | None = None):
         self.tm = treadmill
         self.hr_source = hr_source          # liefert bpm oder None; nur Anzeige/Aufzeichnung
         self.hr_status = hr_status          # optional: Status des HF-Monitors ({connected, state, ...})
@@ -105,6 +106,7 @@ class TrainingEngine:
         self.tick_s = float(tick_s)
         self.history = history
         self.software_version = software_version
+        self.on_saved = on_saved            # nach dem Speichern (z. B. Garmin-Upload anstoßen); darf nie blockieren
 
         self._state = S.idle
         self._subscribers: list[asyncio.Queue] = []
@@ -895,6 +897,21 @@ class TrainingEngine:
         except Exception as e:      # noqa: BLE001
             log.exception("Historie konnte nicht gespeichert werden")
             self._alarm("history_failed", f"Historie konnte nicht gespeichert werden: {e}", "warning")
+            return
+        # FIT-Datei: Fehler vermerkt export_fit in summary.json; der gespeicherte Lauf bleibt in jedem Fall erhalten
+        try:
+            await asyncio.to_thread(self.history.export_fit, self.user.id, self.run_id,
+                                    self.user.garmin.serial_number, self.software_version)
+            self._event("FIT-Datei erzeugt")
+        except Exception as e:      # noqa: BLE001
+            log.warning("FIT-Export fehlgeschlagen: %s", e)
+            self._hint(f"FIT-Datei konnte nicht erzeugt werden: {e}")
+            return
+        if self.on_saved is not None:
+            try:
+                self.on_saved(self.user, self.run_id)
+            except Exception:       # noqa: BLE001 - nachgelagerte Aktionen dürfen das Ende nie stören
+                log.exception("on_saved fehlgeschlagen")
 
     async def close(self) -> None:
         """Aufräumen: ein noch aktives Training wird mit STOP abgebrochen."""

@@ -57,7 +57,7 @@ button, .btn { font: inherit; }
 .btn.small { min-height: 48px; padding: 0 12px; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
 label { display: block; font-weight: 600; margin: 10px 0 4px; }
-input[type=text], input[type=number], select, textarea { width: 100%; min-height: 48px; padding: 8px 12px; border-radius: 10px; border: 2px solid var(--line); background: #0f1318; color: var(--text); font: inherit; }
+input[type=text], input[type=number], input[type=email], input[type=password], select, textarea { width: 100%; min-height: 48px; padding: 8px 12px; border-radius: 10px; border: 2px solid var(--line); background: #0f1318; color: var(--text); font: inherit; }
 input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 input[type=checkbox], input[type=radio] { width: 28px; height: 28px; accent-color: var(--accent); flex: none; }
 .check { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border: 2px solid var(--warn); border-radius: 10px; background: #2a2000; font-weight: 600; margin: 8px 0; }
@@ -171,3 +171,17 @@ th { color: var(--muted); font-weight: 600; }
 .hrbox h3 { margin-top: 0; }
 .hrdev { justify-content: space-between; flex-wrap: nowrap; padding: 8px 0; border-top: 1px solid var(--line); }
 .hrdev .grow { min-width: 0; overflow-wrap: anywhere; }
+
+/* Garmin und FIT */
+.garminbox h3 { margin-top: 0; }
+.garminbox .state { font-weight: 700; }
+.garminbox .state.ok { color: var(--ok); }
+.garminbox .state.warn { color: var(--warn); }
+.garminbox .switch { display: flex; align-items: center; gap: 12px; min-height: 48px; margin: 10px 0 4px; }
+.garminbox .switch input { margin: 0; }
+.garminbox .switch span { font-weight: 600; }
+.garminbox .loginform { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 4px; }
+.upstate { display: inline-block; padding: 2px 12px; border-radius: 14px; font-weight: 700; background: var(--panel2); border: 2px solid var(--line); }
+.upstate.ok, .upstate.duplicate { border-color: var(--ok); }
+.upstate.pending { border-color: var(--warn); }
+.upstate.failed { border-color: var(--danger); }

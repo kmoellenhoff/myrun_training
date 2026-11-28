@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: EUPL-1.2
 """Historie: abgeschlossene und abgebrochene Trainings auf der Platte.
 
-Ablage: <data_dir>/history/<user_id>/<JJJJMMTT_HHMMSS>_<workout_id>/ mit samples.csv und summary.json
-(später activity.fit). Zeitstempel im Verzeichnisnamen: UTC. Geschrieben wird in ein temporäres
-Verzeichnis, das erst am Ende umbenannt wird (atomar: entweder vollständig oder gar nicht)."""
+Ablage: <data_dir>/history/<user_id>/<JJJJMMTT_HHMMSS>_<workout_id>/ mit samples.csv, summary.json,
+activity.fit (FIT-Export) und optional activity_garmin.fit (mit Fit File Faker umgeschrieben). Zeitstempel
+im Verzeichnisnamen: UTC. Geschrieben wird in ein temporäres Verzeichnis, das erst am Ende umbenannt wird
+(atomar: entweder vollständig oder gar nicht). Nachträgliche Änderungen an summary.json (FIT-/Upload-Status)
+laufen über `update_summary` (atomar, mit Sperre)."""
 
 from __future__ import annotations
 
@@ -12,6 +14,7 @@ import json
 import os
 import re
 import shutil
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -20,6 +23,12 @@ from .errors import MyRunError
 from .users import SLUG_RE
 
 RUN_ID_RE = re.compile(r"^\d{8}_\d{6}_[a-z0-9_-]{1,32}(_\d{1,3})?$")
+FIT_NAME = "activity.fit"
+GARMIN_FIT_NAME = "activity_garmin.fit"
+
+
+def now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
 class HistoryError(MyRunError):
@@ -29,6 +38,7 @@ class HistoryError(MyRunError):
 class HistoryStore:
     def __init__(self, data_dir: str | Path):
         self.dir = Path(data_dir) / "history"
+        self._summary_lock = threading.Lock()
 
     # ------------------------------------------------------------------ Hilfen
     def _user_dir(self, user_id: str) -> Path:
@@ -92,7 +102,9 @@ class HistoryStore:
             rows.append({"run_id": d.name, "start": s.get("start"), "workout_id": s.get("workout", {}).get("id"),
                          "workout_name": s.get("workout", {}).get("name"), "outcome": s.get("outcome"),
                          "reason": s.get("reason"), "elapsed_s": t.get("elapsed_s"),
-                         "distance_m": t.get("distance_m")})
+                         "distance_m": t.get("distance_m"),
+                         "fit": (s.get("fit") or {}).get("state"),
+                         "upload": (s.get("upload") or {}).get("state")})
         return rows
 
     def get(self, user_id: str, run_id: str, include_samples: bool = False) -> dict:
@@ -113,6 +125,68 @@ class HistoryStore:
         if not d.is_dir():
             raise HistoryError(f"Lauf „{run_id}“ nicht gefunden")
         shutil.rmtree(d)
+
+    # ------------------------------------------------------------------ FIT und Status
+    def run_dir(self, user_id: str, run_id: str) -> Path:
+        """Verzeichnis eines vorhandenen Laufs (prüft ID und Existenz)."""
+        d = self._run_dir(user_id, run_id)
+        if not d.is_dir():
+            raise HistoryError(f"Lauf „{run_id}“ nicht gefunden")
+        return d
+
+    def fit_path(self, user_id: str, run_id: str, garmin: bool = False) -> Path:
+        """Pfad zu activity.fit bzw. activity_garmin.fit (Datei muss existieren)."""
+        p = self.run_dir(user_id, run_id) / (GARMIN_FIT_NAME if garmin else FIT_NAME)
+        if not p.is_file() or p.is_symlink():
+            raise HistoryError(f"{p.name} für Lauf „{run_id}“ nicht gefunden")
+        return p
+
+    def files(self, user_id: str, run_id: str) -> dict:
+        d = self.run_dir(user_id, run_id)
+        return {"fit": (d / FIT_NAME).is_file(), "garmin_fit": (d / GARMIN_FIT_NAME).is_file()}
+
+    def update_summary(self, user_id: str, run_id: str, fields: dict) -> dict:
+        """Setzt oberste Schlüssel in summary.json (atomar ersetzt) und liefert die neue Zusammenfassung."""
+        d = self.run_dir(user_id, run_id)
+        with self._summary_lock:
+            try:
+                s = json.loads((d / "summary.json").read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as e:
+                raise HistoryError(f"Lauf „{run_id}“ nicht lesbar: {e}") from e
+            s.update(fields)
+            tmp = d / ".summary.json.tmp"
+            tmp.write_text(json.dumps(s, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            os.replace(tmp, d / "summary.json")
+        return s
+
+    def export_fit(self, user_id: str, run_id: str, serial_number: int | None = None,
+                   software_version: str = "") -> Path:
+        """Erzeugt (oder ersetzt) activity.fit aus samples.csv und summary.json und vermerkt das Ergebnis in
+        summary.json unter `fit` ({state: ok|failed, message, t}). Fehler werden nach dem Vermerk weitergereicht."""
+        from .fit.export import FitExportError, build_fit      # verzögert: nur hier nötig
+        d = self.run_dir(user_id, run_id)
+        try:
+            summary = self.get(user_id, run_id)
+            with open(d / "samples.csv", newline="", encoding="utf-8") as fh:
+                samples = list(csv.DictReader(fh))
+            data = build_fit(summary, samples, serial_number=serial_number or None,
+                             software_version=software_version or str(summary.get("software_version") or ""))
+            tmp = d / ".activity.fit.tmp"
+            tmp.write_bytes(data)
+            os.replace(tmp, d / FIT_NAME)
+        except Exception as e:      # noqa: BLE001 - jeder Fehler wird im Lauf vermerkt, der Lauf bleibt gespeichert
+            (d / ".activity.fit.tmp").unlink(missing_ok=True)
+            msg = str(e) if isinstance(e, MyRunError) else f"{type(e).__name__}: {e}"
+            try:
+                self.update_summary(user_id, run_id, {"fit": {"state": "failed", "message": msg, "t": now_iso()}})
+            except HistoryError:
+                pass
+            if isinstance(e, MyRunError):
+                raise
+            raise FitExportError(msg) from e
+        self.update_summary(user_id, run_id, {"fit": {"state": "ok", "message": "", "t": now_iso(),
+                                                      "bytes": len(data)}})
+        return d / FIT_NAME
 
     def samples_path(self, user_id: str, run_id: str) -> Path:
         """Pfad zu samples.csv (prüft ID und Existenz)."""
