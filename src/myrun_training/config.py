@@ -140,8 +140,10 @@ def validate(cfg: Config) -> None:
          "[limits] min_speed_kmh muss > 0 und kleiner als max_speed_kmh sein")
     need(0 <= lim.min_incline_pct <= lim.max_incline_pct,
          "[limits] min_incline_pct muss zwischen 0 und max_incline_pct liegen")
-    need(lim.min_speed_kmh < lim.phase0_max_speed_kmh <= 25,
-         "[limits] phase0_max_speed_kmh muss größer als min_speed_kmh und höchstens 25 sein")
+    # Die Phase-0-Sperre darf nicht über diesen Wert ausgehöhlt werden; aufheben nur mit phase0_lock = false.
+    need(lim.min_speed_kmh < lim.phase0_max_speed_kmh <= 3.0,
+         "[limits] phase0_max_speed_kmh muss größer als min_speed_kmh und höchstens 3,0 sein "
+         "(Aufheben der Sperre nur mit phase0_lock = false, nach Auswertung des Abbruchtests)")
     need(0 < w.port < 65536, "[web] port muss zwischen 1 und 65535 liegen")
     need(0 < s.time_scale <= 1000, "[simulator] time_scale muss > 0 und höchstens 1000 sein")
 
@@ -181,7 +183,9 @@ def load_config(path: str | Path | None = None) -> Config:
     except tomllib.TOMLDecodeError as e:
         raise ConfigError(f"Konfigurationsdatei {chosen} ist kein gültiges TOML: {e}") from e
     except OSError as e:
-        raise ConfigError(f"Konfigurationsdatei {chosen} nicht lesbar: {e}") from e
+        # Bewusst kein Rückfall auf Standardwerte: die Datei könnte strengere Grenzen enthalten.
+        raise ConfigError(f"Konfigurationsdatei {chosen} nicht lesbar: {e}. Auf dem Pi gehört sie root:myrun "
+                          "(640) – Befehl mit sudo ausführen oder eine eigene Datei mit --config angeben.") from e
     for name, data in raw.items():
         if name not in _SECTIONS:
             log.warning("Konfiguration: unbekannter Abschnitt [%s] wird ignoriert", name)

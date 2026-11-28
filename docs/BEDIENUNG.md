@@ -1,0 +1,169 @@
+# Bedienung
+
+Erste Schritte in der Weboberfläche, vom ersten Öffnen bis zur Historie. Installation:
+[INSTALLATION.md](INSTALLATION.md). Zurück zur [README](../README.md).
+
+> **Vor dem ersten Training:** Der Not-Stopp-Schlüssel muss am Körper oder in sicherer Reichweite stecken.
+> Er ist die eigentliche Sicherung; die STOP-Knöpfe der Software ersetzen ihn nie.
+> Solange die Phase-0-Sperre aktiv ist, läuft das Band höchstens mit 3 km/h. Siehe [SICHERHEIT.md](SICHERHEIT.md).
+
+## Die Oberfläche öffnen
+
+Im Browser `http://<hostname>.local:<port>` öffnen (Standard `http://myrun.local:8080`, je nach Hostname und
+Port). Funktioniert `.local` nicht, nimm die IP-Adresse des Pi (im Router nachsehen). Das geht am iPhone, iPad,
+Laptop und Handy; die Seite lässt sich auch als Lesezeichen oder „Zum Home-Bildschirm“ ablegen.
+
+Oben stehen die Menüpunkte **Live, Training, Bibliothek, Historie, Nutzer, Laufband** (am Telefon hinter dem
+Menü-Knopf oben rechts), darunter der Hinweis zum Not-Stopp-Schlüssel und die **aktiven Grenzen** (Tempo,
+Steigung, Quelle; die Phase-0-Sperre ist orange markiert). Am unteren Rand jeder Seite sitzt der **rote
+STOP-Knopf**. Er ist nie hinter einer Rückfrage und nie gesperrt.
+
+## 1. Laufband verbinden
+
+Laufband einschalten und warten, bis es startbereit ist. Alle anderen Apps vom Band trennen: Das MyRun nimmt
+nur **eine** Verbindung an. Dann unter **Laufband → Verbinden**. Angezeigt werden Status, Zustand (z. B.
+`QSWaitForStart…`), Firmware und letzte Ereignisse; „Fehlerspeicher lesen“ zeigt gespeicherte Gerätefehler.
+Der Dienst verbindet sich meist schon beim Start von selbst. Hilfe bei Problemen: [FEHLERSUCHE.md](FEHLERSUCHE.md).
+
+## 2. Nutzer anlegen
+
+**Nutzer → Neuer Nutzer.**
+
+- **ID:** kurz, nur a–z, 0–9, `_` und `-` (z. B. `anna`). **Name:** frei.
+- **Referenz-Paces** als `m:ss` (Minuten pro Kilometer, z. B. `6:00`). Pflicht ist die **10-km-Pace**;
+  1 Meile, 5 km, Halbmarathon und Marathon sind optional. Workouts geben das Tempo meist als Prozent der Pace
+  an: 110 % bedeutet 10 % schneller als die Referenzgeschwindigkeit. Aus der Pace rechnet die Software das Tempo
+  in km/h aus.
+- **Persönliche Grenzen** (optional): Höchsttempo und Höchststeigung. Es gilt immer die strengste Grenze aus
+  globaler Konfiguration, Nutzer und Phase-0-Sperre.
+- **Maximalpuls** (optional, 100–230): nötig für die Herzfrequenz-Zonen.
+
+Nach dem Speichern erscheinen die Abschnitte für den Brustgurt und für Garmin.
+
+## 3. Herzfrequenz-Gurt koppeln (optional)
+
+Gurt anlegen bzw. die Kontaktflächen befeuchten, andere Apps vom Gurt trennen. Dann **Nutzer → Bearbeiten →
+„HF-Gurt koppeln“**: Die Suche dauert ca. 10 Sekunden, den Gurt in der Liste „Auswählen“. Danach steht „hinterlegt“
+am Profil; die Adresse bleibt auf dem Pi. „Entfernen“ löst die Kopplung. **Während eines Trainings wird nicht
+gesucht**, damit die Laufband-Verbindung nicht gestört wird – also vorher koppeln. Der Gurt zeigt nur an und
+zeichnet auf; fällt er aus, läuft das Training unverändert weiter. Mehr: [HF.md](HF.md).
+
+## 4. Workout wählen, importieren oder erstellen
+
+Unter **Bibliothek** liegen die Workouts. Beispiele sind schon vorhanden (z. B. „Einlaufen 20 min“, „Intervalle
+5×3 min“, „Distanz-Test 3 km“).
+
+- **Importieren:** „ZWO importieren“ nimmt Zwift-Workout-Dateien (`.zwo`) für Laufen. Warnungen (z. B. nicht
+  unterstützte Elemente) werden angezeigt. Hinweise zur Abbildung: [ZWO.md](ZWO.md).
+- **Selbst erstellen:** „Neues Workout“ öffnet den **Editor**: Blöcke und Segmente anlegen, verschieben,
+  löschen; Wiederholungsblöcke für Intervalle; Dauer als `mm:ss` oder Distanz in Metern; Tempo als Prozent der
+  Pace, als km/h oder „halten“ (mit Rampe); Steigung in Prozent. Die Vorschau zeigt Profil und Fehlermeldungen
+  an der betreffenden Stelle. Danach „Speichern“.
+- **Exportieren:** „Export ZWO“ lädt das Workout als Datei herunter.
+
+Hinweis: Die Steigung wird erst gesendet, wenn das Band wirklich läuft.
+
+## 5. Training starten
+
+**Training** öffnen und die drei Schritte durchgehen:
+
+1. **Nutzer und Workout wählen.** Die Vorschau zeigt Schritte, Dauer, Profil und warnt, wenn Tempi über der
+   gültigen Grenze liegen (sie werden dann auf die Grenze gekappt).
+2. **„Laden und Laufband vorbereiten“.** Die Software verbindet bei Bedarf, initialisiert das Gerät und liest den
+   Status. Erst wenn alles „bereit“ ist, erscheint der Startbereich.
+3. **Sicherheitsbestätigung und START.** Der Knopf START bleibt gesperrt, bis du das Kästchen „Band frei,
+   niemand steht darauf, Not-Stopp-Schlüssel befestigt“ angehakt hast. START funktioniert nur, wenn das Band im
+   Zustand „wartet auf Start“ ist; sonst kommt eine Fehlermeldung (Band aus- und einschalten, siehe
+   [FEHLERSUCHE.md](FEHLERSUCHE.md)).
+
+Nach dem START läuft das Band mit etwa 1,2 km/h an und beschleunigt auf das Soll-Tempo des ersten Schritts. Erst
+wenn es läuft, zählt die Trainingszeit, und die Steigung wird gesetzt. **Stell dich erst auf das Band, wenn es
+läuft** und sicher dein Tempo erreicht hat.
+
+## 6. Live-Ansicht
+
+Die Seite **Live** zeigt in sehr großen Ziffern Tempo (km/h) und Pace, Steigung, Restzeit im Schritt, Distanz und
+Herzfrequenz (mit Zone). Dazu den aktuellen und nächsten Schritt, ein Profil mit Positionsmarke und Hinweise.
+
+| Knopf | Wirkung |
+|---|---|
+| **Pause** | Das Band **wird gestoppt** (STOP). Zeit und Plan stehen still. |
+| **Fortsetzen** | Wartet, bis das Band ganz steht, **startet es neu** (Anlauf mit ca. 1,2 km/h) und setzt Tempo und Steigung des aktuellen Schritts wieder. Das kann bis ca. 20 Sekunden dauern; der Knopf zeigt „Band läuft an …“. |
+| **Tempo −0,2 / +0,2** | Tempo nur für den aktuellen Schritt anpassen (gekappt an der Grenze) |
+| **Steigung −0,5 / +0,5** | Steigung nur für den aktuellen Schritt anpassen |
+| **Überspringen** | zum nächsten Schritt (im letzten Schritt: Training beenden) |
+| **STOP** (roter Knopf unten) | **Training sofort beenden:** Steigung auf 0 %, STOP, Historie wird gespeichert |
+
+Nach einer **Pause** ist das Band wirklich still. Der Neustart braucht einen Moment – stelle dich während der Pause neben das Band bzw. auf die
+Seitenränder und erst wieder aufs Band, wenn es sicher läuft. Das Training läuft auf dem Pi weiter, auch wenn du die Seite schließt oder
+das WLAN kurz ausfällt; beim erneuten Öffnen siehst du den aktuellen Stand.
+
+Am Ende erscheint das Ergebnis mit einem Link zum Lauf in der **Historie**.
+
+### Alarme und Warnton
+
+Alarme erscheinen als farbiges Banner: **rot (blinkend)** = kritisch, gelb = Warnung, blau = Hinweis. Bei jedem
+neuen kritischen Alarm ertönt ein Warnton, solange er aktiv ist alle 2 Sekunden. Der Browser erlaubt Ton aber
+erst nach der ersten Berührung der Seite: Tippe nach dem Öffnen einmal irgendwo hin, sonst steht dort „Warnton
+noch nicht freigeschaltet“. Der Schalter „Ton an/aus“ im Kopf wird im Browser gemerkt. Typische Alarme:
+
+- **Verbindung zum Laufband verloren** – das Training pausiert; nach dem Wiederverbinden wird das Band gestoppt,
+  es läuft nie von selbst weiter. Fortsetzen nur durch dich. Gelingt das Wiederverbinden nicht, steht
+  „Band physisch prüfen“ – dann **Not-Stopp-Schlüssel ziehen**.
+- **Status veraltet** – das Band meldet nichts mehr (kritisch); die Software stoppt vorsichtshalber und pausiert.
+- **Hardwarefehler / Sicherheitsschlüssel gezogen** – Training wird abgebrochen.
+- **„Verbindung zum Pi unterbrochen“** – dein Browser (nicht das Band) hat den Kontakt zum Pi verloren; das
+  Training auf dem Pi läuft weiter, die angezeigten Werte sind nicht aktuell. Im Zweifel Band mit dem
+  Not-Stopp-Schlüssel anhalten.
+- **Dienst neu gestartet** – Warnung nach einem Neustart des Dienstes; ein laufendes Band wurde gestoppt.
+
+Bildschirm: Am Handy Bildschirmsperre und Energiesparen ausschalten oder die Seite offen halten. Die Seite
+verhindert die Sperre nur, wo der Browser das anbietet (im reinen http meist nicht).
+
+## 7. Historie und FIT-Download
+
+Unter **Historie** erscheinen die Läufe je Nutzer, neueste zuerst, mit Ergebnis (beendet/abgebrochen), Dauer,
+Distanz und Garmin-Status. Ein Lauf zeigt das Diagramm (Tempo Ist/Soll, Steigung, Herzfrequenz), Runden je
+Schritt, Alarme und neue Einträge des Fehlerspeichers. Möglich sind:
+
+- **CSV herunterladen** (Rohdaten je Sekunde),
+- **FIT herunterladen** (`activity.fit`, Standardformat für Trainingsdaten),
+- **FIT für Garmin** (für den Upload umgeschriebene Datei, siehe unten),
+- **Löschen** des Laufs.
+
+Die FIT-Datei wird am Ende jedes Trainings automatisch erzeugt und bleibt lokal auf dem Pi.
+
+## 8. Garmin Connect (optional)
+
+Nur mit installiertem Extra (`--with-garmin`, siehe [INSTALLATION.md](INSTALLATION.md)). Die Anbindung nutzt
+eine **inoffizielle Schnittstelle**, die Garmin ändern oder sperren kann; die FIT-Datei geht dadurch nie
+verloren.
+
+1. **Nutzer → Bearbeiten → „Garmin Connect“.** Gerät wählen (Standard Forerunner 965), Seriennummer leer lassen
+   oder passend eintragen, „Garmin-Einstellungen speichern“.
+2. **Anmelden:** E-Mail und Passwort eingeben, „Anmelden“; fragt Garmin nach einem MFA-Code, erscheint ein Feld
+   dafür. Das Passwort wird nicht gespeichert, nur ein Token; danach steht dort „hinterlegt“. Die Anmeldung
+   läuft über http im Heimnetz – lieber am Pi per `myrun-training garmin login --user ID`, wenn du dem Netz
+   nicht traust.
+3. **Upload:** In der Historie beim Lauf „Zu Garmin hochladen“ (bzw. „Erneut hochladen“). Wer es automatisch
+   will, schaltet „Nach dem Training automatisch hochladen“ ein (Standard aus). Status: läuft, hochgeladen, bereits
+   vorhanden, fehlgeschlagen, übersprungen (Läufe unter 30 s bzw. 20 m).
+4. **Abmelden** löscht das Token. Zeigt die Seite „abgelaufen – neu anmelden nötig“, melde dich neu an.
+
+Einzelheiten: [GARMIN.md](GARMIN.md).
+
+## Bedienung per Kommandozeile
+
+Ohne Weboberfläche geht es auch im Terminal (am Pi oder per SSH). Aufruf auf dem installierten Pi, Dienst
+vorher anhalten (`sudo systemctl stop myrun-training`), weil das Band nur eine Verbindung annimmt:
+
+```bash
+sudo /opt/myrun_training/venv/bin/myrun-training status                     # Zustand, kein START
+sudo /opt/myrun_training/venv/bin/myrun-training run --speed 2 --duration 30
+sudo /opt/myrun_training/venv/bin/myrun-training train --user anna --workout intervalle-5x3min
+sudo /opt/myrun_training/venv/bin/myrun-training history list --user anna
+```
+
+Beim Training: `p` Pause/Fortsetzen, `n` nächster Schritt, `+`/`-` Tempo, `u`/`d` Steigung, Enter oder `s`
+**STOP**. Alle Befehle, Optionen und Rückgabewerte: [CLI.md](CLI.md). Zum Ausprobieren ohne Band: Option
+`--sim` vor den Unterbefehl, z. B. `myrun-training --sim train --user anna --workout einlaufen-20min`.

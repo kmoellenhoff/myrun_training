@@ -1,32 +1,120 @@
 # myrun_training
 
-Trainingssteuerung für ein **Technogym MyRun** über einen Raspberry Pi (Bluetooth Low Energy, Python,
-später Weboberfläche mit Workouts, Historie und FIT-Export).
+Trainingssteuerung für ein **Technogym MyRun** über einen Raspberry Pi. Der Pi verbindet sich per Bluetooth
+Low Energy mit dem Laufband und stellt eine Weboberfläche bereit, die du am Handy, Tablet oder Laptop im
+Heimnetz öffnest. Du wählst oder baust ein Intervall-Workout, startest es, und die Software regelt Tempo und
+Steigung nach Plan, zeichnet das Training auf und kann es als FIT-Datei an Garmin Connect übergeben.
 
-**Status: in Entwicklung, Phase 1** (BLE-Kern, SafetyGuard, Konfiguration, Simulator, Kommandozeile).
-Diese README ist vorläufig und wird in Phase 6 ausgebaut.
+> ## Sicherheit – bitte zuerst lesen
+>
+> - **Der Not-Stopp-Schlüssel ist die eigentliche Sicherung.** Er gehört an den Körper bzw. in Reichweite.
+>   Ein Software-STOP ersetzt nie den physischen Stopp und kann scheitern (Funkabriss, Absturz).
+> - **Phase-0-Sperre:** Solange der BLE-Abbruchtest (Phase 0) nicht ausgewertet ist, begrenzt die Software das
+>   Tempo auf **höchstens 3 km/h** (`phase0_lock = true`). Es ist noch nicht bekannt, was das Band bei einem
+>   Verbindungsabbruch tut.
+> - **Die Software wurde am echten Gerät noch nicht erprobt.** Alle Tests laufen mit einem Simulator. Der erste
+>   Versuch sollte ohne Person auf dem Band und mit Hand am Not-Stopp-Schlüssel stattfinden.
+> - **Kein Zugriffsschutz:** Wer die Adresse der Weboberfläche erreicht, kann das Band bedienen. Nur im
+>   vertrauenswürdigen Heimnetz betreiben, nie ins Internet freigeben.
+> - **Keine Verbindung zu Technogym oder Garmin.** Das MyRun wird über ein nicht offiziell dokumentiertes
+>   Bluetooth-Protokoll gesteuert, Garmin Connect über eine inoffizielle Schnittstelle. Beides kann sich
+>   ändern; du nutzt es auf eigene Verantwortung. Die Garantie des Geräts kann berührt sein.
+>
+> Alle Schutzmechanismen und ihre Grenzen: [docs/SICHERHEIT.md](docs/SICHERHEIT.md).
 
-> **Sicherheitshinweis:** Der Not-Stopp-Schlüssel ist die eigentliche Sicherung. Ein Software-STOP ersetzt
-> nie den physischen Stopp. Bis der BLE-Abbruchtest (Phase 0) ausgewertet ist, begrenzt die Software das
-> Tempo auf höchstens 3 km/h.
+## Funktionsumfang
 
-## Weboberfläche
+- **Weboberfläche** für iPhone, iPad und Laptop: große Ziffern, dunkles Design, roter STOP-Knopf auf jeder Seite.
+- **Workouts:** Bibliothek mit Beispielen, Import und Export von ZWO-Dateien (Zwift-Format), Editor für
+  Intervalle mit Wiederholungen, Rampen, Distanz- oder Zeitschritten und Steigung.
+- **Tempo als Pace-Prozent:** Du hinterlegst deine Referenz-Paces (z. B. 10 km in 6:00 min/km); Workouts
+  rechnen daraus für jede Person das Tempo aus.
+- **Mehrere Nutzer** mit eigenen Paces, Grenzen und Historie.
+- **Training:** Pause und Fortsetzen, Schritt überspringen, Tempo und Steigung von Hand nachregeln, Alarme mit
+  Warnton, Training läuft auf dem Pi weiter, auch wenn der Browser schließt.
+- **Herzfrequenz** über einen Bluetooth-Brustgurt (Anzeige, Zonen, Aufzeichnung).
+- **Historie** mit Diagramm, Runden, CSV- und **FIT-Download**.
+- **Garmin Connect:** optionaler Upload der Läufe (inoffizielle Schnittstelle, nur das Anmelde-Token wird
+  gespeichert, nie das Passwort).
+- **Sicherheitsnetz:** Tempo- und Steigungsgrenzen serverseitig, nur belegte Befehle ans Gerät, Band wird bei
+  Verbindungsverlust und beim Neustart des Dienstes gestoppt.
+- **Simulator:** alles lässt sich ohne Laufband ausprobieren.
 
-Mobil zuerst (iPhone/iPad), dunkel, große Ziffern, roter STOP-Knopf auf jeder Seite. Start im Simulator:
-`myrun-training --sim serve --port 8765`, dann `http://<Adresse>:8765/` im Browser öffnen.
-Details: [docs/WEB_UI.md](docs/WEB_UI.md).
+## Screenshots
 
-![Live-Seite auf dem iPhone (Simulator)](docs/img/live_iphone.png)
+Aufgenommen mit dem Simulator und einem Testnutzer.
+
+| Live auf dem iPhone | Live auf dem iPad (quer) |
+|---|---|
+| ![Live-Seite auf dem iPhone](docs/img/live_iphone.png) | ![Live-Seite auf dem iPad im Querformat](docs/img/live_ipad_quer.png) |
+
+| Workout-Editor auf dem iPhone | Historie am Laptop |
+|---|---|
+| ![Editor auf dem iPhone](docs/img/editor_iphone.png) | ![Historie am Laptop](docs/img/historie_laptop.png) |
+
+## Schnellstart: Installation auf dem Raspberry Pi
+
+Voraussetzung: Raspberry Pi 5 mit Raspberry Pi OS Bookworm, 64 bit, im Heimnetz, per SSH erreichbar.
+Ausführlich: [docs/INSTALLATION.md](docs/INSTALLATION.md).
+
+1. Per SSH anmelden und das System aktualisieren: `sudo apt update && sudo apt full-upgrade -y`
+2. Repository holen: `git clone https://github.com/kmoellenhoff/myrun_training && cd myrun_training`
+3. Trockenlauf ansehen (ändert nichts): `sudo install/install.sh --dry-run`
+4. Installieren: `sudo install/install.sh` (optional `--with-garmin` für den Garmin-Upload, `--port N`)
+5. Im Browser `http://<hostname>.local:8080` öffnen, dann [docs/BEDIENUNG.md](docs/BEDIENUNG.md) lesen.
+
+Beim ersten Mal die BLE-Adresse des Laufbands in `/etc/myrun_training/config.toml` eintragen (oder leer lassen,
+dann wird nach dem Namen „MyRun“ gesucht), siehe [docs/INSTALLATION.md](docs/INSTALLATION.md).
+
+## Ohne Laufband ausprobieren
+
+Auf jedem Rechner mit Python ≥ 3.11 (Linux, macOS), ohne Bluetooth und ohne Laufband:
+
+```bash
+git clone https://github.com/kmoellenhoff/myrun_training && cd myrun_training
+python3 -m venv .venv && . .venv/bin/activate
+pip install -e '.[dev]'
+myrun-training --sim serve --port 8765
+```
+
+Dann `http://localhost:8765` öffnen. Der Simulator verhält sich wie ein MyRun (Anlauf, Beschleunigung, Fehler)
+und simuliert auch einen Herzfrequenz-Gurt. Mit `--time-scale 20` läuft er im Zeitraffer. Die Tests starten
+mit `python -m pytest -q`. Weitere Beispiele: [docs/CLI.md](docs/CLI.md).
 
 ## Dokumentation
 
-- [Weboberfläche](docs/WEB_UI.md)
-- [Plan und Architektur](docs/PLAN.md)
-- [Kommandozeile, Konfiguration, Simulator](docs/CLI.md)
-- [Phase 0: BLE-Abbruchtest](docs/PHASE0_BLE_ABBRUCHTEST.md)
+| Dokument | Inhalt |
+|---|---|
+| [docs/INSTALLATION.md](docs/INSTALLATION.md) | Pi vorbereiten, Installation, Konfiguration, Update, Deinstallation, Dienst |
+| [docs/BEDIENUNG.md](docs/BEDIENUNG.md) | Erste Schritte in der Weboberfläche, Training, Historie, Garmin |
+| [docs/SICHERHEIT.md](docs/SICHERHEIT.md) | Alle Sicherheitsmechanismen und ihre Grenzen |
+| [docs/FEHLERSUCHE.md](docs/FEHLERSUCHE.md) | Typische Probleme und was dann zu tun ist |
+| [docs/CLI.md](docs/CLI.md) | Kommandozeile, Konfigurationsschlüssel, Simulator, Rückgabewerte |
+| [docs/WEB_UI.md](docs/WEB_UI.md) | Aufbau der Weboberfläche |
+| [docs/WEB_API.md](docs/WEB_API.md) | REST- und WebSocket-Schnittstelle |
+| [docs/ENGINE.md](docs/ENGINE.md) | Ablauf eines Trainings, Zustände, Historie-Dateien |
+| [docs/ZWO.md](docs/ZWO.md) | ZWO-Import und -Export |
+| [docs/HF.md](docs/HF.md) | Herzfrequenz-Gurt, Stabilitätstest |
+| [docs/GARMIN.md](docs/GARMIN.md) | FIT-Export, Garmin-Upload, Umgang mit Zugangsdaten |
+| [docs/PHASE0_BLE_ABBRUCHTEST.md](docs/PHASE0_BLE_ABBRUCHTEST.md) | Abbruchtest: Was tut das Band bei Verbindungsverlust? |
+| [docs/QZ_KANAELE.md](docs/QZ_KANAELE.md) | Weitere Kommunikationswege zum MyRun (nur Recherche) |
+| [docs/PLAN.md](docs/PLAN.md) | Architektur, Entscheidungen, Phasen |
+| [docs/STAND.md](docs/STAND.md) | Aktueller Projektstand und offene Punkte |
 
-Die BLE-Grundlagen stammen aus [myrun_diagnostics](https://github.com/kmoellenhoff/myrun_diagnostics).
+## Projektstand
+
+Alle Programmteile sind umgesetzt und mit dem Simulator getestet. Am echten Laufband, mit einem echten
+Garmin-Konto und auf einem frisch installierten Pi sind sie **noch nicht** erprobt; der Phase-0-Abbruchtest
+steht aus. Details, offene Punkte und Verlauf: [docs/STAND.md](docs/STAND.md).
+
+## Herkunft des Protokollwissens
+
+Das Wissen über die Bluetooth-Kommunikation mit dem MyRun stammt aus eigenen Messungen im Projekt
+[myrun_diagnostics](https://github.com/kmoellenhoff/myrun_diagnostics) sowie aus Beobachtungen im Quellcode von
+[qdomyos-zwift](https://github.com/cagnulein/qdomyos-zwift). Übernommen wurde ausschließlich
+**Protokollwissen** (welche Befehle es gibt und wie das Gerät antwortet), **kein Code**. Dieses Projekt steht
+in keiner Verbindung zu Technogym oder Garmin; die Marken gehören ihren Inhabern.
 
 ## Lizenz
 
-[EUPL-1.2](LICENSE)
+[EUPL-1.2](LICENSE) (European Union Public Licence).

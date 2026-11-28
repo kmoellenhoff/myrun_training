@@ -1,82 +1,249 @@
-# Installation auf dem Raspberry Pi (technische Kurzfassung)
+# Installation auf dem Raspberry Pi
 
-Auftrag: [auftraege/PHASE6.md](auftraege/PHASE6.md). Diese Fassung wird später zur Anleitung für Dritte ausgebaut.
-Zielsystem: Raspberry Pi 5, Raspberry Pi OS Bookworm (64 bit), BlueZ, eingebauter Bluetooth-Adapter.
+Diese Anleitung richtet myrun_training als Dienst auf einem Raspberry Pi ein. Zurück zur [README](../README.md);
+nach der Installation geht es mit [BEDIENUNG.md](BEDIENUNG.md) weiter.
 
-> **Sicherheit:** Kein Zugriffsschutz – nur im vertrauenswürdigen Heimnetz betreiben. Solange der BLE-Abbruchtest
-> (Phase 0) nicht ausgewertet ist, gilt `phase0_lock = true` (Tempo höchstens 3 km/h). Der Not-Stopp-Schlüssel
-> bleibt die eigentliche Sicherung.
+> **Sicherheit:** Es gibt keinen Zugriffsschutz – nur im vertrauenswürdigen Heimnetz betreiben. Solange der
+> BLE-Abbruchtest (Phase 0) nicht ausgewertet ist, gilt `phase0_lock = true` (Tempo höchstens 3 km/h). Der
+> Not-Stopp-Schlüssel bleibt die eigentliche Sicherung. Alles dazu: [SICHERHEIT.md](SICHERHEIT.md).
 
-## Installation
+## 1. Voraussetzungen
+
+- **Raspberry Pi 5** mit eingebautem Bluetooth (andere Modelle sind nicht getestet), Netzteil, SD-Karte ab 16 GB.
+- **Raspberry Pi OS Bookworm, 64 bit** (Lite genügt), mit dem Raspberry Pi Imager aufgespielt.
+  Im Imager unter „Einstellungen“ gleich Hostname (z. B. `myrun`), Benutzer, WLAN und SSH eintragen.
+- Der Pi steht in Funkreichweite des Laufbands (ein bis wenige Meter, nicht hinter Metall).
+- Der Pi ist mit dem Heimnetz verbunden. Besser per LAN-Kabel; im WLAN am besten 5 GHz, weil Bluetooth und
+  2,4-GHz-WLAN am Pi dieselbe Antenne nutzen (siehe [FEHLERSUCHE.md](FEHLERSUCHE.md)).
+
+## 2. Pi vorbereiten
+
+Per SSH anmelden (`ssh <benutzer>@myrun.local`) und das System aktualisieren:
+
+```bash
+sudo apt update
+sudo apt full-upgrade -y
+sudo reboot
+```
+
+Den Hostnamen prüfen oder ändern (er bestimmt die Adresse `http://<hostname>.local`):
+
+```bash
+hostname
+sudo hostnamectl set-hostname myrun      # nur falls gewünscht
+```
+
+`git` ist bei Raspberry Pi OS Lite nicht immer dabei: `sudo apt install -y git`.
+
+## 3. Repository klonen und installieren
 
 ```bash
 git clone https://github.com/kmoellenhoff/myrun_training
 cd myrun_training
 sudo install/install.sh --dry-run            # zeigt alle Schritte, ändert nichts (auch ohne root)
-sudo install/install.sh [--with-garmin] [--port N] [--yes]
+sudo install/install.sh                      # eigentliche Installation
 ```
 
-`install.sh` ist idempotent und kennt keinen `curl | sh`-Schritt. Es führt aus:
+Der Checkout muss für `update.sh` später erhalten bleiben (Ordner nicht löschen oder verschieben).
 
-1. Prüfungen (Bookworm, aarch64, root); bei abweichender Plattform Rückfrage (`--yes` überspringt sie).
-2. `apt-get install -y bluez curl ca-certificates python3-venv`.
-3. Systemnutzer `myrun` (ohne Login, Gruppe `bluetooth`).
-4. `uv` aus einer Bootstrap-venv (`/opt/myrun_training/bootstrap`), `uv python install 3.12`
-   (nach `/opt/myrun_training/python`), venv `/opt/myrun_training/venv` mit Python 3.12.
-5. Paket aus dem Checkout installieren (nicht editierbar; mit `--with-garmin` inkl. Extra `garmin`).
-6. `/etc/myrun_training/config.toml` aus `install/config.example.toml` **nur, wenn sie fehlt** (root:myrun 640,
-   `data_dir = "/var/lib/myrun_training"`, `--port` wirkt nur hier); Daten `/var/lib/myrun_training`
-   (myrun:myrun 750, `secrets/` 700).
-7. systemd-Unit nach `/etc/systemd/system/`, `daemon-reload`, `enable --now`; Bluetooth einschalten
-   (`bluetoothctl power on`).
+### Optionen von `install.sh`
 
-Die Weboberfläche ist danach unter `http://<hostname>.local:<port>` erreichbar (Standard 8080).
+| Option | Wirkung |
+|---|---|
+| `--dry-run` | zeigt nur, was getan würde (Befehle mit `+`); ändert nichts, kein root nötig |
+| `--with-garmin` | installiert zusätzlich das Extra `garmin` (Fit File Faker, garminconnect) für den Garmin-Upload |
+| `--port N` | Port der Weboberfläche, **nur für eine neue Konfiguration** (Standard 8080) |
+| `--yes` | keine Rückfragen (auch nicht bei abweichender Plattform) |
+| `-h`, `--help` | Hilfe |
 
-## Dienst
+Das Skript ist idempotent: Mehrfaches Ausführen ist unbedenklich, eine vorhandene Konfiguration bleibt
+unverändert. Es führt kein `curl | sh` aus.
+
+### Was das Skript tut
+
+1. **Prüfungen:** Bookworm, 64 bit (aarch64), root. Bei abweichender Plattform fragt es nach (außer mit `--yes`).
+2. **Systempakete:** `bluez`, `curl`, `ca-certificates`, `python3-venv` über `apt-get`.
+3. **Systemnutzer `myrun`** ohne Login, in der Gruppe `bluetooth` (für den Zugriff auf BlueZ).
+4. **Python-Umgebung:** Bookworm bringt Python 3.11 mit, der Garmin-Teil braucht 3.12. Das Skript legt deshalb
+   eine Bootstrap-venv (`/opt/myrun_training/bootstrap`) an, installiert darin `uv`, lädt damit Python 3.12 nach
+   `/opt/myrun_training/python` und erzeugt die Laufzeit-venv `/opt/myrun_training/venv`.
+5. **Paket:** wird aus dem Checkout nicht editierbar in die venv installiert (mit `--with-garmin` inklusive
+   Extra).
+6. **Konfiguration und Daten:** `/etc/myrun_training/config.toml` aus `install/config.example.toml`, **nur wenn
+   sie fehlt** (Besitzer root, Gruppe myrun, Rechte 640; `data_dir = "/var/lib/myrun_training"`). Datenverzeichnis
+   `/var/lib/myrun_training` (myrun:myrun, 750) mit `secrets/` (700).
+7. **Dienst:** Unit nach `/etc/systemd/system/myrun-training.service`, `daemon-reload`, `enable --now`;
+   Bluetooth wird eingeschaltet (`bluetoothctl power on`).
+
+Am Ende nennt das Skript die Adresse, z. B. `http://myrun.local:8080`. Läuft der Dienst bei einem erneuten
+Aufruf schon, startet `install.sh` ihn nicht neu (das macht `update.sh`, das ein laufendes Training prüft).
+
+## 4. Konfiguration
+
+Datei: `/etc/myrun_training/config.toml` (Vorlage mit allen Schlüsseln: [install/config.example.toml](../install/config.example.toml)).
+Ändern mit `sudo nano /etc/myrun_training/config.toml`, danach `sudo systemctl restart myrun-training`
+(**nie während eines Trainings**). Ungültige Werte verhindern den Dienststart (Meldung im Log), unbekannte
+Schlüssel erzeugen nur eine Warnung.
+
+Die Datei gehört nur auf den Pi, **nie in ein Repository** (sie enthält die Adresse deines Geräts).
+
+### `[treadmill]`
+
+| Schlüssel | Standard | Bedeutung |
+|---|---|---|
+| `address` | `""` | BLE-Adresse des Laufbands. Leer = Suche nach dem Namensteil `name`. Mit Adresse verbindet der Dienst schneller und eindeutiger. |
+| `name` | `"MyRun"` | Namensteil für die Suche (Groß-/Kleinschreibung egal). |
+| `byte_delay` | `0.04` | Pause in Sekunden zwischen den Einzelbytes des Textkanals (laut Protokoll ca. 0,04). Nur ändern, wenn du weißt, was du tust. |
+| `status_interval_s` | `2.0` | Abstand der `@STATUS#`-Abfrage in Sekunden (0,5 bis 60). Bestimmt auch den Watchdog für veralteten Status. |
+| `connect_timeout_s` | `20` | Zeitlimit für den ersten Verbindungsaufbau. |
+| `reconnect_timeout_s` | `30` | Wie lange nach einem Verbindungsverlust wiederverbunden wird, bevor ein Alarm erscheint. Danach wird weiter versucht. |
+| `connect_on_start` | `true` | Beim Dienststart das Band verbinden und ein noch laufendes Band stoppen. Nur zum Testen abschalten. |
+
+### `[limits]`
+
+| Schlüssel | Standard | Bedeutung |
+|---|---|---|
+| `max_speed_kmh` | `20.0` | globale Obergrenze Tempo (höchstens 25) |
+| `max_incline_pct` | `12.0` | globale Obergrenze Steigung (höchstens 15) |
+| `min_speed_kmh` | `0.8` | kleinstes gesendetes Tempo (Anlauf des Geräts ca. 0,8 km/h); zum Anhalten dient STOP |
+| `min_incline_pct` | `0.0` | kleinste Steigung |
+| `phase0_lock` | `true` | Phase-0-Sperre: Tempo nie über `phase0_max_speed_kmh` |
+| `phase0_max_speed_kmh` | `3.0` | Tempo-Grenze bei aktiver Sperre |
+
+Die wirksame Grenze ist das Minimum aus globaler Grenze, Nutzergrenze (am Profil) und Phase-0-Sperre.
+
+### `[paths]`
+
+| Schlüssel | Standard | Bedeutung |
+|---|---|---|
+| `data_dir` | `~/.local/share/myrun_training` | Datenverzeichnis (Nutzer, Workouts, Historie, Garmin-Token). Das Installationsskript setzt `/var/lib/myrun_training`. |
+| `workouts_dir` | `""` | Workout-Bibliothek; leer = `<data_dir>/workouts` |
+
+Beim ersten Start werden Beispiel-Workouts in eine leere Bibliothek kopiert.
+
+### `[web]`
+
+| Schlüssel | Standard | Bedeutung |
+|---|---|---|
+| `host` | `"0.0.0.0"` | Adresse, auf der der Server lauscht (`0.0.0.0` = alle Netzwerkschnittstellen) |
+| `port` | `8080` | Port der Weboberfläche |
+
+### `[simulator]`
+
+| Schlüssel | Standard | Bedeutung |
+|---|---|---|
+| `time_scale` | `1.0` | Zeitraffer des Simulators (nur mit `--sim`, am echten Gerät ohne Wirkung) |
+
+### BLE-Adresse des Laufbands finden
+
+Das Laufband einschalten (Zustand „bereit zum Start“), alle anderen Apps (Handy, qdomyos-zwift, Garmin) vom
+Band trennen und den Dienst kurz anhalten, damit er nicht selbst verbunden ist:
+
+```bash
+sudo systemctl stop myrun-training
+sudo /opt/myrun_training/venv/bin/myrun-training scan
+sudo systemctl start myrun-training
+```
+
+`scan` sucht 10 Sekunden und listet Name, Adresse und Signalstärke (RSSI). Das MyRun erscheint mit einem Namen,
+der mit „MyRun“ beginnt. Die Adresse (Format `AA:BB:CC:DD:EE:FF`) trägst du unter `[treadmill] address` ein.
+Mit `sudo` aufrufen, weil die Konfigurationsdatei nur für root und den Dienstnutzer lesbar ist.
+
+Danach in der Weboberfläche unter **Laufband → Verbinden** prüfen, dass die Verbindung klappt. Der erste Test
+am Gerät ist ein reiner Statusabruf ohne START: `sudo /opt/myrun_training/venv/bin/myrun-training status`
+(Dienst vorher anhalten).
+
+### Phase-0-Sperre aufheben (erst nach der Auswertung)
+
+Die Sperre darf **erst** aufgehoben werden, wenn der Abbruchtest am Gerät durchgeführt und ausgewertet ist
+([PHASE0_BLE_ABBRUCHTEST.md](PHASE0_BLE_ABBRUCHTEST.md)) und das Verhalten bei Verbindungsverlust endgültig
+festgelegt ist. Dann:
+
+```bash
+sudo nano /etc/myrun_training/config.toml     # unter [limits]: phase0_lock = false
+sudo systemctl restart myrun-training         # nie während eines Trainings
+```
+
+Auch danach gelten `max_speed_kmh`, die Nutzergrenzen und alle übrigen Schutzmechanismen. Wer vorsichtig
+steigern will, setzt nach dem Aufheben zunächst `max_speed_kmh` (global) oder die Nutzergrenze niedrig und
+erhöht sie schrittweise. `phase0_max_speed_kmh` lässt sich nicht über 3,0 km/h setzen – die Sperre wird nur
+mit `phase0_lock = false` aufgehoben. Den
+Zustand zeigt die Weboberfläche im Seitenkopf (orange Marke „Phase-0-Sperre“).
+
+## 5. Dienst bedienen
 
 ```bash
 systemctl status myrun-training            # Zustand
-journalctl -u myrun-training -f            # Log
+journalctl -u myrun-training -f            # Log live (Strg+C beendet die Anzeige)
+journalctl -u myrun-training --since "1 hour ago"
 sudo systemctl restart myrun-training      # nie während eines Trainings
+sudo systemctl stop myrun-training         # beendet den Dienst (sendet STOP, speichert das Training)
+sudo systemctl start myrun-training
+sudo systemctl disable myrun-training      # nicht mehr beim Booten starten
 ```
 
-Die Unit ([../install/myrun-training.service](../install/myrun-training.service)) läuft als `myrun` mit `Type=notify`
-und `WatchdogSec=30`: `serve` meldet `READY=1` und sendet alle 10 s `WATCHDOG=1` aus einer Task der
-Ereignisschleife (`src/myrun_training/sdnotify.py`, nur wenn `$NOTIFY_SOCKET` gesetzt ist). Hängt die Schleife,
-startet systemd den Dienst neu. Beim regulären Beenden (`SIGTERM`) sendet der Lifespan STOP und speichert das
-Training. Härtung: `NoNewPrivileges`, `ProtectSystem=strict`, `ReadWritePaths=/var/lib/myrun_training`,
-`ProtectHome`, `PrivateTmp`, `UMask=0077`.
+Die Unit ([install/myrun-training.service](../install/myrun-training.service)) läuft als Nutzer `myrun` mit
+Härtung (`NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, `UMask=0077`; schreiben darf
+sie nur nach `/var/lib/myrun_training`). Sie ist `Type=notify` mit `WatchdogSec=30`: Hängt der Dienst, startet
+systemd ihn neu. Beim Start stoppt der Dienst ein womöglich noch laufendes Band und zeigt dazu einen Alarm
+(Einzelheiten und Alarmarten: [SICHERHEIT.md](SICHERHEIT.md)).
 
 ### Sicherer Zustand beim Dienststart
 
-Beim Start (Absturz, Watchdog, Stromausfall, Update) weiß der Dienst nicht, ob das Band noch läuft. Deshalb
-verbindet `serve` im Hintergrund (blockiert den Webserver nicht; Vorrang im BLE-Koordinator), sendet FTMS-Init
-und Setup, liest `@STATUS#` und sendet bei laufendem Band (`QSRunning*` oder Ist-Tempo > 0,2 km/h) STOP – nie
-START. Alarme erscheinen im Snapshot (`alarms`) und damit in der Oberfläche:
+Nach einem Absturz, Watchdog-Neustart, Stromausfall oder Update weiß der neue Prozess nicht, ob das Band noch
+läuft. Deshalb verbindet der Dienst im Hintergrund (der Webserver wartet nicht darauf), liest den Status und
+sendet bei laufendem Band STOP – nie START. Das Ergebnis erscheint als Alarm in der Oberfläche:
 
 | Alarm (`kind`) | Bedeutung |
 |---|---|
 | `restart_band_stopped` (Warnung) | „Dienst neu gestartet – Band lief und wurde gestoppt“ |
-| `restart_stop_failed` (kritisch) | Band lief, STOP nicht bestätigt – Not-Stopp-Schlüssel ziehen |
-| `no_connection_on_start` (kritisch) | keine Verbindung nach Dienststart; Versuche laufen alle 5 s weiter, der Alarm endet nach Erfolg |
+| `restart_stop_failed` (kritisch) | Band lief, STOP nicht bestätigt – **Not-Stopp-Schlüssel ziehen** |
+| `no_connection_on_start` (kritisch) | keine Verbindung nach Dienststart; Versuche laufen alle 5 s weiter, der Alarm endet nach Erfolg. Band physisch prüfen |
 
-Abschaltbar nur per Konfiguration: `[treadmill] connect_on_start = false` (Standard `true`).
-Test ohne Laufband: `myrun-training serve --sim --sim-running` (simuliertes Band läuft beim Start).
+Abschaltbar nur per `[treadmill] connect_on_start = false` (nicht empfohlen). Test ohne Laufband:
+`myrun-training serve --sim --sim-running` (das simulierte Band läuft beim Start).
 
-## Update und Deinstallation
+## 6. Update
 
 ```bash
-sudo install/update.sh [--dry-run]          # bricht ab, wenn laut /api/training ein Training aktiv ist
-sudo install/uninstall.sh [--purge] [--yes] # ohne --purge bleiben Konfiguration und Daten erhalten
+cd ~/myrun_training
+sudo install/update.sh [--dry-run] [--with-garmin]
 ```
 
-`update.sh`: `git pull --ff-only` im Checkout (als dessen Besitzer), Paket neu installieren (Extra `garmin` bleibt,
-wenn schon vorhanden), Unit bei Änderung erneuern, Dienst neu starten.
+`update.sh` bricht ab, wenn laut `/api/training` ein Training aktiv ist. Sonst holt es per `git pull --ff-only`
+den neuen Stand (mit den Rechten des Checkout-Besitzers), installiert das Paket neu (das Extra `garmin` bleibt,
+wenn es schon installiert ist), erneuert bei Änderung die systemd-Unit und startet den Dienst neu. Dabei wird ein
+noch laufendes Band gestoppt. Konfiguration und Daten bleiben unverändert; neue Konfigurationsschlüssel stehen in
+`install/config.example.toml` und haben Standardwerte.
 
-## Paketdaten und Prüfung des Wheels
+## 7. Deinstallation
 
-Beispiel-Workouts (`src/myrun_training/examples/workouts/`) und die Weboberfläche (`web/static/`) sind Paketdaten
-und liegen im Wheel. Prüfung ohne Pi:
+```bash
+sudo install/uninstall.sh [--dry-run] [--purge] [--yes]
+```
+
+Ohne `--purge` werden Dienst und Programmdateien (`/opt/myrun_training`) entfernt, **Konfiguration und Daten
+bleiben**. Mit `--purge` werden zusätzlich `/etc/myrun_training`, `/var/lib/myrun_training` (Nutzerprofile,
+Workouts, Historie, Garmin-Token) und der Systemnutzer gelöscht – unwiderruflich, mit Rückfrage. Vorher ggf.
+Historie und eigene Workouts sichern (Ordner `/var/lib/myrun_training`).
+
+## 8. Datensicherung
+
+Alles Persönliche liegt in `/var/lib/myrun_training`: `users/`, `workouts/`, `history/` und `secrets/`
+(Garmin-Token, Rechte 700/600). Sicherung z. B. mit `sudo tar czf myrun-backup.tar.gz /var/lib/myrun_training`;
+die Datei enthält das Token und ist entsprechend zu schützen.
+
+## 9. Installation prüfen
+
+- `systemctl status myrun-training` zeigt „active (running)“.
+- `curl -s http://127.0.0.1:8080/api/info` liefert JSON mit Version und Grenzen (Port ggf. anpassen).
+- Die Weboberfläche öffnet sich unter `http://<hostname>.local:<port>`; im Kopf steht „Phase-0-Sperre“.
+- Bei Problemen: [FEHLERSUCHE.md](FEHLERSUCHE.md).
+
+## Für Entwickler: Paketdaten und Wheel prüfen
+
+Beispiel-Workouts (`src/myrun_training/examples/workouts/`) und die Weboberfläche (`web/static/`) sind
+Paketdaten und liegen im Wheel. Prüfung ohne Pi:
 
 ```bash
 pip wheel . --no-deps -w /tmp/wheel && python3 -m venv /tmp/v && /tmp/v/bin/pip install /tmp/wheel/*.whl

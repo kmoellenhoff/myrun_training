@@ -101,3 +101,10 @@ def test_example_config_loads_and_has_no_address():
     for sec in ("treadmill", "limits", "paths", "web", "simulator"):
         for f in dataclasses.fields(type(getattr(cfg, sec))):
             assert f.name in text, f"{sec}.{f.name} fehlt in config.example.toml"
+
+
+def test_phase0_max_speed_cannot_hollow_out_lock(tmp_path):
+    f = tmp_path / "c.toml"
+    f.write_text("[limits]\nphase0_max_speed_kmh = 5.0\n", encoding="utf-8")
+    with pytest.raises(ConfigError, match="höchstens 3,0"):
+        C.load_config(f)

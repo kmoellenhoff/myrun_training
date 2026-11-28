@@ -1,0 +1,170 @@
+# Fehlersuche
+
+Typische Probleme und was dann zu tun ist. Zurück zur [README](../README.md). Bei jedem Problem am laufenden
+Band gilt zuerst: **Not-Stopp-Schlüssel ziehen**, dann suchen ([SICHERHEIT.md](SICHERHEIT.md)).
+
+Zwei Befehle helfen fast immer:
+
+```bash
+systemctl status myrun-training                  # läuft der Dienst?
+journalctl -u myrun-training -n 100 --no-pager   # die letzten 100 Logzeilen
+```
+
+Kommandozeilenbefehle auf dem installierten Pi brauchen `sudo` (die Konfiguration ist nur für root und den
+Dienstnutzer lesbar) und sollten **bei angehaltenem Dienst** laufen, weil das Band nur eine Verbindung annimmt:
+
+```bash
+sudo systemctl stop myrun-training
+sudo /opt/myrun_training/venv/bin/myrun-training status
+sudo systemctl start myrun-training
+```
+
+## Laufband wird nicht gefunden oder verbindet nicht
+
+Symptom: „Laufband nicht erreichbar“ (503), `scan` listet kein MyRun, Verbindungsversuche laufen ins Leere.
+
+1. **Eine andere App ist verbunden.** Das MyRun akzeptiert nur **eine** BLE-Verbindung. Handy-App, qdomyos-zwift,
+   Garmin, ein Diagnose-Skript (myrun_diagnostics, Abbruchtest) oder ein zweiter Pi können es belegen. Alles andere
+   beenden, notfalls das Band aus- und wieder einschalten. Auch **der eigene Dienst** belegt das Band, wenn er
+   verbunden ist – vor `scan`/`status` am Pi den Dienst anhalten.
+2. **Bluetooth am Pi ist aus.** Prüfen: `sudo bluetoothctl show` (Powered: yes), `rfkill list bluetooth`.
+   Einschalten: `sudo rfkill unblock bluetooth`, `sudo bluetoothctl power on`, `sudo systemctl restart bluetooth`.
+3. **Band ist aus oder schläft.** Einschalten, Display muss aktiv sein; ggf. näher an den Pi.
+4. **Falsche Adresse in der Konfiguration.** `sudo /opt/myrun_training/venv/bin/myrun-training scan` (Dienst
+   vorher anhalten) listet Name und Adresse; die Adresse unter `[treadmill] address` in
+   `/etc/myrun_training/config.toml` eintragen oder leer lassen (dann Suche nach dem Namensteil `name`, Standard
+   „MyRun“). Adresse **nie ins Repository** schreiben.
+5. **Zu weit weg oder abgeschirmt.** Pi nicht hinter oder unter dem Band verstecken, Abstand wenige Meter, kein Metall
+   dazwischen.
+6. **BlueZ hängt.** `sudo systemctl restart bluetooth`, danach den Dienst neu starten.
+
+## START wird verweigert
+
+Meldung „START nur im Zustand QSWaitForStart* möglich (aktuell …)“ (Rückgabewert 4 in der Kommandozeile):
+Das Band ist nicht startbereit, z. B. weil es noch ausläuft, einen Fehler hat oder von einer früheren Sitzung in
+einem anderen Zustand steht. Abhilfe: Warten, bis das Band steht, dann notfalls **aus- und wieder einschalten**
+(Not-Stopp-Schlüssel steckt) und die Seite „Laufband“ → Status prüfen; der Zustand muss `QSWaitForStart…` lauten.
+Steht dort `QSHardwareFault`, siehe nächster Abschnitt. Nach einer **Pause** wartet „Fortsetzen“ bis zu 30 s auf
+den Stillstand des Bandes, bevor es START sendet; kommt das Band nicht zur Ruhe, schlägt das Fortsetzen fehl
+(Meldung bzw. Alarm), dann Band physisch prüfen.
+
+START bleibt in der Weboberfläche außerdem gesperrt, solange das Kästchen mit der Sicherheitsbestätigung nicht
+angehakt ist oder das Training nicht „bereit“ ist.
+
+## QSHardwareFault und Fehlerspeicher
+
+- `QSHardwareFault` bedeutet, dass das Gerät einen Fehler meldet. Die Software sperrt dann START, Tempo und Steigung;
+  nur STOP geht. Ein laufendes Training wird abgebrochen.
+- Den **Fehlerspeicher** zeigt **Laufband → Fehlerspeicher lesen** (oder `myrun-training status`, in der Konsole
+  `errorlog`). Neue Einträge seit dem Training stehen in der Historie des Laufs.
+- Bedeutung der Fehlercodes und weitere Diagnose (Lesebefehle, `@DUMPIO#`, Auswertung):
+  [myrun_diagnostics](https://github.com/kmoellenhoff/myrun_diagnostics). Die Software löscht den Fehlerspeicher
+  nie und sendet keine Konfigurationsbefehle.
+- Typische Auslöser: Sicherheitsschlüssel gezogen oder nicht richtig gesteckt, Gerät nach dem Abbruch nicht
+  neu gestartet. Band aus- und einschalten, Schlüssel prüfen. Tritt der Fehler wiederholt auf, Hersteller bzw.
+  Händler fragen und nicht weiter trainieren.
+
+## Verbindungsabbrüche im Training
+
+Die Software pausiert dann, stoppt nach der Wiederverbindung ein laufendes Band und zeigt einen Alarm
+([SICHERHEIT.md](SICHERHEIT.md)). Häufen sich die Abbrüche:
+
+1. **Stabilitätstest** durchführen: `myrun-training stability --minutes 60 --hr-address ADRESSE_DES_GURTS`
+   (Dienst anhalten; sendet **keinen** START, Band bleibt stehen). Ergebnis und Bewertung: [HF.md](HF.md).
+2. **Funkweg verbessern:** Abstand zum Band verringern, Pi frei aufstellen (nicht hinter Metall
+   oder dem Gerät).
+3. **WLAN auf 5 GHz** stellen oder den Pi per **LAN-Kabel** anbinden – WLAN (2,4 GHz) und Bluetooth teilen sich beim
+   Pi dieselbe Antenne.
+4. **USB-Bluetooth-5-Dongle** für das Laufband oder den Gurt (zweiter Adapter statt geteiltem Chip) – das hilft vor
+   allem, wenn Gurt und Band gleichzeitig verbunden sind.
+5. **Stromversorgung:** Ein schwaches Netzteil (Unterspannungsmeldung im Log: `dmesg | grep -i voltage`) macht den
+   Pi unzuverlässig. Das offizielle Netzteil verwenden.
+6. **Andere Apps** auf dem Band trennen, siehe oben.
+
+Meldet das Band selbst „Verbindung verloren“, aber der Browser zeigt „Verbindung zum Pi unterbrochen“, liegt das
+Problem im WLAN zwischen Browser und Pi, nicht am Band: Das Training läuft auf dem Pi weiter.
+
+## Herzfrequenz-Gurt
+
+- **Kein Wert / „kein Signal“:** Kontaktflächen befeuchten oder Gurt fester anlegen; der Wert verfällt nach 5 s
+  ohne Daten oder bei „kein Hautkontakt“. Ein Ausfall stört das Training nie.
+- **Gurt nicht in der Suche:** Andere Apps (Handy, Uhr) trennen; viele Gurte verbinden sich nur mit einem Gerät.
+  Bleibt die Liste leer, den Gurt kurz abnehmen und neu anlegen.
+- **Suche geht nicht:** Während eines Trainings wird nicht gesucht (Meldung „Während eines Trainings wird nicht nach
+  HF-Gurten gesucht …“). Vorher koppeln. „Suche läuft schon“ (409): einen Moment warten.
+- **Gurt koppelt, verbindet aber nicht im Training:** Der Pi verbindet den Gurt erst nach dem Laufband; bei
+  Problemen mit zwei Verbindungen Stabilitätstest und Dongle (siehe oben).
+- Der Maximalpuls fehlt: Dann gibt es keine Zonen; im Nutzerprofil eintragen.
+- CLI-Test: `myrun-training hr scan`, `hr monitor --address ADR`.
+
+## Garmin: Anmeldung und Upload
+
+Die Anbindung nutzt eine **inoffizielle Schnittstelle**, die Garmin jederzeit ändern kann. Die FIT-Datei bleibt
+immer auf dem Pi und lässt sich per „FIT herunterladen“ von Hand bei Garmin Connect hochladen
+(connect.garmin.com → Importieren).
+
+- **Abschnitt gesperrt, Hinweis „Pakete fehlen“:** Das Extra wurde nicht installiert oder Python ist älter als 3.12.
+  Neu installieren mit `sudo install/install.sh --with-garmin` bzw. beim Update `sudo install/update.sh --with-garmin`.
+- **Anmeldung abgelehnt:** E-Mail und Passwort prüfen, ggf. im Browser bei Garmin einloggen. Bei MFA den aktuellen
+  Code eingeben (der Anmeldevorgang gilt höchstens 10 Minuten und 3 Versuche). Meldet Garmin „zu viele Anfragen“
+  (Rate-Limit), später erneut versuchen und nicht mehrfach hintereinander anmelden. Hilfreich: Anmeldung am Pi
+  mit `sudo /opt/myrun_training/venv/bin/myrun-training garmin login --user ID`.
+- **„abgelaufen – neu anmelden nötig“:** Das Token wurde von Garmin abgelehnt. Erneut anmelden.
+- **Upload „fehlgeschlagen“:** Die Meldung steht beim Lauf in der Historie. Meist hilft später „Erneut hochladen“
+  (Netzwerkfehler, Garmin nicht erreichbar). Bei „neu anmelden nötig“ siehe oben.
+- **„Bereits bei Garmin vorhanden“:** Kein Fehler; derselbe Lauf wurde schon hochgeladen.
+- **„Übersprungen“:** Auto-Upload ohne Anmeldung oder Lauf kürzer als 30 s bzw. 20 m.
+- **Lauf erscheint bei Garmin ungewöhnlich** (Gerät, Trainingseffekt): Das Gerät lässt sich am Nutzer wählen; die
+  Darstellung hängt von Garmin ab und ist ungetestet ([GARMIN.md](GARMIN.md)).
+
+## Weboberfläche nicht erreichbar
+
+1. **Läuft der Dienst?** `systemctl status myrun-training`. Sonst Log lesen (unten).
+2. **Richtige Adresse und richtiger Port?** `http://<hostname>.local:8080` – der Port steht unter `[web] port`
+   (Installation mit `--port N` ändert ihn). **http**, nicht https.
+3. **`.local` funktioniert nicht** (mDNS): Manche Netze, Windows-Rechner ohne Bonjour und manche Android-Geräte lösen
+   `.local` nicht auf. Stattdessen die IP-Adresse des Pi nehmen (`hostname -I` am Pi oder im Router nachsehen).
+4. **Gerät im gleichen Netz?** Gastnetz, VPN oder „AP-Isolation“ im Router trennen Geräte. Test vom Laptop:
+   `curl http://<adresse>:8080/api/info`.
+5. **Firewall:** Bei Raspberry Pi OS ist standardmäßig keine aktiv. Falls `ufw` o. ä. läuft:
+   `sudo ufw allow 8080/tcp`. Lauscht der Dienst nur lokal? `[web] host` muss `0.0.0.0` sein (Standard).
+6. **Seite lädt, aber „Verbindung zum Pi unterbrochen“:** WebSocket blockiert, etwa durch einen Proxy; Seite neu laden,
+   anderen Browser testen. Läuft die Seite hinter einem Reverse-Proxy, muss `Host` durchgereicht werden.
+7. **Fehlermeldung 403 beim Speichern/Starten:** Die Anfrage kam von einer anderen Herkunft (Origin) als der
+   Seitenadresse. Die Seite unter genau der Adresse öffnen, mit der du sie bedienst (nicht `localhost` und IP gemischt).
+
+## Logs
+
+```bash
+journalctl -u myrun-training -f                  # live mitlesen
+journalctl -u myrun-training --since "1 hour ago" --no-pager
+journalctl -u myrun-training -p warning          # nur Warnungen und Fehler
+journalctl -b -u bluetooth                       # Log des Bluetooth-Dienstes
+```
+
+Detailliertere Logs: Dienst testweise im Vordergrund mit `-v`/`-vv` starten (nur bei angehaltenem Dienst):
+`sudo -u myrun env MYRUN_TRAINING_CONFIG=/etc/myrun_training/config.toml /opt/myrun_training/venv/bin/myrun-training -vv serve`.
+Passwörter und Tokens werden nie geloggt. Logs und Konfiguration vor dem Weitergeben auf BLE-Adressen und Namen
+prüfen und diese schwärzen.
+
+## Der Dienst startet nicht
+
+1. `systemctl status myrun-training` und `journalctl -u myrun-training -n 100`.
+2. **Konfigurationsfehler:** Meldungen wie „[limits] max_speed_kmh muss …“ oder „kein gültiges TOML“. Datei
+   `/etc/myrun_training/config.toml` korrigieren (Vorlage: [install/config.example.toml](../install/config.example.toml)).
+3. **Rechte:** Die Datei muss für die Gruppe `myrun` lesbar sein: `ls -l /etc/myrun_training/config.toml`
+   (root:myrun, 640). `/var/lib/myrun_training` gehört `myrun:myrun`.
+4. **Port belegt:** „address already in use“ – anderen Port unter `[web] port` wählen oder den anderen Prozess beenden.
+5. **Bluetooth:** `systemctl status bluetooth`; ohne BlueZ gibt es keine Verbindung zum Band (die Weboberfläche läuft
+   trotzdem, das Band bleibt „nicht verbunden“).
+6. **Watchdog-Neustarts** (`Result: watchdog` im Status): Die Ereignisschleife hat über 30 s nicht reagiert. Logzeilen
+   davor lesen; nach jedem Neustart stoppt der Dienst ein womöglich laufendes Band und zeigt einen Alarm.
+7. **Zugriff auf Bluetooth unter der systemd-Härtung:** Erscheinen Meldungen zu D-Bus oder „Operation not permitted“,
+   dies melden – an echter Hardware ist das noch nicht erprobt ([STAND.md](STAND.md)). Zum Testen lässt sich die
+   Kommandozeile als root ohne Dienst nutzen.
+8. **Neu installieren:** `sudo install/install.sh` ist idempotent und lässt Konfiguration und Daten unverändert.
+
+## Weiterhelfen
+
+Beim Melden eines Problems nützlich (ohne Adressen, Namen, Zugangsdaten): Version (`myrun-training --version`),
+Ausschnitt aus `journalctl`, Zustand und Alarme aus der Weboberfläche, was zuletzt getan wurde.
