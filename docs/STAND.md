@@ -13,7 +13,7 @@ Arbeitsschritt aktualisieren und mit committen.
 | 1 | BLE-Kern, SafetyGuard, Konfiguration, GATT-Simulator, CLI | **fertig** (113 Tests grün), am echten Gerät noch nicht getestet |
 | 2a | Workout-Modell, ZWO-Import/-Export, Bibliothek, Nutzerprofile | **fertig** (169 Tests grün); Doku ZWO: [ZWO.md](ZWO.md) |
 | 2b | TrainingEngine, Aufzeichnung, Historie, CLI `train`/`history` | **fertig** (197 Tests grün); Doku [ENGINE.md](ENGINE.md) |
-| 3 | Weboberfläche | **in Arbeit** – Auftrag [auftraege/PHASE3.md](auftraege/PHASE3.md) (3a Backend, 3b Frontend); Commits mit „WIP“ sind ungeprüfte Zwischenstände |
+| 3 | Weboberfläche | **in Arbeit** – 3a Backend umgesetzt ([WEB_API.md](WEB_API.md), noch nicht vom Hauptagenten geprüft), 3b offen; Auftrag [auftraege/PHASE3.md](auftraege/PHASE3.md) (3a Backend, 3b Frontend); Commits mit „WIP“ sind ungeprüfte Zwischenstände |
 | 4 | HF-Gurt | offen – Gerüst wie oben |
 | 5 | FIT-Export, Fit File Faker, Garmin-Upload | offen – Gerüst wie oben |
 | 6 | Installation, systemd, README, Doku für Dritte | offen – Gerüst wie oben |

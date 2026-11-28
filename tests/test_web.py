@@ -1,0 +1,374 @@
+# SPDX-License-Identifier: EUPL-1.2
+"""Web-Backend (REST, WebSocket, Lebenszyklus) gegen den Simulator im Zeitraffer."""
+
+import time
+from urllib.parse import unquote
+
+import pytest
+from fastapi.testclient import TestClient
+
+from myrun_training.ble import protocol as P
+from myrun_training.config import Config, LimitsConfig, PathsConfig, TreadmillConfig
+from myrun_training.web.app import create_app
+
+TIME_SCALE = 30.0
+USER = {"id": "anna", "name": "Anna", "ref_paces": {"10k": "6:00"}}
+
+
+def seg(label, dur, v=2.0, i=0.0):
+    return {"label": label, "duration_s": dur, "speed_mode": "absolute", "speed_kmh_start": v,
+            "speed_kmh_end": v, "incline_pct_start": i, "incline_pct_end": i}
+
+
+def wk(wid="kurz", dur=600, v=2.0):
+    return {"id": wid, "name": "Kurz", "blocks": [seg("A", dur, v), seg("B", dur, v)]}
+
+
+def make_config(tmp_path, lock=True):
+    return Config(paths=PathsConfig(data_dir=str(tmp_path / "data")),
+                  limits=LimitsConfig(phase0_lock=lock),
+                  treadmill=TreadmillConfig(status_interval_s=2.0, reconnect_timeout_s=1.0, connect_timeout_s=5))
+
+
+@pytest.fixture
+def client(tmp_path):
+    app = create_app(make_config(tmp_path), sim=True, time_scale=TIME_SCALE)
+    with TestClient(app) as c:
+        c.app_state = app.state.app_state
+        yield c
+
+
+def wait(cond, timeout=10.0, what="Bedingung"):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        v = cond()
+        if v:
+            return v
+        time.sleep(0.03)
+    raise AssertionError(f"Zeitüberschreitung: {what}")
+
+
+def training(c):
+    return c.get("/api/training").json()
+
+
+def setup_training(c, workout=None, user=USER):
+    assert c.post("/api/users", json=user).status_code in (201, 409)
+    w = workout or wk()
+    assert c.post("/api/workouts", json=w).status_code in (201, 409)
+    r = c.post("/api/training/load", json={"user": user["id"], "workout": w["id"]})
+    assert r.status_code == 200, r.text
+    assert r.json()["prepare"]["ready"] is True
+    return r.json()
+
+
+def start_running(c, **kw):
+    setup_training(c, **kw)
+    r = c.post("/api/training/start", json={"confirm": True})
+    assert r.status_code == 200, r.text
+    wait(lambda: training(c)["state"] == "running", what="running")
+
+
+# --------------------------------------------------------------------------- Info, Nutzer, Workouts
+def test_info(client):
+    d = client.get("/api/info").json()
+    assert d["sim"] is True
+    assert d["limits"]["phase0_locked"] is True and d["limits"]["max_speed_kmh"] == 3.0
+    assert d["limits"]["speed_limit_source"] == "Phase-0-Sperre"
+    assert "Not-Stopp" in d["safety_notice"]
+    assert client.get("/").status_code == 200
+
+
+def test_users_crud(client):
+    assert client.get("/api/users").json() == []
+    r = client.post("/api/users", json=USER)
+    assert r.status_code == 201
+    d = r.json()
+    assert d["ref_paces"]["10k"] == "6:00" and d["ref_paces_s_per_km"]["10k"] == 360.0
+    assert client.post("/api/users", json=USER).status_code == 409
+    assert client.get("/api/users").json()[0]["id"] == "anna"
+    r = client.put("/api/users/anna", json={"name": "Anna B", "ref_paces": {"10k": "5:30"}, "max_speed_kmh": 12})
+    assert r.status_code == 200 and r.json()["ref_paces_s_per_km"]["10k"] == 330.0
+    assert client.get("/api/users/anna").json()["name"] == "Anna B"
+    assert client.put("/api/users/anna", json={"id": "x", "name": "A", "ref_paces": {"10k": "5:30"}}).status_code == 400
+    assert client.post("/api/users", json={"id": "bob", "name": "B", "ref_paces": {"10k": "xx"}}).status_code == 400
+    assert client.post("/api/users", json={"id": "bob", "name": "B"}).status_code == 400   # 10k Pflicht
+    assert client.get("/api/users/nobody").status_code == 404
+    assert client.delete("/api/users/anna").status_code == 200
+    assert client.delete("/api/users/anna").status_code == 404
+
+
+def test_json_content_type_required(client):
+    r = client.post("/api/users", content=b'{"id":"a"}', headers={"content-type": "text/plain"})
+    assert r.status_code == 400 and "application/json" in r.json()["detail"]
+    r = client.post("/api/users", content=b'[1]', headers={"content-type": "application/json"})
+    assert r.status_code == 400
+
+
+def test_workouts_crud_resolved_validate(client):
+    client.post("/api/users", json=USER)
+    assert any(w["id"] for w in client.get("/api/workouts").json())     # Beispiele angelegt
+    r = client.post("/api/workouts", json=wk("meins"))
+    assert r.status_code == 201 and r.json()["id"] == "meins"
+    assert client.post("/api/workouts", json=wk("meins")).status_code == 409
+    lst = client.get("/api/workouts", params={"user": "anna"}).json()
+    mine = next(w for w in lst if w["id"] == "meins")
+    assert mine["est_duration_s"] == 1200 and mine["tags"] == []
+    assert client.get("/api/workouts", params={"user": "nobody"}).status_code == 404
+    r = client.get("/api/workouts/meins/resolved", params={"user": "anna"}).json()
+    assert len(r["steps"]) == 2 and r["summary"]["total_est_duration_s"] == 1200 and len(r["profile_points"]) == 2
+    assert client.get("/api/workouts/meins/resolved").status_code == 400
+    w2 = wk("meins", dur=60)
+    assert client.put("/api/workouts/meins", json=w2).status_code == 200
+    assert client.get("/api/workouts/meins").json()["blocks"][0]["duration_s"] == 60
+    assert client.put("/api/workouts/meins", json={**w2, "id": "anders"}).status_code == 400
+    assert client.put("/api/workouts/gibtsnicht", json=w2).status_code == 404
+    # validate ohne Speichern
+    v = client.post("/api/workouts/validate", params={"user": "anna"}, json={"name": "Entwurf", "blocks": [seg("x", 90)]})
+    assert v.json()["valid"] is True and v.json()["summary"]["total_est_duration_s"] == 90
+    bad = client.post("/api/workouts/validate", params={"user": "anna"},
+                      json={"blocks": [seg("x", 90), {"label": "y", "duration_s": -5}]})
+    assert bad.status_code == 200 and bad.json()["valid"] is False and "Block 2" in bad.json()["error"]
+    assert client.get("/api/workouts/entwurf").status_code == 404
+    assert client.delete("/api/workouts/meins").status_code == 200
+    assert client.delete("/api/workouts/meins").status_code == 404
+
+
+def test_zwo_import_export(client):
+    client.post("/api/users", json=USER)
+    zwo = (b'<workout_file><name>Test ZWO</name><workout>'
+           b'<SteadyState Duration="300" Power="0.8"/><SteadyState Duration="120" Power="0.6"/></workout></workout_file>')
+    r = client.post("/api/workouts/import", files={"file": ("test_zwo.zwo", zwo, "application/xml")})
+    assert r.status_code == 201, r.text
+    wid = r.json()["workout"]["id"]
+    assert isinstance(r.json()["warnings"], list)
+    assert client.post("/api/workouts/import", files={"file": ("test_zwo.zwo", zwo)}).status_code == 409
+    assert client.post("/api/workouts/import", params={"overwrite": "true"},
+                       files={"file": ("test_zwo.zwo", zwo)}).status_code == 201
+    r = client.get(f"/api/workouts/{wid}/export.zwo", params={"user": "anna"})
+    assert r.status_code == 200 and b"<workout_file" in r.content
+    assert "attachment" in r.headers["content-disposition"]
+    assert isinstance(unquote(r.headers["x-warnings"]), str)
+    assert client.post("/api/workouts/import", files={"file": ("x.zwo", b"<kaputt")}).status_code == 400
+    big = b"<a>" + b"x" * 1_100_000
+    assert client.post("/api/workouts/import", files={"file": ("big.zwo", big)}).status_code == 413
+
+
+def test_path_attacks(client):
+    for url in ("/api/users/..%2f..%2fetc", "/api/users/../x", "/api/workouts/..%2fusers%2fanna",
+                "/api/workouts/%2e%2e", "/api/workouts/A.B", "/api/history/..%2f/x",
+                "/api/history/anna/..%2f..%2fusers", "/api/history/anna/%2e%2e/summary.json",
+                "/api/history/anna/20260101_000000_x%2f..%2f..%2f..%2fusers/samples.csv"):
+        r = client.get(url)
+        assert r.status_code in (400, 404), (url, r.status_code)
+    assert client.get("/api/history/anna/..%2f..%2fx").status_code in (400, 404)
+    assert client.get("/api/history/A!/20260101_000000_x").status_code == 400
+    assert client.get("/api/history/anna/20260101_000000_x").status_code == 404
+    assert client.delete("/api/history/anna/..%2fx").status_code in (400, 404, 405)
+    assert client.post("/api/training/load", json={"user": "../x", "workout": "y"}).status_code == 400
+
+
+# --------------------------------------------------------------------------- Laufband
+def test_treadmill_connect_errorlog_disconnect(client):
+    assert client.get("/api/treadmill").json()["connected"] is False
+    assert client.get("/api/treadmill/errorlog").status_code == 409
+    assert client.post("/api/treadmill/connect").json()["connected"] is True
+    log = client.get("/api/treadmill/errorlog").json()
+    assert log and set(log[0]) == {"code", "time"}
+    assert client.post("/api/treadmill/disconnect").json()["connected"] is False
+
+
+# --------------------------------------------------------------------------- Training
+def test_training_flow(client):
+    assert training(client)["state"] == "idle"
+    assert client.post("/api/training/start", json={"confirm": True}).status_code == 409     # nichts geladen
+    assert client.post("/api/training/pause").status_code == 409
+    d = setup_training(client)
+    assert d["snapshot"]["state"] == "ready" and d["snapshot"]["limits"]["max_speed_kmh"] == 3.0
+    assert client.post("/api/training/start", json={}).status_code == 400
+    assert client.post("/api/training/start", json={"confirm": "true"}).status_code == 400
+    assert client.post("/api/training/start").status_code == 400
+    assert training(client)["state"] == "ready"
+    sim = client.app_state.sim_device
+    assert not sim.ftms_writes or all(w[0] != P.OP_START for w in sim.ftms_writes)
+    assert client.post("/api/training/start", json={"confirm": True}).status_code == 200
+    wait(lambda: training(client)["state"] == "running", what="running")
+    assert training(client)["current_step"]["label"] == "A"
+    assert client.post("/api/training/load", json={"user": "anna", "workout": "kurz"}).status_code == 409
+    assert client.post("/api/treadmill/disconnect").status_code == 409
+    assert client.post("/api/training/pause").status_code == 200
+    wait(lambda: training(client)["state"] == "paused", what="paused")
+    assert client.post("/api/training/resume").status_code == 200
+    wait(lambda: training(client)["state"] == "running", what="running nach resume")
+    assert client.post("/api/training/skip").status_code == 200
+    wait(lambda: training(client)["step_index"] == 2, what="Schritt 2")
+    r = client.post("/api/training/adjust", json={"speed_delta_kmh": 0.5})
+    assert r.status_code == 200 and r.json()["manual_offsets"]["speed_kmh"] == 0.5
+    wait(lambda: abs(sim.speed_set - 2.5) < 1e-6, what="Tempo 2,5")
+    assert client.post("/api/training/adjust", json={}).status_code == 400
+    assert client.post("/api/training/adjust", json={"speed_delta_kmh": "schnell"}).status_code == 400
+    assert client.post("/api/training/adjust", json={"speed_delta_kmh": 1e9}).status_code == 400
+    r = client.post("/api/training/adjust", json={"incline_delta_pct": 1.0})
+    assert r.status_code == 200
+    r = client.post("/api/training/stop")
+    assert r.status_code == 200 and r.json()["stop_confirmed"] is True
+    assert training(client)["state"] == "aborted" and training(client)["run_id"]
+    hist = client.get("/api/history/anna").json()
+    assert hist and hist[0]["run_id"] == training(client)["run_id"] and hist[0]["outcome"] == "aborted"
+    run = hist[0]["run_id"]
+    assert client.get(f"/api/history/anna/{run}").json()["user_id"] == "anna"
+    csv = client.get(f"/api/history/anna/{run}/samples.csv")
+    assert csv.status_code == 200 and csv.text.startswith("elapsed_s") or "elapsed_s" in csv.text.splitlines()[0]
+    assert client.delete(f"/api/history/anna/{run}").status_code == 200
+    assert client.get(f"/api/history/anna/{run}").status_code == 404
+    assert client.post("/api/training/stop").status_code == 200       # erneut: kein Fehler
+    for w in sim.ftms_writes:
+        P.check_ftms_payload(w)
+    # nach Ende: neues Training laden möglich
+    assert client.post("/api/training/load", json={"user": "anna", "workout": "kurz"}).status_code == 200
+
+
+def test_phase0_lock_applies_to_adjust(client):
+    start_running(client, workout=wk("lang", dur=3000, v=2.8))
+    sim = client.app_state.sim_device
+    wait(lambda: abs(sim.speed_set - 2.8) < 1e-6, what="Tempo 2,8")
+    r = client.post("/api/training/adjust", json={"speed_delta_kmh": 5.0})
+    assert r.status_code == 200
+    wait(lambda: abs(sim.speed_set - 3.0) < 1e-6, what="begrenzt auf 3,0")
+    assert max(P.decode_speed_payload(w) for w in sim.ftms_writes if w[0] == P.OP_SET_SPEED and len(w) == 3) <= 3.0
+    assert any("begrenzt" in h.lower() or "3,0" in h for h in training(client)["hints"])
+    client.post("/api/stop")
+
+
+def test_incline_only_when_belt_runs(client):
+    setup_training(client)
+    # Band steht (bereit): Steigung ändern ist nicht möglich
+    assert client.post("/api/training/adjust", json={"incline_delta_pct": 2.0}).status_code == 409
+
+
+def test_emergency_stop_without_training(client):
+    r = client.post("/api/stop")
+    assert r.status_code == 200 and r.json()["stop_confirmed"] is False       # keine Verbindung: nie 409
+    assert "Not-Stopp" in r.json()["message"]
+    client.post("/api/treadmill/connect")
+    r = client.post("/api/stop")
+    assert r.status_code == 200 and r.json()["stop_confirmed"] is True
+    assert bytes(P.stop_payload()) in client.app_state.sim_device.ftms_writes
+
+
+def test_emergency_stop_during_training_ignores_lock(client):
+    start_running(client)
+    sim = client.app_state.sim_device
+    st = client.app_state
+    # Lebenszyklus-Sperre künstlich halten: /api/stop darf trotzdem nicht warten
+
+    async def hold():
+        await st.lock.acquire()
+    fut = client.portal.start_task_soon(hold)
+    fut.result(5)
+    try:
+        t0 = time.monotonic()
+        r = client.post("/api/stop")
+        assert time.monotonic() - t0 < 5
+        assert r.status_code == 200 and r.json()["stop_confirmed"] is True
+    finally:
+        client.portal.call(st.lock.release)
+    wait(lambda: training(client)["state"] == "aborted", what="aborted")
+    assert training(client)["run_id"]
+    assert bytes(P.stop_payload()) in sim.ftms_writes
+
+
+def test_emergency_stop_never_errors_when_unconfirmed(client):
+    start_running(client)
+    client.app_state.sim_device.reject_next_stop = True
+    r = client.post("/api/stop")
+    assert r.status_code == 200      # nie 409 / Fehler, auch bei abgelehntem STOP
+
+
+# --------------------------------------------------------------------------- Herkunftsprüfung
+def test_cross_origin_blocked_but_stop_allowed(client):
+    r = client.post("/api/treadmill/connect", headers={"origin": "http://boese.example"})
+    assert r.status_code == 403
+    r = client.post("/api/treadmill/connect", headers={"origin": "http://testserver"})
+    assert r.status_code == 200
+    r = client.post("/api/stop", headers={"origin": "http://boese.example"})
+    assert r.status_code == 200
+    with pytest.raises(Exception):
+        with client.websocket_connect("/ws", headers={"origin": "http://boese.example"}) as ws:
+            ws.receive_json()
+
+
+# --------------------------------------------------------------------------- WebSocket
+def test_websocket_snapshots_and_clients(client):
+    with client.websocket_connect("/ws") as ws1:
+        m = ws1.receive_json()
+        assert m["type"] == "snapshot" and m["data"]["state"] == "idle" and m["data"]["connected"] is False
+        ws1.send_json({"type": "ping"})
+        types = set()
+        for _ in range(6):
+            types.add(ws1.receive_json()["type"])
+            if "pong" in types:
+                break
+        assert "pong" in types
+        start_running(client)
+        with client.websocket_connect("/ws") as ws2:
+            m2 = ws2.receive_json()
+            assert m2["type"] == "snapshot" and m2["data"]["state"] == "running"
+        # ws2 getrennt: ws1 und das Training laufen weiter
+        seen = []
+        for _ in range(8):
+            m = ws1.receive_json()
+            if m["type"] == "snapshot":
+                seen.append(m["data"]["state"])
+            if len(seen) >= 2 and "running" in seen:
+                break
+        assert "running" in seen
+        client.app_state.sim_device.inject_hardware_fault()
+        kinds = []
+        for _ in range(40):
+            m = ws1.receive_json()
+            if m["type"] == "event":
+                kinds.append(m["data"]["kind"])
+                assert set(m["data"]) == {"kind", "message", "t"}
+                break
+        assert kinds
+    # alle Clients weg: Training läuft (oder wurde wegen Fehler beendet) ohne Clients weiter
+    assert training(client)["state"] in ("running", "aborted", "finishing")
+
+
+def test_websocket_training_continues_without_clients(client):
+    start_running(client, workout=wk("lang", dur=3000))
+    with client.websocket_connect("/ws") as ws:
+        ws.receive_json()
+    e0 = training(client)["elapsed_s"]
+    wait(lambda: training(client)["elapsed_s"] > e0 + 5, what="Training läuft ohne Client weiter")
+    client.post("/api/stop")
+
+
+# --------------------------------------------------------------------------- Lifespan
+def test_lifespan_end_stops_running_training(tmp_path):
+    app = create_app(make_config(tmp_path), sim=True, time_scale=TIME_SCALE)
+    with TestClient(app) as c:
+        start_running(c, workout=wk("lang", dur=3000))
+        st = app.state.app_state
+        sim = st.sim_device
+        writes = sim.ftms_writes      # Protokoll bleibt nach dem Ende erhalten
+    assert bytes(P.stop_payload()) in writes
+    runs = list((tmp_path / "data" / "history" / "anna").iterdir())
+    assert len(runs) == 1 and (runs[0] / "summary.json").is_file()
+    import json
+    s = json.loads((runs[0] / "summary.json").read_text(encoding="utf-8"))
+    assert s["outcome"] == "aborted" and s["stop_confirmed"] is True
+    assert not app.state.app_state.tm.connected
+
+
+def test_lifespan_end_waits_for_reconnect(tmp_path):
+    app = create_app(make_config(tmp_path), sim=True, time_scale=TIME_SCALE)
+    with TestClient(app) as c:
+        start_running(c, workout=wk("lang", dur=3000))
+        sim = app.state.app_state.sim_device
+        n_before = sum(w == bytes(P.stop_payload()) for w in sim.ftms_writes)
+        c.portal.call(sim.inject_disconnect)
+        writes = sim.ftms_writes
+    assert sum(w == bytes(P.stop_payload()) for w in writes) > n_before
+    assert not app.state.app_state.tm.connected

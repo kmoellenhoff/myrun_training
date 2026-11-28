@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import dataclasses
 import logging
 import select
 import signal
@@ -27,7 +26,7 @@ from datetime import datetime
 
 from . import __version__
 from .ble import protocol as P
-from .ble.sim_device import SimulatedMyRunDevice, sim_client_factory
+from .ble.factory import build_treadmill
 from .ble.treadmill import MyRunTreadmill, PrepareReport, Telemetry, TreadmillEvent
 from .config import Config, load_config, resolve_paths
 from .engine import EngineError, EngineState, TrainingEngine
@@ -37,7 +36,7 @@ from .history import HistoryStore
 from .safety import SafetyGuard, de
 from .users import (REFERENCE_KEYS, REFERENCE_NAMES, UserProfile, UserStore, format_pace, parse_pace,
                     speed_to_pace)
-from .workouts.library import WorkoutLibrary
+from .workouts.library import WorkoutLibrary, default_examples_dir
 from .workouts.model import resolve, summary
 
 RC_OK, RC_DECLINED, RC_ARGS, RC_INTERNAL, RC_START, RC_FAULT, RC_STOP, RC_INT = 0, 1, 2, 3, 4, 5, 6, 130
@@ -129,21 +128,10 @@ class Session:
 
     def __init__(self, args: argparse.Namespace, cfg: Config):
         self.args, self.cfg = args, cfg
-        self.sim: SimulatedMyRunDevice | None = None
         self.guard = SafetyGuard(cfg.limits)
-        tcfg = dataclasses.replace(cfg.treadmill)
-        if getattr(args, "address", None):
-            tcfg.address = args.address
-        time_scale = 1.0
-        factory = None
-        if args.sim:
-            time_scale = args.time_scale if args.time_scale is not None else cfg.simulator.time_scale
-            tcfg.byte_delay = args.byte_delay if args.byte_delay is not None else 0.0
-            self.sim = SimulatedMyRunDevice(time_scale=time_scale)
-            factory = sim_client_factory(self.sim)
-        elif args.byte_delay is not None:
-            tcfg.byte_delay = args.byte_delay
-        self.tm = MyRunTreadmill(tcfg, self.guard, client_factory=factory, time_scale=time_scale)
+        self.tm, self.sim, _ = build_treadmill(
+            cfg, self.guard, sim=args.sim, time_scale=args.time_scale, byte_delay=args.byte_delay,
+            address=getattr(args, "address", None))
         self.events: list[TreadmillEvent] = []
         self.interrupted = asyncio.Event()
         self.sigint_count = 0
@@ -553,8 +541,7 @@ def _stores(cfg: Config) -> tuple[UserStore, WorkoutLibrary]:
 
 
 def _examples_dir():
-    from pathlib import Path
-    return Path(__file__).resolve().parents[2] / "workouts"
+    return default_examples_dir()
 
 
 def _user_text(u: UserProfile) -> str:
@@ -957,6 +944,22 @@ def cmd_history(args, cfg: Config) -> int:
     return RC_ARGS
 
 
+# --------------------------------------------------------------------------- serve
+def cmd_serve(args, cfg: Config) -> int:
+    """Weboberfläche und API (uvicorn). Kein Zugriffsschutz: nur im vertrauenswürdigen Heimnetz betreiben."""
+    import uvicorn
+
+    from .web.app import create_app
+    host = args.host or cfg.web.host
+    port = args.port if args.port is not None else cfg.web.port
+    app = create_app(cfg, sim=args.sim, time_scale=args.time_scale)
+    out(f"Weboberfläche auf http://{host}:{port}/ ({'Simulator' if args.sim else 'echtes Laufband'})")
+    out("ACHTUNG: kein Zugriffsschutz - nur im vertrauenswürdigen Heimnetz betreiben. "
+        "Der Not-Stopp-Schlüssel ist die eigentliche Sicherung.")
+    uvicorn.run(app, host=host, port=port, log_level="info", timeout_graceful_shutdown=10)
+    return RC_OK
+
+
 # --------------------------------------------------------------------------- main
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
@@ -1019,6 +1022,13 @@ def build_parser() -> argparse.ArgumentParser:
     tr.add_argument("--user", required=True, help="Nutzer-ID")
     tr.add_argument("--workout", required=True, help="Workout-ID aus der Bibliothek")
     tr.add_argument("--yes", action="store_true", help="Bestätigungsabfrage überspringen (nur für Tests/Skripte)")
+    sv = sub.add_parser("serve", help="Weboberfläche und API starten (FastAPI/uvicorn, kein Zugriffsschutz)")
+    sv.add_argument("--host", help="Adresse (Standard: [web] host der Konfiguration)")
+    sv.add_argument("--port", type=int, help="Port (Standard: [web] port der Konfiguration)")
+    sv.add_argument("--sim", action="store_true", default=argparse.SUPPRESS,
+                    help="simuliertes Laufband (wie die globale Option --sim)")
+    sv.add_argument("--time-scale", type=float, default=argparse.SUPPRESS,
+                    help="Zeitraffer des Simulators (wie die globale Option)")
     hi = sub.add_parser("history", help="Historie (list, show)")
     hsub = hi.add_subparsers(dest="action", required=True)
     hl = hsub.add_parser("list", help="Trainings eines Nutzers auflisten (neueste zuerst)")
@@ -1039,6 +1049,14 @@ def main(argv: list[str] | None = None) -> int:
     except ConfigError as e:
         out(f"Konfigurationsfehler: {e}")
         return RC_ARGS
+    if args.command == "serve":
+        try:
+            return cmd_serve(args, cfg)
+        except KeyboardInterrupt:
+            return RC_OK
+        except MyRunError as e:
+            out(f"Fehler: {e}")
+            return RC_INTERNAL
     if args.command in ("users", "workouts", "history"):
         try:
             return {"users": cmd_users, "workouts": cmd_workouts, "history": cmd_history}[args.command](args, cfg)

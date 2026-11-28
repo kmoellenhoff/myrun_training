@@ -1,0 +1,195 @@
+# SPDX-License-Identifier: EUPL-1.2
+"""AppState: Laufband, Stores, aktuelle TrainingEngine und Verteiler für WebSocket-Clients.
+
+Eine Sperre (`lock`) schützt die Lebenszyklus-Befehle (Verbinden, Trennen, Laden, Start). Der
+Not-STOP (`emergency_stop`) nimmt diese Sperre nie und wartet auf keinen anderen Befehl."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+from datetime import datetime, timezone
+
+from .. import __version__
+from ..ble.factory import build_treadmill
+from ..ble.treadmill import MyRunTreadmill, TreadmillEvent
+from ..config import Config, resolve_paths
+from ..engine import EngineState, TrainingEngine
+from ..engine.runner import ACTIVE
+from ..history import HistoryStore
+from ..safety import SafetyGuard
+from ..users import UserStore
+from ..workouts.library import WorkoutLibrary, default_examples_dir
+
+log = logging.getLogger("myrun_training.web")
+
+CLIENT_QUEUE_MAX = 50
+TICK_S = 1.0
+
+
+class AppState:
+    def __init__(self, config: Config, sim: bool = False, time_scale: float | None = None):
+        self.config = config
+        self.sim = sim
+        paths = resolve_paths(config)
+        self.guard = SafetyGuard(config.limits)
+        self.tm: MyRunTreadmill
+        self.tm, self.sim_device, self.time_scale = build_treadmill(
+            config, self.guard, sim=sim, time_scale=time_scale)
+        self.users = UserStore(paths["data"])
+        self.library = WorkoutLibrary(paths["workouts"])
+        self.history = HistoryStore(paths["data"])
+        self.engine: TrainingEngine | None = None
+        self.lock = asyncio.Lock()          # Lebenszyklus; NIE für STOP
+        self._pump: asyncio.Task | None = None
+        self._pump_q: asyncio.Queue | None = None
+        self._clients: set[asyncio.Queue] = set()
+        self.tm.add_listener(self._on_tm_event)
+
+    # ------------------------------------------------------------------ Start/Ende
+    def startup(self) -> None:
+        try:
+            n = self.library.ensure_examples(default_examples_dir())
+            if n:
+                log.info("%d Beispiel-Workouts angelegt", n)
+        except Exception:       # noqa: BLE001
+            log.warning("Beispiel-Workouts konnten nicht angelegt werden", exc_info=True)
+
+    async def _wait_connected(self, timeout_s: float) -> bool:
+        end = time.monotonic() + timeout_s
+        while not self.tm.connected and time.monotonic() < end:
+            await asyncio.sleep(0.05)
+        return self.tm.connected
+
+    async def shutdown(self) -> None:
+        """Laufendes Training mit STOP beenden (Historie wird gespeichert), danach trennen."""
+        tm, engine = self.tm, self.engine
+        deadline = time.monotonic() + float(self.config.treadmill.reconnect_timeout_s)
+        try:
+            if engine is not None and engine.state in ACTIVE and not tm.connected:
+                log.warning("Beenden ohne Verbindung zum Laufband: warte bis zu %.0f s auf Wiederverbindung "
+                            "für STOP", self.config.treadmill.reconnect_timeout_s)
+                await self._wait_connected(max(0.0, deadline - time.monotonic()))
+            if engine is not None:
+                await engine.close()
+            await self._stop_pump()
+            if not tm.connected and tm.telemetry.state and tm.believed_running():
+                log.warning("Keine Verbindung, Band läuft womöglich: warte auf Wiederverbindung für STOP")
+                await self._wait_connected(max(0.0, deadline - time.monotonic()))
+            if tm.connected and tm.believed_running():
+                ok = await tm.stop()
+                if not ok:
+                    log.error("STOP beim Beenden nicht bestätigt - Band physisch prüfen, Not-Stopp-Schlüssel!")
+            elif not tm.connected and tm.telemetry.state and tm.believed_running():
+                log.error("Beendet ohne Verbindung - STOP NICHT gesendet! Band physisch prüfen, "
+                          "Not-Stopp-Schlüssel ziehen!")
+        except Exception:       # noqa: BLE001
+            log.exception("Fehler beim Beenden")
+        finally:
+            try:
+                await tm.disconnect()
+            finally:
+                if self.sim_device is not None:
+                    await self.sim_device.close()
+
+    # ------------------------------------------------------------------ Engine
+    async def replace_engine(self) -> TrainingEngine:
+        """Neue Engine anlegen (nur unter `lock`, nur wenn die alte nicht aktiv ist)."""
+        if self.engine is not None:
+            await self._stop_pump()
+            await self.engine.close()
+        eng = TrainingEngine(self.tm, self.guard, time_scale=self.time_scale, history=self.history,
+                             software_version=__version__)
+        self.engine = eng
+        self._pump_q = eng.subscribe()
+        self._pump = asyncio.get_running_loop().create_task(self._pump_loop(eng, self._pump_q))
+        return eng
+
+    async def _stop_pump(self) -> None:
+        t, self._pump = self._pump, None
+        if t is not None:
+            t.cancel()
+            try:
+                await t
+            except (asyncio.CancelledError, Exception):     # noqa: BLE001
+                pass
+        if self.engine is not None and self._pump_q is not None:
+            self.engine.unsubscribe(self._pump_q)
+        self._pump_q = None
+
+    async def _pump_loop(self, engine: TrainingEngine, q: asyncio.Queue) -> None:
+        while True:
+            snap = await q.get()
+            self.broadcast({"type": "snapshot", "data": self._decorate(snap)})
+
+    def engine_busy(self) -> bool:
+        e = self.engine
+        return e is not None and (e.state in ACTIVE or e.state == EngineState.finishing)
+
+    # ------------------------------------------------------------------ Not-STOP
+    async def emergency_stop(self) -> dict:
+        """STOP, immer. Keine Sperre, kein 409. Liefert {stop_confirmed, message}."""
+        e = self.engine
+        try:
+            if e is not None and self.engine_busy():
+                ok = await e.stop()
+            else:
+                ok = await self.tm.stop()
+        except Exception as ex:     # noqa: BLE001 - nie einen Fehler statt einer Antwort
+            log.exception("Not-STOP fehlgeschlagen")
+            return {"stop_confirmed": False,
+                    "message": f"STOP fehlgeschlagen ({type(ex).__name__}) - Not-Stopp-Schlüssel ziehen!"}
+        msg = ("STOP bestätigt. Band physisch prüfen." if ok else
+               "STOP NICHT bestätigt (keine Verbindung oder Gerät antwortet nicht) - "
+               "Band physisch prüfen, Not-Stopp-Schlüssel ziehen!")
+        return {"stop_confirmed": bool(ok), "message": msg}
+
+    # ------------------------------------------------------------------ Schnappschüsse / WebSocket
+    def _decorate(self, snap: dict) -> dict:
+        snap = dict(snap)
+        snap["connected"] = self.tm.connected
+        snap["limits"] = limits_dict(self.guard)
+        return snap
+
+    def snapshot(self) -> dict:
+        if self.engine is not None:
+            return self._decorate(self.engine.snapshot())
+        return self._decorate({"state": "idle", "state_text": "Leerlauf", "telemetry": self.tm.telemetry.to_dict()})
+
+    def add_client(self) -> asyncio.Queue:
+        q: asyncio.Queue = asyncio.Queue(maxsize=CLIENT_QUEUE_MAX)
+        self._clients.add(q)
+        return q
+
+    def remove_client(self, q: asyncio.Queue) -> None:
+        self._clients.discard(q)
+
+    def broadcast(self, msg: dict) -> None:
+        """An alle Clients; volle Queues verlieren die ältesten Nachrichten (nie blockieren)."""
+        for q in list(self._clients):
+            put_drop_oldest(q, msg)
+
+    def _on_tm_event(self, ev: TreadmillEvent) -> None:
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        self.broadcast({"type": "event", "data": {"kind": ev.kind, "message": ev.message, "t": now}})
+        self.broadcast({"type": "snapshot", "data": self.snapshot()})
+
+
+def put_drop_oldest(q: asyncio.Queue, msg) -> None:
+    while True:
+        try:
+            q.put_nowait(msg)
+            return
+        except asyncio.QueueFull:
+            try:
+                q.get_nowait()
+            except asyncio.QueueEmpty:
+                pass
+
+
+def limits_dict(guard: SafetyGuard) -> dict:
+    lim = guard.limits
+    return {"max_speed_kmh": lim.max_speed_kmh, "min_speed_kmh": lim.min_speed_kmh,
+            "max_incline_pct": lim.max_incline_pct, "min_incline_pct": lim.min_incline_pct,
+            "phase0_locked": lim.phase0_locked, "speed_limit_source": lim.speed_limit_source}

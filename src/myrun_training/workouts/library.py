@@ -12,6 +12,11 @@ from .model import Repeat, Workout, WorkoutError, resolve, summary
 from .zwo import MAX_BYTES, ZwoError, export_zwo, import_zwo
 
 
+def default_examples_dir() -> Path:
+    """Beispiel-Workouts im Repository (nur bei editierbarer Installation; Phase 6: neu lösen)."""
+    return Path(__file__).resolve().parents[3] / "workouts"
+
+
 class WorkoutLibrary:
     def __init__(self, workouts_dir: str | Path):
         self.dir = Path(workouts_dir)

@@ -1,0 +1,148 @@
+# SPDX-License-Identifier: EUPL-1.2
+"""FastAPI-Anwendung: REST (/api), WebSocket (/ws), statische Oberfläche (/).
+
+Kein Zugriffsschutz (Entscheidung 28.11.2026): nur im vertrauenswürdigen Heimnetz betreiben."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from contextlib import asynccontextmanager
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from ..config import Config
+from ..errors import (CommandNotAllowed, CommandRejected, InclineNotAllowed, MyRunError, NotConnected,
+                      StartNotAllowed)
+from ..engine import EngineError
+from .api import router
+from .state import TICK_S, AppState, put_drop_oldest
+
+log = logging.getLogger("myrun_training.web")
+
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+STATE_ERRORS = (EngineError, NotConnected, StartNotAllowed, InclineNotAllowed, CommandNotAllowed, CommandRejected)
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+WS_SEND_TIMEOUT_S = 5.0
+
+
+def error_status(e: MyRunError) -> int:
+    if isinstance(e, STATE_ERRORS):
+        return 409
+    msg = str(e)
+    if "nicht gefunden" in msg:
+        return 404
+    if "existiert bereits" in msg:
+        return 409
+    return 400
+
+
+def same_origin(origin: str | None, host: str | None) -> bool:
+    if origin is None:
+        return True         # curl, Skripte, gleiche Herkunft ohne Origin-Header
+    return bool(host) and urlsplit(origin).netloc == host
+
+
+def create_app(config: Config, sim: bool = False, time_scale: float | None = None) -> FastAPI:
+    state = AppState(config, sim=sim, time_scale=time_scale)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        state.startup()
+        try:
+            yield
+        finally:
+            await state.shutdown()
+
+    app = FastAPI(title="myrun_training", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    app.state.app_state = state
+
+    # ---- Fehler (deutsche Meldungen als {"detail": ...})
+    @app.exception_handler(MyRunError)
+    async def _myrun_error(_r: Request, e: MyRunError):
+        return JSONResponse({"detail": str(e)}, status_code=error_status(e))
+
+    @app.exception_handler(RequestValidationError)
+    async def _validation(_r: Request, e: RequestValidationError):
+        return JSONResponse({"detail": "Ungültige Eingabe: " + "; ".join(
+            f"{'.'.join(str(x) for x in er['loc'][1:])}: {er['msg']}" for er in e.errors())}, status_code=400)
+
+    @app.exception_handler(StarletteHTTPException)
+    async def _http(_r: Request, e: StarletteHTTPException):
+        detail = e.detail if isinstance(e.detail, str) else "Fehler"
+        if e.status_code == 404 and detail == "Not Found":
+            detail = "Nicht gefunden"
+        elif e.status_code == 405:
+            detail = "Methode nicht erlaubt"
+        return JSONResponse({"detail": detail}, status_code=e.status_code, headers=getattr(e, "headers", None))
+
+    @app.exception_handler(Exception)
+    async def _unexpected(_r: Request, e: Exception):
+        log.exception("Unerwarteter Fehler in der API")
+        return JSONResponse({"detail": f"Interner Fehler: {type(e).__name__}"}, status_code=500)
+
+    # ---- Schutz gegen fremde Webseiten im Browser (Cross-Site-Anfragen); Not-STOP bleibt immer erlaubt
+    @app.middleware("http")
+    async def _origin_check(request: Request, call_next):
+        if (request.method not in SAFE_METHODS and request.url.path != "/api/stop"
+                and not same_origin(request.headers.get("origin"), request.headers.get("host"))):
+            return JSONResponse({"detail": "Anfrage von fremder Herkunft abgelehnt"}, status_code=403)
+        return await call_next(request)
+
+    app.include_router(router)
+
+    @app.websocket("/ws")
+    async def ws_endpoint(ws: WebSocket):
+        if not same_origin(ws.headers.get("origin"), ws.headers.get("host")):
+            await ws.close(code=1008)
+            return
+        await ws.accept()
+        q = state.add_client()
+        try:
+            await ws_session(ws, state, q)
+        except (WebSocketDisconnect, RuntimeError, asyncio.TimeoutError):
+            pass
+        except Exception:       # noqa: BLE001
+            log.debug("WebSocket beendet", exc_info=True)
+        finally:
+            state.remove_client(q)
+
+    if STATIC_DIR.is_dir():
+        app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")
+    return app
+
+
+async def ws_session(ws: WebSocket, state: AppState, q: asyncio.Queue) -> None:
+    async def send(msg: dict) -> None:
+        await asyncio.wait_for(ws.send_json(msg), WS_SEND_TIMEOUT_S)     # träge Clients werden getrennt
+
+    async def receiver() -> None:
+        while True:
+            data = await ws.receive_json()
+            if isinstance(data, dict) and data.get("type") == "ping":
+                put_drop_oldest(q, {"type": "pong"})
+            # alle anderen Nachrichten werden ignoriert: Befehle gibt es nur über REST
+
+    await send({"type": "snapshot", "data": state.snapshot()})
+    rx = asyncio.get_running_loop().create_task(receiver())
+    try:
+        while True:
+            getter = asyncio.ensure_future(q.get())
+            done, _ = await asyncio.wait({getter, rx}, timeout=TICK_S, return_when=asyncio.FIRST_COMPLETED)
+            if rx in done:
+                getter.cancel()
+                rx.result()     # Trennen/Fehler weiterreichen
+                return
+            if getter in done:
+                await send(getter.result())
+            else:
+                getter.cancel()
+                await send({"type": "snapshot", "data": state.snapshot()})
+    finally:
+        rx.cancel()

@@ -113,3 +113,10 @@ class HistoryStore:
         if not d.is_dir():
             raise HistoryError(f"Lauf „{run_id}“ nicht gefunden")
         shutil.rmtree(d)
+
+    def samples_path(self, user_id: str, run_id: str) -> Path:
+        """Pfad zu samples.csv (prüft ID und Existenz)."""
+        p = self._run_dir(user_id, run_id) / "samples.csv"
+        if not p.is_file():
+            raise HistoryError(f"Lauf „{run_id}“ nicht gefunden")
+        return p

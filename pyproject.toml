@@ -9,16 +9,22 @@ description = "Trainingssteuerung für ein Technogym MyRun über BLE (Raspberry 
 readme = "README.md"
 license = { text = "EUPL-1.2" }
 requires-python = ">=3.11"
-dependencies = ["bleak>=0.22", "defusedxml>=0.7"]
+dependencies = [
+    "bleak>=0.22", "defusedxml>=0.7",
+    "fastapi>=0.110", "uvicorn[standard]>=0.29", "python-multipart>=0.0.9",
+]
 
 [project.optional-dependencies]
-dev = ["pytest", "pytest-asyncio"]
+dev = ["pytest", "pytest-asyncio", "httpx"]
 
 [project.scripts]
 myrun-training = "myrun_training.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+myrun_training = ["web/static/**/*"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

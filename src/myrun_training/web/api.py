@@ -1,0 +1,439 @@
+# SPDX-License-Identifier: EUPL-1.2
+"""REST-API unter /api. Alle Tempo-/Steigungsbefehle laufen über Engine, Laufband-Schicht und SafetyGuard."""
+
+from __future__ import annotations
+
+import asyncio
+import dataclasses
+import json
+import logging
+import math
+from urllib.parse import quote
+
+from fastapi import APIRouter, File, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, Response
+
+from .. import __version__
+from ..engine import EngineError
+from ..engine.runner import ACTIVE, EngineState
+from ..users import (REFERENCE_KEYS, UserError, UserProfile, format_pace, parse_pace, pace_to_speed_kmh)
+from ..workouts.model import FORMAT, VERSION, Workout, WorkoutError, profile_points, resolve, slugify, summary
+from ..workouts.zwo import MAX_BYTES, import_zwo
+from .state import AppState, limits_dict
+
+log = logging.getLogger("myrun_training.web")
+
+router = APIRouter(prefix="/api")
+
+SAFETY_NOTICE = ("Der Not-Stopp-Schlüssel ist die eigentliche Sicherung - in Reichweite halten. Ein Software-STOP "
+                 "ersetzt nie den physischen Stopp. Niemand steht ungesichert auf dem Band.")
+MAX_JSON_BYTES = 1_000_000
+MAX_DELTA_KMH = 5.0
+MAX_DELTA_PCT = 5.0
+
+
+def S(request: Request) -> AppState:
+    return request.app.state.app_state
+
+
+def err(status: int, detail: str) -> HTTPException:
+    return HTTPException(status_code=status, detail=detail)
+
+
+async def body_json(request: Request) -> dict:
+    ctype = request.headers.get("content-type", "").split(";")[0].strip().lower()
+    if ctype != "application/json":
+        raise err(400, "Content-Type application/json erforderlich")
+    raw = await request.body()
+    if len(raw) > MAX_JSON_BYTES:
+        raise err(413, "Anfrage zu groß")
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as e:
+        raise err(400, f"Ungültiges JSON: {e}") from e
+    if not isinstance(data, dict):
+        raise err(400, "JSON-Objekt erwartet")
+    return data
+
+
+def finite(data: dict, key: str, limit: float) -> float | None:
+    v = data.get(key)
+    if v is None:
+        return None
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+        raise err(400, f"{key}: Zahl erwartet")
+    if abs(v) > limit:
+        raise err(400, f"{key}: höchstens ±{limit:g} je Befehl erlaubt")
+    return float(v)
+
+
+# --------------------------------------------------------------------------- Info
+@router.get("/info")
+async def info(request: Request):
+    st = S(request)
+    c = st.config.limits
+    return {"version": __version__, "sim": st.sim, "time_scale": st.time_scale,
+            "limits": limits_dict(st.guard),
+            "config_limits": {"max_speed_kmh": c.max_speed_kmh, "max_incline_pct": c.max_incline_pct,
+                              "phase0_lock": c.phase0_lock, "phase0_max_speed_kmh": c.phase0_max_speed_kmh},
+            "safety_notice": SAFETY_NOTICE}
+
+
+# --------------------------------------------------------------------------- Nutzer
+def user_json(u: UserProfile) -> dict:
+    d = u.to_dict()
+    d["ref_paces"] = {k: format_pace(v) for k, v in u.ref_paces_s_per_km.items()}
+    d["ref_speeds_kmh"] = {k: round(pace_to_speed_kmh(v), 2) for k, v in u.ref_paces_s_per_km.items()}
+    return d
+
+
+def user_from_body(data: dict, user_id: str | None = None) -> UserProfile:
+    d = dict(data)
+    if user_id is not None:
+        if d.get("id", user_id) != user_id:
+            raise err(400, "Die ID im Body passt nicht zur ID in der URL")
+        d["id"] = user_id
+    paces: dict[str, float] = {}
+    if "ref_paces" in d:
+        txt = d.pop("ref_paces")
+        if not isinstance(txt, dict):
+            raise err(400, "ref_paces muss ein Objekt sein, z. B. {\"10k\": \"6:00\"}")
+        for k, v in txt.items():
+            paces[k] = parse_pace(v)
+    nums = d.get("ref_paces_s_per_km")
+    if nums is not None:
+        if not isinstance(nums, dict):
+            raise err(400, "ref_paces_s_per_km muss ein Objekt sein")
+        for k, v in nums.items():
+            paces.setdefault(k, v)
+    d["ref_paces_s_per_km"] = paces
+    for k in ("ref_speeds_kmh",):
+        d.pop(k, None)
+    return UserProfile.from_dict(d)
+
+
+@router.get("/users")
+async def users_list(request: Request):
+    return [{"id": u.id, "name": u.name, "ref_paces": {k: format_pace(v) for k, v in u.ref_paces_s_per_km.items()},
+             "max_speed_kmh": u.max_speed_kmh, "max_incline_pct": u.max_incline_pct}
+            for u in S(request).users.list()]
+
+
+@router.post("/users", status_code=201)
+async def users_create(request: Request):
+    st = S(request)
+    u = user_from_body(await body_json(request))
+    if st.users.exists(u.id):
+        raise err(409, f"Nutzer „{u.id}“ existiert bereits")
+    st.users.save(u)
+    return user_json(u)
+
+
+@router.get("/users/{user_id}")
+async def users_get(request: Request, user_id: str):
+    return user_json(S(request).users.get(user_id))
+
+
+@router.put("/users/{user_id}")
+async def users_put(request: Request, user_id: str):
+    st = S(request)
+    st.users.get(user_id)       # 404, wenn unbekannt
+    u = user_from_body(await body_json(request), user_id)
+    if st.engine_busy() and st.engine.user is not None and st.engine.user.id == user_id:
+        raise err(409, "Das Profil kann während des Trainings nicht geändert werden")
+    st.users.save(u)
+    return user_json(u)
+
+
+@router.delete("/users/{user_id}")
+async def users_delete(request: Request, user_id: str):
+    st = S(request)
+    if st.engine_busy() and st.engine.user is not None and st.engine.user.id == user_id:
+        raise err(409, "Der Nutzer trainiert gerade und kann nicht gelöscht werden")
+    st.users.delete(user_id)
+    return {"deleted": user_id}
+
+
+# --------------------------------------------------------------------------- Workouts
+def opt_user(st: AppState, user_id: str | None) -> UserProfile | None:
+    return st.users.get(user_id) if user_id else None
+
+
+def workout_from_body(data: dict, workout_id: str | None = None, draft: bool = False) -> Workout:
+    d = dict(data)
+    d.setdefault("format", FORMAT)
+    d.setdefault("version", VERSION)
+    if workout_id is not None:
+        if d.get("id", workout_id) != workout_id:
+            raise err(400, "Die ID im Body passt nicht zur ID in der URL")
+        d["id"] = workout_id
+    elif draft:
+        d.setdefault("id", "entwurf")
+        d.setdefault("name", "Entwurf")
+    elif not d.get("id") and isinstance(d.get("name"), str):
+        d["id"] = slugify(d["name"])
+    d.setdefault("source", "editor")
+    return Workout.from_dict(d)
+
+
+def resolved_json(w: Workout, user: UserProfile) -> dict:
+    steps = resolve(w, user)
+    return {"workout": w.to_dict(), "user": {"id": user.id, "name": user.name},
+            "steps": [dataclasses.asdict(s) for s in steps], "summary": summary(steps),
+            "profile_points": [list(p) for p in profile_points(steps)]}
+
+
+@router.get("/workouts")
+async def workouts_list(request: Request, user: str | None = None):
+    st = S(request)
+    return st.library.list(opt_user(st, user))
+
+
+@router.post("/workouts", status_code=201)
+async def workouts_create(request: Request):
+    st = S(request)
+    w = workout_from_body(await body_json(request))
+    if st.library.exists(w.id):
+        raise err(409, f"Workout „{w.id}“ existiert bereits")
+    st.library.save(w)
+    return w.to_dict()
+
+
+# feste Pfade vor den Pfaden mit {workout_id}
+@router.post("/workouts/validate")
+async def workouts_validate(request: Request, user: str | None = None):
+    st = S(request)
+    u = opt_user(st, user)
+    try:
+        w = workout_from_body(await body_json(request), draft=True)
+        if u is None:
+            return {"valid": True, "workout": w.to_dict()}
+        return {"valid": True, **resolved_json(w, u)}
+    except (WorkoutError, UserError) as e:
+        return {"valid": False, "error": str(e)}
+
+
+@router.post("/workouts/import", status_code=201)
+async def workouts_import(request: Request, file: UploadFile = File(...), overwrite: bool = False):
+    st = S(request)
+    data = await file.read(MAX_BYTES + 1)
+    if len(data) > MAX_BYTES:
+        raise err(413, f"ZWO-Datei zu groß (höchstens {MAX_BYTES} Bytes)")
+    w, warns = import_zwo(data, file.filename or "")
+    if st.library.exists(w.id) and not overwrite:
+        raise err(409, f"Workout „{w.id}“ existiert bereits (überschreiben mit ?overwrite=true)")
+    st.library.save(w, overwrite=True)
+    return {"workout": w.to_dict(), "warnings": warns}
+
+
+@router.get("/workouts/{workout_id}")
+async def workouts_get(request: Request, workout_id: str):
+    return S(request).library.get(workout_id).to_dict()
+
+
+@router.put("/workouts/{workout_id}")
+async def workouts_put(request: Request, workout_id: str):
+    st = S(request)
+    st.library.get(workout_id)      # 404, wenn unbekannt
+    w = workout_from_body(await body_json(request), workout_id)
+    st.library.save(w, overwrite=True)
+    return w.to_dict()
+
+
+@router.delete("/workouts/{workout_id}")
+async def workouts_delete(request: Request, workout_id: str):
+    S(request).library.delete(workout_id)
+    return {"deleted": workout_id}
+
+
+@router.get("/workouts/{workout_id}/resolved")
+async def workouts_resolved(request: Request, workout_id: str, user: str | None = None):
+    st = S(request)
+    if not user:
+        raise err(400, "Parameter user (Nutzer-ID) erforderlich")
+    return resolved_json(st.library.get(workout_id), st.users.get(user))
+
+
+@router.get("/workouts/{workout_id}/export.zwo")
+async def workouts_export(request: Request, workout_id: str, user: str | None = None):
+    st = S(request)
+    xml, warns = st.library.export_zwo(workout_id, opt_user(st, user))
+    return Response(xml, media_type="application/xml",
+                    headers={"Content-Disposition": f'attachment; filename="{workout_id}.zwo"',
+                             "X-Warnings": quote("\n".join(warns))})
+
+
+# --------------------------------------------------------------------------- Historie
+@router.get("/history/{user_id}")
+async def history_list(request: Request, user_id: str):
+    return S(request).history.list(user_id)
+
+
+@router.get("/history/{user_id}/{run_id}/samples.csv")
+async def history_samples(request: Request, user_id: str, run_id: str):
+    path = S(request).history.samples_path(user_id, run_id)
+    return FileResponse(path, media_type="text/csv", filename=f"{user_id}_{run_id}.csv")
+
+
+@router.get("/history/{user_id}/{run_id}")
+async def history_get(request: Request, user_id: str, run_id: str):
+    return S(request).history.get(user_id, run_id)
+
+
+@router.delete("/history/{user_id}/{run_id}")
+async def history_delete(request: Request, user_id: str, run_id: str):
+    S(request).history.delete(user_id, run_id)
+    return {"deleted": run_id}
+
+
+# --------------------------------------------------------------------------- Laufband
+def telemetry_json(st: AppState) -> dict:
+    tm = st.tm
+    s = tm.last_status
+    return {"connected": tm.connected, "fault": tm.fault, "sim": st.sim,
+            "telemetry": tm.telemetry.to_dict(),
+            "status": ({k: v for k, v in dataclasses.asdict(s).items() if k != "raw"} if s else None),
+            "status_age_s": tm.status_age_s, "believed_running": tm.believed_running() if tm.connected else None}
+
+
+@router.get("/treadmill")
+async def treadmill_get(request: Request):
+    return telemetry_json(S(request))
+
+
+@router.post("/treadmill/connect")
+async def treadmill_connect(request: Request):
+    st = S(request)
+    async with st.lock:
+        if not st.tm.connected:
+            try:
+                await st.tm.connect()
+            except Exception as e:      # noqa: BLE001
+                raise err(503, f"Verbindung zum Laufband fehlgeschlagen: {e or type(e).__name__}") from e
+        return telemetry_json(st)
+
+
+@router.post("/treadmill/disconnect")
+async def treadmill_disconnect(request: Request):
+    st = S(request)
+    async with st.lock:
+        if st.engine_busy():
+            raise err(409, "Trennen nicht möglich: ein Training ist aktiv")
+        if st.tm.connected and st.tm.believed_running():
+            await st.tm.stop()      # Band läuft womöglich: erst STOP
+        await st.tm.disconnect()
+        return telemetry_json(st)
+
+
+@router.get("/treadmill/errorlog")
+async def treadmill_errorlog(request: Request):
+    st = S(request)
+    if not st.tm.connected:
+        raise err(409, "Keine Verbindung zum Laufband")
+    try:
+        entries = await asyncio.wait_for(st.tm.read_errorlog(), 10.0)
+    except TimeoutError as e:
+        raise err(504, "Fehlerspeicher nicht rechtzeitig gelesen") from e
+    return [{"code": c, "time": t} for c, t in entries]
+
+
+# --------------------------------------------------------------------------- Training
+def need_engine(st: AppState):
+    if st.engine is None:
+        raise err(409, "Kein Training geladen")
+    return st.engine
+
+
+def snap(st: AppState) -> dict:
+    return st.snapshot()
+
+
+@router.get("/training")
+async def training_get(request: Request):
+    return snap(S(request))
+
+
+@router.post("/training/load")
+async def training_load(request: Request):
+    st = S(request)
+    data = await body_json(request)
+    user_id, workout_id = data.get("user"), data.get("workout")
+    if not isinstance(user_id, str) or not isinstance(workout_id, str):
+        raise err(400, "user und workout (IDs) erforderlich")
+    async with st.lock:
+        user, workout = st.users.get(user_id), st.library.get(workout_id)
+        if st.engine_busy():
+            raise err(409, "Es läuft bereits ein Training - zuerst beenden")
+        eng = await st.replace_engine()
+        eng.load(workout, user)
+        try:
+            rep = await eng.prepare()
+        except EngineError:
+            raise
+        except Exception as e:      # noqa: BLE001
+            raise err(503, f"Laufband nicht erreichbar: {e or type(e).__name__}") from e
+        return {"snapshot": snap(st), "prepare": dataclasses.asdict(rep)}
+
+
+@router.post("/training/start")
+async def training_start(request: Request):
+    st = S(request)
+    data = await body_json(request)
+    if data.get("confirm") is not True:
+        raise err(400, "Sicherheitsbestätigung fehlt: {\"confirm\": true} (Not-Stopp-Schlüssel in Reichweite, "
+                       "Band frei)")
+    async with st.lock:
+        await need_engine(st).start()
+        return snap(st)
+
+
+@router.post("/training/pause")
+async def training_pause(request: Request):
+    st = S(request)
+    await need_engine(st).pause()
+    return snap(st)
+
+
+@router.post("/training/resume")
+async def training_resume(request: Request):
+    st = S(request)
+    await need_engine(st).resume()
+    return snap(st)
+
+
+@router.post("/training/skip")
+async def training_skip(request: Request):
+    st = S(request)
+    await need_engine(st).skip()
+    return snap(st)
+
+
+@router.post("/training/adjust")
+async def training_adjust(request: Request):
+    st = S(request)
+    data = await body_json(request)
+    dv = finite(data, "speed_delta_kmh", MAX_DELTA_KMH)
+    di = finite(data, "incline_delta_pct", MAX_DELTA_PCT)
+    if dv is None and di is None:
+        raise err(400, "speed_delta_kmh und/oder incline_delta_pct erforderlich")
+    eng = need_engine(st)
+    # Tempo und Steigung gehen ausschließlich durch die Engine (SafetyGuard, Steigungsregel)
+    if dv:
+        await eng.adjust_speed(dv)
+    if di:
+        await eng.adjust_incline(di)
+    return snap(st)
+
+
+@router.post("/training/stop")
+async def training_stop(request: Request):
+    st = S(request)
+    eng = need_engine(st)
+    ok = await eng.stop()
+    return {"stop_confirmed": bool(ok), "snapshot": snap(st)}
+
+
+@router.post("/stop")
+async def emergency_stop(request: Request):
+    """Not-STOP: nie Sperre, nie 409, nie auf andere Befehle warten."""
+    return JSONResponse(await S(request).emergency_stop())
