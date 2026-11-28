@@ -12,8 +12,8 @@ Arbeitsschritt aktualisieren und mit committen.
 | 0 | Plan, BLE-Abbruchtest-Skript + Anleitung | **fertig** – Test am Gerät durch den Nutzer **offen** |
 | 1 | BLE-Kern, SafetyGuard, Konfiguration, GATT-Simulator, CLI | **fertig** (113 Tests grün), am echten Gerät noch nicht getestet |
 | 2a | Workout-Modell, ZWO-Import/-Export, Bibliothek, Nutzerprofile | **fertig** (169 Tests grün); Doku ZWO: [ZWO.md](ZWO.md) |
-| 2b | TrainingEngine, Aufzeichnung, Historie, CLI `train` | **in Arbeit** – Auftrag [auftraege/PHASE2B.md](auftraege/PHASE2B.md); Commits mit „WIP“ sind ungeprüfte Zwischenstände |
-| 3 | Weboberfläche | offen – Gerüst [auftraege/PHASE3_BIS_6.md](auftraege/PHASE3_BIS_6.md) |
+| 2b | TrainingEngine, Aufzeichnung, Historie, CLI `train`/`history` | **fertig** (197 Tests grün); Doku [ENGINE.md](ENGINE.md) |
+| 3 | Weboberfläche | **in Arbeit** – Auftrag [auftraege/PHASE3.md](auftraege/PHASE3.md) (3a Backend, 3b Frontend); Commits mit „WIP“ sind ungeprüfte Zwischenstände |
 | 4 | HF-Gurt | offen – Gerüst wie oben |
 | 5 | FIT-Export, Fit File Faker, Garmin-Upload | offen – Gerüst wie oben |
 | 6 | Installation, systemd, README, Doku für Dritte | offen – Gerüst wie oben |
@@ -35,6 +35,9 @@ Plan und Architektur: [PLAN.md](PLAN.md). Entscheidungen des Nutzers: PLAN.md Ab
   - `config.py` – TOML-Konfiguration außerhalb des Repos; Beispiel `install/config.example.toml`.
   - `cli.py` – `myrun-training [--sim] scan|status|console|run` (Doku: [CLI.md](CLI.md)).
   - `users.py` – Nutzerprofile (`UserStore`, Paces), `workouts/` – Modell (`resolve`), ZWO (defusedxml), Bibliothek.
+  - `engine/runner.py` – `TrainingEngine` (Zustandsautomat, Pause = STOP/START, Watchdog), `engine/recorder.py`,
+    `history.py` (`HistoryStore`).
+  - CLI `shutdown()` wartet ohne Verbindung auf Wiederverbindung, um STOP zu senden (2. Strg+C beendet).
 - Beispiel-Workouts: `workouts/` (JSON) und `workouts/zwo/`. Achtung Phase 6: Beispielpfad wird über
   `parents[2]` gefunden (nur bei editierbarer Installation) – bei der Installation neu lösen.
 - Tests: `tests/` (pytest, alles mit Simulator).
@@ -56,7 +59,9 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
    (vorläufig: Wiederverbindung, dann STOP, kein Weiterlaufen) und PLAN.md Abschnitt 7 aktualisieren.
 2. CLI-Test am echten Gerät (`status`, dann `run --speed 2 --duration 30`, Band leer).
 3. Modell des HF-Gurts (Phase 4).
-4. GitHub: Standard-Branch auf `main` umstellen (Settings → Branches), alter Branch
+4. Von der Engine festgelegt, ggf. anpassen: 3 abgelehnte Befehle in Folge → Abbruch mit STOP;
+   Rückgabewerte `train` 0/5/6/130 (docs/CLI.md).
+5. GitHub: Standard-Branch auf `main` umstellen (Settings → Branches), alter Branch
    `ccr-4376a6b9-9wvo4q` kann danach gelöscht werden.
 
 ## Arbeitsweise (Kurzfassung, verbindlich: CLAUDE.md)
@@ -72,3 +77,4 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
 
 - 28.11.2026: Phase 0 (Plan, Abbruchtest) und Phase 1 (BLE-Kern, Simulator, CLI) fertig.
 - 28.11.2026: Phase 2a fertig (Nutzer, Workout-Modell, ZWO-Import/-Export, Bibliothek, CLI users/workouts); Phase 2b begonnen.
+- 28.11.2026: Phase 2b fertig (Engine, Aufzeichnung, Historie, CLI train/history); Phase 3a begonnen.

@@ -181,6 +181,15 @@ Bis zur Auswertung des Phase-0-Tests gilt (siehe [PLAN.md](PLAN.md), Abschnitt 7
    Ablauf wie in Punkt 2 (Init, Status, `reconnected`, bei laufendem Band `auto_stop` und STOP).
    `run` wartet in dem Fall auch nach Ablauf der Dauer auf die Wiederverbindung (Strg+C beendet).
 
+### Beenden ohne Verbindung
+
+Wird `run`, `console` oder `train` beendet (Dauer erreicht, Strg+C, Ende des Trainings), während keine
+Verbindung besteht und das Band noch laufen könnte, trennt die Software **nicht** sofort: Sie meldet „Keine
+Verbindung – warte auf Wiederverbindung, um STOP zu senden“ und lässt die Wiederverbindungsversuche weiterlaufen.
+Nach der Wiederverbindung stoppt die Laufband-Schicht ein laufendes Band selbst, die CLI sendet bei Bedarf noch
+einmal STOP und trennt erst dann. Ein **weiteres Strg+C** beendet trotzdem (Rückgabewert 6, **dann
+Not-Stopp-Schlüssel ziehen**).
+
 ### Veralteter Status (`status_stale`)
 
 Bei bestehender Verbindung, aber ausbleibenden oder unbrauchbaren `@STATUS#`-Antworten (z. B. hängender

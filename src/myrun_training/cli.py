@@ -183,8 +183,11 @@ class Session:
                 out("Sende STOP ...")
                 ok = await self.tm.stop()
                 out("STOP bestätigt." if ok else "STOP NICHT bestätigt - Not-Stopp-Schlüssel ziehen!")
-            elif not self.tm.connected and self.tm.believed_running():
-                ok = await self._wait_reconnect_and_stop()
+            elif not self.tm.connected and self.tm.telemetry.state and self.tm.believed_running():
+                ok = await self._wait_reconnect_and_stop()      # (nie verbunden gewesen: nichts zu stoppen)
+        except Exception as e:      # noqa: BLE001
+            out(f"STOP fehlgeschlagen: {e}")
+            ok = False
         try:
             await self.tm.disconnect()
         finally:
