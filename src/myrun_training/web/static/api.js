@@ -49,10 +49,17 @@ export const api = {
   workoutDelete: (id) => request('DELETE', `/api/workouts/${q(id)}`),
   resolved: (id, user) => request('GET', `/api/workouts/${q(id)}/resolved?user=${q(user)}`),
   validate: (w, user) => request('POST', '/api/workouts/validate' + (user ? `?user=${q(user)}` : ''), w),
-  importZwo: (file, overwrite) => {
+  importWorkout: (file, overwrite) => {
     const fd = new FormData(); fd.append('file', file);
     return request('POST', '/api/workouts/import' + (overwrite ? '?overwrite=true' : ''), fd);
   },
+  calendar: (user, start, end) => request('GET', `/api/calendar/${q(user)}?start=${q(start)}&end=${q(end)}`),
+  previewCalendarWorkout: (user, event, day) =>
+    request('GET', `/api/calendar/${q(user)}/${q(event)}/preview?day=${q(day)}`),
+  loadCalendarWorkout: (user, event, day, revision) =>
+    request('POST', `/api/calendar/${q(user)}/${q(event)}/load?day=${q(day)}&revision=${q(revision)}`, {}, 60000),
+  importCalendarWorkout: (user, event, day) =>
+    request('POST', `/api/calendar/${q(user)}/${q(event)}/import?day=${q(day)}`, {}),
   exportUrl: (id, user) => `/api/workouts/${q(id)}/export.zwo` + (user ? `?user=${q(user)}` : ''),
   history: (user) => request('GET', `/api/history/${q(user)}`),
   run: (user, run) => request('GET', `/api/history/${q(user)}/${q(run)}`),
@@ -84,7 +91,7 @@ export const api = {
   disconnect: () => request('POST', '/api/treadmill/disconnect', {}),
   errorlog: () => request('GET', '/api/treadmill/errorlog', undefined, 15000),
   load: (user, workout) => request('POST', '/api/training/load', { user, workout }, 60000),
-  start: () => request('POST', '/api/training/start', { confirm: true }, 60000),
+  start: (loadId) => request('POST', '/api/training/start', { confirm: true, load_id: loadId }, 60000),
   pause: () => request('POST', '/api/training/pause', {}, 60000),
   resume: () => request('POST', '/api/training/resume', {}, 60000),
   skip: () => request('POST', '/api/training/skip', {}),

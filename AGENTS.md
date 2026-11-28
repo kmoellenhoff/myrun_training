@@ -11,6 +11,9 @@ So geht es weiter:
 3. Vorher und nachher `python -m pytest -q` (alle Tests müssen grün bleiben).
 4. `docs/STAND.md` aktualisieren (Status, Verlauf, offene Punkte), committen, pushen.
 
+Bei sichtbaren Zwischenständen der Weboberfläche Screenshots mit Simulator und Testdaten unter
+`docs/img/` ablegen und mit nach GitHub pushen. Screenshots dürfen keine Konto- oder Zugangsdaten enthalten.
+
 Besonders wichtig (Laufband mit Motor, Verletzungsgefahr):
 
 - An die Laufbandsteuerung gehen nur die Befehle aus der Whitelist in

@@ -13,7 +13,7 @@ Im Browser `http://<hostname>.local:<port>` öffnen (Standard `http://myrun.loca
 Port). Funktioniert `.local` nicht, nimm die IP-Adresse des Pi (im Router nachsehen). Das geht am iPhone, iPad,
 Laptop und Handy; die Seite lässt sich auch als Lesezeichen oder „Zum Home-Bildschirm“ ablegen.
 
-Oben stehen die Menüpunkte **Live, Training, Bibliothek, Historie, Nutzer, Laufband** (am Telefon hinter dem
+Oben stehen die Menüpunkte **Live, Training, Kalender, Bibliothek, Historie, Nutzer, Laufband** (am Telefon hinter dem
 Menü-Knopf oben rechts), darunter der Hinweis zum Not-Stopp-Schlüssel und die **aktiven Grenzen** (Tempo,
 Steigung, Quelle; die Phase-0-Sperre ist orange markiert). Am unteren Rand jeder Seite sitzt der **rote
 STOP-Knopf**. Er ist nie hinter einer Rückfrage und nie gesperrt.
@@ -53,8 +53,12 @@ zeichnet auf; fällt er aus, läuft das Training unverändert weiter. Mehr: [HF.
 Unter **Bibliothek** liegen die Workouts. Beispiele sind schon vorhanden (z. B. „Einlaufen 20 min“, „Intervalle
 5×3 min“, „Distanz-Test 3 km“).
 
-- **Importieren:** „ZWO importieren“ nimmt Zwift-Workout-Dateien (`.zwo`) für Laufen. Warnungen (z. B. nicht
-  unterstützte Elemente) werden angezeigt. Hinweise zur Abbildung: [ZWO.md](ZWO.md).
+- **Importieren:** „ZWO, FIT oder JSON importieren“ lädt eine Datei in die Bibliothek. ZWO übernimmt Zwift-Laufworkouts
+  einschließlich relativer Tempovorgaben. FIT übernimmt geplante Laufeinheiten mit Zeit, Distanz und einfachen
+  Wiederholungen. Einen konkreten Tempobereich übernimmt der Import als mittleres Tempo. Bei Herzfrequenz- oder
+  Steigungszielen und unbekannten Tempozonen meldet der Import, welche Ziele das Laufband nicht übernehmen kann.
+  MyRun-JSON (`format: myrun_training.workout`, `version: 1`) übernimmt auch die Steigung in Prozent und Rampen.
+  Siehe [ZWO.md](ZWO.md) und [Beispiel für MyRun-JSON](../src/myrun_training/examples/workouts/intervalle_5x3min.json).
 - **Selbst erstellen:** „Neues Workout“ öffnet den **Editor**: Blöcke und Segmente anlegen, verschieben,
   löschen; Wiederholungsblöcke für Intervalle; Dauer als `mm:ss` oder Distanz in Metern; Tempo als Prozent der
   Pace, als km/h oder „halten“ (mit Rampe); Steigung in Prozent. Die Vorschau zeigt Profil und Fehlermeldungen
@@ -62,6 +66,31 @@ Unter **Bibliothek** liegen die Workouts. Beispiele sind schon vorhanden (z. B. 
 - **Exportieren:** „Export ZWO“ lädt das Workout als Datei herunter.
 
 Hinweis: Die Steigung wird erst gesendet, wenn das Band wirklich läuft.
+
+### Trainingskalender mit Pushing Limits
+
+1. In Pushing Limits unter **Einstellungen → Verbindungen** Intervals.icu verbinden. Geplante Läufe sollten
+   dort im Kalender erscheinen. Pushing Limits überträgt je nach Dienst nur die nächsten Tage.
+   [Verbindungen und Übertragungszeitraum bei Pushing Limits](https://pushinglimits.club/de/features/device-sync)
+2. In Intervals.icu unter **Settings → Developer Settings** einen persönlichen API-Schlüssel erstellen.
+   Auf dem Pi den Schlüssel als einzelne Zeile unter `<data_dir>/secrets/<nutzer-id>/intervals-icu.key` speichern,
+   mit Dateirechten `600` und dem Dienstnutzer `myrun` als Eigentümer. Standard für `data_dir` ist
+   `/var/lib/myrun_training`. Bei lokalem Start muss der Nutzer, der den Webserver startet, die Datei lesen können.
+   [Intervals.icu API-Schlüssel](https://forum.intervals.icu/t/api-access-to-intervals-icu/609)
+3. In MyRun **Kalender** öffnen, den Nutzer und die Woche wählen. **Aktualisieren** liest die Termine erneut.
+   Mit **Training prüfen** öffnest du die Vorschau mit Intervallen und Importhinweisen. Dann wählst du
+   **Laden und Laufband vorbereiten**, bestätigst die Sicherheitsabfrage und drückst **START**.
+   Das Training lässt sich direkt aus dem Kalender laden. **In Bibliothek übernehmen** speichert bei Bedarf
+   eine lokale Kopie, die du später bearbeiten kannst.
+
+Unter **Heute geplant** findest du die Läufe für den heutigen Tag in **Training** sowie in **Live** vor dem
+Laden oder nach dem Ende eines Trainings. Auf **Live** führt **Im Kalender prüfen** direkt zur Vorschau des
+Termins. Unter **Training** kannst du die Vorschau mit **Training prüfen** auf derselben Seite öffnen.
+
+In dieser Ansicht stehen geplante Läufe aus dem verbundenen Intervals.icu-Kalender. Pushing Limits und
+Intervals.icu bleiben für die Planung zuständig. Wenn Intervals.icu für eine Einheit keine FIT-Datei liefert,
+kannst du die `.fit`- oder `.zwo`-Datei direkt aus Pushing Limits herunterladen und in der Bibliothek importieren.
+Für TrainingPeaks stehen der [Dateiimport und das Kalenderabo](TRAININGPEAKS.md) zur Verfügung.
 
 ## 5. Training starten
 

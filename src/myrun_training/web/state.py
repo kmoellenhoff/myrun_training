@@ -10,6 +10,7 @@ import asyncio
 import logging
 import time
 from datetime import datetime, timezone
+from uuid import uuid4
 
 from .. import __version__
 from ..ble.factory import build_hr_backend, build_treadmill
@@ -20,7 +21,7 @@ from ..engine import EngineState, TrainingEngine
 from ..engine.runner import ACTIVE, hr_zone
 from ..fit.garmin import GarminService
 from ..history import HistoryStore
-from ..safety import SafetyGuard
+from ..safety import EffectiveLimits, SafetyGuard
 from ..users import UserProfile, UserStore
 from ..workouts.library import WorkoutLibrary, default_examples_dir
 
@@ -47,6 +48,8 @@ class AppState:
         # FIT-Umschreiben, Garmin-Anmeldung und Upload (Hintergrund-Threads, ohne Einfluss auf Laufband/Engine)
         self.garmin = GarminService(paths["data"], self.history, self.users, software_version=__version__)
         self.engine: TrainingEngine | None = None
+        self.load_id: str | None = None
+        self.require_load_id = False
         self.lock = asyncio.Lock()          # Lebenszyklus; NIE für STOP
         # Herzfrequenz (nur Anzeige/Aufzeichnung): Backend (echt/Simulator) und Monitor des aktuellen Nutzers
         self.hr = build_hr_backend(sim=sim, time_scale=self.time_scale,
@@ -264,7 +267,7 @@ class AppState:
             await self._hr_stop_locked()
 
     # ------------------------------------------------------------------ Engine
-    async def replace_engine(self) -> TrainingEngine:
+    async def replace_engine(self, *, require_load_id: bool = False) -> TrainingEngine:
         """Neue Engine anlegen (nur unter `lock`, nur wenn die alte nicht aktiv ist)."""
         self._clear_service_alarm("restart_band_stopped")
         if self.engine is not None:
@@ -274,6 +277,8 @@ class AppState:
                              software_version=__version__, hr_source=self.hr_bpm, hr_status=self.hr_brief,
                              on_saved=self.garmin.on_run_saved)
         self.engine = eng
+        self.load_id = uuid4().hex
+        self.require_load_id = require_load_id
         self._pump_q = eng.subscribe()
         self._pump = asyncio.get_running_loop().create_task(self._pump_loop(eng, self._pump_q))
         return eng
@@ -320,10 +325,11 @@ class AppState:
     # ------------------------------------------------------------------ Schnappschüsse / WebSocket
     def _decorate(self, snap: dict) -> dict:
         snap = dict(snap)
+        snap["load_id"] = self.load_id
         snap["connected"] = self.tm.connected
         if self.service_alarms:
             snap["alarms"] = [dict(a) for a in self.service_alarms] + list(snap.get("alarms") or [])
-        snap["limits"] = limits_dict(self.guard)
+        snap["limits"] = limits_dict(self.guard.limits)
         if snap.get("hr") is None:
             snap["hr"] = self.hr_info()
         u, rid = snap.get("user"), snap.get("run_id")
@@ -369,8 +375,7 @@ def put_drop_oldest(q: asyncio.Queue, msg) -> None:
                 pass
 
 
-def limits_dict(guard: SafetyGuard) -> dict:
-    lim = guard.limits
+def limits_dict(lim: EffectiveLimits) -> dict:
     return {"max_speed_kmh": lim.max_speed_kmh, "min_speed_kmh": lim.min_speed_kmh,
             "max_incline_pct": lim.max_incline_pct, "min_incline_pct": lim.min_incline_pct,
             "phase0_locked": lim.phase0_locked, "speed_limit_source": lim.speed_limit_source}

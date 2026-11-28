@@ -2,7 +2,8 @@
 
 Statisches Frontend ohne Build-Schritt in `src/myrun_training/web/static/` (ES-Module, Hash-Router,
 Diagramme mit [uPlot](https://github.com/leeoniya/uPlot) lokal unter `vendor/uplot/`, MIT-Lizenz liegt bei).
-Es werden keine Inhalte aus dem Internet geladen. API: [WEB_API.md](WEB_API.md).
+Der Browser lädt seine Ressourcen vom Pi. Den Trainingskalender ruft der Pi bei Intervals.icu ab.
+API: [WEB_API.md](WEB_API.md).
 
 > **Nur im vertrauenswürdigen Heimnetz betreiben – es gibt keinen Zugriffsschutz.**
 > Der Not-Stopp-Schlüssel ist die eigentliche Sicherung; ein Software-STOP ersetzt nie den physischen Stopp.
@@ -13,9 +14,10 @@ Start: `myrun-training serve --host 0.0.0.0 --port 8080` (Simulator: `--sim`), d
 
 | Seite | Inhalt |
 |---|---|
-| **Live** (`#/live`) | Tempo (km/h), Pace, Steigung, Restzeit im Intervall, Distanz, Herzfrequenz in sehr großen Ziffern; aktuelles und nächstes Intervall, Profil mit Positionsmarke, Pause/Fortsetzen, Überspringen, Tempo ±0,2, Steigung ±0,5, Hinweise der Engine |
-| **Training** (`#/training`) | Nutzer wählen, Workout mit Vorschau (Schritte, Profil, Warnung bei Tempo über Grenze), „Laden und Laufband vorbereiten“, Sicherheitsbestätigung, START |
-| **Bibliothek** | Liste, ZWO-Import (Warnungen werden angezeigt), ZWO-Export, Löschen, Schätzung für einen Nutzer |
+| **Live** (`#/live`) | „Heute geplant“ vor dem Laden oder nach dem Ende eines Trainings; während des Trainings Tempo (km/h), Pace, Steigung, Restzeit im Intervall, Distanz, Herzfrequenz, Profil mit Positionsmarke, Pause/Fortsetzen, Überspringen, Tempo ±0,2, Steigung ±0,5, Hinweise der Engine |
+| **Training** (`#/training`) | Nutzer und geplanten Lauf unter „Heute geplant“ oder Workout aus der Bibliothek wählen; Vorschau, „Laden und Laufband vorbereiten“, Sicherheitsbestätigung, START |
+| **Kalender** (`#/kalender`) | Woche und Nutzer wählen, geplante Läufe aus Intervals.icu anzeigen, direkt prüfen, laden und starten; optional in die Bibliothek übernehmen |
+| **Bibliothek** | Liste, Import von ZWO, FIT-Workouts und MyRun-JSON mit Warnungen, ZWO-Export, Löschen, Schätzung für einen Nutzer |
 | **Editor** | Blöcke und Segmente anlegen, verschieben, löschen; Wiederholungsblöcke; Dauer (mm:ss) oder Distanz (m); Tempo als % der Pace, km/h oder „halten“ (mit Rampe); Steigung; Vorschau mit Fehlermeldung an der Stelle; Speichern |
 | **Historie** | Läufe je Nutzer (mit Garmin-Upload-Status), Details mit Diagramm (Tempo Ist/Soll, Steigung, HF), Runden, Alarme, **FIT-Download** (`activity.fit` und für Garmin umgeschrieben), Garmin-Upload-Status mit „Zu Garmin hochladen“/„Erneut hochladen“, CSV-Download, Löschen |
 | **Nutzer** | anlegen/bearbeiten, Referenz-Paces als „m:ss“, persönliche Grenzen, Maximalpuls; **HF-Gurt koppeln** (Suchen → Liste → Auswählen; Entfernen); **Garmin Connect** (Gerät, Seriennummer, Auto-Upload, Anmelden/Abmelden) |
@@ -56,14 +58,19 @@ Querformat werden unterstützt, es gibt keine horizontale Scrollleiste.
 
 ## Ablauf eines Trainings
 
-1. Seite **Training**: Nutzer und Workout wählen, „Laden und Laufband vorbereiten“ (verbindet bei Bedarf, liest Status).
+1. Auf **Training** ein Workout aus der Bibliothek wählen oder unter **Heute geplant** bzw. im **Kalender**
+   einen geplanten Lauf mit **Training prüfen** öffnen. Schritte, Profil, Tempogrenzen und FIT-Hinweise stehen
+   in der Vorschau. Dann **Laden und Laufband vorbereiten** wählen (verbindet bei Bedarf, liest Status).
 2. Erst wenn der Zustand „bereit“ ist, erscheint der Startbereich. **START bleibt gesperrt**, bis das Kästchen
-   „Band frei, niemand steht darauf, Not-Stopp-Schlüssel befestigt“ angehakt ist; dann `POST /api/training/start`
-   mit `{"confirm": true}`.
+   „Band frei, niemand steht darauf, Not-Stopp-Schlüssel befestigt“ angehakt ist. Die Oberfläche sendet
+   `POST /api/training/start` mit `confirm: true` und der `load_id` des vorbereiteten Trainings.
 3. **Live**: Bedienung während des Laufs. „Fortsetzen“ kann bis ca. 20 s dauern – der Knopf ist dann gesperrt
    und zeigt „Band läuft an …“.
 4. Nach dem Ende erscheint ein Link zum Lauf in der Historie (die FIT-Datei ist dann erzeugt; bei aktivem
    Auto-Upload zeigt die Seite den Upload-Status).
+
+Die Tagesvorschläge verwenden das lokale Datum des Browsers. Auf **Live** öffnet **Im Kalender prüfen**
+den jeweiligen Termin direkt im Wochenkalender. [Kalender einrichten](BEDIENUNG.md#trainingskalender-mit-pushing-limits)
 
 ## Sicherheitsverhalten
 
@@ -99,9 +106,13 @@ Querformat werden unterstützt, es gibt keine horizontale Scrollleiste.
 | ![Live iPhone](img/live_iphone.png) | ![Training wählen](img/training_waehlen_iphone.png) |
 | ![Live iPad quer](img/live_ipad_quer.png) | ![Editor](img/editor_iphone.png) |
 | ![Bibliothek](img/bibliothek_laptop.png) | ![Historie](img/historie_laptop.png) |
+| ![Trainingskalender am Laptop](img/kalender_laptop.png) | ![Heutige Läufe am iPhone](img/training_heute_iphone.png) |
+| ![Startfreigabe aus dem Kalender am iPhone](img/kalender_start_iphone.png) | |
 
 ## Prüfung
 
 - `tests/test_web_ui.py`: Dateien werden ausgeliefert, keine externen URLs, kein `innerHTML`, STOP ohne Dialog.
 - Ende-zu-Ende mit Playwright gegen `serve --sim` (Nutzer anlegen → Workout laden → bestätigen → START →
   Live → Pause/Fortsetzen → STOP → Editor speichern → Historie); die Screenshots stammen aus diesem Ablauf.
+- Der Kalenderablauf wurde im Browser mit nachgebildeter Intervals.icu-API geprüft, vom Tagesvorschlag auf
+  **Live** über die FIT-Vorschau bis zum direkten Laden, START und STOP im Simulator.

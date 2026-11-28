@@ -4,11 +4,14 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import dataclasses
 import json
 import logging
 import math
 import re
+from datetime import date
+from hashlib import sha256
 from urllib.parse import quote
 
 from fastapi import APIRouter, File, HTTPException, Query, Request, UploadFile
@@ -18,10 +21,14 @@ from .. import __version__
 from ..engine import EngineError
 from ..engine.runner import ACTIVE, EngineState
 from ..fit.garmin import list_devices, packages_status, resolve_device
+from ..safety import effective_limits
 from ..users import (REFERENCE_KEYS, GarminSettings, HrSensorSettings, UserError, UserProfile, format_pace,
                      parse_pace, pace_to_speed_kmh)
+from ..workouts.fit import import_fit
+from ..workouts.intervals import CalendarError, read_api_key, running_events
+from ..workouts.library import parse_workout
 from ..workouts.model import FORMAT, VERSION, Workout, WorkoutError, profile_points, resolve, slugify, summary
-from ..workouts.zwo import MAX_BYTES, import_zwo
+from ..workouts.zwo import MAX_BYTES
 from .state import AppState, limits_dict
 
 log = logging.getLogger("myrun_training.web")
@@ -78,7 +85,7 @@ async def info(request: Request):
     st = S(request)
     c = st.config.limits
     return {"version": __version__, "sim": st.sim, "time_scale": st.time_scale,
-            "limits": limits_dict(st.guard),
+            "limits": limits_dict(st.guard.limits),
             "config_limits": {"max_speed_kmh": c.max_speed_kmh, "max_incline_pct": c.max_incline_pct,
                               "phase0_lock": c.phase0_lock, "phase0_max_speed_kmh": c.phase0_max_speed_kmh},
             "safety_notice": SAFETY_NOTICE}
@@ -354,11 +361,12 @@ def workout_from_body(data: dict, workout_id: str | None = None, draft: bool = F
     return Workout.from_dict(d)
 
 
-def resolved_json(w: Workout, user: UserProfile) -> dict:
+def resolved_json(st: AppState, w: Workout, user: UserProfile) -> dict:
     steps = resolve(w, user)
+    limits = effective_limits(st.config.limits, user.max_speed_kmh, user.max_incline_pct)
     return {"workout": w.to_dict(), "user": {"id": user.id, "name": user.name},
             "steps": [dataclasses.asdict(s) for s in steps], "summary": summary(steps),
-            "profile_points": [list(p) for p in profile_points(steps)]}
+            "profile_points": [list(p) for p in profile_points(steps)], "limits": limits_dict(limits)}
 
 
 @router.get("/workouts")
@@ -386,7 +394,7 @@ async def workouts_validate(request: Request, user: str | None = None):
         w = workout_from_body(await body_json(request), draft=True)
         if u is None:
             return {"valid": True, "workout": w.to_dict()}
-        return {"valid": True, **resolved_json(w, u)}
+        return {"valid": True, **resolved_json(st, w, u)}
     except (WorkoutError, UserError) as e:
         return {"valid": False, "error": str(e)}
 
@@ -396,8 +404,8 @@ async def workouts_import(request: Request, file: UploadFile = File(...), overwr
     st = S(request)
     data = await file.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:
-        raise err(413, f"ZWO-Datei zu groß (höchstens {MAX_BYTES} Bytes)")
-    w, warns = import_zwo(data, file.filename or "")
+        raise err(413, f"Workout-Datei zu groß (höchstens {MAX_BYTES} Bytes)")
+    w, warns = await asyncio.to_thread(parse_workout, data, file.filename or "")
     if st.library.exists(w.id) and not overwrite:
         raise err(409, f"Workout „{w.id}“ existiert bereits (überschreiben mit ?overwrite=true)")
     st.library.save(w, overwrite=True)
@@ -429,7 +437,7 @@ async def workouts_resolved(request: Request, workout_id: str, user: str | None 
     st = S(request)
     if not user:
         raise err(400, "Parameter user (Nutzer-ID) erforderlich")
-    return resolved_json(st.library.get(workout_id), st.users.get(user))
+    return resolved_json(st, st.library.get(workout_id), st.users.get(user))
 
 
 @router.get("/workouts/{workout_id}/export.zwo")
@@ -439,6 +447,105 @@ async def workouts_export(request: Request, workout_id: str, user: str | None = 
     return Response(xml, media_type="application/xml",
                     headers={"Content-Disposition": f'attachment; filename="{workout_id}.zwo"',
                              "X-Warnings": quote("\n".join(warns))})
+
+
+# --------------------------------------------------------------------------- Kalender
+async def calendar_events(st: AppState, user_id: str, start: date, end: date, *, include_fit: bool = False):
+    user = st.users.get(user_id)
+    try:
+        key = read_api_key(st.users.intervals_key_path(user.id))
+        return await running_events(key, start, end, include_fit=include_fit)
+    except CalendarError as e:
+        raise err(e.status, str(e)) from None
+
+
+@router.get("/calendar/{user_id}")
+async def calendar_week(request: Request, user_id: str, start: date, end: date):
+    if not 0 <= (end - start).days <= 6:
+        raise err(400, "Kalenderzeitraum muss zwischen einem und sieben Tagen liegen.")
+    st = S(request)
+    events = await calendar_events(st, user_id, start, end)
+    rows = []
+    for event in events:
+        event_id = str(event["id"])
+        workout_id = f"icu-{event_id}"
+        name = event.get("name")
+        try:
+            imported = st.library.get(workout_id).source == "intervals.icu"
+        except WorkoutError:
+            imported = False
+        rows.append({"id": event_id, "date": event["date"],
+                     "name": name[:200] if isinstance(name, str) and name.strip() else "Geplanter Lauf",
+                     "workout_id": workout_id if imported else None})
+    return {"events": rows}
+
+
+async def calendar_event(st: AppState, user_id: str, event_id: int, day: date) -> dict:
+    if not 0 < event_id < 10**19:
+        raise err(400, "Ungültige Kalender-ID.")
+    events = await calendar_events(st, user_id, day, day, include_fit=True)
+    event = next((item for item in events if item["id"] == event_id), None)
+    if event is None:
+        raise err(404, "Die geplante Einheit ist an diesem Tag nicht mehr im Kalender.")
+    return event
+
+
+async def calendar_workout(event: dict) -> tuple[Workout, list[str]]:
+    encoded = event.get("workout_file_base64")
+    if not isinstance(encoded, str) or not encoded:
+        raise err(422, "Intervals.icu liefert für diese Einheit keine FIT-Workout-Datei.")
+    if len(encoded) > (MAX_BYTES + 2) // 3 * 4:
+        raise err(413, "FIT-Datei ist zu groß.")
+    try:
+        data = base64.b64decode(encoded, validate=True)
+    except ValueError:
+        raise err(502, "Intervals.icu hat eine ungültige FIT-Datei geliefert.") from None
+    if len(data) > MAX_BYTES:
+        raise err(413, "FIT-Datei ist zu groß.")
+    name = event.get("name")
+    filename = f"{name}.fit" if isinstance(name, str) else ""
+    workout, warnings = await asyncio.to_thread(import_fit, data, filename, workout_id=f"icu-{event['id']}")
+    workout.source = "intervals.icu"
+    return workout, warnings
+
+
+@router.post("/calendar/{user_id}/{event_id}/import", status_code=201)
+async def calendar_import(request: Request, user_id: str, event_id: int, day: date):
+    st = S(request)
+    event = await calendar_event(st, user_id, event_id, day)
+    if st.library.exists(f"icu-{event_id}"):
+        raise err(409, "Für diesen Kalendereintrag existiert bereits ein Workout.")
+    workout, warnings = await calendar_workout(event)
+    st.library.save(workout)
+    return {"workout": workout.to_dict(), "warnings": warnings}
+
+
+@router.get("/calendar/{user_id}/{event_id}/preview")
+async def calendar_preview(request: Request, user_id: str, event_id: int, day: date):
+    st = S(request)
+    event = await calendar_event(st, user_id, event_id, day)
+    workout, warnings = await calendar_workout(event)
+    return await asyncio.to_thread(calendar_preview_json, st, workout, st.users.get(user_id), warnings, day)
+
+
+def calendar_preview_json(st: AppState, workout: Workout, user: UserProfile, warnings: list[str], day: date) -> dict:
+    preview = {**resolved_json(st, workout, user), "warnings": warnings}
+    canonical = json.dumps([day.isoformat(), preview], sort_keys=True, separators=(",", ":"))
+    return {**preview, "revision": sha256(canonical.encode()).hexdigest()}
+
+
+@router.post("/calendar/{user_id}/{event_id}/load")
+async def calendar_load(request: Request, user_id: str, event_id: int, day: date, revision: str):
+    st = S(request)
+    # Kalenderabruf und FIT-Parsing laufen außerhalb der Lebenszyklus-Sperre.
+    event = await calendar_event(st, user_id, event_id, day)
+    workout, warnings = await calendar_workout(event)
+    user = st.users.get(user_id)
+    preview = await asyncio.to_thread(calendar_preview_json, st, workout, user, warnings, day)
+    async with st.lock:
+        if preview["revision"] != revision or user != st.users.get(user_id):
+            raise err(409, "Die Kalender-Einheit hat sich geändert. Bitte die Vorschau erneut öffnen.")
+        return await prepare_workout(st, user, workout, require_load_id=True)
 
 
 # --------------------------------------------------------------------------- Historie
@@ -569,6 +676,22 @@ async def training_get(request: Request):
     return snap(S(request))
 
 
+async def prepare_workout(st: AppState, user: UserProfile, workout: Workout, *, require_load_id: bool = False) -> dict:
+    """Lädt und bereitet ein Training unter der Lebenszyklus-Sperre vor."""
+    if st.engine_busy():
+        raise err(409, "Es läuft bereits ein Training - zuerst beenden")
+    eng = await st.replace_engine(require_load_id=require_load_id)
+    eng.load(workout, user)
+    await st.hr_start(user)     # HF-Gurt des Nutzers verbinden (nur Anzeige; Fehler stören nie)
+    try:
+        rep = await eng.prepare()
+    except EngineError:
+        raise
+    except Exception as e:      # noqa: BLE001
+        raise err(503, f"Laufband nicht erreichbar: {e or type(e).__name__}") from e
+    return {"snapshot": snap(st), "prepare": dataclasses.asdict(rep)}
+
+
 @router.post("/training/load")
 async def training_load(request: Request):
     st = S(request)
@@ -578,18 +701,7 @@ async def training_load(request: Request):
         raise err(400, "user und workout (IDs) erforderlich")
     async with st.lock:
         user, workout = st.users.get(user_id), st.library.get(workout_id)
-        if st.engine_busy():
-            raise err(409, "Es läuft bereits ein Training - zuerst beenden")
-        eng = await st.replace_engine()
-        eng.load(workout, user)
-        await st.hr_start(user)     # HF-Gurt des Nutzers verbinden (nur Anzeige; Fehler stören nie)
-        try:
-            rep = await eng.prepare()
-        except EngineError:
-            raise
-        except Exception as e:      # noqa: BLE001
-            raise err(503, f"Laufband nicht erreichbar: {e or type(e).__name__}") from e
-        return {"snapshot": snap(st), "prepare": dataclasses.asdict(rep)}
+        return await prepare_workout(st, user, workout)
 
 
 @router.post("/training/start")
@@ -600,6 +712,8 @@ async def training_start(request: Request):
         raise err(400, "Sicherheitsbestätigung fehlt: {\"confirm\": true} (Not-Stopp-Schlüssel in Reichweite, "
                        "Band frei)")
     async with st.lock:
+        if (st.require_load_id or "load_id" in data) and data.get("load_id") != st.load_id:
+            raise err(409, "Das geladene Training hat sich geändert. Bitte erneut prüfen und bestätigen.")
         await need_engine(st).start()
         return snap(st)
 

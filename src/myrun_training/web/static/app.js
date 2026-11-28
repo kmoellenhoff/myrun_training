@@ -9,12 +9,13 @@ const ROUTES = {
   live: () => import('./pages/live.js'),
   training: () => import('./pages/training.js'),
   bibliothek: () => import('./pages/library.js'),
+  kalender: () => import('./pages/calendar.js'),
   editor: () => import('./pages/editor.js'),
   historie: () => import('./pages/history.js'),
   nutzer: () => import('./pages/users.js'),
   laufband: () => import('./pages/treadmill.js'),
 };
-const NAV = [['live', 'Live'], ['training', 'Training'], ['bibliothek', 'Bibliothek'],
+const NAV = [['live', 'Live'], ['training', 'Training'], ['kalender', 'Kalender'], ['bibliothek', 'Bibliothek'],
   ['historie', 'Historie'], ['nutzer', 'Nutzer'], ['laufband', 'Laufband']];
 
 const $ = (id) => document.getElementById(id);

@@ -1,8 +1,9 @@
 // Live-Seite: große Werte, Intervall, Profil mit Fortschrittsmarke, Bedienung.
 import { api } from '../api.js';
 import { ctx } from '../ctx.js';
+import { calendarRunUrl, dateKey, plannedRun, todayRuns } from '../calendar-runs.js';
 import { profileChart, legend } from '../chart.js';
-import { h, clear, num, dur, km, pace, ACTIVE_STATES, UPLOAD_TEXT } from '../util.js';
+import { h, clear, num, dur, km, pace, store, ACTIVE_STATES, UPLOAD_TEXT } from '../util.js';
 
 const OUTCOME = { finished: 'Training beendet', aborted: 'Training abgebrochen' };
 const ZONE_TEXT = { 1: 'Zone 1 · unter 60 %', 2: 'Zone 2 · 60–70 %', 3: 'Zone 3 · 70–80 %', 4: 'Zone 4 · 80–90 %', 5: 'Zone 5 · ab 90 %' };
@@ -22,6 +23,7 @@ export function hrView(hr, linkUp) {
 export function mount(view) {
   const R = {};   // Referenzen auf DOM-Knoten
   let busy = false, chart = null, chartKey = null, resuming = false;
+  let shownDay = null, destroyed = false;
 
   const cell = (id, label, cls = '') => {
     R[id] = h('div', { class: 'v num' }, '–');
@@ -32,6 +34,8 @@ export function mount(view) {
   R.status = h('div', { class: 'statusline' });
   R.idle = h('div', { class: 'card hidden' });
   R.end = h('div', { class: 'card hidden' });
+  R.today = h('div', { role: 'status' });
+  const suggestions = h('section', { class: 'card today-runs hidden' }, h('h2', null, 'Heute geplant'), R.today);
   const values = h('div', { class: 'values' },
     cell('speed', 'Tempo km/h', 'wide speed'), cell('pace', 'Pace min/km', 'mmss'), cell('incline', 'Steigung %'),
     cell('hr', 'Herzfrequenz', 'hr'), cell('remain', 'Restzeit Intervall', 'mmss'), cell('dist', 'Distanz km', 'span'));
@@ -69,7 +73,7 @@ export function mount(view) {
     } finally { busy = false; paint(); }
   }
 
-  view.append(h('h1', null, 'Live'), R.status, R.idle,
+  view.append(h('h1', null, 'Live'), R.status, R.idle, suggestions,
     h('div', { class: 'livegrid' },
       h('div', null, values),
       h('div', null,
@@ -77,6 +81,31 @@ export function mount(view) {
         R.controls, R.end,
         h('h3', null, 'Verlauf des Workouts'), R.chartBox, legend([['#4cc2ff', 'Tempo km/h'], ['#ffb000', 'Steigung %', true], ['#ffffff', 'aktuelle Position']]),
         R.hints)));
+
+  async function loadToday(day) {
+    shownDay = day;
+    clear(R.today).append(h('p', { class: 'muted' }, 'Kalender wird geladen …'));
+    try {
+      const users = await api.users();
+      if (destroyed || day !== shownDay) return;
+      const saved = store('myrun.user');
+      const user = users.find((profile) => profile.id === saved) || users[0];
+      if (!user) {
+        clear(R.today).append(h('p', { class: 'muted' }, 'Es gibt noch keinen Nutzer.'),
+          h('a', { class: 'btn small', href: '#/nutzer' }, 'Nutzer anlegen'));
+        return;
+      }
+      const { events } = await todayRuns(user.id, day);
+      if (destroyed || day !== shownDay) return;
+      clear(R.today);
+      if (!events.length) R.today.append(h('p', { class: 'muted' }, 'Heute ist kein Lauf geplant.'));
+      for (const event of events) {
+        R.today.append(plannedRun(event, h('a', { class: 'btn small primary', href: calendarRunUrl(user.id, event) }, 'Im Kalender prüfen')));
+      }
+    } catch (error) {
+      if (!destroyed && day === shownDay) clear(R.today).append(h('p', { class: 'muted' }, error.message));
+    }
+  }
 
   function paint() {
     const s = ctx.snap;
@@ -133,9 +162,15 @@ export function mount(view) {
     // Leerlauf / bereit / Ende
     R.idle.classList.toggle('hidden', !(st === 'idle' || st === 'ready'));
     clear(R.idle);
-    if (st === 'ready') R.idle.append(h('strong', null, 'Training bereit.'), h('p', null, 'Der Start erfolgt mit Sicherheitsbestätigung auf der Seite „Training“.'), h('a', { class: 'btn go', href: '#/training' }, 'Zum Start'));
+    if (st === 'ready') R.idle.append(h('strong', null, 'Training bereit.'), h('p', null, 'Der Start erfolgt mit Sicherheitsbestätigung auf der Seite „Training“.'), h('a', { class: 'btn go', href: `#/training?${new URLSearchParams({ user: s.user.id })}` }, 'Zum Start'));
     else if (st === 'idle') R.idle.append(h('p', null, 'Kein Training aktiv.'), h('a', { class: 'btn primary', href: '#/training' }, 'Training wählen'));
     const ended = st === 'finished' || st === 'aborted';
+    const showToday = s && (st === 'idle' || ended);
+    suggestions.classList.toggle('hidden', !showToday);
+    if (showToday) {
+      const day = dateKey(new Date());
+      if (day !== shownDay) loadToday(day);
+    }
     R.end.classList.toggle('hidden', !ended);
     clear(R.end);
     if (ended) {
@@ -155,7 +190,7 @@ export function mount(view) {
 
     // Diagramm
     const prof = (s && s.profile) || [];
-    const key = prof.length ? `${s.workout && s.workout.id}:${prof.length}:${prof[prof.length - 1][1]}` : null;
+    const key = prof.length ? `${s.load_id}:${s.workout?.id}:${prof.length}:${prof[prof.length - 1][1]}` : null;
     if (key !== chartKey) {
       chartKey = key;
       if (chart) { chart.destroy(); chart = null; }
@@ -170,5 +205,5 @@ export function mount(view) {
 
   const off = ctx.on(paint);
   paint();
-  return { destroy() { off(); if (chart) chart.destroy(); } };
+  return { destroy() { destroyed = true; off(); if (chart) chart.destroy(); } };
 }

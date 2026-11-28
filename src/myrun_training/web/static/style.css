@@ -137,7 +137,7 @@ th { color: var(--muted); font-weight: 600; }
 .pill label span { padding: 10px 12px; margin: -10px -12px; display: block; min-height: 48px; line-height: 28px; }
 
 @media (min-width: 600px) {
-  .nav { display: grid; grid-template-columns: repeat(6, 1fr); }
+  .nav { display: grid; grid-template-columns: repeat(7, 1fr); }
   .menu { display: none; }
   .val .v { font-size: clamp(3rem, 9vw, 5.2rem); }
   .val.wide .v { font-size: clamp(4rem, 14vw, 8rem); }
@@ -185,3 +185,17 @@ th { color: var(--muted); font-weight: 600; }
 .upstate.ok, .upstate.duplicate { border-color: var(--ok); }
 .upstate.pending { border-color: var(--warn); }
 .upstate.failed { border-color: var(--danger); }
+
+/* Kalender und Workout-Auswahl */
+.today-runs { border-color: var(--accent); }
+.today-runs h2, .calendar-day h2 { margin-top: 0; }
+.calendar-day h2 { font-size: 1.05rem; }
+.planned-run + .planned-run { border-top: 1px solid var(--line); }
+.planned-run-row { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 14px; }
+.planned-run-row > strong { flex: 1 1 14rem; overflow-wrap: anywhere; }
+.planned-run-row .row { margin: 6px 0; }
+.planned-run .card { margin-right: 0; margin-left: 0; }
+.workout-choice { display: flex; gap: 12px; align-items: center; margin: 8px 0; font-weight: 400; }
+.workout-choice > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.workout-warnings { padding-left: 32px; }
+.workout-start { min-height: 64px; font-size: 1.3rem; }

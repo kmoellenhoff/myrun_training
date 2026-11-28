@@ -20,6 +20,23 @@ Arbeitsschritt aktualisieren und mit committen.
 
 Plan und Architektur: [PLAN.md](PLAN.md). Entscheidungen des Nutzers: PLAN.md Abschnitt 7.
 
+## Kalender und Trainingsvorschläge
+
+- **Heute geplant** zeigt die Tagesläufe auf **Live** vor dem Laden bzw. nach dem Ende eines Trainings,
+  in **Training** und in der aktuellen Woche im **Kalender**. **Training prüfen** öffnet die Vorschau.
+  Anschließend kann das Laufband direkt vorbereitet werden. **In Bibliothek übernehmen** speichert
+  bei Bedarf eine Kopie. [Einrichtung und Bedienung](BEDIENUNG.md#trainingskalender-mit-pushing-limits)
+- Die API prüft beim Laden die Revisionskennung der Vorschau. Zum Start eines Kalendertrainings braucht
+  sie die ausdrückliche Sicherheitsbestätigung und die Kennung des geladenen Trainings.
+  [API-Ablauf](WEB_API.md#kalendertraining)
+- Im Browser mit nachgebildeter Intervals.icu-API und Laufbandsimulator geprüft wurden der Link aus **Live**,
+  die Tagesvorschläge, FIT-Vorschau vor der Laufbandvorbereitung, Laden ohne Bibliothekseintrag, die Ablehnung
+  veralteter Vorschau- und Ladekennungen sowie START und STOP.
+  [Kalender am Laptop](img/kalender_laptop.png) · [Startfreigabe am iPhone](img/kalender_start_iphone.png) ·
+  [Tagesvorschläge am iPhone](img/training_heute_iphone.png)
+- Für TrainingPeaks sind Dateiimport und Kalenderabo über Intervals.icu dokumentiert.
+  [TrainingPeaks](TRAININGPEAKS.md)
+
 ## Wichtige Dateien
 
 - Phase 0: `tools/phase0_ble_abbruchtest.py` (eigenständig, nicht mit dem Paket verknüpfen),
@@ -77,6 +94,10 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
    Hinweis zu Garmin: `fit-file-faker` 2.3.0 pinnt `openpyxl==2.5.12` und `bitstruct==8.11.1`.
 8. GitHub: Standard-Branch auf `main` umstellen (Settings → Branches), alter Branch
    `ccr-4376a6b9-9wvo4q` kann danach gelöscht werden.
+9. Kalender mit echten Konten prüfen. Einen Pushing-Limits-Lauf mit FIT über Intervals.icu abrufen und die
+   Vorschau prüfen. Bei TrainingPeaks Premium die Terminanzeige nach dem Kalenderabo in Intervals.icu und den
+   direkten FIT-Dateiimport prüfen. [Bedienung](BEDIENUNG.md#trainingskalender-mit-pushing-limits) ·
+   [TrainingPeaks](TRAININGPEAKS.md)
 
 ## Arbeitsweise (Kurzfassung, verbindlich: CLAUDE.md)
 
@@ -109,6 +130,14 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
 - 28.11.2026: ShellCheck-Änderungen von Codex geprüft (SC2015 durch if-Blöcke ersetzt, SC2034 in common.sh gezielt
   abgeschaltet – korrekt); `bash -n` und Trockenläufe aller Skripte ok, 369 Tests grün (ShellCheck hier nicht
   installiert, der Test wird übersprungen). Liste der offenen Punkte neu nummeriert.
+- 28.11.2026: Wochenkalender für geplante Intervals.icu-Läufe und Import in die Bibliothek ergänzt, auch für
+  Einheiten aus Pushing Limits. ZWO, geplante FIT-Läufe und MyRun-JSON sind per Datei importierbar.
+  374 Tests und Browserprüfung mit nachgebildeter Kalender-API erfolgreich. Der Abgleich mit einem echten Konto ist offen.
+  [Einrichtung](BEDIENUNG.md#trainingskalender-mit-pushing-limits)
+- 28.11.2026: Für TrainingPeaks sind Dateiimport und Kalenderabo über Intervals.icu dokumentiert.
+  Der direkte API-Zugang setzt eine Partnerfreigabe voraus. [TrainingPeaks](TRAININGPEAKS.md)
+- 28.11.2026: Tagesvorschläge und direkter Kalenderstart fertig. Die vollständige Testsuite meldet 377
+  bestandene Tests. Der Kalenderablauf im Browser wurde mit Testdaten im Simulator geprüft und bebildert.
 - 28.11.2026: Demo über GitHub Codespaces (`.devcontainer/`, startet nur den Simulator, Phase-0-Sperre bleibt aktiv) und
   lokal (README „Demo ausprobieren“). Neu: `[web] allowed_origins` / `serve --allow-origin` (nur exakte Origins,
   Standard leer). 382 Tests grün. Im echten Codespace noch ungetestet.
