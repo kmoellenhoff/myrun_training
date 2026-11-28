@@ -40,7 +40,7 @@ Wesentliche Entscheidungen:
   `QSHardwareFault` und neue Fehlerspeicher-Einträge brechen das Training ab.
 - **SafetyGuard in der Laufband-Schicht:** Jeder Tempo-/Steigungsbefehl – aus Workout, manuellem ±,
   CLI oder API – läuft durch dieselbe Prüfung. Grenze = Minimum aus globaler Konfiguration
-  (Standard 20 km/h, 12 %), Nutzerprofil und Phase-0-Sperre (3 km/h, siehe Abschnitt 4).
+  (Standard 20 km/h, 12 %), Nutzerprofil und Phase-0-Sperre (3 km/h, siehe Abschnitt 5).
   Steigung nur bei laufendem Band (Zustand `QSRunning*` und `MeasSpeed` > 0). Beim Ende/Abbruch erst
   Steigung 0 %, dann STOP (wie im Fast-Monitor). Werte außerhalb werden abgelehnt bzw. auf die Grenze
   begrenzt und im Log/UI gemeldet.
@@ -102,10 +102,35 @@ myrun_training/
   optional Rampe (`*_start` → `*_end`, linear); Steigung `incline_pct`; Wiederholungsblöcke.
 - ZWO: `Power` = Anteil der Referenzgeschwindigkeit, `pace`-Attribut wählt die Referenz (1 Meile … Marathon);
   vorerst wird immer die 10-km-Pace benutzt, die übrigen werden gespeichert. Die genaue Interpretation
-  dokumentiere ich in `docs/ZWO.md` (Recherche läuft).
+  dokumentiere ich in `docs/ZWO.md`.
 - Rampen werden in kleinen Stufen gefahren (z. B. alle 5 s bzw. ≥ 0,1 km/h), um den Textkanal nicht zu fluten.
 
-## 4. Sicherheit
+Recherche-Ergebnis (Community-Quellen, keine offizielle Spezifikation): `sportType` ohne Rücksicht auf
+Groß/Klein (`run`/`Run`), `Duration` immer Sekunden (`durationType="distance"` nicht belegt → Distanz-
+Intervalle gibt es nur im eigenen JSON-Format, beim ZWO-Export in Zeit umgerechnet), `pace` 0 = 1 Meile,
+1 = 5 km, 2 = 10 km, 3 = Halbmarathon, 4 = Marathon; Warmup/Cooldown = Rampe PowerLow → PowerHigh
+(Cooldown oft fallend); ZWO kennt **keine Steigung** (Export: Steigung geht verloren, Hinweis im UI).
+Ob `Power` linear zur Geschwindigkeit oder zur Pace-Zeit gilt, ist nicht belegt; ich nehme Geschwindigkeit
+(1,1 = schneller) und dokumentiere das.
+
+## 4. FIT und Garmin (Recherche-Ergebnis, Details in Phase 5)
+
+- FIT schreiben mit **fit-tool** (BSD-3), `sport=running`, `sub_sport=treadmill`, Records, Laps je Intervall,
+  Session, Activity; Validierung mit dem Decoder des **Garmin FIT SDK** (`garmin-fit-sdk`) und fitdecode.
+- **Fit File Faker** (MIT) ändert nur Dateien bestimmter Hersteller (u. a. `development` = 255). Unsere
+  FIT-Dateien tragen deshalb `manufacturer=development`; FFF wird als Bibliothek (`FitEditor`) mit einem
+  im Code erzeugten Profil je Nutzer aufgerufen (Gerät, Seriennummer).
+- Upload über **python-garminconnect** direkt (FFF fragt MFA nur interaktiv ab und speichert das Passwort
+  im Klartext in seiner Konfiguration). garminconnect unterstützt `return_on_mfa` → zweistufige Anmeldung
+  im UI (Passwort, dann MFA-Code). **Gespeichert wird nur das Token** (`garmin_tokens.json`) in
+  `data_dir/secrets/<nutzer>/` mit 600; das Passwort wird nicht gespeichert. Läuft das Token ab, zeigt
+  das UI „Neu anmelden“.
+- **Achtung:** fit-file-faker und garminconnect (aktuelle Versionen) verlangen **Python ≥ 3.12**,
+  Bookworm liefert 3.11. Vorschlag: Das Installationsskript legt die venv mit Python 3.12 über `uv` an.
+- Die Garmin-Anmeldung ist inoffiziell und kann sich jederzeit ändern; Upload-Fehler werden im UI angezeigt,
+  die FIT-Datei bleibt immer lokal erhalten.
+
+## 5. Sicherheit
 
 - Phase 0 zuerst: Abbruchtest nach [PHASE0_BLE_ABBRUCHTEST.md](PHASE0_BLE_ABBRUCHTEST.md).
 - Bis zur Auswertung gilt im Code `phase0_lock = true`: **Tempo ≤ 3,0 km/h**, unabhängig von allen
@@ -115,7 +140,7 @@ myrun_training/
 - UI-Hinweis überall sichtbar: „Der Not-Stopp-Schlüssel ist die eigentliche Sicherung.“
 - Keine Befehle an die Steuerung außer den in myrun_diagnostics belegten (siehe CLAUDE.md).
 
-## 5. Phasen
+## 6. Phasen
 
 | Phase | Inhalt | Ergebnis / Prüfung |
 |---|---|---|
