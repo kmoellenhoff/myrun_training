@@ -13,7 +13,7 @@ Im Browser `http://<hostname>.local:<port>` öffnen (Standard `http://myrun.loca
 Port). Funktioniert `.local` nicht, nimm die IP-Adresse des Pi (im Router nachsehen). Das geht am iPhone, iPad,
 Laptop und Handy; die Seite lässt sich auch als Lesezeichen oder „Zum Home-Bildschirm“ ablegen.
 
-Oben stehen die Menüpunkte **Live, Training, Bibliothek, Historie, Nutzer, Laufband** (am Telefon hinter dem
+Oben stehen die Menüpunkte **Live, Training, Kalender, Bibliothek, Historie, Nutzer, Laufband** (am Telefon hinter dem
 Menü-Knopf oben rechts), darunter der Hinweis zum Not-Stopp-Schlüssel und die **aktiven Grenzen** (Tempo,
 Steigung, Quelle; die Phase-0-Sperre ist orange markiert). Am unteren Rand jeder Seite sitzt der **rote
 STOP-Knopf**. Er ist nie hinter einer Rückfrage und nie gesperrt.
@@ -78,13 +78,19 @@ Hinweis: Die Steigung wird erst gesendet, wenn das Band wirklich läuft.
    `/var/lib/myrun_training`. Bei lokalem Start muss der Nutzer, der den Webserver startet, die Datei lesen können.
    [Intervals.icu API-Schlüssel](https://forum.intervals.icu/t/api-access-to-intervals-icu/609)
 3. In MyRun **Kalender** öffnen, den Nutzer und die Woche wählen. **Aktualisieren** liest die Termine erneut.
-   **Workout übernehmen** lädt die geplante FIT-Einheit in die Bibliothek. **Training prüfen** öffnet die Vorschau
-   mit den üblichen Schritten zum Laden und Starten. Eine übernommene Einheit ist eine lokale Kopie. Änderungen im
-   Quellkalender verschieben den sichtbaren Termin, die Kopie kann in der Bibliothek separat bearbeitet werden.
+   Mit **Training prüfen** öffnest du die Vorschau mit Intervallen und Importhinweisen. Dann wählst du
+   **Laden und Laufband vorbereiten**, bestätigst die Sicherheitsabfrage und drückst **START**.
+   Das Training lässt sich direkt aus dem Kalender laden. **In Bibliothek übernehmen** speichert bei Bedarf
+   eine lokale Kopie, die du später bearbeiten kannst.
+
+Unter **Heute geplant** findest du die Läufe für den heutigen Tag in **Training** sowie in **Live** vor dem
+Laden oder nach dem Ende eines Trainings. Auf **Live** führt **Im Kalender prüfen** direkt zur Vorschau des
+Termins. Unter **Training** kannst du die Vorschau mit **Training prüfen** auf derselben Seite öffnen.
 
 In dieser Ansicht stehen geplante Läufe aus dem verbundenen Intervals.icu-Kalender. Pushing Limits und
 Intervals.icu bleiben für die Planung zuständig. Wenn Intervals.icu für eine Einheit keine FIT-Datei liefert,
 kannst du die `.fit`- oder `.zwo`-Datei direkt aus Pushing Limits herunterladen und in der Bibliothek importieren.
+Für TrainingPeaks stehen der [Dateiimport und das Kalenderabo](TRAININGPEAKS.md) zur Verfügung.
 
 ## 5. Training starten
 

@@ -29,7 +29,8 @@ durch die Anbieter dokumentiert. Die Anzeige in MyRun wurde mit keinem TrainingP
 3. MyRun mit demselben Intervals.icu-Konto verbinden und unter **Kalender** die Woche aktualisieren.
    MyRun zeigt die Termine an, die Intervals.icu als geplante Laufeinheiten an seine API liefert.
    Das Kalenderabo überträgt Angaben wie Titel, Beschreibung, Sportart und geplante Dauer. Für
-   **Workout übernehmen** braucht MyRun zusätzlich eine geplante FIT-Datei von Intervals.icu.
+   die Vorschau, das direkte Laden und **In Bibliothek übernehmen** braucht MyRun zusätzlich eine geplante
+   FIT-Datei von Intervals.icu.
    Bei fehlender Datei die Einheit wie oben direkt aus TrainingPeaks exportieren. Die nativen
    Intervalle aus dem Workout Builder fehlen im Kalenderfeed.
    [MyRun-Kalender einrichten](BEDIENUNG.md#trainingskalender-mit-pushing-limits),

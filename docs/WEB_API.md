@@ -53,12 +53,14 @@ Nutzer/Workout existiert), **413** zu groß, **503** Laufband nicht erreichbar. 
 | `POST /api/hr/disconnect` | HF-Monitor stoppen |
 | `GET /api/workouts[?user=ID]`, `POST /api/workouts` | Liste (mit `user`: Schätzung), anlegen (eigenes JSON) |
 | `GET/PUT/DELETE /api/workouts/{id}` | lesen/ändern/löschen |
-| `GET /api/workouts/{id}/resolved?user=ID` | `steps`, `summary`, `profile_points` |
+| `GET /api/workouts/{id}/resolved?user=ID` | `{workout, user, steps, summary, profile_points, limits}` |
 | `POST /api/workouts/validate[?user=ID]` | prüfen + auflösen ohne Speichern; 200 mit `{"valid": false, "error": "…"}` bei Fehlern |
 | `POST /api/workouts/import[?overwrite=true]` | ZWO, FIT-Workout oder MyRun-JSON (multipart, Feld `file`, ≤ 1 MB) → `{workout, warnings}` |
 | `GET /api/workouts/{id}/export.zwo[?user=ID]` | ZWO-Download, Warnungen URL-kodiert (Zeilen mit `\n`) im Header `X-Warnings` |
 | `GET /api/calendar/{user}?start=YYYY-MM-DD&end=YYYY-MM-DD` | Geplante Läufe aus Intervals.icu für bis zu sieben Tage → `{events: [{id, date, name, workout_id}]}`. `workout_id` ist `null` vor dem Import |
 | `POST /api/calendar/{user}/{event}/import?day=YYYY-MM-DD` | Geplante FIT-Einheit als Workout speichern → **201** `{workout, warnings}`. 404 bei verschobenem/gelöschtem Termin, 409 bei bereits vorhandener Kopie, 422 ohne FIT-Datei |
+| `GET /api/calendar/{user}/{event}/preview?day=YYYY-MM-DD` | Geplante FIT-Einheit auflösen → `{workout, user, steps, summary, profile_points, limits, warnings, revision}` |
+| `POST /api/calendar/{user}/{event}/load?day=YYYY-MM-DD&revision=…` | FIT-Einheit direkt laden und Laufband vorbereiten → `{snapshot, prepare}`. Bei 409 wegen einer geänderten Einheit oder Vorschau erneut prüfen |
 | `GET /api/history/{user}` | Läufe, neueste zuerst |
 | `GET /api/history/{user}/{run}` | `summary.json` |
 | `GET /api/history/{user}/{run}/samples.csv` | Rohdaten |
@@ -71,12 +73,19 @@ Nutzer/Workout existiert), **413** zu groß, **503** Laufband nicht erreichbar. 
 | `POST /api/treadmill/connect`, `/disconnect` | Verbindung (Trennen nur ohne aktives Training) |
 | `GET /api/treadmill/errorlog` | Fehlerspeicher (`@RERRORLOG#`) |
 | `POST /api/training/load` `{user, workout}` | Engine anlegen, verbinden, vorbereiten → `{snapshot, prepare}` |
-| `POST /api/training/start` `{"confirm": true}` | START; ohne `confirm: true` → 400 |
+| `POST /api/training/start` `{"confirm": true, "load_id": "…"}` | START; ohne `confirm: true` → 400. Die `load_id` aus dem Snapshot ist für Kalendereinheiten Pflicht und wird, falls angegeben, auch bei Workouts aus der Bibliothek geprüft. Bei fehlender oder abweichender Pflicht-ID → 409 |
 | `POST /api/training/pause`, `/resume`, `/skip` | Bedienung |
 | `POST /api/training/adjust` `{speed_delta_kmh?, incline_delta_pct?}` | manuell ± (je Befehl höchstens ±5) |
 | `POST /api/training/stop` | Training beenden (Nutzer-STOP) |
 | `POST /api/stop` | **Not-STOP**, siehe unten |
 | `GET /api/training` | aktueller Snapshot (ohne Training `{"state": "idle", …}`) |
+
+### Kalendertraining
+
+Für Vorschau und Laden ist `day` das Datum aus dem Kalendertermin. Beide Abrufe können 404 bei einem
+verschobenen oder gelöschten Termin und 422 bei fehlender FIT-Datei liefern. Das Laden prüft die `revision`
+der Vorschau anhand des erneut abgerufenen und aufgelösten Workouts. Vorschau und Laden arbeiten mit der
+geplanten Einheit aus dem Kalender. Eine lokale Kopie entsteht durch den separaten Import-Endpunkt.
 
 ### Beispiele
 
@@ -121,7 +130,8 @@ Server → Client (JSON):
   aktives Training → `engine.stop()` (STOP, Historie), sonst direkt `treadmill.stop()`. Antwort immer 200
   `{"stop_confirmed": bool, "message": "…"}`; bei `false` (keine Verbindung / nicht quittiert) steht dort der
   Hinweis auf Band prüfen und Not-Stopp-Schlüssel. Ein Software-STOP ersetzt nie den physischen Stopp.
-- **START** nur mit `{"confirm": true}` (Sicherheitsbestätigung der Oberfläche) und nur im Zustand „bereit“.
+- **START** nur mit `confirm: true` (Sicherheitsbestätigung der Oberfläche) und nur im Zustand „bereit“.
+  Die `load_id` bindet den Start an das vorbereitete Training und wird unter der Lebenszyklus-Sperre geprüft.
 - **Grenzen serverseitig:** Tempo und Steigung laufen ausschließlich durch Engine → `MyRunTreadmill` →
   `SafetyGuard` (Minimum aus global/Nutzer/Phase-0-Sperre 3 km/h; Steigung nur bei laufendem Band).
   Es gibt keinen Endpunkt, der direkt Tempo/Steigung setzt; `adjust` ist ein Versatz zum Schritt-Soll und wird
