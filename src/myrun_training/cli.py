@@ -145,7 +145,8 @@ class Session:
         self.events.append(ev)
         if ev.kind == "limited":        # wird vom Befehl selbst ausgegeben
             return
-        out(f"\n*** {ev.kind.upper()}: {ev.message}")
+        alarm = ev.kind in ("reconnect_failed", "status_stale", "fault", "connection_lost", "stop_failed")
+        out(f"\n{'!!! ALARM' if alarm else '***'} {ev.kind.upper()}: {ev.message}")
 
     def has_event(self, *kinds: str) -> bool:
         return any(e.kind in kinds for e in self.events)
@@ -265,6 +266,8 @@ async def cmd_run(args, cfg: Config) -> int:
         await s.shutdown()          # Ausnahme/Abbruch: immer STOP (falls Band läuft) und trennen
         raise
     ok = await s.shutdown()
+    if rc == RC_OK and s.has_event("reconnect_failed"):
+        rc = RC_STOP
     if flags["started"]:
         if s.tm.telemetry.distance_m is not None:
             out(f"Distanz laut Gerät: {fmt(s.tm.telemetry.distance_m, 0, 'm')}")
@@ -326,11 +329,12 @@ async def _run_body(s: Session, args, flags: dict) -> int:
         if s.tm.fault:
             out("Hardwarefehler - Abbruch.")
             return RC_FAULT
-        if s.has_event("reconnect_failed"):
-            return RC_STOP
         if args.duration is not None and elapsed >= args.duration:
-            out("Dauer erreicht.")
-            break
+            if s.tm.connected:
+                out("Dauer erreicht.")
+                break
+            out("Dauer erreicht, aber keine Verbindung - warte auf Wiederverbindung "
+                "(Strg+C beendet; Not-Stopp-Schlüssel bereithalten!)")
         if await s.sleep_or_interrupt(1.0):
             break
         elapsed += 1.0

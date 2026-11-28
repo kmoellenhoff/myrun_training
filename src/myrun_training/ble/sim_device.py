@@ -58,6 +58,7 @@ class SimulatedMyRunDevice:
         self.stop_on_disconnect = stop_on_disconnect
         self.require_init = require_init
         self.reject_next_stop = False
+        self.text_silence = False
         self.firmware = "SIM_FW"
 
         # Gerätezustand
@@ -93,7 +94,7 @@ class SimulatedMyRunDevice:
         return self._connected
 
     async def connect(self, **_kw) -> bool:
-        if self._unreachable:
+        if self._unreachable and not self.allow_reconnect:
             raise BleakError("Sim: Gerät nicht erreichbar")
         self._connected = True
         self._inited = False
@@ -176,6 +177,10 @@ class SimulatedMyRunDevice:
             self.speed_set = 0.0
         if was and self.disconnected_callback:
             self.disconnected_callback(self)
+
+    def inject_text_silence(self, on: bool = True) -> None:
+        """Textbefehle werden nicht beantwortet (FTMS arbeitet normal weiter)."""
+        self.text_silence = bool(on)
 
     def inject_hardware_fault(self) -> None:
         """Zustand QSHardwareFault, Band läuft aus, neuer Fehlerspeichereintrag 904."""
@@ -305,6 +310,8 @@ class SimulatedMyRunDevice:
     async def _handle_text(self, cmd: str) -> None:
         async with self._tg_lock:
             await asyncio.sleep(self.text_latency_s)
+            if self.text_silence:
+                return
             reply = self._reply_for(cmd)        # Zustand zum Zeitpunkt der Antwort
             data = reply.encode("latin-1")
             for i in range(0, len(data), 20):

@@ -130,7 +130,20 @@ Bis zur Auswertung des Phase-0-Tests gilt (siehe [PLAN.md](PLAN.md), Abschnitt 7
 2. Nach der Wiederverbindung: FTMS-Init, Setup, Status. Läuft das Band (Zustand `QSRunning*` oder
    Ist-Tempo > 0,2 km/h), sendet die Software **STOP** (Ereignisse `reconnected`, `auto_stop`).
    Es gibt **kein automatisches Weiterlaufen**.
-3. Gelingt die Wiederverbindung nicht, meldet die Software `reconnect_failed`. Dann kann sie nichts mehr
-   am Band ändern: **Not-Stopp-Schlüssel ziehen** bzw. das Band physisch stoppen.
+3. Gelingt die Wiederverbindung nicht innerhalb von `reconnect_timeout_s`, meldet die Software einmal
+   `reconnect_failed` (**ALARM** in der Konsole). Solange keine Verbindung besteht, kann sie nichts am
+   Band ändern: **Not-Stopp-Schlüssel ziehen** bzw. das Band physisch stoppen. Die Software **versucht im
+   Hintergrund weiter** (alle 5 s), bis `disconnect()` bzw. Programmende. Gelingt es später, läuft derselbe
+   Ablauf wie in Punkt 2 (Init, Status, `reconnected`, bei laufendem Band `auto_stop` und STOP).
+   `run` wartet in dem Fall auch nach Ablauf der Dauer auf die Wiederverbindung (Strg+C beendet).
+
+### Veralteter Status (`status_stale`)
+
+Bei bestehender Verbindung, aber ausbleibenden oder unbrauchbaren `@STATUS#`-Antworten (z. B. hängender
+Textkanal) meldet die Software `status_stale` (ALARM), sobald der letzte gültige Status älter als
+3 × `status_interval_s` ist (mindestens 6 s); einmal je Episode. Kommen wieder gültige Antworten, folgt
+`status_ok`. Das Alter steht als `status_age_s` in der Telemetrie (`None`, solange noch nie ein Status
+vorlag). STOP bleibt möglich, weil der FTMS-Kanal unabhängig vom Textkanal arbeitet. Das Ereignis ist die
+Grundlage für den Watchdog der Training-Engine (Phase 2); die CLI gibt es nur aus.
 
 Was das Band bei einem Abbruch selbst tut, klärt der [Phase-0-Test](PHASE0_BLE_ABBRUCHTEST.md).

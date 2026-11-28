@@ -156,15 +156,44 @@ async def test_connection_loss_idle_no_stop(rig):
     assert "auto_stop" not in rig.kinds()
 
 
-async def test_reconnect_impossible(rig):
-    r = rig
-    r.sim.allow_reconnect = False
+async def test_reconnect_alarm_then_keeps_trying_and_stops_belt(rig):
+    r, sim = rig, rig.sim
+    sim.allow_reconnect = False
     await r.running()
-    r.sim.inject_disconnect()
+    n = len(sim.ftms_writes)
+    sim.inject_disconnect()
     await wait_until(lambda: "reconnect_failed" in r.kinds(), timeout=6, what="reconnect_failed")
-    assert "reconnected" not in r.kinds()
-    assert not r.tm.telemetry.connected
+    assert "reconnected" not in r.kinds() and not r.tm.telemetry.connected
     assert await r.tm.stop() is False          # ohne Verbindung kein STOP möglich (wird gemeldet)
+    await asyncio.sleep(0.5)                   # es wird im Hintergrund weiter versucht
+    assert r.kinds().count("reconnect_failed") == 1
+    sim.allow_reconnect = True
+    await wait_until(lambda: "reconnected" in r.kinds(), timeout=6, what="reconnected")
+    await wait_until(lambda: STOP in sim.ftms_writes[n:], what="STOP nach später Wiederverbindung")
+    assert "auto_stop" in r.kinds()
+    await wait_until(lambda: sim.state == "QSWaitForStartRC", what="Band steht")
+
+
+async def test_status_stale_and_ok(rig, monkeypatch):
+    from myrun_training.ble import treadmill as T
+    monkeypatch.setattr(T, "TEXT_TIMEOUT_S", 0.4)
+    r, tm, sim = rig, rig.tm, rig.sim
+    await r.running()
+    assert tm.status_age_s is not None and tm.telemetry.status_age_s is not None
+    sim.inject_text_silence(True)
+    await wait_until(lambda: "status_stale" in r.kinds(), what="status_stale")
+    assert tm.telemetry.connected
+    assert await tm.stop() is True              # FTMS ist vom Textkanal unabhängig
+    assert sim.ftms_writes[-1] == STOP
+    await asyncio.sleep(0.5)
+    assert r.kinds().count("status_stale") == 1          # einmal je Episode
+    sim.inject_text_silence(False)
+    await wait_until(lambda: "status_ok" in r.kinds(), what="status_ok")
+    assert r.kinds().index("status_ok") > r.kinds().index("status_stale")
+
+
+async def test_status_age_none_before_first_status(rig):
+    assert rig.tm.status_age_s is None and rig.tm.telemetry.status_age_s is None
 
 
 async def test_stop_does_not_wait_for_text_channel(rig):

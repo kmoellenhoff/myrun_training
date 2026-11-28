@@ -31,6 +31,7 @@ TEXT_TIMEOUT_S = 4.0
 FTMS_TIMEOUT_S = 4.0
 STATUS_MAX_AGE_S = 3.0
 STOP_PRIORITY_WAIT_S = 1.0
+RECONNECT_RETRY_LATE_S = 5.0     # Abstand der Versuche nach Ablauf von reconnect_timeout_s
 
 
 # --------------------------------------------------------------------------- Datentypen
@@ -48,6 +49,7 @@ class Telemetry:
     device_seconds: int | None = None
     fault: bool = False
     last_message: str | None = None
+    status_age_s: float | None = None   # Alter des letzten gültigen @STATUS# (None: noch nie)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -115,7 +117,10 @@ class MyRunTreadmill:
         self._reconnect_task: asyncio.Task | None = None
 
         self._status: P.StatusInfo | None = None
-        self._status_at: float | None = None
+        self._status_at: float | None = None        # Cache-Zeitpunkt (wird nach START/STOP verworfen)
+        self._valid_status_at: float | None = None  # letzter gültiger Status (nie verworfen)
+        self._stale = False
+        self._watch_task: asyncio.Task | None = None
         self._fault = False
         self.errorlog_at_start: list[tuple[str, str]] | None = None
 
@@ -138,6 +143,16 @@ class MyRunTreadmill:
         return self._fault
 
     @property
+    def status_age_s(self) -> float | None:
+        """Alter des letzten gültigen @STATUS# in Sekunden (None, wenn noch nie einer vorlag)."""
+        return None if self._valid_status_at is None else self._clock() - self._valid_status_at
+
+    @property
+    def status_stale_after_s(self) -> float:
+        """Schwelle für `status_stale`: 3 x status_interval_s, mindestens 6 s (beides mit time_scale)."""
+        return max(6.0, 3.0 * self.config.status_interval_s) / self.time_scale
+
+    @property
     def last_status(self) -> P.StatusInfo | None:
         return self._status
 
@@ -145,7 +160,7 @@ class MyRunTreadmill:
     def _touch(self, **changes) -> None:
         self.telemetry = replace(
             self.telemetry, t=self._clock(), wallclock=datetime.now().isoformat(timespec="milliseconds"),
-            connected=self._connected, fault=self._fault, **changes)
+            connected=self._connected, fault=self._fault, status_age_s=self.status_age_s, **changes)
         for q in list(self._subscribers):
             if q.full():
                 try:
@@ -182,7 +197,10 @@ class MyRunTreadmill:
 
     def _apply_status(self, info: P.StatusInfo) -> None:
         self._status = info
-        self._status_at = self._clock()
+        self._status_at = self._valid_status_at = self._clock()
+        if self._stale:
+            self._stale = False
+            self._emit("status_ok", "Status-Antworten kommen wieder")
         ch: dict = {"state": info.state}
         if info.speed_set is not None:
             ch["speed_set_kmh"] = info.speed_set
@@ -285,16 +303,16 @@ class MyRunTreadmill:
 
     async def disconnect(self) -> None:
         self._closing = True
-        for t in (self._poll_task, self._reconnect_task):
+        for t in (self._poll_task, self._reconnect_task, self._watch_task):
             if t is not None and t is not asyncio.current_task():
                 t.cancel()
-        for t in (self._poll_task, self._reconnect_task):
+        for t in (self._poll_task, self._reconnect_task, self._watch_task):
             if t is not None and t is not asyncio.current_task():
                 try:
                     await t
                 except (asyncio.CancelledError, Exception):     # noqa: BLE001
                     pass
-        self._poll_task = self._reconnect_task = None
+        self._poll_task = self._reconnect_task = self._watch_task = None
         self._fail_pending(NotConnected("getrennt"))
         client, self._client = self._client, None
         self._connected = False
@@ -344,6 +362,7 @@ class MyRunTreadmill:
             await self._safe_disconnect(old)
         try:
             attempt = 0
+            alarmed = False
             while not self._closing:
                 attempt += 1
                 try:
@@ -358,13 +377,14 @@ class MyRunTreadmill:
                     client, self._client = self._client, None
                     if client is not None:
                         await self._safe_disconnect(client)
-                    if self._clock() >= deadline:
+                    if not alarmed and self._clock() >= deadline:
+                        alarmed = True
                         self._touch()
                         self._emit("reconnect_failed",
-                                   f"Wiederverbindung nach {self.config.reconnect_timeout_s:g} s aufgegeben "
-                                   "- Band physisch prüfen (Not-Stopp-Schlüssel)")
-                        return
-                    await self._sleep(1.0)
+                                   f"Keine Wiederverbindung nach {self.config.reconnect_timeout_s:g} s - "
+                                   "Band physisch prüfen (Not-Stopp-Schlüssel)! "
+                                   "Versuche laufen im Hintergrund weiter.")
+                    await self._sleep(RECONNECT_RETRY_LATE_S if alarmed else 1.0)
                     continue
                 break
             else:
@@ -381,8 +401,9 @@ class MyRunTreadmill:
             self._reconnecting = False
 
     # ------------------------------------------------------------------ Textkanal
-    async def _text_cmd(self, cmd: str, timeout: float = TEXT_TIMEOUT_S) -> str:
+    async def _text_cmd(self, cmd: str, timeout: float | None = None) -> str:
         P.check_text_command(cmd)
+        timeout = TEXT_TIMEOUT_S if timeout is None else timeout
         async with self._text_lock:
             client = self._require_client()
             self._asm.reset()
@@ -431,6 +452,21 @@ class MyRunTreadmill:
                 failures += 1
                 log.warning("Status-Abfrage fehlgeschlagen (%d): %s", failures, e)
 
+    async def _watch_loop(self) -> None:
+        """Meldet `status_stale` (einmal je Episode), wenn der letzte gültige Status zu alt ist,
+        obwohl die Verbindung besteht. Grundlage für den Watchdog der Engine."""
+        while not self._closing:
+            await self._sleep(1.0)
+            age = self.status_age_s
+            if not self._connected or self._reconnecting or age is None:
+                continue
+            if age > self.status_stale_after_s and not self._stale:
+                self._stale = True
+                self._touch()
+                self._emit("status_stale",
+                           f"Kein gültiger Status seit {age * self.time_scale:.0f} s trotz Verbindung "
+                           "(Textkanal hängt?) - Band physisch prüfen")
+
     async def _init_device(self) -> None:
         res = await self._ftms(P.QZ_INIT)
         if res != P.RESULT_SUCCESS:
@@ -460,6 +496,8 @@ class MyRunTreadmill:
             rep.messages.append(f"Zustand {info.state}: START derzeit nicht möglich")
         if self._poll_task is None or self._poll_task.done():
             self._poll_task = asyncio.get_running_loop().create_task(self._poll_loop())
+        if self._watch_task is None or self._watch_task.done():
+            self._watch_task = asyncio.get_running_loop().create_task(self._watch_loop())
         return rep
 
     async def read_errorlog(self) -> list[tuple[str, str]]:
