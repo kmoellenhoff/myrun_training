@@ -1,5 +1,7 @@
 // Wochenansicht für geplante Laufeinheiten aus Intervals.icu.
 import { api } from '../api.js';
+import { calendarSelection, dateKey, plannedRun } from '../calendar-runs.js';
+import { workoutLaunch } from '../workout-launch.js';
 import { clear, h, store } from '../util.js';
 
 const fullDate = new Intl.DateTimeFormat('de-DE', { dateStyle: 'long' });
@@ -11,24 +13,27 @@ function shifted(day, offset) {
   return result;
 }
 
-function monday() {
-  const now = new Date();
-  now.setHours(12, 0, 0, 0);
-  return shifted(now, -((now.getDay() + 6) % 7));
+function monday(day = new Date()) {
+  return shifted(day, -((day.getDay() + 6) % 7));
 }
 
-function dateKey(day) {
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
-}
-
-export function mount(view) {
-  let week = monday(), revision = 0;
+export function mount(view, { query }) {
+  const linkedDay = query.get('day');
+  const linkedDate = linkedDay && /^\d{4}-\d{2}-\d{2}$/.test(linkedDay) ? new Date(linkedDay + 'T12:00:00') : null;
+  let week = linkedDate && dateKey(linkedDate) === linkedDay ? monday(linkedDate) : monday();
+  let linkedEvent = query.get('event');
+  let revision = 0, eventButton = null;
   const userSelect = h('select', { id: 'calendar-user' });
   const weekLabel = h('strong');
   const status = h('div', { role: 'status' });
+  const todayRuns = h('div');
   const days = h('div');
-  const button = (label, action) => h('button', { type: 'button', class: 'btn small', onclick: action }, label);
+  const preview = h('div', { id: 'calendar-preview', role: 'status' });
+  const loadBox = h('div');
+  const ready = h('div');
+  const details = h('div', { class: 'workout-details' }, preview, loadBox, ready);
+  const launch = workoutLaunch({ preview, loadBox, ready });
+  const button = (label, action, className = 'btn small') => h('button', { type: 'button', class: className, onclick: action }, label);
   const previous = button('Vorige Woche', () => { week = shifted(week, -7); refresh(); });
   const today = button('Diese Woche', () => { week = monday(); refresh(); });
   const next = button('Nächste Woche', () => { week = shifted(week, 7); refresh(); });
@@ -37,75 +42,107 @@ export function mount(view) {
     h('label', { for: 'calendar-user' }, 'Nutzer'), userSelect,
     h('p', { class: 'muted' }, 'Geplante Läufe aus Intervals.icu, einschließlich synchronisierter Einheiten aus Pushing Limits.'),
     h('div', { class: 'row' }, previous, today, next, reload),
-    h('p', null, weekLabel), status, days);
+    h('p', null, weekLabel), status, todayRuns, days);
   for (const control of [userSelect, previous, today, next, reload]) control.disabled = true;
 
   userSelect.addEventListener('change', () => { store('myrun.user', userSelect.value); refresh(); });
+  showStatus('Nutzer werden geladen …');
+  const initial = revision;
   api.users().then((users) => {
+    if (initial !== revision) return;
     if (!users.length) {
+      showStatus('Es gibt noch keinen Nutzer.');
       status.append(h('a', { class: 'btn', href: '#/nutzer' }, 'Nutzer anlegen'));
       return;
     }
     for (const user of users) userSelect.append(h('option', { value: user.id }, user.name));
     const saved = store('myrun.user');
-    userSelect.value = users.some((user) => user.id === saved) ? saved : users[0].id;
+    const requested = query.get('user') || saved;
+    userSelect.value = users.some((user) => user.id === requested) ? requested : users[0].id;
+    if (query.get('user') && userSelect.value !== query.get('user')) linkedEvent = null;
     for (const control of [userSelect, previous, today, next, reload]) control.disabled = false;
     refresh();
-  }).catch((error) => showStatus(error.message, 'warn'));
+  }).catch((error) => { if (initial === revision) showStatus(error.message); });
 
-  function showStatus(message, kind = 'info') {
-    clear(status).append(h('p', { class: `banner ${kind}` }, message));
+  function showStatus(message) {
+    clear(status).append(h('p', { class: 'muted' }, message));
   }
 
   async function refresh() {
     const current = ++revision;
     const user = userSelect.value;
-    const last = shifted(week, 6);
-    weekLabel.textContent = `${fullDate.format(week)} bis ${fullDate.format(last)}`;
+    const first = week;
+    const last = shifted(first, 6);
+    const todayKey = dateKey(new Date());
+    const requestedEvent = linkedEvent;
+    linkedEvent = null;
+    eventButton = null;
+    launch.select(null);
+    details.remove();
+    weekLabel.textContent = `${fullDate.format(first)} bis ${fullDate.format(last)}`;
+    clear(todayRuns);
     clear(days);
     showStatus('Kalender wird geladen …');
     try {
-      const { events } = await api.calendar(user, dateKey(week), dateKey(last));
+      const { events } = await api.calendar(user, dateKey(first), dateKey(last));
       if (current !== revision) return;
       clear(status);
       for (let offset = 0; offset < 7; offset++) {
-        const day = shifted(week, offset);
-        const planned = events.filter((event) => event.date === dateKey(day));
-        days.append(h('section', { class: 'card' }, h('strong', null, dayLabel.format(day)),
-          planned.length ? planned.map((event) => renderEvent(event, user, current)) : h('p', { class: 'muted' }, 'Kein Lauf geplant')));
+        const day = shifted(first, offset);
+        const dayKey = dateKey(day);
+        const planned = events.filter((event) => event.date === dayKey);
+        const isToday = dayKey === todayKey;
+        const section = h('section', { class: isToday ? 'card today-runs' : 'card calendar-day' },
+          isToday ? h('h2', null, 'Heute geplant') : h('h2', null, dayLabel.format(day)),
+          isToday ? h('p', { class: 'muted' }, dayLabel.format(day)) : null);
+        const parent = isToday ? todayRuns : days;
+        parent.append(section);
+        if (!planned.length) section.append(h('p', { class: 'muted' }, isToday ? 'Heute ist kein Lauf geplant.' : 'Kein Lauf geplant'));
+        for (const event of planned) {
+          const open = requestedEvent === event.id && linkedDay === event.date;
+          renderEvent(section, event, user, current, open);
+        }
       }
+      if (requestedEvent && !eventButton) showStatus('Die gewünschte Einheit steht an diesem Tag nicht mehr im Kalender.');
     } catch (error) {
-      if (current === revision) showStatus(error.message, 'warn');
+      if (current === revision) showStatus(error.message);
     }
   }
 
-  function renderEvent(event, user, current) {
-    const actions = h('div', { class: 'row' });
+  function renderEvent(section, event, user, current, open) {
     const outcome = h('div', { role: 'status' });
-    function preview(workout) {
-      clear(actions).append(h('a', { class: 'btn small',
-        href: `#/training?workout=${encodeURIComponent(workout)}&user=${encodeURIComponent(user)}` }, 'Training prüfen'));
+    const action = button('Training prüfen', selectEvent, 'btn small primary');
+    action.setAttribute('aria-expanded', 'false');
+    action.setAttribute('aria-controls', 'calendar-preview');
+    const importButton = !event.workout_id && button('In Bibliothek übernehmen', async () => {
+      importButton.disabled = true;
+      clear(outcome).append(h('p', { class: 'muted' }, 'Workout wird importiert …'));
+      try {
+        const result = await api.importCalendarWorkout(user, event.id, event.date);
+        if (current !== revision) return;
+        importButton.remove();
+        clear(outcome).append(h('p', null, 'Workout in der Bibliothek gespeichert.'));
+        if (result.warnings.length) outcome.append(h('ul', { class: 'banner warn workout-warnings' },
+          result.warnings.map((warning) => h('li', null, warning))));
+      } catch (error) {
+        if (current === revision) clear(outcome).append(h('p', { class: 'banner warn' }, error.message));
+      } finally { importButton.disabled = false; }
+    });
+    const row = plannedRun(event, action, importButton);
+    row.append(outcome);
+    section.append(row);
+
+    function selectEvent() {
+      if (eventButton === action) return;
+      eventButton?.setAttribute('aria-expanded', 'false');
+      eventButton = action;
+      action.setAttribute('aria-expanded', 'true');
+      row.append(details);
+      launch.select(calendarSelection(user, event));
     }
-    if (event.workout_id) preview(event.workout_id);
-    else {
-      const importButton = button('Workout übernehmen', async () => {
-        importButton.disabled = true;
-        clear(outcome).append(h('p', { class: 'muted' }, 'Workout wird importiert …'));
-        try {
-          const result = await api.importCalendarWorkout(user, event.id, event.date);
-          if (current !== revision) return;
-          preview(result.workout.id);
-          clear(outcome).append(h('p', null, 'Workout in der Bibliothek gespeichert.'));
-          if (result.warnings.length) outcome.append(h('ul', { class: 'banner warn' },
-            result.warnings.map((warning) => h('li', null, warning))));
-        } catch (error) {
-          if (current === revision) clear(outcome).append(h('p', { class: 'banner warn' }, error.message));
-        } finally { importButton.disabled = false; }
-      });
-      actions.append(importButton);
-    }
-    return h('div', null, h('p', null, event.name), actions, outcome);
+
+    if (open) selectEvent();
   }
 
-  return { destroy: () => { revision++; } };
+  return { destroy() { revision++; launch.destroy(); } };
 }
