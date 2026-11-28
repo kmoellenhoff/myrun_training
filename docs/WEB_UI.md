@@ -2,7 +2,8 @@
 
 Statisches Frontend ohne Build-Schritt in `src/myrun_training/web/static/` (ES-Module, Hash-Router,
 Diagramme mit [uPlot](https://github.com/leeoniya/uPlot) lokal unter `vendor/uplot/`, MIT-Lizenz liegt bei).
-Es werden keine Inhalte aus dem Internet geladen. API: [WEB_API.md](WEB_API.md).
+Der Browser lädt seine Ressourcen vom Pi. Den Trainingskalender ruft der Pi bei Intervals.icu ab.
+API: [WEB_API.md](WEB_API.md).
 
 > **Nur im vertrauenswürdigen Heimnetz betreiben – es gibt keinen Zugriffsschutz.**
 > Der Not-Stopp-Schlüssel ist die eigentliche Sicherung; ein Software-STOP ersetzt nie den physischen Stopp.
@@ -15,7 +16,8 @@ Start: `myrun-training serve --host 0.0.0.0 --port 8080` (Simulator: `--sim`), d
 |---|---|
 | **Live** (`#/live`) | Tempo (km/h), Pace, Steigung, Restzeit im Intervall, Distanz, Herzfrequenz in sehr großen Ziffern; aktuelles und nächstes Intervall, Profil mit Positionsmarke, Pause/Fortsetzen, Überspringen, Tempo ±0,2, Steigung ±0,5, Hinweise der Engine |
 | **Training** (`#/training`) | Nutzer wählen, Workout mit Vorschau (Schritte, Profil, Warnung bei Tempo über Grenze), „Laden und Laufband vorbereiten“, Sicherheitsbestätigung, START |
-| **Bibliothek** | Liste, ZWO-Import (Warnungen werden angezeigt), ZWO-Export, Löschen, Schätzung für einen Nutzer |
+| **Kalender** (`#/kalender`) | Woche und Nutzer wählen, geplante Läufe aus Intervals.icu anzeigen, als Workout übernehmen und die Trainingsvorschau öffnen |
+| **Bibliothek** | Liste, Import von ZWO, FIT-Workouts und MyRun-JSON mit Warnungen, ZWO-Export, Löschen, Schätzung für einen Nutzer |
 | **Editor** | Blöcke und Segmente anlegen, verschieben, löschen; Wiederholungsblöcke; Dauer (mm:ss) oder Distanz (m); Tempo als % der Pace, km/h oder „halten“ (mit Rampe); Steigung; Vorschau mit Fehlermeldung an der Stelle; Speichern |
 | **Historie** | Läufe je Nutzer (mit Garmin-Upload-Status), Details mit Diagramm (Tempo Ist/Soll, Steigung, HF), Runden, Alarme, **FIT-Download** (`activity.fit` und für Garmin umgeschrieben), Garmin-Upload-Status mit „Zu Garmin hochladen“/„Erneut hochladen“, CSV-Download, Löschen |
 | **Nutzer** | anlegen/bearbeiten, Referenz-Paces als „m:ss“, persönliche Grenzen, Maximalpuls; **HF-Gurt koppeln** (Suchen → Liste → Auswählen; Entfernen); **Garmin Connect** (Gerät, Seriennummer, Auto-Upload, Anmelden/Abmelden) |

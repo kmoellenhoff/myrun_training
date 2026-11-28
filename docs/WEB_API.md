@@ -55,8 +55,10 @@ Nutzer/Workout existiert), **413** zu groß, **503** Laufband nicht erreichbar. 
 | `GET/PUT/DELETE /api/workouts/{id}` | lesen/ändern/löschen |
 | `GET /api/workouts/{id}/resolved?user=ID` | `steps`, `summary`, `profile_points` |
 | `POST /api/workouts/validate[?user=ID]` | prüfen + auflösen ohne Speichern; 200 mit `{"valid": false, "error": "…"}` bei Fehlern |
-| `POST /api/workouts/import[?overwrite=true]` | ZWO-Upload (multipart, Feld `file`, ≤ 1 MB) → `{workout, warnings}` |
+| `POST /api/workouts/import[?overwrite=true]` | ZWO, FIT-Workout oder MyRun-JSON (multipart, Feld `file`, ≤ 1 MB) → `{workout, warnings}` |
 | `GET /api/workouts/{id}/export.zwo[?user=ID]` | ZWO-Download, Warnungen URL-kodiert (Zeilen mit `\n`) im Header `X-Warnings` |
+| `GET /api/calendar/{user}?start=YYYY-MM-DD&end=YYYY-MM-DD` | Geplante Läufe aus Intervals.icu für bis zu sieben Tage → `{events: [{id, date, name, workout_id}]}`. `workout_id` ist `null` vor dem Import |
+| `POST /api/calendar/{user}/{event}/import?day=YYYY-MM-DD` | Geplante FIT-Einheit als Workout speichern → **201** `{workout, warnings}`. 404 bei verschobenem/gelöschtem Termin, 409 bei bereits vorhandener Kopie, 422 ohne FIT-Datei |
 | `GET /api/history/{user}` | Läufe, neueste zuerst |
 | `GET /api/history/{user}/{run}` | `summary.json` |
 | `GET /api/history/{user}/{run}/samples.csv` | Rohdaten |

@@ -137,7 +137,7 @@ th { color: var(--muted); font-weight: 600; }
 .pill label span { padding: 10px 12px; margin: -10px -12px; display: block; min-height: 48px; line-height: 28px; }
 
 @media (min-width: 600px) {
-  .nav { display: grid; grid-template-columns: repeat(6, 1fr); }
+  .nav { display: grid; grid-template-columns: repeat(7, 1fr); }
   .menu { display: none; }
   .val .v { font-size: clamp(3rem, 9vw, 5.2rem); }
   .val.wide .v { font-size: clamp(4rem, 14vw, 8rem); }

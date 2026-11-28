@@ -49,10 +49,13 @@ export const api = {
   workoutDelete: (id) => request('DELETE', `/api/workouts/${q(id)}`),
   resolved: (id, user) => request('GET', `/api/workouts/${q(id)}/resolved?user=${q(user)}`),
   validate: (w, user) => request('POST', '/api/workouts/validate' + (user ? `?user=${q(user)}` : ''), w),
-  importZwo: (file, overwrite) => {
+  importWorkout: (file, overwrite) => {
     const fd = new FormData(); fd.append('file', file);
     return request('POST', '/api/workouts/import' + (overwrite ? '?overwrite=true' : ''), fd);
   },
+  calendar: (user, start, end) => request('GET', `/api/calendar/${q(user)}?start=${q(start)}&end=${q(end)}`),
+  importCalendarWorkout: (user, event, day) =>
+    request('POST', `/api/calendar/${q(user)}/${q(event)}/import?day=${q(day)}`, {}),
   exportUrl: (id, user) => `/api/workouts/${q(id)}/export.zwo` + (user ? `?user=${q(user)}` : ''),
   history: (user) => request('GET', `/api/history/${q(user)}`),
   run: (user, run) => request('GET', `/api/history/${q(user)}/${q(run)}`),

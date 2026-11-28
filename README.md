@@ -25,8 +25,10 @@ Steigung nach Plan, zeichnet das Training auf und kann es als FIT-Datei an Garmi
 ## Funktionsumfang
 
 - **Weboberfläche** für iPhone, iPad und Laptop: große Ziffern, dunkles Design, roter STOP-Knopf auf jeder Seite.
-- **Workouts:** Bibliothek mit Beispielen, Import und Export von ZWO-Dateien (Zwift-Format), Editor für
-  Intervalle mit Wiederholungen, Rampen, Distanz- oder Zeitschritten und Steigung.
+- **Workouts:** Bibliothek mit Beispielen, Import von ZWO, FIT-Workouts und MyRun-JSON, ZWO-Export und
+  Editor für Intervalle, Rampen und Steigung.
+- **Trainingskalender:** Geplante Läufe aus Intervals.icu anzeigen und übernehmen, auch aus Pushing Limits.
+  [Einrichtung](docs/BEDIENUNG.md#trainingskalender-mit-pushing-limits)
 - **Tempo als Pace-Prozent:** Du hinterlegst deine Referenz-Paces (z. B. 10 km in 6:00 min/km); Workouts
   rechnen daraus für jede Person das Tempo aus.
 - **Mehrere Nutzer** mit eigenen Paces, Grenzen und Historie.

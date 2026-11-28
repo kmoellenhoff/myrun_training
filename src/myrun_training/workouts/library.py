@@ -9,8 +9,28 @@ from importlib import resources
 from pathlib import Path
 
 from ..users import SLUG_RE, UserProfile
+from .fit import import_fit
 from .model import Repeat, Workout, WorkoutError, resolve, summary
 from .zwo import MAX_BYTES, ZwoError, export_zwo, import_zwo
+
+
+def _reject_json_constant(value: str) -> None:
+    raise ValueError(f"Ungültige JSON-Zahl: {value}")
+
+
+def parse_workout(data: bytes, filename: str, *, allow_non_run: bool = False) -> tuple[Workout, list[str]]:
+    if len(data) > MAX_BYTES:
+        raise WorkoutError(f"Workout-Datei zu groß (höchstens {MAX_BYTES} Bytes)")
+    suffix = Path(filename).suffix.lower()
+    if suffix == ".fit":
+        return import_fit(data, filename)
+    if suffix == ".json":
+        try:
+            payload = json.loads(data, parse_constant=_reject_json_constant)
+        except (ValueError, RecursionError):
+            raise WorkoutError("Workout-Datei enthält kein gültiges JSON.") from None
+        return Workout.from_dict(payload), []
+    return import_zwo(data, filename, allow_non_run=allow_non_run)
 
 
 def default_examples_dir() -> Path:
@@ -94,6 +114,18 @@ class WorkoutLibrary:
         w, warns = import_zwo(data, fname, allow_non_run=allow_non_run)
         self.save(w, overwrite=overwrite)
         return w, warns
+
+    def import_file(self, source: str | Path, overwrite: bool = False,
+                    allow_non_run: bool = False) -> tuple[Workout, list[str]]:
+        path = Path(source)
+        try:
+            with path.open("rb") as file:
+                data = file.read(MAX_BYTES + 1)
+        except OSError as e:
+            raise WorkoutError(f"Datei nicht lesbar: {e}") from e
+        workout, warnings = parse_workout(data, path.name, allow_non_run=allow_non_run)
+        self.save(workout, overwrite=overwrite)
+        return workout, warnings
 
     def export_zwo(self, workout_id: str, user: UserProfile | None = None) -> tuple[str, list[str]]:
         return export_zwo(self.get(workout_id), user)

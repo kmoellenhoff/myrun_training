@@ -193,4 +193,8 @@ class UserStore:
         path = self._path(user_id)
         if not path.is_file():
             raise UserError(f"Nutzer „{user_id}“ nicht gefunden")
+        self.intervals_key_path(user_id).unlink(missing_ok=True)
         path.unlink()
+
+    def intervals_key_path(self, user_id: str) -> Path:
+        return self.dir.parent / "secrets" / self._path(user_id).stem / "intervals-icu.key"

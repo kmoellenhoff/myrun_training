@@ -658,7 +658,7 @@ def cmd_workouts(args, cfg: Config) -> int:
             f"höchste Steigung {fmt(sm['max_incline_pct'], 1, '%')}")
         return RC_OK
     if args.action == "import":
-        w, warns = lib.import_zwo_file(args.file, overwrite=args.overwrite, allow_non_run=args.allow_non_run)
+        w, warns = lib.import_file(args.file, overwrite=args.overwrite, allow_non_run=args.allow_non_run)
         out(f"Workout „{w.id}“ ({w.name}) importiert.")
         _print_warnings(warns)
         return RC_OK
@@ -1233,10 +1233,10 @@ def build_parser() -> argparse.ArgumentParser:
     ws = wsub.add_parser("show", help="aufgelöste Schritte für einen Nutzer anzeigen")
     ws.add_argument("id")
     ws.add_argument("--user", required=True, help="Nutzer-ID")
-    wi = wsub.add_parser("import", help="ZWO-Datei importieren")
+    wi = wsub.add_parser("import", help="ZWO-, FIT- oder MyRun-JSON-Datei importieren")
     wi.add_argument("file")
     wi.add_argument("--overwrite", action="store_true", help="vorhandenes Workout ersetzen")
-    wi.add_argument("--allow-non-run", action="store_true", help="auch Nicht-Lauf-Dateien (z. B. Rad) importieren")
+    wi.add_argument("--allow-non-run", action="store_true", help="auch ZWO-Dateien anderer Sportarten importieren")
     we = wsub.add_parser("export", help="als ZWO exportieren")
     we.add_argument("id")
     we.add_argument("--user", help="Nutzer-ID (nötig bei absoluten Tempi/Distanzsegmenten)")

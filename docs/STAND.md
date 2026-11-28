@@ -109,3 +109,7 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
 - 28.11.2026: ShellCheck-Änderungen von Codex geprüft (SC2015 durch if-Blöcke ersetzt, SC2034 in common.sh gezielt
   abgeschaltet – korrekt); `bash -n` und Trockenläufe aller Skripte ok, 369 Tests grün (ShellCheck hier nicht
   installiert, der Test wird übersprungen). Liste der offenen Punkte neu nummeriert.
+- 28.11.2026: Wochenkalender für geplante Intervals.icu-Läufe und Import in die Bibliothek ergänzt, auch für
+  Einheiten aus Pushing Limits. ZWO, geplante FIT-Läufe und MyRun-JSON sind per Datei importierbar.
+  374 Tests und Browserprüfung mit nachgebildeter Kalender-API erfolgreich. Der Abgleich mit einem echten Konto ist offen.
+  [Einrichtung](BEDIENUNG.md#trainingskalender-mit-pushing-limits)

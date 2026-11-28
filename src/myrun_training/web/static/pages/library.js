@@ -1,4 +1,4 @@
-// Bibliothek: Liste, ZWO-Import/-Export, Löschen.
+// Bibliothek: Liste, Datei-Import, Export, Löschen.
 import { api } from '../api.js';
 import { ctx } from '../ctx.js';
 import { h, clear, dur, km, store } from '../util.js';
@@ -6,7 +6,7 @@ import { h, clear, dur, km, store } from '../util.js';
 export async function mount(view) {
   let users = [], userId = store('myrun.user') || '', list = [];
   const R = { list: h('div'), warn: h('div'), userSel: h('select', { 'aria-label': 'Nutzer für Schätzung' }) };
-  const file = h('input', { type: 'file', accept: '.zwo,.xml,application/xml,text/xml', class: 'hidden', id: 'zwofile' });
+  const file = h('input', { type: 'file', accept: '.zwo,.xml,.fit,.json', class: 'hidden', id: 'workoutfile' });
   file.addEventListener('change', async () => {
     const f = file.files[0];
     if (!f) return;
@@ -16,13 +16,13 @@ export async function mount(view) {
   view.append(h('h1', null, 'Bibliothek'),
     h('div', { class: 'row' },
       h('a', { class: 'btn primary', href: '#/editor' }, 'Neues Workout'),
-      h('label', { class: 'btn', for: 'zwofile', style: 'margin:0' }, 'ZWO importieren'), file),
+      h('button', { type: 'button', class: 'btn', onclick: () => file.click() }, 'ZWO, FIT oder JSON importieren'), file),
     R.warn,
     h('label', null, 'Schätzung für Nutzer'), R.userSel, R.list);
 
   async function doImport(f, overwrite) {
     try {
-      const r = await api.importZwo(f, overwrite);
+      const r = await api.importWorkout(f, overwrite);
       ctx.notify(`„${r.workout.name}“ importiert.`, 'ok');
       clear(R.warn);
       if (r.warnings && r.warnings.length) R.warn.append(h('div', { class: 'banner warn' }, h('strong', null, 'Hinweise zum Import:'), h('ul', null, r.warnings.map((w) => h('li', null, w)))));

@@ -4,11 +4,13 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import dataclasses
 import json
 import logging
 import math
 import re
+from datetime import date
 from urllib.parse import quote
 
 from fastapi import APIRouter, File, HTTPException, Query, Request, UploadFile
@@ -20,8 +22,11 @@ from ..engine.runner import ACTIVE, EngineState
 from ..fit.garmin import list_devices, packages_status, resolve_device
 from ..users import (REFERENCE_KEYS, GarminSettings, HrSensorSettings, UserError, UserProfile, format_pace,
                      parse_pace, pace_to_speed_kmh)
+from ..workouts.fit import import_fit
+from ..workouts.intervals import CalendarError, read_api_key, running_events
+from ..workouts.library import parse_workout
 from ..workouts.model import FORMAT, VERSION, Workout, WorkoutError, profile_points, resolve, slugify, summary
-from ..workouts.zwo import MAX_BYTES, import_zwo
+from ..workouts.zwo import MAX_BYTES
 from .state import AppState, limits_dict
 
 log = logging.getLogger("myrun_training.web")
@@ -396,8 +401,8 @@ async def workouts_import(request: Request, file: UploadFile = File(...), overwr
     st = S(request)
     data = await file.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:
-        raise err(413, f"ZWO-Datei zu groß (höchstens {MAX_BYTES} Bytes)")
-    w, warns = import_zwo(data, file.filename or "")
+        raise err(413, f"Workout-Datei zu groß (höchstens {MAX_BYTES} Bytes)")
+    w, warns = await asyncio.to_thread(parse_workout, data, file.filename or "")
     if st.library.exists(w.id) and not overwrite:
         raise err(409, f"Workout „{w.id}“ existiert bereits (überschreiben mit ?overwrite=true)")
     st.library.save(w, overwrite=True)
@@ -439,6 +444,68 @@ async def workouts_export(request: Request, workout_id: str, user: str | None = 
     return Response(xml, media_type="application/xml",
                     headers={"Content-Disposition": f'attachment; filename="{workout_id}.zwo"',
                              "X-Warnings": quote("\n".join(warns))})
+
+
+# --------------------------------------------------------------------------- Kalender
+async def calendar_events(st: AppState, user_id: str, start: date, end: date, *, include_fit: bool = False):
+    user = st.users.get(user_id)
+    try:
+        key = read_api_key(st.users.intervals_key_path(user.id))
+        return await running_events(key, start, end, include_fit=include_fit)
+    except CalendarError as e:
+        raise err(e.status, str(e)) from None
+
+
+@router.get("/calendar/{user_id}")
+async def calendar_week(request: Request, user_id: str, start: date, end: date):
+    if not 0 <= (end - start).days <= 6:
+        raise err(400, "Kalenderzeitraum muss zwischen einem und sieben Tagen liegen.")
+    st = S(request)
+    events = await calendar_events(st, user_id, start, end)
+    rows = []
+    for event in events:
+        event_id = str(event["id"])
+        workout_id = f"icu-{event_id}"
+        name = event.get("name")
+        try:
+            imported = st.library.get(workout_id).source == "intervals.icu"
+        except WorkoutError:
+            imported = False
+        rows.append({"id": event_id, "date": event["date"],
+                     "name": name[:200] if isinstance(name, str) and name.strip() else "Geplanter Lauf",
+                     "workout_id": workout_id if imported else None})
+    return {"events": rows}
+
+
+@router.post("/calendar/{user_id}/{event_id}/import", status_code=201)
+async def calendar_import(request: Request, user_id: str, event_id: int, day: date):
+    if not 0 < event_id < 10**19:
+        raise err(400, "Ungültige Kalender-ID.")
+    st = S(request)
+    events = await calendar_events(st, user_id, day, day, include_fit=True)
+    event = next((item for item in events if item["id"] == event_id), None)
+    if event is None:
+        raise err(404, "Die geplante Einheit ist an diesem Tag nicht mehr im Kalender.")
+    workout_id = f"icu-{event_id}"
+    if st.library.exists(workout_id):
+        raise err(409, "Für diesen Kalendereintrag existiert bereits ein Workout.")
+    encoded = event.get("workout_file_base64")
+    if not isinstance(encoded, str) or not encoded:
+        raise err(422, "Intervals.icu liefert für diese Einheit keine FIT-Workout-Datei.")
+    if len(encoded) > (MAX_BYTES + 2) // 3 * 4:
+        raise err(413, "FIT-Datei ist zu groß.")
+    try:
+        data = base64.b64decode(encoded, validate=True)
+    except ValueError:
+        raise err(502, "Intervals.icu hat eine ungültige FIT-Datei geliefert.") from None
+    if len(data) > MAX_BYTES:
+        raise err(413, "FIT-Datei ist zu groß.")
+    name = event.get("name")
+    filename = f"{name}.fit" if isinstance(name, str) else ""
+    workout, warnings = await asyncio.to_thread(import_fit, data, filename, workout_id=workout_id)
+    workout.source = "intervals.icu"
+    st.library.save(workout)
+    return {"workout": workout.to_dict(), "warnings": warnings}
 
 
 # --------------------------------------------------------------------------- Historie
