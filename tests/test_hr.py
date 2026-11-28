@@ -4,6 +4,7 @@
 import asyncio
 import json
 import struct
+import time
 
 import pytest
 from conftest import TIME_SCALE, Rig, wait_until
@@ -13,9 +14,10 @@ from test_web import TIME_SCALE as WEB_SCALE
 from test_web import make_config, setup_training, start_running, wait, wk
 
 from myrun_training.ble import heartrate as H
-from myrun_training.ble.coordinator import BleCoordinator, get_coordinator
+from myrun_training.ble.coordinator import BleCoordinator, OperationPreempted, get_coordinator
 from myrun_training.ble.sim_hr import SIM_HR_ADDRESS, SimulatedHrDevice, hr_payload, sim_hr_client_factory
 from myrun_training.cli import main
+from myrun_training.errors import NotConnected as NotConnectedError
 from myrun_training.engine import EngineState
 from myrun_training.engine.runner import hr_zone
 from myrun_training.stability import StabilityTest, percentile, verdict
@@ -215,17 +217,66 @@ async def test_coordinator_releases_on_error_and_cancel():
             pass
 
 
-async def test_treadmill_connect_waits_for_coordinator():
+async def test_treadmill_connect_waits_for_other_priority_operation():
     coord = BleCoordinator()
     rig = Rig()
     rig.tm._coordinator = coord
-    async with coord.operation("HF-Scan"):
-        task = asyncio.create_task(rig.tm.connect())
-        await asyncio.sleep(0.2)
-        assert not rig.tm.connected and not task.done()
+
+    async def holder():
+        async with coord.operation("anderer Vorrang", priority=True):
+            await asyncio.sleep(0.3)
+    h = asyncio.create_task(holder())
+    await asyncio.sleep(0.05)
+    task = asyncio.create_task(rig.tm.connect())
+    await asyncio.sleep(0.1)
+    assert not rig.tm.connected and not task.done()         # Vorrang-Vorgänge nacheinander
     await asyncio.wait_for(task, 3)
+    await h
     assert rig.tm.connected
     await rig.close()
+
+
+async def test_priority_preempts_running_and_blocks_new_normal_operations():
+    c = BleCoordinator()
+    log = []
+
+    async def normal(name, hold=5.0):
+        try:
+            async with c.operation(name):
+                log.append(f"{name}+")
+                await asyncio.sleep(hold)
+                log.append(f"{name}-")
+        except OperationPreempted:
+            log.append(f"{name} verdrängt")
+    n1 = asyncio.create_task(normal("scan"))
+    await asyncio.sleep(0.05)
+
+    async def prio():
+        async with c.operation("laufband", priority=True):
+            log.append("prio+")
+            await asyncio.sleep(0.2)
+            log.append("prio-")
+    p = asyncio.create_task(prio())
+    await asyncio.sleep(0.05)
+    n2 = asyncio.create_task(normal("scan2", hold=0.01))        # neu: wartet auf den Vorrang
+    await asyncio.sleep(0.05)
+    assert log[:3] == ["scan+", "scan verdrängt", "prio+"] and "scan2+" not in log
+    await asyncio.gather(n1, p, n2)
+    assert log[-3:] == ["prio-", "scan2+", "scan2-"] and not c.busy
+
+
+async def test_priority_does_not_swallow_real_cancellation():
+    c = BleCoordinator()
+
+    async def normal():
+        async with c.operation("scan"):
+            await asyncio.sleep(5)
+    t = asyncio.create_task(normal())
+    await asyncio.sleep(0.02)
+    t.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await t
+    assert not c.busy
 
 
 def test_default_coordinator_is_global():
@@ -241,6 +292,107 @@ async def test_monitor_connect_waits_for_coordinator():
         assert not r.mon.connected
     await wait_until(lambda: r.mon.connected, what="verbunden nach Freigabe")
     await r.close()
+
+
+# --------------------------------------------------------------------------- Vorrang des Laufbands
+class SlowScanHr:
+    """HF-Fabrik, deren Suche lange dauert und den Gurt nicht findet (nicht getragen/Batterie leer)."""
+    def __init__(self, scan_s=3.0):
+        self.scan_s = scan_s
+        self.started = 0
+
+    async def __call__(self, address, cb):
+        self.started += 1
+        await asyncio.sleep(self.scan_s)
+        raise NotConnectedError("HF-Gurt nicht gefunden")
+
+
+async def test_unreachable_hr_belt_never_delays_treadmill_reconnect_and_stop():
+    coord = BleCoordinator()
+    rig = Rig()
+    rig.tm._coordinator = coord
+    await rig.running()
+    fac = SlowScanHr(scan_s=3.0)
+    mon = H.HeartRateMonitor("AA:BB", client_factory=fac, coordinator=coord, connect_timeout_s=10.0)
+    mon.start()
+    await wait_until(lambda: coord.current == "HF-Gurt verbinden", what="HF-Suche läuft")
+    t0 = time.monotonic()
+    rig.sim.inject_disconnect()
+    await wait_until(lambda: "auto_stop" in rig.kinds() and rig.sim.ftms_writes[-1][:1] == b"\x08", timeout=2.5,
+                     what="Wiederverbindung und STOP")
+    assert time.monotonic() - t0 < 1.5, "Laufband musste auf die HF-Suche warten"
+    assert rig.sim.state in ("QSStoppingRC", "QSWaitForStartRC")
+    await mon.stop()
+    await rig.close()
+
+
+async def test_hr_makes_no_attempts_while_treadmill_is_disconnected():
+    coord = BleCoordinator()
+    rig = Rig(allow_reconnect=False)
+    rig.tm._coordinator = coord
+    await rig.ready()
+    rig.sim.inject_disconnect()
+    await wait_until(lambda: coord.priority_offline, what="Laufband getrennt")
+    dev = SimulatedHrDevice(time_scale=TIME_SCALE)
+    mon = H.HeartRateMonitor(dev.address, client_factory=sim_hr_client_factory(dev), time_scale=TIME_SCALE,
+                             coordinator=coord)
+    mon.start()
+    await asyncio.sleep(0.6)
+    assert mon.attempts == 0 and not mon.connected
+    rig.sim.allow_reconnect = True              # Laufband kommt wieder
+    await wait_until(lambda: "reconnected" in rig.kinds(), timeout=5, what="Laufband wieder da")
+    assert not coord.priority_offline
+    await wait_until(lambda: mon.connected, timeout=5, what="HF verbindet danach")
+    assert mon.attempts >= 1
+    await mon.stop()
+    await dev.close()
+    await rig.close()
+
+
+class SlowConnectDevice(SimulatedHrDevice):
+    delay = 5.0
+
+    async def connect(self, **kw):
+        await super().connect(**kw)             # verbunden, aber die Dienste-Erkennung dauert
+        await asyncio.sleep(self.delay)
+        return True
+
+
+async def test_preempted_hr_attempt_leaves_no_dangling_connection_and_hr_recovers():
+    coord = BleCoordinator()
+    dev = SlowConnectDevice(time_scale=TIME_SCALE)
+    mon = H.HeartRateMonitor(dev.address, client_factory=sim_hr_client_factory(dev), time_scale=TIME_SCALE,
+                             coordinator=coord, connect_timeout_s=20.0)
+    mon.start()
+    await wait_until(lambda: dev.is_connected, what="HF-Versuch hängt im Verbindungsaufbau")
+    async with coord.operation("Laufband verbinden", priority=True):
+        pass
+    await wait_until(lambda: not dev.is_connected, what="Versuch sauber getrennt")
+    assert not mon.connected and mon.running
+    dev.delay = 0.0
+    await wait_until(lambda: mon.bpm is not None, timeout=8, what="HF verbindet später normal")
+    assert mon.connected and dev.is_connected
+    await mon.stop()
+    await dev.close()
+
+
+def test_hr_backoff_constants():
+    assert H.RECONNECT_PAUSE_S == 5.0 and H.RECONNECT_PAUSE_MAX_S == 30.0 and H.SCAN_TIMEOUT_S <= 5.0
+
+
+async def test_hr_pause_grows_with_failures_up_to_30s():
+    coord = BleCoordinator()
+    pauses = []
+    fac = SlowScanHr(scan_s=0.0)
+    mon = H.HeartRateMonitor("AA:BB", client_factory=fac, coordinator=coord, time_scale=1000.0)
+
+    async def rec(sec):
+        pauses.append(round(sec * 1000.0 / 1000.0, 3))
+    mon._sleep = lambda sec: rec(sec) if sec > 1.0 else asyncio.sleep(0)
+    mon.start()
+    await wait_until(lambda: len(pauses) >= 6, what="mehrere Versuche")
+    await mon.stop()
+    assert pauses[:6] == [5.0, 10.0, 20.0, 30.0, 30.0, 30.0]
 
 
 # --------------------------------------------------------------------------- Engine

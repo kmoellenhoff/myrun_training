@@ -75,3 +75,14 @@ Hinweis: Ein Gurt ohne Hautkontakt erzeugt ebenfalls HF-Lücken – das ist dann
 
 Echter Scan/Verbindungsaufbau mit BlueZ, Gurtmodell (Advertising, Kontaktstatus, Notify-Verhalten), ob ein
 Adapter beide Verbindungen hält (Stabilitätstest oben), Verhalten bei WLAN-Last.
+
+## Vorrang des Laufbands
+
+Das Laufband hat bei Scan und Verbindungsaufbau immer Vorrang (`BleCoordinator`, `priority=True`):
+- Ein laufender HF-Scan oder -Verbindungsaufbau wird abgebrochen (Client wird sauber getrennt), sobald das
+  Laufband sich verbinden oder wiederverbinden muss; neue HF-Versuche warten, bis das Laufband fertig ist.
+  So wartet die Wiederverbindung des Bandes (und damit ein STOP) nie auf einen HF-Versuch.
+- Solange das Laufband getrennt ist bzw. sich neu verbindet, macht der HF-Monitor keine Versuche.
+- Die HF-Suche nach dem gespeicherten Gurt dauert höchstens 5 s; bei erfolglosen Versuchen wächst die Pause
+  von 5 s über 10 und 20 bis auf 30 s und beginnt nach einer erfolgreichen Verbindung neu.
+- Der API-Scan (`GET /api/hr/scan`) ist ebenfalls abbrechbar (dann 503 mit Hinweis) und läuft nie im Training.

@@ -14,7 +14,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 
 from ..errors import NotConnected
-from .coordinator import BleCoordinator, get_coordinator
+from .coordinator import BleCoordinator, OperationPreempted, get_coordinator
 
 log = logging.getLogger("myrun_training.hr")
 
@@ -24,7 +24,9 @@ HR_MEASUREMENT = "00002a37-0000-1000-8000-00805f9b34fb"
 BPM_MIN, BPM_MAX = 1, 250
 STALE_AFTER_S = 5.0         # älter als das: bpm ist None
 RECONNECT_PAUSE_S = 5.0
-CONNECT_TIMEOUT_S = 20.0
+RECONNECT_PAUSE_MAX_S = 30.0     # Backoff bei erfolglosen Versuchen: 5, 10, 20, 30 s
+SCAN_TIMEOUT_S = 5.0            # kurze Suche nach dem gespeicherten Gurt
+CONNECT_TIMEOUT_S = 10.0
 
 
 # --------------------------------------------------------------------------- Parser
@@ -87,7 +89,7 @@ async def scan_hr_devices(timeout: float = 10.0, coordinator: BleCoordinator | N
     return rows
 
 
-async def default_hr_client_factory(address: str, disconnected_callback, timeout: float = CONNECT_TIMEOUT_S):
+async def default_hr_client_factory(address: str, disconnected_callback, timeout: float = SCAN_TIMEOUT_S):
     """Sucht den Gurt über die gespeicherte Adresse; liefert einen noch nicht verbundenen BleakClient."""
     from bleak import BleakClient, BleakScanner
 
@@ -113,7 +115,8 @@ class HeartRateMonitor:
     def __init__(self, address: str, name: str = "", client_factory: HrClientFactory | None = None,
                  clock: Callable[[], float] = time.monotonic, time_scale: float = 1.0,
                  coordinator: BleCoordinator | None = None, connect_timeout_s: float = CONNECT_TIMEOUT_S,
-                 reconnect_pause_s: float = RECONNECT_PAUSE_S, stale_after_s: float = STALE_AFTER_S):
+                 reconnect_pause_s: float = RECONNECT_PAUSE_S, stale_after_s: float = STALE_AFTER_S,
+                 max_pause_s: float = RECONNECT_PAUSE_MAX_S):
         self.address = address
         self.name = name
         self._factory = client_factory or default_hr_client_factory
@@ -123,6 +126,8 @@ class HeartRateMonitor:
         self.connect_timeout_s = float(connect_timeout_s)
         self.reconnect_pause_s = float(reconnect_pause_s)
         self.stale_after_s = float(stale_after_s)
+        self.max_pause_s = float(max_pause_s)
+        self.attempts = 0                   # Verbindungsversuche (Diagnose/Tests)
 
         self._task: asyncio.Task | None = None
         self._client = None
@@ -251,11 +256,19 @@ class HeartRateMonitor:
 
     async def _connect_once(self):
         # Scan/Verbindungsaufbau nacheinander mit dem Laufband (gemeinsame Sperre)
-        async with self._coordinator.operation("HF-Gurt verbinden"):
-            client = self._factory(self.address, self._on_disconnected)
-            if inspect.isawaitable(client):
-                client = await client
-            await asyncio.wait_for(client.connect(), self.connect_timeout_s)
+        # Nicht-Vorrang: das Laufband verdrängt den Versuch (OperationPreempted); keine halbe Verbindung zurücklassen
+        client = None
+        try:
+            async with self._coordinator.operation("HF-Gurt verbinden"):
+                self.attempts += 1
+                client = self._factory(self.address, self._on_disconnected)
+                if inspect.isawaitable(client):
+                    client = await client
+                await asyncio.wait_for(client.connect(), self.connect_timeout_s)
+        except BaseException:
+            if client is not None:
+                await self._safe_disconnect(client)
+            raise
         try:
             await client.start_notify(HR_MEASUREMENT, self._on_notify)
         except BaseException:
@@ -265,9 +278,13 @@ class HeartRateMonitor:
 
     async def _run(self) -> None:
         first = True
+        fails = 0
         while True:
+            while self._coordinator.priority_offline:       # Laufband getrennt/verbindet sich neu: warten
+                await self._sleep(1.0)
             self._lost = asyncio.Event()
             client = None
+            preempted = False
             try:
                 self._state = "connecting" if first else "reconnecting"
                 client = await self._connect_once()
@@ -276,6 +293,7 @@ class HeartRateMonitor:
                 self._state = "connected"
                 self.last_error = None
                 first = False
+                fails = 0
                 log.info("HF-Gurt verbunden")
                 self._emit("hr_connected", "HF-Gurt verbunden")
                 while not self._lost.is_set() and getattr(client, "is_connected", True):
@@ -286,6 +304,7 @@ class HeartRateMonitor:
             except asyncio.CancelledError:
                 raise
             except Exception as e:      # noqa: BLE001 - HF-Fehler nur loggen
+                preempted = isinstance(e, OperationPreempted)
                 self.last_error = f"{type(e).__name__}: {e}" if str(e) else type(e).__name__
                 log.info("HF-Verbindung fehlgeschlagen: %s", self.last_error)
             finally:
@@ -299,4 +318,6 @@ class HeartRateMonitor:
                 self._state = "reconnecting"
                 log.warning("HF-Gurt getrennt - Wiederverbindung in %.0f s", self.reconnect_pause_s)
                 self._emit("hr_lost", "HF-Gurt getrennt")
-            await self._sleep(self.reconnect_pause_s)
+            elif not preempted:
+                fails += 1
+            await self._sleep(min(self.max_pause_s, self.reconnect_pause_s * 2 ** max(0, fails - 1)))

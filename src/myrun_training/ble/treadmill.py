@@ -268,7 +268,7 @@ class MyRunTreadmill:
     # ------------------------------------------------------------------ Verbindung
     async def _open_client(self) -> None:
         # Scan und Verbindungsaufbau gehören zusammen und laufen nie parallel zu einem HF-Scan/-Verbindungsaufbau
-        async with self._coordinator.operation("Laufband verbinden"):
+        async with self._coordinator.operation("Laufband verbinden", priority=True):
             client = self._factory(self.config, self._on_disconnected)
             if inspect.isawaitable(client):
                 client = await client
@@ -321,6 +321,7 @@ class MyRunTreadmill:
         self._fail_pending(NotConnected("getrennt"))
         client, self._client = self._client, None
         self._connected = False
+        self._coordinator.set_priority_offline(False)
         if client is not None:
             await self._safe_disconnect(client)
         self._touch()
@@ -344,6 +345,7 @@ class MyRunTreadmill:
         if not self._connected:
             return
         self._connected = False
+        self._coordinator.set_priority_offline(True)    # HF-Gurt macht keine Versuche, bis wieder verbunden
         self._touch()
         self._fail_pending(NotConnected(reason))
         self._emit("connection_lost", f"{reason}; Wiederverbindung wird versucht")
@@ -394,6 +396,7 @@ class MyRunTreadmill:
                 break
             else:
                 return
+            self._coordinator.set_priority_offline(False)
             self._emit("reconnected", "Verbindung wiederhergestellt")
             running = info.running or (info.meas_speed or 0.0) > P.BELT_THRESHOLD_KMH
             self._reconnecting = False
