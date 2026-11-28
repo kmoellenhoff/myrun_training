@@ -1,0 +1,903 @@
+# SPDX-License-Identifier: EUPL-1.2
+"""TrainingEngine: führt ein Workout über MyRunTreadmill aus (Zustandsautomat, Sicherheitsreaktionen).
+
+Die Engine sendet nie selbst etwas an BLE: jeder Befehl geht über die Laufband-Schicht
+(MyRunTreadmill: Whitelist, SafetyGuard, Steigung nur bei laufendem Band). Jede Fehler- und
+Abbruchlage führt zu treadmill.stop() und zur gespeicherten Historie. Es gibt kein automatisches
+Weiterlaufen nach Verbindungsverlust oder veraltetem Status. Der Not-Stopp-Schlüssel bleibt die
+eigentliche Sicherung."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+from collections.abc import Callable
+from dataclasses import asdict
+from datetime import datetime, timezone
+from enum import Enum
+from typing import TYPE_CHECKING
+
+from ..ble import protocol as P
+from ..ble.treadmill import MyRunTreadmill, PrepareReport, TreadmillEvent
+from ..errors import (CommandNotAllowed, CommandRejected, InclineNotAllowed, LimitViolation, MyRunError,
+                      NotConnected, StartNotAllowed)
+from ..safety import SafetyGuard, de
+from ..users import UserProfile, format_pace, speed_to_pace
+from ..workouts.model import ResolvedStep, Workout, profile_points, resolve
+from .recorder import Recorder, utc_now_iso
+
+if TYPE_CHECKING:
+    from ..history import HistoryStore
+
+log = logging.getLogger("myrun_training.engine")
+
+BELT_UP_TIMEOUT_S = 20.0        # Echtzeit: so lange darf das Anlaufen nach START dauern
+BELT_STOP_TIMEOUT_S = 30.0      # Trainingszeit: so lange wartet resume() auf den Stillstand
+MAX_CMD_FAILURES = 3            # so viele abgelehnte Befehle in Folge, dann Abbruch
+SPEED_EPS = 0.004               # Tempo-Unterschied (km/h), ab dem neu gesendet wird
+INCLINE_EPS = 0.05
+INCLINE_RAMP_MIN_DELTA = 0.1
+SNAPSHOT_PUSH_S = 1.0           # Echtzeit zwischen Schnappschüssen für Abonnenten
+MAX_HINTS = 5
+
+
+class EngineError(MyRunError):
+    """Bedienung im aktuellen Zustand nicht möglich (deutsche Meldung für den Nutzer)."""
+
+
+class EngineState(str, Enum):
+    idle = "idle"
+    ready = "ready"
+    starting = "starting"
+    running = "running"
+    pausing = "pausing"
+    paused = "paused"
+    resuming = "resuming"
+    connection_lost = "connection_lost"
+    finishing = "finishing"
+    finished = "finished"
+    aborted = "aborted"
+
+
+S = EngineState
+ACTIVE = frozenset({S.starting, S.running, S.pausing, S.paused, S.resuming, S.connection_lost})
+ENDED = frozenset({S.finishing, S.finished, S.aborted})
+LOADABLE = frozenset({S.idle, S.ready, S.finished, S.aborted})
+
+STATE_TEXT = {
+    S.idle: "Leerlauf", S.ready: "bereit", S.starting: "startet", S.running: "läuft",
+    S.pausing: "pausiert gerade", S.paused: "pausiert", S.resuming: "setzt fort",
+    S.connection_lost: "Verbindung verloren", S.finishing: "beendet gerade", S.finished: "beendet",
+    S.aborted: "abgebrochen",
+}
+
+
+class TrainingEngine:
+    def __init__(self, treadmill: MyRunTreadmill, guard: SafetyGuard,
+                 clock: Callable[[], float] = time.monotonic, time_scale: float = 1.0,
+                 ramp_step_s: float = 5.0, ramp_min_delta_kmh: float = 0.1, tick_s: float = 0.5,
+                 history: "HistoryStore | None" = None, software_version: str = ""):
+        self.tm = treadmill
+        self.guard = guard
+        self._clock = clock
+        self.time_scale = float(time_scale)
+        self.ramp_step_s = float(ramp_step_s)
+        self.ramp_min_delta_kmh = float(ramp_min_delta_kmh)
+        self.tick_s = float(tick_s)
+        self.history = history
+        self.software_version = software_version
+
+        self._state = S.idle
+        self._subscribers: list[asyncio.Queue] = []
+        self._loop_task: asyncio.Task | None = None
+        self._end_task: asyncio.Task | None = None
+        self._bg: set[asyncio.Task] = set()
+        self._op_lock = asyncio.Lock()      # eine Bedienung (pause/resume/skip) zur Zeit
+        self._cmd_lock = asyncio.Lock()     # Tempo-/Steigungsbefehle der Engine nacheinander
+        self.workout: Workout | None = None
+        self.user: UserProfile | None = None
+        self.steps: list[ResolvedStep] = []
+        self._reset_run()
+        self.tm.add_listener(self._on_tm_event)
+
+    # ------------------------------------------------------------------ Zustand
+    def _reset_run(self) -> None:
+        self.recorder = Recorder()
+        self.alarms: list[dict] = []
+        self.hints: list[str] = []
+        self.prepare_report: PrepareReport | None = None
+        self._errorlog_at_start: list = []
+        self._errorlog_new: list = []
+        self._outcome: str | None = None
+        self._reason: str | None = None
+        self._stop_confirmed: bool | None = None
+        self.run_id: str | None = None
+        self._t0: float | None = None
+        self._started_wall: datetime | None = None
+        self._ended_wall: datetime | None = None
+        self._last_acct: float | None = None
+        self._elapsed = 0.0                 # Trainingszeit (nur Zustand running)
+        self._step_idx = 0
+        self._gen = 0                       # zählt Schrittwechsel (Abbruch laufender Sendevorgänge)
+        self._step_elapsed = 0.0
+        self._step_dist0 = 0.0
+        self._msg_seen: set[int] = set()
+        self._distance = 0.0                # monoton wachsende Anzeige
+        self._dist_base = 0.0
+        self._dist_integral = 0.0
+        self._dev_prev: float | None = None
+        self._off_speed = 0.0
+        self._off_incline = 0.0
+        self._hold_base: float | None = None
+        self._last_sent_speed: float | None = None
+        self._last_sent_incline: float | None = None
+        self._last_speed_cmd_t = 0.0
+        self._last_incline_cmd_t = 0.0
+        self._speed_sent_for_step = False
+        self._incline_sent_for_step = False
+        self._cmd_failures = 0
+        self._last_push = 0.0
+        self._end_task = None
+
+    @property
+    def state(self) -> EngineState:
+        return self._state
+
+    def _set_state(self, new: EngineState) -> None:
+        if new == self._state:
+            return
+        self._account()                     # Zeit bis zum Wechsel noch dem alten Zustand zurechnen
+        log.info("Engine: %s -> %s", self._state.value, new.value)
+        self._state = new
+        if self._t0 is not None:
+            self.recorder.event("state", f"Zustand {STATE_TEXT[new]} ({new.value})", self._elapsed)
+        self._push_snapshot()
+
+    def _real(self, training_s: float) -> float:
+        """Trainingszeit -> Echtzeit (Zeitraffer), mit kleiner Untergrenze."""
+        return max(0.005, training_s / self.time_scale)
+
+    def _engine_t(self) -> float:
+        return 0.0 if self._t0 is None else (self._clock() - self._t0) * self.time_scale
+
+    def _spawn(self, coro) -> asyncio.Task:
+        t = asyncio.get_running_loop().create_task(coro)
+        self._bg.add(t)
+        t.add_done_callback(self._bg.discard)
+        return t
+
+    # ------------------------------------------------------------------ Alarme und Hinweise
+    def _alarm(self, kind: str, message: str, level: str = "warning") -> None:
+        log.warning("Alarm %s: %s", kind, message)
+        for a in self.alarms:
+            if a["kind"] == kind and a["active"]:
+                a["message"] = message
+                break
+        else:
+            self.alarms.append({"kind": kind, "message": message, "level": level,
+                                "t": round(self._elapsed, 1), "wallclock": utc_now_iso(), "active": True})
+        if self._t0 is not None:
+            self.recorder.event("alarm", f"{kind}: {message}", self._elapsed)
+        self._push_snapshot()
+
+    def _clear_alarm(self, *kinds: str) -> None:
+        for a in self.alarms:
+            if a["kind"] in kinds:
+                a["active"] = False
+
+    def _hint(self, text: str) -> None:
+        if text not in self.hints:
+            self.hints.append(text)
+            del self.hints[:-MAX_HINTS]
+
+    # ------------------------------------------------------------------ Laden und Vorbereiten
+    def load(self, workout: Workout, user: UserProfile) -> None:
+        """Workout für den Nutzer auflösen; Nutzergrenzen gehen in den SafetyGuard."""
+        if self._state not in LOADABLE:
+            raise EngineError(f"Workout kann im Zustand „{STATE_TEXT[self._state]}“ nicht geladen werden")
+        steps = resolve(workout, user)
+        if not steps:
+            raise EngineError("Das Workout enthält keine Schritte")
+        self.guard.set_user_limits(user.max_speed_kmh, user.max_incline_pct)
+        self._reset_run()
+        self.workout, self.user, self.steps = workout, user, steps
+        for s in steps:
+            for n in s.notes:
+                self._hint(n)
+        self._state = S.idle
+        self._push_snapshot()
+
+    async def prepare(self) -> PrepareReport:
+        """Verbinden (falls nötig), Laufband vorbereiten. Nicht bereit: Meldung, Zustand bleibt idle."""
+        if self.workout is None:
+            raise EngineError("Zuerst Workout und Nutzer laden")
+        if self._state not in (S.idle, S.ready):
+            raise EngineError(f"Vorbereiten im Zustand „{STATE_TEXT[self._state]}“ nicht möglich")
+        if not self.tm.connected:
+            await self.tm.connect()
+        rep = await self.tm.prepare()
+        self.prepare_report = rep
+        self._errorlog_at_start = list(rep.errorlog)
+        for m in rep.messages:
+            self._hint(m)
+        if rep.ready and not self.tm.fault:
+            self._set_state(S.ready)
+        else:
+            self._set_state(S.idle)
+            if not rep.messages:
+                self._hint("Laufband nicht startbereit")
+        return rep
+
+    # ------------------------------------------------------------------ Start
+    async def start(self) -> None:
+        if self._state != S.ready:
+            raise EngineError(f"Start nur im Zustand „bereit“ möglich (aktuell: {STATE_TEXT[self._state]})")
+        self._t0 = self._clock()
+        self._started_wall = datetime.now(timezone.utc)
+        self._set_state(S.starting)
+        try:
+            await self.tm.start()
+        except (StartNotAllowed, CommandNotAllowed):
+            self._t0 = None                 # nichts gesendet: zurück auf bereit
+            self._set_state(S.ready)
+            raise
+        except Exception as e:      # noqa: BLE001 - unklar, ob START ankam: STOP und Historie
+            self._alarm("start_failed", f"START fehlgeschlagen: {e}", "critical")
+            await self._end("aborted", f"START fehlgeschlagen: {e}")
+            raise
+        self._loop_task = asyncio.get_running_loop().create_task(self._run_loop())
+
+    async def _wait_belt_running(self, timeout_s: float, state: EngineState) -> bool:
+        """Wartet (Echtzeit), bis das Band läuft. False bei Zeitüberschreitung, Fehler oder Zustandswechsel."""
+        end = time.monotonic() + timeout_s
+        while time.monotonic() < end:
+            if self._state != state:
+                return False
+            t = self.tm.telemetry
+            if t.fault or self.tm.fault:
+                return False
+            if (t.state or "").startswith(P.RUNNING_STATE_PREFIX) and (t.speed_meas_kmh or 0) > P.BELT_THRESHOLD_KMH:
+                return True
+            await asyncio.sleep(0.02)
+        return False
+
+    # ------------------------------------------------------------------ Hauptschleife
+    async def _run_loop(self) -> None:
+        try:
+            if not await self._wait_belt_running(BELT_UP_TIMEOUT_S, S.starting):
+                if self._state == S.starting:
+                    await self._end("aborted", "Band lief nach START nicht an")
+                return
+            self._last_acct = self._clock()
+            self._last_sent_speed = None
+            self._last_sent_incline = None
+            self._set_state(S.running)
+            self._last_acct = self._clock()
+            self._begin_step(0)
+            self._event("Training gestartet")
+            while self._state not in ENDED:
+                await asyncio.sleep(self._real(self.tick_s))
+                await self._tick()
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:      # noqa: BLE001
+            log.exception("Fehler in der Engine-Schleife")
+            self._alarm("internal_error", f"Interner Fehler: {type(e).__name__}: {e}", "critical")
+            await self._end("aborted", f"Interner Fehler: {type(e).__name__}: {e}")
+
+    def _event(self, message: str) -> None:
+        self.recorder.event("info", message, self._elapsed)
+
+    def _account(self) -> None:
+        """Rechnet die seit dem letzten Aufruf vergangene Zeit dem Training zu - nur im Zustand running."""
+        now = self._clock()
+        if self._state == S.running and self._last_acct is not None:
+            dt = (now - self._last_acct) * self.time_scale
+            if dt > 0:
+                speed = self.tm.telemetry.speed_meas_kmh or 0.0
+                self._elapsed += dt
+                self._step_elapsed += dt
+                self._dist_integral += speed / 3.6 * dt
+                self.recorder.accumulate(dt, speed)
+            self._update_distance()
+        self._last_acct = now
+
+    def _update_distance(self) -> None:
+        """Distanz = Integral des Ist-Tempos, bei jedem neuen Gerätewert auf dessen Zuwachs korrigiert."""
+        d = self.tm.telemetry.distance_m
+        if d is not None:
+            if self._dev_prev is None or d < self._dev_prev:    # Neubeginn (START setzt das Gerät zurück)
+                self._dev_prev = d
+            elif d > self._dev_prev:
+                self._dist_base += d - self._dev_prev
+                self._dist_integral = 0.0
+                self._dev_prev = d
+        self._distance = max(self._distance, self._dist_base + self._dist_integral)
+
+    # ------------------------------------------------------------------ Schritte
+    def _step(self) -> ResolvedStep:
+        return self.steps[self._step_idx]
+
+    def _begin_step(self, idx: int, carry_s: float = 0.0) -> None:
+        self._step_idx = idx
+        self._gen += 1
+        self._step_elapsed = carry_s
+        self._step_dist0 = self._distance
+        self._msg_seen = set()
+        self._off_speed = self._off_incline = 0.0
+        self._hold_base = self._last_sent_speed      # hold: aktuelles Tempo beibehalten
+        self._speed_sent_for_step = self._incline_sent_for_step = False
+        s = self.steps[idx]
+        self.recorder.begin_lap(s.index, s.label, self._elapsed, self._distance)
+        self._event(f"Schritt {idx + 1}/{len(self.steps)}: {s.label or '-'}")
+        self._push_snapshot()
+
+    def _close_lap(self, result: str) -> None:
+        self.recorder.end_lap(result, self._elapsed, self._distance)
+
+    def _advance(self, result: str, carry_s: float = 0.0) -> None:
+        self._close_lap(result)
+        self._begin_step(self._step_idx + 1, carry_s)
+
+    def _progress(self, step: ResolvedStep) -> float:
+        if step.duration_s is not None:
+            return min(1.0, self._step_elapsed / step.duration_s)
+        return min(1.0, max(0.0, self._distance - self._step_dist0) / step.distance_m)
+
+    def _speed_base(self, step: ResolvedStep) -> float | None:
+        if step.speed_start_kmh is None:
+            return self._hold_base
+        p = self._progress(step)
+        return step.speed_start_kmh + (step.speed_end_kmh - step.speed_start_kmh) * p
+
+    def _incline_base(self, step: ResolvedStep) -> float:
+        return step.incline_start_pct + (step.incline_end_pct - step.incline_start_pct) * self._progress(step)
+
+    def _step_done(self, step: ResolvedStep) -> bool:
+        if step.duration_s is not None:
+            return self._step_elapsed >= step.duration_s
+        return self._distance - self._step_dist0 >= step.distance_m
+
+    # ------------------------------------------------------------------ Tick
+    async def _tick(self) -> None:
+        self._account()
+        self._sample()
+        now = time.monotonic()
+        if now - self._last_push >= SNAPSHOT_PUSH_S:
+            self._push_snapshot()
+        if self._state != S.running:
+            return
+        step = self._step()
+        for i, m in enumerate(step.messages):
+            if i not in self._msg_seen and self._step_elapsed >= m.offset_s:
+                self._msg_seen.add(i)
+                self._event(f"Meldung: {m.text}")
+        for _ in range(len(self.steps) + 1):
+            step = self._step()
+            if not self._step_done(step):
+                break
+            carry = max(0.0, self._step_elapsed - step.duration_s) if step.duration_s is not None else 0.0
+            if self._step_idx + 1 >= len(self.steps):
+                self._close_lap("fertig")
+                await self._end("finished", "Workout abgeschlossen")
+                return
+            self._advance("fertig", carry)
+        await self._apply_targets()
+
+    def _sample(self) -> None:
+        if self._t0 is None or self._state in (S.idle, S.ready):
+            return
+        t = self.tm.telemetry
+        self.recorder.maybe_sample(
+            self._engine_t(), elapsed_s=round(self._elapsed, 1), state=self._state.value,
+            step_index=self._step_idx + 1 if self._state in ACTIVE else None,
+            speed_set_kmh=t.speed_set_kmh, speed_meas_kmh=t.speed_meas_kmh,
+            incline_set_pct=t.incline_set_pct, incline_meas_pct=t.incline_meas_pct,
+            distance_m=round(self._distance, 1), hr_bpm=None, connected=self.tm.connected)
+
+    # ------------------------------------------------------------------ Sollwerte senden (nur über das Laufband)
+    def _effective_speed(self, v: float) -> tuple[float, float]:
+        """(zu sendender Wert, vom Guard begrenzter Wert). Unter dem Mindesttempo: Mindesttempo."""
+        try:
+            return v, self.guard.check_speed(v).value
+        except LimitViolation:
+            m = self.guard.limits.min_speed_kmh
+            return m, m
+
+    def _belt_running_now(self) -> bool:
+        t = self.tm.telemetry
+        return bool((t.state or "").startswith(P.RUNNING_STATE_PREFIX)
+                    and (t.speed_meas_kmh or 0) > P.BELT_THRESHOLD_KMH)
+
+    async def _apply_targets(self) -> None:
+        async with self._cmd_lock:
+            if self._state != S.running:
+                return
+            gen = self._gen
+            step = self._step()
+            try:
+                await self._apply_speed(step)
+                if gen == self._gen and self._state == S.running:
+                    await self._apply_incline(self._step())
+                self._cmd_failures = 0
+            except NotConnected:
+                self._on_not_connected()
+            except (InclineNotAllowed, TimeoutError) as e:
+                log.info("Sollwert vorerst nicht gesendet (%s): nächster Versuch im nächsten Tick", e)
+            except CommandRejected as e:
+                self._cmd_failures += 1
+                self._alarm("command_rejected", f"Laufband lehnt Befehl ab: {e}")
+                if self._cmd_failures >= MAX_CMD_FAILURES:
+                    await self._end("aborted", f"Laufband lehnt Befehle wiederholt ab: {e}")
+            except CommandNotAllowed as e:
+                self._alarm("command_not_allowed", f"Befehl nicht zulässig: {e}", "critical")
+                await self._end("aborted", f"Befehl nicht zulässig: {e}")
+
+    def _on_not_connected(self) -> None:
+        if self._state == S.running and not self.tm.connected:
+            self._set_state(S.connection_lost)
+            self._alarm("connection_lost", "Verbindung zum Laufband verloren", "critical")
+
+    async def _apply_speed(self, step: ResolvedStep) -> None:
+        base = self._speed_base(step)
+        first = not self._speed_sent_for_step
+        self._speed_sent_for_step = True
+        if base is None:
+            return
+        send_v, eff = self._effective_speed(round(base + self._off_speed, 2))
+        last = self._last_sent_speed
+        ramp = step.speed_start_kmh != step.speed_end_kmh
+        if last is None:
+            send = True
+        elif abs(eff - last) < SPEED_EPS:
+            send = False
+        elif first:
+            send = True
+        elif ramp:
+            due = (self._clock() - self._last_speed_cmd_t) * self.time_scale >= self.ramp_step_s
+            send = due and abs(eff - last) >= self.ramp_min_delta_kmh - 1e-9
+        else:
+            send = False
+        if send:
+            g = await self.tm.set_speed(send_v)
+            self._last_sent_speed = g.value
+            self._last_speed_cmd_t = self._clock()
+
+    async def _apply_incline(self, step: ResolvedStep) -> None:
+        first = not self._incline_sent_for_step
+        if not self._belt_running_now():
+            return                          # Steigung erst, wenn das Band läuft; nächster Tick versucht neu
+        self._incline_sent_for_step = True
+        v = round(self._incline_base(step) + self._off_incline, 1)
+        try:
+            eff = self.guard.check_incline(v, True).value
+        except (LimitViolation, InclineNotAllowed):
+            return
+        last = self._last_sent_incline
+        ramp = step.incline_start_pct != step.incline_end_pct
+        if last is None:
+            send = True
+        elif abs(eff - last) < INCLINE_EPS:
+            send = False
+        elif first:
+            send = True
+        elif ramp:
+            due = (self._clock() - self._last_incline_cmd_t) * self.time_scale >= self.ramp_step_s
+            send = due and abs(eff - last) >= INCLINE_RAMP_MIN_DELTA - 1e-9
+        else:
+            send = False
+        if send:
+            g = await self.tm.set_incline(v)
+            self._last_sent_incline = g.value
+            self._last_incline_cmd_t = self._clock()
+
+    # ------------------------------------------------------------------ Bedienung
+    def _require_state(self, what: str, *allowed: EngineState) -> None:
+        if self._state not in allowed:
+            raise EngineError(f"{what} im Zustand „{STATE_TEXT[self._state]}“ nicht möglich")
+
+    def _begin_op(self) -> None:
+        if self._op_lock.locked():
+            raise EngineError("Eine andere Bedienung läuft gerade - bitte kurz warten")
+
+    async def pause(self) -> None:
+        """Pause = STOP (FTMS 08 01): nur dieser Befehl ist belegt (kein FTMS-Pause 08 02)."""
+        self._require_state("Pause", S.running)
+        self._begin_op()
+        async with self._op_lock:
+            self._set_state(S.pausing)
+            self._event("Pause (STOP)")
+            try:
+                ok = await self.tm.stop()
+            except Exception as e:      # noqa: BLE001
+                log.error("STOP bei Pause fehlgeschlagen: %s", e)
+                ok = False
+            if self._state != S.pausing:
+                return                  # ein Ereignis (Verbindungsverlust, Fehler, STOP) hat übernommen
+            if not ok:
+                self._alarm("stop_unconfirmed", "STOP bei Pause nicht bestätigt - Band physisch prüfen, "
+                            "Not-Stopp-Schlüssel!", "critical")
+                await self._end("aborted", "STOP bei Pause nicht bestätigt")
+                raise EngineError("STOP nicht bestätigt - Training abgebrochen. Band physisch prüfen!")
+            self._set_state(S.paused)
+
+    async def _wait_belt_stopped(self) -> bool:
+        t0 = self._clock()
+        while (self._clock() - t0) * self.time_scale < BELT_STOP_TIMEOUT_S:
+            if self._state != S.resuming:
+                return False
+            t = self.tm.telemetry
+            if t.state in P.SAFE_START_STATES and (t.speed_meas_kmh or 0) <= P.BELT_THRESHOLD_KMH:
+                return True
+            await asyncio.sleep(self._real(0.5))
+        return False
+
+    async def resume(self) -> None:
+        """Fortsetzen: warten, bis das Band steht (QSWaitForStart*), dann START und Sollwerte neu setzen."""
+        self._require_state("Fortsetzen", S.paused)
+        self._begin_op()
+        async with self._op_lock:
+            if self.tm.fault:
+                raise EngineError("Hardwarefehler gemeldet - Fortsetzen nicht möglich")
+            self._set_state(S.resuming)
+            try:
+                if not await self._wait_belt_stopped():
+                    if self._state == S.resuming:
+                        self._set_state(S.paused)
+                        raise EngineError("Das Band steht nicht (nicht in QSWaitForStart*) - "
+                                          "Fortsetzen nicht möglich; Band physisch prüfen")
+                    return
+                if self._state != S.resuming:
+                    return
+                await self.tm.start()
+            except EngineError:
+                raise
+            except (StartNotAllowed, CommandNotAllowed, CommandRejected, NotConnected, TimeoutError) as e:
+                if self._state == S.resuming:
+                    self._set_state(S.paused)
+                raise EngineError(f"Fortsetzen nicht möglich: {e}") from e
+            if self._state != S.resuming:
+                return                  # Ereignis während START: dessen Reaktion (STOP/Abbruch) gilt
+            if not await self._wait_belt_running(BELT_UP_TIMEOUT_S, S.resuming):
+                if self._state == S.resuming:
+                    await self._safe_stop()
+                    self._set_state(S.paused)
+                    raise EngineError("Das Band lief nicht an - gestoppt, weiter pausiert")
+                return
+            self._last_sent_speed = None
+            self._last_sent_incline = None
+            self._dev_prev = None
+            self._speed_sent_for_step = self._incline_sent_for_step = False
+            self._last_acct = self._clock()
+            self._set_state(S.running)
+            self._last_acct = self._clock()
+            self._event("Fortgesetzt (START)")
+        await self._apply_targets()
+
+    async def _safe_stop(self) -> bool:
+        try:
+            return await self.tm.stop()
+        except Exception as e:      # noqa: BLE001
+            log.error("STOP fehlgeschlagen: %s: %s", type(e).__name__, e)
+            return False
+
+    async def skip(self) -> None:
+        self._require_state("Überspringen", S.running, S.paused)
+        self._begin_op()
+        async with self._op_lock:
+            self._account()
+            if self._step_idx + 1 >= len(self.steps):
+                self._close_lap("übersprungen")
+                await self._end("finished", "Workout beendet (letzter Schritt übersprungen)")
+            else:
+                self._advance("übersprungen")
+
+    async def adjust_speed(self, delta_kmh: float) -> float:
+        """Manueller Tempo-Versatz für den aktuellen Schritt. Liefert den neuen Versatz (km/h)."""
+        self._require_state("Tempo ändern", S.running)
+        async with self._cmd_lock:
+            if self._state != S.running:
+                raise EngineError("Tempo ändern nur bei laufendem Training möglich")
+            base = self._speed_base(self._step())
+            if base is None:
+                raise EngineError("Aktuelles Soll-Tempo unbekannt - Tempo kann nicht verstellt werden")
+            try:
+                g = await self.tm.set_speed(round(base + self._off_speed + float(delta_kmh), 2))
+            except (LimitViolation, CommandNotAllowed, CommandRejected, NotConnected, TimeoutError) as e:
+                if isinstance(e, NotConnected):
+                    self._on_not_connected()
+                raise EngineError(f"Tempo nicht geändert: {e}") from e
+            self._off_speed = round(g.value - base, 2)
+            self._last_sent_speed = g.value
+            self._last_speed_cmd_t = self._clock()
+            self._speed_sent_for_step = True
+            self._event(f"Tempo manuell {de(g.value, 2)} km/h (Versatz {de(self._off_speed, 2)})")
+            if g.clamped:
+                self._hint(g.reason or "Tempo begrenzt")
+            return self._off_speed
+
+    async def adjust_incline(self, delta_pct: float) -> float:
+        """Manueller Steigungs-Versatz für den aktuellen Schritt. Liefert den neuen Versatz (%)."""
+        self._require_state("Steigung ändern", S.running)
+        async with self._cmd_lock:
+            if self._state != S.running:
+                raise EngineError("Steigung ändern nur bei laufendem Training möglich")
+            base = self._incline_base(self._step())
+            try:
+                g = await self.tm.set_incline(round(base + self._off_incline + float(delta_pct), 1))
+            except (LimitViolation, InclineNotAllowed, CommandNotAllowed, CommandRejected, NotConnected,
+                    TimeoutError) as e:
+                if isinstance(e, NotConnected):
+                    self._on_not_connected()
+                raise EngineError(f"Steigung nicht geändert: {e}") from e
+            self._off_incline = round(g.value - base, 1)
+            self._last_sent_incline = g.value
+            self._last_incline_cmd_t = self._clock()
+            self._incline_sent_for_step = True
+            self._event(f"Steigung manuell {de(g.value)} % (Versatz {de(self._off_incline)})")
+            if g.clamped:
+                self._hint(g.reason or "Steigung begrenzt")
+            return self._off_incline
+
+    async def stop(self) -> bool:
+        """Nutzer-STOP, jederzeit. Aktives Training: Ende als „abgebrochen“. Liefert, ob STOP bestätigt wurde."""
+        if self._state in ACTIVE:
+            return await self._end("aborted", "vom Nutzer beendet")
+        if self._state == S.finishing and self._end_task is not None:
+            return await asyncio.shield(self._end_task)
+        if self._state in (S.idle, S.ready):
+            return await self._safe_stop()      # nichts läuft: ein zusätzlicher STOP schadet nie
+        return bool(self._stop_confirmed)
+
+    # ------------------------------------------------------------------ Ereignisse des Laufbands
+    def _on_tm_event(self, ev: TreadmillEvent) -> None:
+        k, st = ev.kind, self._state
+        active = st in ACTIVE
+        if k == "limited":
+            self._hint(ev.message)
+        elif k == "fault":
+            self._alarm("fault", f"Hardwarefehler: {ev.message}", "critical")
+            if active:
+                self._spawn(self._end("aborted", "Hardwarefehler gemeldet"))
+        elif k == "safety_key":
+            self._alarm("safety_key", "Sicherheitsschlüssel gezogen", "critical")
+            if active:
+                self._spawn(self._end("aborted", "Sicherheitsschlüssel gezogen"))
+        elif k == "connection_lost":
+            if st == S.starting:
+                self._alarm("connection_lost", ev.message, "critical")
+                self._spawn(self._end("aborted", "Verbindung beim Start verloren"))
+            elif st in (S.running, S.pausing, S.resuming, S.paused):
+                self._set_state(S.connection_lost)
+                self._alarm("connection_lost", ev.message, "critical")
+            else:
+                self._alarm("connection_lost", ev.message, "critical")
+        elif k == "reconnected":
+            self._clear_alarm("connection_lost", "reconnect_failed")
+            if st == S.connection_lost:
+                self._set_state(S.paused)
+                self._hint("Verbindung wiederhergestellt. Das Band wurde gestoppt; Fortsetzen mit „p“ (Pause/Fortsetzen).")
+        elif k == "reconnect_failed":
+            self._alarm("reconnect_failed", ev.message, "critical")
+        elif k == "auto_stop":
+            self._alarm("auto_stop", ev.message, "info")
+        elif k == "stop_failed":
+            self._alarm("stop_failed", ev.message, "critical")
+        elif k == "status_stale":
+            self._alarm("status_stale", ev.message, "critical")
+            if st in (S.running, S.resuming):
+                self._spawn(self._watchdog_stop())
+        elif k == "status_ok":
+            self._clear_alarm("status_stale")
+
+    async def _watchdog_stop(self) -> None:
+        """Veralteter Status: Zeit anhalten, STOP versuchen (FTMS arbeitet unabhängig vom Textkanal), pausieren."""
+        if self._state not in (S.running, S.resuming):
+            return
+        self._set_state(S.pausing)
+        self._event("Watchdog: Status veraltet - STOP")
+        ok = await self._safe_stop()
+        if not ok:
+            self._alarm("stop_unconfirmed", "STOP nach veraltetem Status nicht bestätigt - Band physisch prüfen, "
+                        "Not-Stopp-Schlüssel!", "critical")
+        if self._state == S.pausing:
+            self._set_state(S.paused)
+
+    # ------------------------------------------------------------------ Ende
+    async def _end(self, outcome: str, reason: str) -> bool:
+        """Beendet das Training (nur einmal): STOP, Fehlerspeicher lesen, Historie speichern."""
+        if self._end_task is None:
+            self._end_task = asyncio.get_running_loop().create_task(self._do_end(outcome, reason))
+        return await asyncio.shield(self._end_task)
+
+    async def _do_end(self, outcome: str, reason: str) -> bool:
+        self._account()
+        self._outcome, self._reason = outcome, reason
+        self._set_state(S.finishing)
+        self._event(f"Ende: {reason}")
+        ok = False
+        try:
+            if self.recorder.open_lap is not None:
+                self._close_lap("fertig" if outcome == "finished" else "abgebrochen")
+            ok = await self._safe_stop()
+            self._stop_confirmed = ok
+            if not ok:
+                self._alarm("stop_unconfirmed",
+                            "STOP nicht bestätigt - Band physisch prüfen, Not-Stopp-Schlüssel!", "critical")
+            await self._read_new_errors()
+            self._ended_wall = datetime.now(timezone.utc)
+            self._update_distance()
+            self._final_sample()
+            await self._save_history()
+        except Exception:       # noqa: BLE001 - das Ende muss immer einen Endzustand erreichen
+            log.exception("Fehler beim Beenden des Trainings")
+        finally:
+            if self._stop_confirmed is None:
+                self._stop_confirmed = False
+            self._set_state(S.finished if outcome == "finished" else S.aborted)
+        return ok
+
+    async def _read_new_errors(self) -> None:
+        tm = self.tm
+        age = tm.status_age_s
+        if not tm.connected or (age is not None and age > tm.status_stale_after_s):
+            return                          # Textkanal nicht verfügbar bzw. hängt: nicht warten
+        try:
+            current = await asyncio.wait_for(tm.read_errorlog(), 8.0)
+            self._errorlog_new = tm.new_errorlog_entries(current)
+        except Exception as e:      # noqa: BLE001
+            log.warning("Fehlerspeicher am Ende nicht lesbar: %s", e)
+            return
+        if self._errorlog_new:
+            self._alarm("errorlog_new", f"{len(self._errorlog_new)} neue(r) Eintrag/Einträge im "
+                        "Fehlerspeicher des Laufbands", "warning")
+
+    def _final_sample(self) -> None:
+        t = self.tm.telemetry
+        self.recorder.add_sample(
+            elapsed_s=round(self._elapsed, 1), state=self._state.value, step_index=self._step_idx + 1,
+            speed_set_kmh=t.speed_set_kmh, speed_meas_kmh=t.speed_meas_kmh, incline_set_pct=t.incline_set_pct,
+            incline_meas_pct=t.incline_meas_pct, distance_m=round(self._distance, 1), hr_bpm=None,
+            connected=self.tm.connected)
+
+    def build_summary(self) -> dict:
+        lim = self.guard.limits
+        wall = self._engine_t() if self._ended_wall is None else \
+            (self._ended_wall - self._started_wall).total_seconds() * self.time_scale
+        rep = self.prepare_report
+        return {
+            "format": "myrun_training.run", "version": 1,
+            "workout": self.workout.to_dict() if self.workout else None,
+            "user_id": self.user.id if self.user else None,
+            "steps": [asdict(s) for s in self.steps],
+            "start": self._started_wall.isoformat(timespec="seconds") if self._started_wall else None,
+            "end": self._ended_wall.isoformat(timespec="seconds") if self._ended_wall else None,
+            "outcome": self._outcome, "reason": self._reason, "stop_confirmed": self._stop_confirmed,
+            "totals": {"elapsed_s": round(self._elapsed, 1), "total_s": round(wall, 1),
+                       "paused_s": round(max(0.0, wall - self._elapsed), 1),
+                       "distance_m": round(self._distance, 1),
+                       "avg_speed_kmh": round(self._distance / self._elapsed * 3.6, 2) if self._elapsed > 0 else None},
+            "laps": [lap.to_dict() for lap in self.recorder.laps],
+            "events": list(self.recorder.events), "alarms": list(self.alarms),
+            "errorlog_at_start": [list(e) for e in self._errorlog_at_start],
+            "errorlog_new": [list(e) for e in self._errorlog_new],
+            "firmware": rep.firmware if rep else None,
+            "software_version": self.software_version, "time_scale": self.time_scale,
+            "phase0_lock": lim.phase0_locked,
+            "limits": {"max_speed_kmh": lim.max_speed_kmh, "min_speed_kmh": lim.min_speed_kmh,
+                       "max_incline_pct": lim.max_incline_pct, "min_incline_pct": lim.min_incline_pct,
+                       "speed_limit_source": lim.speed_limit_source},
+            "hints": list(self.hints),
+        }
+
+    async def _save_history(self) -> None:
+        if self.history is None or self.user is None or self.workout is None or self._started_wall is None:
+            return
+        try:
+            summary = self.build_summary()
+            self.run_id = await asyncio.to_thread(
+                self.history.save, self.user.id, self.workout.id, self._started_wall, summary,
+                list(self.recorder.samples))
+            self._event(f"Historie gespeichert: {self.run_id}")
+        except Exception as e:      # noqa: BLE001
+            log.exception("Historie konnte nicht gespeichert werden")
+            self._alarm("history_failed", f"Historie konnte nicht gespeichert werden: {e}", "warning")
+
+    async def close(self) -> None:
+        """Aufräumen: ein noch aktives Training wird mit STOP abgebrochen."""
+        if self._state in ACTIVE:
+            await self._end("aborted", "Engine beendet")
+        elif self._end_task is not None:
+            try:
+                await asyncio.shield(self._end_task)
+            except Exception:       # noqa: BLE001
+                pass
+        for t in [self._loop_task, *self._bg]:
+            if t is not None and t is not asyncio.current_task() and not t.done():
+                t.cancel()
+        for t in [self._loop_task, *self._bg]:
+            if t is not None and t is not asyncio.current_task():
+                try:
+                    await t
+                except (asyncio.CancelledError, Exception):     # noqa: BLE001
+                    pass
+        self._loop_task = None
+        self.tm.remove_listener(self._on_tm_event)
+
+    # ------------------------------------------------------------------ Schnappschuss
+    def _push_snapshot(self) -> None:
+        if not self._subscribers:
+            return
+        self._last_push = time.monotonic()
+        snap = self.snapshot()
+        for q in list(self._subscribers):
+            if q.full():
+                try:
+                    q.get_nowait()
+                except asyncio.QueueEmpty:
+                    pass
+            q.put_nowait(snap)
+
+    def subscribe(self) -> asyncio.Queue:
+        """Queue mit Schnappschüssen (ca. 1/s und bei Zustandswechsel; bei Überlauf fallen alte weg)."""
+        q: asyncio.Queue = asyncio.Queue(maxsize=50)
+        self._subscribers.append(q)
+        q.put_nowait(self.snapshot())
+        return q
+
+    def unsubscribe(self, q: asyncio.Queue) -> None:
+        if q in self._subscribers:
+            self._subscribers.remove(q)
+
+    @staticmethod
+    def _speed_info(v: float | None) -> dict:
+        if v is None or v <= 0:
+            return {"kmh": v, "pace": None}
+        return {"kmh": round(v, 2), "pace": format_pace(speed_to_pace(v))}
+
+    def _step_brief(self, s: ResolvedStep) -> dict:
+        return {"index": s.index, "label": s.label, "duration_s": s.duration_s, "distance_m": s.distance_m,
+                "speed_start_kmh": s.speed_start_kmh, "speed_end_kmh": s.speed_end_kmh,
+                "incline_start_pct": s.incline_start_pct, "incline_end_pct": s.incline_end_pct}
+
+    def snapshot(self) -> dict:
+        """JSON-fähiger Zustand für UI/WebSocket."""
+        cur = nxt = None
+        remaining = None
+        if self.steps and self._state in ACTIVE:
+            s = self._step()
+            p = self._progress(s)
+            base = self._speed_base(s)
+            tgt = None if base is None else round(base + self._off_speed, 2)
+            inc = round(self._incline_base(s) + self._off_incline, 1)
+            cur = {**self._step_brief(s), "target_speed": self._speed_info(tgt), "target_incline_pct": inc,
+                   "progress": round(p, 3),
+                   "remaining_s": (max(0.0, s.duration_s - self._step_elapsed) if s.duration_s is not None else None),
+                   "remaining_m": (max(0.0, s.distance_m - (self._distance - self._step_dist0))
+                                   if s.distance_m is not None else None),
+                   "messages": [{"offset_s": m.offset_s, "text": m.text, "reached": i in self._msg_seen}
+                                for i, m in enumerate(s.messages)]}
+            if self._step_idx + 1 < len(self.steps):
+                nxt = self._step_brief(self.steps[self._step_idx + 1])
+            remaining = (s.duration_s - self._step_elapsed if s.duration_s is not None
+                         else s.est_duration_s * (1.0 - p))
+            remaining = max(0.0, remaining) + sum(x.est_duration_s for x in self.steps[self._step_idx + 1:])
+        return {
+            "state": self._state.value, "state_text": STATE_TEXT[self._state],
+            "user": {"id": self.user.id, "name": self.user.name} if self.user else None,
+            "workout": {"id": self.workout.id, "name": self.workout.name} if self.workout else None,
+            "step_index": (self._step_idx + 1) if (self.steps and self._state in ACTIVE) else 0,
+            "step_count": len(self.steps),
+            "current_step": cur, "next_step": nxt,
+            "elapsed_s": round(self._elapsed, 1),
+            "remaining_est_s": None if remaining is None else round(remaining, 1),
+            "distance_m": round(self._distance, 1),
+            "telemetry": self.tm.telemetry.to_dict(),
+            "hr": None,
+            "alarms": [dict(a) for a in self.alarms],
+            "hints": list(self.hints),
+            "profile": [list(p) for p in profile_points(self.steps)] if self.steps else [],
+            "manual_offsets": {"speed_kmh": self._off_speed, "incline_pct": self._off_incline},
+            "outcome": self._outcome, "reason": self._reason, "run_id": self.run_id,
+        }

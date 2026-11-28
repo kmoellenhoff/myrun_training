@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: EUPL-1.2
-"""Kommandozeile: myrun-training scan | status | console | run (auch mit --sim ohne Laufband).
+"""Kommandozeile: myrun-training scan | status | console | run | train | users | workouts | history
+(auch mit --sim ohne Laufband).
 
 Rückgabewerte:
   0    ok
@@ -29,8 +30,10 @@ from .ble import protocol as P
 from .ble.sim_device import SimulatedMyRunDevice, sim_client_factory
 from .ble.treadmill import MyRunTreadmill, PrepareReport, Telemetry, TreadmillEvent
 from .config import Config, load_config, resolve_paths
+from .engine import EngineError, EngineState, TrainingEngine
 from .errors import (CommandNotAllowed, CommandRejected, ConfigError, InclineNotAllowed, LimitViolation,
                      MyRunError, NotConnected, StartNotAllowed)
+from .history import HistoryStore
 from .safety import SafetyGuard, de
 from .users import (REFERENCE_KEYS, REFERENCE_NAMES, UserProfile, UserStore, format_pace, parse_pace,
                     speed_to_pace)
@@ -651,6 +654,283 @@ def cmd_workouts(args, cfg: Config) -> int:
     return RC_ARGS
 
 
+# --------------------------------------------------------------------------- Training (Engine)
+TRAIN_HELP = """\
+Eingaben (Zeile + Enter):
+  p        Pause (STOP) / Fortsetzen
+  n        nächster Schritt
+  + / -    Tempo +0,1 / -0,1 km/h (nur dieser Schritt)
+  u / d    Steigung +0,5 / -0,5 % (nur dieser Schritt)
+  h        diese Hilfe
+  s        STOP und Training beenden (leere Zeile ebenfalls)"""
+
+ENGINE_ALARM_SKIP = {"fault", "connection_lost", "reconnect_failed", "status_stale", "safety_key",
+                     "auto_stop", "stop_failed"}      # kommen schon als Laufband-Ereignis auf die Konsole
+
+
+def _train_line(snap: dict) -> str:
+    st = snap["state"]
+    cur = snap["current_step"]
+    t = snap["telemetry"]
+    parts = [f"[{fmt_duration(snap['elapsed_s'])}] {snap['state_text']}"]
+    if cur:
+        rest = (f"Rest {fmt_duration(cur['remaining_s'])}" if cur["remaining_s"] is not None
+                else f"Rest {fmt(cur['remaining_m'], 0, 'm')}")
+        ts = cur["target_speed"]
+        soll = fmt(ts["kmh"], 1, "km/h") + (f" ({ts['pace']}/km)" if ts["pace"] else "")
+        parts += [f"Schritt {snap['step_index']}/{snap['step_count']} {cur['label'] or ''}".rstrip(), rest,
+                  f"Soll {soll}", f"Ist {fmt(t['speed_meas_kmh'], 1, 'km/h')}",
+                  f"Steigung {fmt(t['incline_set_pct'], 1, '%')}"]
+    parts.append(f"Distanz {fmt(snap['distance_m'], 0, 'm')}")
+    active = [a["kind"] for a in snap["alarms"] if a["active"]]
+    if active:
+        parts.append("ALARM: " + ", ".join(active))
+    return " | ".join(parts)
+
+
+async def _wait_input(reader: StdinReader | None, s: Session, timeout: float) -> tuple[str, str | None]:
+    """Wartet höchstens `timeout` s auf eine Eingabezeile oder Strg+C. ('line', text) | ('eof', None) |
+    ('int', None) | ('timeout', None)."""
+    intr = asyncio.ensure_future(s.interrupted.wait())
+    waits = {intr}
+    getter = None
+    if reader is not None:
+        getter = asyncio.ensure_future(reader.q.get())
+        waits.add(getter)
+    try:
+        done, _ = await asyncio.wait(waits, timeout=timeout, return_when=asyncio.FIRST_COMPLETED)
+        if intr in done:
+            return "int", None
+        if getter is not None and getter in done:
+            line = getter.result()
+            return ("eof", None) if line is None else ("line", line)
+        return "timeout", None
+    finally:
+        for t in (intr, getter):
+            if t is not None and not t.done():
+                t.cancel()
+
+
+async def _train_command(engine: TrainingEngine, cmd: str) -> None:
+    c = cmd.strip().lower()
+    st = engine.state
+    if c == "p":
+        if st == EngineState.paused:
+            out("Setze fort (START) ...")
+            await engine.resume()
+        else:
+            out("Pause (STOP) ...")
+            await engine.pause()
+    elif c == "n":
+        await engine.skip()
+    elif c in ("+", "-"):
+        off = await engine.adjust_speed(0.1 if c == "+" else -0.1)
+        out(f"Tempo-Versatz {de(off, 2)} km/h (nur dieser Schritt)")
+    elif c in ("u", "d"):
+        off = await engine.adjust_incline(0.5 if c == "u" else -0.5)
+        out(f"Steigungs-Versatz {de(off, 1)} % (nur dieser Schritt)")
+    elif c in ("h", "help", "?"):
+        out(TRAIN_HELP)
+    else:
+        out("Unbekannte Eingabe. 'h' zeigt die Befehle.")
+
+
+async def cmd_train(args, cfg: Config) -> int:
+    paths = resolve_paths(cfg)
+    store, lib = _stores(cfg)
+    try:
+        user = store.get(args.user)
+        lib.ensure_examples(_examples_dir())
+        workout = lib.get(args.workout)
+        steps = resolve(workout, user)
+    except MyRunError as e:
+        out(f"Fehler: {e}")
+        return RC_ARGS
+    s = Session(args, cfg)
+    s.install_sigint()
+    engine = TrainingEngine(s.tm, s.guard, time_scale=s.tm.time_scale,
+                            history=HistoryStore(paths["data"]), software_version=__version__)
+    flags: dict = {"started": False, "user_stop": False}
+    try:
+        engine.load(workout, user)
+        rc = await _train_body(s, engine, args, user, workout, steps, flags)
+    except StartNotAllowed as e:
+        out(f"START nicht erlaubt: {e}")
+        rc = RC_START
+    except (CommandRejected, CommandNotAllowed) as e:
+        out(f"Befehl nicht ausgeführt: {e}")
+        rc = RC_FAULT
+    except (LimitViolation, InclineNotAllowed, EngineError) as e:
+        out(f"Nicht erlaubt: {e}")
+        rc = RC_ARGS
+    except NotConnected as e:
+        out(f"Keine Verbindung: {e}")
+        rc = RC_STOP if flags["started"] else RC_ARGS
+    except BaseException:
+        await _train_cleanup(s, engine)         # Ausnahme/Abbruch: immer STOP, Historie, trennen
+        raise
+    stop_ok = await _train_cleanup(s, engine)
+    if flags["started"]:
+        rc = _train_rc(rc, engine, s, stop_ok, flags)
+        out(f"Ergebnis: {'beendet' if engine.state == EngineState.finished else 'abgebrochen'}"
+            f"{' - ' + engine._reason if engine._reason else ''}")
+        if engine.run_id:
+            out(f"Historie: {engine.run_id}  (myrun-training history show --user {user.id} {engine.run_id})")
+    return rc
+
+
+def _train_rc(rc: int, engine: TrainingEngine, s: Session, stop_ok: bool, flags: dict) -> int:
+    if rc != RC_OK:
+        return rc
+    if engine.state == EngineState.aborted and not flags["user_stop"]:
+        rc = RC_FAULT
+    if s.has_event("reconnect_failed") or not stop_ok:
+        rc = RC_STOP
+    return rc
+
+
+async def _train_cleanup(s: Session, engine: TrainingEngine) -> bool:
+    """Training beenden (STOP, Historie), dann Verbindung trennen. True, wenn kein STOP-Zweifel bleibt."""
+    ok = True
+    try:
+        await engine.close()
+        if engine._stop_confirmed is False:
+            ok = False
+    except Exception as e:      # noqa: BLE001
+        out(f"Fehler beim Beenden: {e}")
+        ok = False
+    return (await s.shutdown()) and ok
+
+
+async def _train_body(s: Session, engine: TrainingEngine, args, user: UserProfile, workout, steps,
+                      flags: dict) -> int:
+    sm = summary(steps)
+    out(f"Workout „{workout.name}“ für {user.name}: {len(steps)} Schritte, ca. {fmt_duration(sm['total_est_duration_s'])} min, "
+        f"{de(sm['total_est_distance_m'] / 1000, 2)} km, höchstes Tempo {fmt(sm['max_speed_kmh'], 1, 'km/h')}, "
+        f"höchste Steigung {fmt(sm['max_incline_pct'], 1, '%')}")
+    out(f"Verbinde mit dem {'simulierten ' if s.sim else ''}Laufband ...")
+    await s.tm.connect()
+    rep = await engine.prepare()
+    print_report(rep, s.tm)
+    out(limits_text(s.guard))
+    if sm["max_speed_kmh"] is not None and sm["max_speed_kmh"] > s.guard.limits.max_speed_kmh + 1e-9:
+        out(f"Hinweis: Das Workout verlangt bis {de(sm['max_speed_kmh'], 1)} km/h; Tempi werden auf "
+            f"{de(s.guard.limits.max_speed_kmh, 1)} km/h begrenzt ({s.guard.limits.speed_limit_source}).")
+    if s.tm.fault:
+        out("Hardwarefehler gemeldet - kein START.")
+        return RC_FAULT
+    if engine.state != EngineState.ready:
+        out("Gerät nicht startbereit - kein START.")
+        return RC_START
+    out(SAFETY_BANNER)
+    if not args.yes:
+        ans = await asyncio.get_running_loop().run_in_executor(
+            None, lambda: input('Zum Starten "ja" eingeben: '))
+        if ans.strip().lower() != "ja":
+            out("Nicht bestätigt - kein START.")
+            return RC_DECLINED
+    interactive = sys.stdin is not None and sys.stdin.isatty()
+    reader: StdinReader | None = StdinReader()
+    reader.start(asyncio.get_running_loop())
+    flags["started"] = True                 # ab hier: im Zweifel STOP
+    try:
+        await engine.start()
+        out("START gesendet - Band läuft mit ca. 1,2 km/h an.")
+        out(TRAIN_HELP)
+        printed_alarms: set[tuple] = set()
+        printed_hints: set[str] = set()
+        while engine.state not in (EngineState.finished, EngineState.aborted):
+            snap = engine.snapshot()
+            for h in snap["hints"]:
+                if h not in printed_hints:
+                    printed_hints.add(h)
+                    out(f"Hinweis: {h}")
+            for a in snap["alarms"]:
+                key = (a["kind"], a["message"])
+                if a["active"] and a["kind"] not in ENGINE_ALARM_SKIP and key not in printed_alarms:
+                    printed_alarms.add(key)
+                    out(f"!!! ALARM {a['kind'].upper()}: {a['message']}")
+            out(_train_line(snap))
+            kind, line = await _wait_input(reader, s, 1.0)
+            if kind == "int":
+                out("Strg+C - STOP.")
+                await engine.stop()
+                return RC_INT
+            if kind == "eof":
+                reader = None
+                if interactive:
+                    out("EOF - STOP.")
+                    await engine.stop()
+                    return RC_INT
+                continue                    # Skript/Pipe: keine weiteren Eingaben, Training läuft weiter
+            if kind == "line":
+                cmd = (line or "").strip().lower()
+                try:
+                    if cmd in ("", "s", "stop"):
+                        flags["user_stop"] = True
+                        out("STOP ...")
+                        await engine.stop()
+                        break
+                    await _train_command(engine, cmd)
+                except (EngineError, MyRunError) as e:
+                    out(f"Nicht ausgeführt: {e}")
+        if engine.state in (EngineState.finished, EngineState.aborted):
+            out(_train_line(engine.snapshot()))
+    finally:
+        if reader is not None:
+            reader.stop()
+    return RC_OK
+
+
+# --------------------------------------------------------------------------- Historie
+def _local(iso: str | None) -> str:
+    if not iso:
+        return "-"
+    try:
+        return datetime.fromisoformat(iso).astimezone().strftime("%d.%m.%Y %H:%M")
+    except ValueError:
+        return iso
+
+
+def cmd_history(args, cfg: Config) -> int:
+    hs = HistoryStore(resolve_paths(cfg)["data"])
+    if args.action == "list":
+        rows = hs.list(args.user)
+        if not rows:
+            out("Keine Trainings in der Historie.")
+        for r in rows:
+            if "error" in r:
+                out(f"{r['run_id']}: FEHLERHAFT - {r['error']}")
+                continue
+            res = "beendet" if r["outcome"] == "finished" else "abgebrochen"
+            reason = f" ({r['reason']})" if r["outcome"] != "finished" and r.get("reason") else ""
+            out(f"{r['run_id']} | {_local(r['start'])} | {r['workout_name']} | {res}{reason} | "
+                f"{fmt_duration(r['elapsed_s'] or 0)} min | {de((r['distance_m'] or 0) / 1000, 2)} km")
+        return RC_OK
+    if args.action == "show":
+        sm = hs.get(args.user, args.run_id)
+        t = sm.get("totals", {})
+        res = "beendet" if sm.get("outcome") == "finished" else "ABGEBROCHEN"
+        out(f"{sm['workout']['name']} ({sm['workout']['id']}) - Nutzer {sm.get('user_id')}")
+        out(f"Start {_local(sm.get('start'))}, Ende {_local(sm.get('end'))} | Ergebnis: {res}"
+            f"{' - ' + sm['reason'] if sm.get('reason') else ''}")
+        out(f"Trainingszeit {fmt_duration(t.get('elapsed_s', 0))} min, Pausen und Anlauf {fmt_duration(t.get('paused_s', 0))} min, "
+            f"Distanz {de(t.get('distance_m', 0) / 1000, 2)} km, Durchschnitt {fmt(t.get('avg_speed_kmh'), 1, 'km/h')}")
+        out(f"STOP bestätigt: {'ja' if sm.get('stop_confirmed') else 'NEIN' if sm.get('stop_confirmed') is False else '-'} | "
+            f"Phase-0-Sperre: {'aktiv' if sm.get('phase0_lock') else 'aus'} | Software {sm.get('software_version') or '-'} | "
+            f"Firmware {sm.get('firmware') or '-'}")
+        out(f"{'Nr':>3}  {'Label':<14} {'Dauer':>8} {'Distanz m':>10} {'Ø km/h':>7}  Ergebnis")
+        for lap in sm.get("laps", []):
+            out(f"{lap['index']:>3}  {lap['label'][:14]:<14} {fmt_duration(lap['duration_s'] or 0):>8} "
+                f"{fmt(lap['distance_m'], 0):>10} {fmt(lap['avg_speed_kmh'], 1):>7}  {lap['result']}")
+        for a in sm.get("alarms", []):
+            out(f"Alarm {a['kind']} (bei {fmt_duration(a['t'])}): {a['message']}")
+        if sm.get("errorlog_new"):
+            out("Neue Fehlerspeicher-Einträge: " + ", ".join(f"{c} {d}" for c, d in sm["errorlog_new"]))
+        return RC_OK
+    return RC_ARGS
+
+
 # --------------------------------------------------------------------------- main
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
@@ -709,6 +989,17 @@ def build_parser() -> argparse.ArgumentParser:
     we.add_argument("id")
     we.add_argument("--user", help="Nutzer-ID (nötig bei absoluten Tempi/Distanzsegmenten)")
     we.add_argument("-o", "--output", help="Zieldatei (sonst Standardausgabe)")
+    tr = sub.add_parser("train", help="Workout für einen Nutzer ausführen (TrainingEngine, Historie)")
+    tr.add_argument("--user", required=True, help="Nutzer-ID")
+    tr.add_argument("--workout", required=True, help="Workout-ID aus der Bibliothek")
+    tr.add_argument("--yes", action="store_true", help="Bestätigungsabfrage überspringen (nur für Tests/Skripte)")
+    hi = sub.add_parser("history", help="Historie (list, show)")
+    hsub = hi.add_subparsers(dest="action", required=True)
+    hl = hsub.add_parser("list", help="Trainings eines Nutzers auflisten (neueste zuerst)")
+    hl.add_argument("--user", required=True, help="Nutzer-ID")
+    hs_ = hsub.add_parser("show", help="ein Training im Detail anzeigen")
+    hs_.add_argument("--user", required=True, help="Nutzer-ID")
+    hs_.add_argument("run_id")
     return ap
 
 
@@ -722,13 +1013,14 @@ def main(argv: list[str] | None = None) -> int:
     except ConfigError as e:
         out(f"Konfigurationsfehler: {e}")
         return RC_ARGS
-    if args.command in ("users", "workouts"):
+    if args.command in ("users", "workouts", "history"):
         try:
-            return {"users": cmd_users, "workouts": cmd_workouts}[args.command](args, cfg)
+            return {"users": cmd_users, "workouts": cmd_workouts, "history": cmd_history}[args.command](args, cfg)
         except MyRunError as e:
             out(f"Fehler: {e}")
             return RC_ARGS
-    handler = {"scan": cmd_scan, "status": cmd_status, "console": cmd_console, "run": cmd_run}[args.command]
+    handler = {"scan": cmd_scan, "status": cmd_status, "console": cmd_console, "run": cmd_run,
+               "train": cmd_train}[args.command]
     try:
         rc = asyncio.run(handler(args, cfg))
     except KeyboardInterrupt:

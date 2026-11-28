@@ -66,6 +66,9 @@ myrun-training scan                         # BLE-Geräte 10 s suchen (Name, Adr
 myrun-training status                       # verbinden, Firmware, Fehlerspeicher, Zustand; kein START
 myrun-training console                      # interaktive Steuerung
 myrun-training run --speed 2.5 --incline 1 --duration 600
+myrun-training train --user anna --workout intervalle-5x3min     # Workout ausführen (Phase 2b)
+myrun-training history list --user anna                          # abgeschlossene/abgebrochene Trainings
+myrun-training history show --user anna 20261128_174255_kurz
 ```
 
 ### `console`
@@ -92,6 +95,47 @@ Sicherheitshinweis, Bestätigung mit `ja` (Überspringen nur für Skripte/Tests:
 Anlauf Tempo und Steigung, danach jede Sekunde eine Zeile mit Zustand, Soll/Ist-Tempo, Steigung und
 Distanz. Nach `--duration` Sekunden oder bei Strg+C: STOP und Trennen. Ohne `--duration` läuft der Befehl
 bis Strg+C. Tempo und Steigung werden vor dem Verbinden geprüft; Unzulässiges wird nicht gesendet.
+
+### `train`
+
+`myrun-training [--sim] train --user ID --workout ID [--yes]` führt ein Workout aus der Bibliothek für einen
+Nutzer aus (Nutzer und Workouts: `users`, `workouts`). Ablauf: Workout für den Nutzer auflösen, verbinden,
+Laufband vorbereiten, Zusammenfassung (Schritte, Dauer, höchstes Tempo; Hinweis, wenn Tempi durch die Grenzen
+oder die Phase-0-Sperre begrenzt werden), Sicherheitshinweis, Bestätigung mit `ja` (`--yes` nur für
+Skripte/Tests), START. Danach jede Sekunde eine Statuszeile: Trainingszeit, Zustand, Schritt n/m mit Label,
+Rest (Zeit bzw. Meter), Soll-Tempo (mit Pace), Ist-Tempo, Steigung, Distanz und aktive Alarme. Hinweise
+(z. B. „Tempo auf Maximum begrenzt“) und Alarme werden zusätzlich als eigene Zeile ausgegeben.
+
+Eingaben (Zeile + Enter):
+
+| Eingabe | Wirkung |
+|---|---|
+| `p` | Pause (= STOP) bzw. Fortsetzen (wartet auf Stillstand, dann START, Sollwerte neu) |
+| `n` | nächster Schritt (im letzten Schritt: Ende) |
+| `+` / `-` | Tempo ±0,1 km/h, nur für den aktuellen Schritt |
+| `u` / `d` | Steigung ±0,5 %, nur für den aktuellen Schritt |
+| `h` | Hilfe |
+| `s`, `stop` oder leere Zeile | **STOP** und Training beenden |
+
+Strg+C und Ausnahmen führen ebenfalls zu STOP. Ende der Eingabe (EOF): an einem Terminal ebenfalls STOP;
+läuft der Befehl ohne Terminal (Skript, Pipe, `< /dev/null`), bedeutet EOF nur „keine weiteren Eingaben“, das
+Training läuft weiter (Strg+C/SIGINT stoppt). Jede Fehler- und Abbruchlage (Hardwarefehler, Sicherheitsschlüssel,
+Verbindungsverlust, veralteter Status, Ausnahme) führt zu STOP und zur gespeicherten Historie. Nach einem
+Verbindungsverlust läuft das Band nie von selbst weiter: Das Training pausiert, Fortsetzen nur mit `p`.
+Zustände und Reaktionen im Detail: [ENGINE.md](ENGINE.md).
+
+Rückgabewerte zusätzlich zur Tabelle unten: 0 auch bei vom Nutzer beendetem Training (`s`); 5 bei einem
+abgebrochenen Training (Fehler, Sicherheitsschlüssel, abgelehnte Befehle); 6, wenn der STOP nicht bestätigt
+wurde oder die Wiederverbindung scheiterte; 130 bei Strg+C bzw. EOF am Terminal.
+
+### `history`
+
+| Aufruf | Wirkung |
+|---|---|
+| `history list --user ID` | Trainings des Nutzers, neueste zuerst (Lauf-ID, Start in Ortszeit, Workout, Ergebnis, Dauer, Distanz) |
+| `history show --user ID LAUF_ID` | Zusammenfassung: Ergebnis und Grund, Trainingszeit, Pausen, Distanz, Runden je Schritt, Alarme, neue Fehlerspeicher-Einträge |
+
+Ablage der Dateien: [ENGINE.md](ENGINE.md), Abschnitt „Historie“.
 
 ### Rückgabewerte
 
