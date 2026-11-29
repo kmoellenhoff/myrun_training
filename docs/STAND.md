@@ -217,3 +217,6 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Garmin-Aktivität angehängt (`garmin.upload_images`, Standard an; ID aus `detailedImportResult.successes[0].internalId`).
   540 Tests grün (der WIP-Commit e87a9db davor hatte 4 rote Garmin-Tests – behoben). Offen mit echtem Konto: ID in der
   Antwort, Anzeige der Fotos.
+- 29.11.2026: 3D-Themen festgelegt ([3D_THEMEN.md](3D_THEMEN.md)): Bar „Zum Laufenden Fass“ an jeder Strecke (auch 400-m-Bahn),
+  Gummiente als Easter Egg, Affenstatue mit fünf Köpfen, keine Voodoo-Hütte; Spielideen H12–H15 vor weiteren Inseln (H16,
+  ganz zuletzt). Nur geplant.

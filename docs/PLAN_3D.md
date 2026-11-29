@@ -88,7 +88,9 @@ einer Runde. Workout-Strecken (`workout_generated`, `loop_adapted`) und `track_4
 Jedes Häppchen arbeitet in **eigenen Dateien**; gemeinsame Dateien (`app.js`, `index.html`, `api.py`) ändert nur das
 dafür benannte Häppchen. Fehlt ein Modul eines anderen Häppchens, mit einem kleinen Platzhalter (Stub) arbeiten.
 
-Ideen für Hommagen, Spielelemente und weitere Inseln: [3D_THEMEN.md](3D_THEMEN.md).
+Ideen für Hommagen, Spielelemente und weitere Inseln: [3D_THEMEN.md](3D_THEMEN.md) – vom Nutzer am 29.11.2026 festgelegt:
+Bar „Zum Laufenden Fass“ an **jeder** Strecke (auch 400-m-Bahn), Gummiente als verstecktes Objekt, Affenstatue mit fünf
+Köpfen, keine Voodoo-Hütte; Häppchen H12–H15 (Spielideen) vor H16 (weitere Inseln, ganz zuletzt).
 
 ## Konzeptbilder (Prototyp, 29.11.2026)
 
@@ -122,7 +124,7 @@ Erkenntnisse aus dem Prototyp (für die Umsetzung verbindlich zu beachten):
 | H3b | Generator „pro Workout“: Länge = geschätzte Workout-Distanz (Zeitschritte über Referenztempo des Nutzers), Höhenprofil = Steigungsprofil × Strecke, `steps` mit Abschnitten je Schritt, Form = prozedurale Insel-/Küstenstrecke (Seed), Zielgerade am Ende | `courses/generate.py`, Tests | H0-Format |
 | H3c | Generator „x-km-Runde angepasst“: Runde fester Länge, Steigungsabschnitte des Workouts entlang der Runde verteilt, `steps` mit Abschnitten je Schritt | `courses/adapt.py`, Tests | H0-Format |
 | H3d | Klaus Island als `course3d`: aus `courses/klaus_island.json` (Teil A) lokale Koordinaten, feste Hügel (`island_fixed`) bzw. `island_follow` | `courses/island3d.py`, Tests | Teil A, H0-Format |
-| H4 | Modelle: CC0-Low-Poly (z. B. Kenney „Nature Kit“, Quaternius) auswählen, Lizenzen prüfen und ablegen, glTF optimieren, Größenbudget (< 3 MB gesamt), Palme, Baum, Fels, Steg, Leuchtturm, Wrack, Truhe (km-Marke), Läuferfigur mit Laufanimation | `3d/assets/*`, `3d/assets.js`, `docs/3D_ASSETS.md` | – |
+| H4 | Modelle: CC0-Low-Poly (z. B. Kenney „Nature Kit“, Quaternius) auswählen, Lizenzen prüfen und ablegen, glTF optimieren, Größenbudget (< 3 MB gesamt), Palme, Baum, Fels, Steg, Leuchtturm, Wrack, Truhe (km-Marke), Läuferfigur mit Laufanimation; Wahrzeichen: Bar „Zum Laufenden Fass“, Gummiente, Affenstatue mit fünf Köpfen (eigene Modelle) | `3d/assets/*`, `3d/assets.js`, `docs/3D_ASSETS.md` | – |
 | H5 | Szenenaufbau: Gelände aus `scenery.land`, Wasser, Weg als Band entlang `path` mit Höhenprofil, Vegetation instanziert (nicht auf dem Weg), Marker, Stadion für `track_400` | `3d/scenery.js`, `3d/terrain.js` | H0-Format; H1/H4 per Stub |
 | H6 | Bewegung: Positionierung intervallgenau bzw. distanzgenau (siehe oben), weiche Interpolation zwischen WebSocket-Werten, Runden, Kamera (Verfolger, Ego), Läuferfigur, Modus `follow_incline` (Höhe live aus Steigung) | `3d/motion.js`, `3d/camera.js`, `3d/avatar.js` | H0-Format; H1/H5 per Stub |
 | H7 | Server: `GET /api/courses3d`, `GET /api/courses3d/{id}`, `GET /api/training/course3d` (Kurs zum geladenen Training, Art wählbar beim Laden), Snapshot-Feld `scene3d`; Auswahl der Streckenart im Training-Dialog (nur Daten, keine 3D) | `web/api.py` (Abschnitt), `web/state.py`, `engine/runner.py` (Snapshot), Tests | H0; H3x per Stub |
