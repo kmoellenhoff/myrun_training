@@ -33,9 +33,9 @@ Training endet ─► Historie speichern (samples.csv, summary.json)
   Abstieg) und beginnt bei `[fit] base_altitude_m` (Standard 100 m, damit sie nie negativ wird). Anstieg/Abstieg
   stehen in ganzen Metern in Runden und Session sowie in `summary.json` (`totals.ascent_m`, `descent_m`), in der
   Historie-Liste und -Ansicht. Beispiel: 1000 m bei 5 % ergeben 50 m Anstieg.
-- **`[fit] sub_sport`** (`"treadmill"` Standard | `"indoor_running"` | `"virtual_activity"`): Ob Garmin Connect bei
-  `treadmill` eine Höhenkurve anzeigt, ist offen. Falls nicht, die Option umstellen und die Anzeige vergleichen
-  (FIT neu erzeugen: `myrun-training fit export`).
+- **`[fit] sub_sport`** (`"treadmill"` Standard | `"indoor_running"` | `"virtual_activity"`): Am 29.11.2026 mit einer
+  echten Aktivität geprüft: Garmin Connect zeigt bei `treadmill` („Laufbandtraining“) die Höhenkurve und Minimum/
+  Maximum (100–192 m) an. Der Standard bleibt daher `treadmill`; die anderen Werte nur bei Bedarf.
 - **Zeitbasis:** Startzeit aus `summary.json`; danach läuft die Zeit mit der Trainingszeit (`elapsed_s`), in
   Pausen mit der Wanduhr (im Simulator-Zeitraffer mal `time_scale`). Zeitstempel sind streng aufsteigend
   (FIT kennt nur Sekunden). In Pausen gibt es keine Records.
@@ -158,6 +158,5 @@ HTTP ≥ 400 eine `GarminConnectConnectionError` mit `.response`; ein Duplikat m
 Die Tests mocken `garminconnect` vollständig. Offen bleiben: tatsächlicher Anmelde- und MFA-Ablauf (Cloudflare,
 Änderungen bei Garmin), Lebensdauer des Tokens, die Annahme des umgeschriebenen FIT durch Garmin Connect (Anzeige
 als Laufband-Lauf, Gerät, Trainingseffekt), das Duplikat-Verhalten (409 oder 202-Antwort) und die Antwortzeit
-auf dem Pi (Upload-Timeout der Bibliothek: 15 s je Anfrage). Ebenfalls offen: ob Garmin Connect für die aus
-Steigung berechnete Höhe (`altitude`, `total_ascent`) bei `sub_sport = treadmill` eine Höhenkurve bzw. Höhenmeter
-anzeigt (sonst `[fit] sub_sport` vergleichen).
+auf dem Pi (Upload-Timeout der Bibliothek: 15 s je Anfrage). Geklärt (29.11.2026): Die aus der Steigung
+berechnete Höhe wird bei `sub_sport = treadmill` als Höhenkurve angezeigt.
