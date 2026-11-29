@@ -224,3 +224,7 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Platzhalter-Insel, Licht), Geräteregeln (PC/Tablet direkt, Smartphone nur quer und nach Aktivierung), Qualitätsstufen,
   `3d/engine.js`, `3d/device.js`, `pages/scene3d.js`. 665 Tests grün. Offen bei Codex: H3c, H9 (H2 optional).
   Als Nächstes möglich ohne Konflikt: H3d (Klaus Island als course3d), H7 (Server-Schnittstellen).
+- 29.11.2026: H3d fertig (Claude): Klaus Island als `course3d` (`courses/island3d.py`; Modi `island_fixed` mit festen Hügeln,
+  72 m Anstieg/Runde, max. 5 %, Gipfel bei km 6,5, und `island_follow`), lokale Meter ↔ GPS, Kulisse mit Palmen, Leuchtturm,
+  Steg, Wrack, Truhen je km, Bar „Zum Laufenden Fass“ nahe Start/Ziel, Affenstatue mit fünf Köpfen, Gummiente bei 3730 m.
+  678 Tests grün. Als Nächstes H7 (Claude).
