@@ -184,3 +184,5 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Bedarf einmal sofort neu gelesen); Plausibilitätsgrenzen in `parse_status`; Ausreißerfilter der Steigung für Höhe/FIT.
   Befund: Die letzten drei Ziffern von `@FWVER#` sind die Prüfsumme – die Firmware heißt `WFW0699_BA30.35`
   (myrun_diagnostics nennt `WFW0699_BA30.35167`). Simulator erzeugt jetzt echte Prüfsummen. 508 Tests grün.
+- 29.11.2026: Plan für eine 3D-Streckenansicht (three.js im Browser, Häppchen H0–H10 mit festen Schnittstellen und
+  getrennten Dateien für paralleles Arbeiten, auch mit Codex): [PLAN_3D.md](PLAN_3D.md). Noch nicht umgesetzt.

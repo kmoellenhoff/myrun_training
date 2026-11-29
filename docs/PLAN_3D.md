@@ -1,0 +1,87 @@
+# Plan: 3D-Streckenansicht (Stand 29.11.2026, noch nicht umgesetzt)
+
+Ziel: Eine eigene Seite „Strecke 3D“ zeigt eine virtuelle Laufstrecke (Insel mit Meer, Palmen, Stegen; 400-m-Bahn;
+aus dem Workout erzeugte Strecken) und bewegt die Kamera mit dem echten Tempo entlang der gelaufenen Distanz.
+Werte des Trainings erscheinen als Einblendung wie bei Zwift. Entscheidungen des Nutzers vom 29.11.2026:
+
+- **Rendern auf dem Endgerät** im Browser (WebGL über **three.js**, MIT, lokal eingebunden, kein Build-Schritt).
+  Kein Rendern/Video auf dem Pi (Pi 5 ohne Hardware-Videoencoder; würde mit der BLE-Steuerung konkurrieren).
+- **Geräte:** PC und Tablet standardmäßig; Smartphone nur im **Querformat** und nur nach **ausdrücklicher
+  Aktivierung**. Automatische Qualitätsstufen. Die normale Live-Seite bleibt unverändert und ist die Hauptbedienung.
+- **Stil:** eigene, von Piraten-/Karibik-Abenteuerspielen **inspirierte** Insel – **kein Nachbau** von Monkey Island
+  (keine Namen, Figuren, Orte, Grafiken, Musik daraus). Eigene Namen, CC0-Modelle.
+- **Streckenarten:** (1) feste Kulisse „Klaus Island“ (10-km-Runde, feste Hügel), (2) dieselbe Runde, deren Weg
+  der **Bandsteigung live folgt**, (3) **pro Workout erzeugte Strecke** mit genau der Länge und dem Steigungsprofil
+  des Workouts, (4) **x-km-Runde**, deren Steigungen vorab an das geplante Workout angepasst werden, (5) **400-m-Bahn**.
+- Sicherheit: Die 3D-Seite ist reine Anzeige. Sie sendet keine Befehle außer dem immer sichtbaren STOP-Knopf
+  (`POST /api/stop`). Ausfall/Ruckeln der 3D-Seite beeinflusst das Training nicht.
+
+## Gemeinsame Schnittstellen (verbindlich für alle Häppchen)
+
+### Kursformat `course3d` (JSON, vom Server geliefert)
+```json
+{
+  "format": "myrun_training.course3d", "version": 1,
+  "id": "klaus_island", "name": "Klaus Island", "kind": "island_fixed",
+  "length_m": 10000.0, "closed": true,
+  "path": [[x_m, y_m], ...],
+  "elevation": {"mode": "static", "profile": [[dist_m, height_m], ...]},
+  "geo": {"origin_lat": 0.0, "origin_lon": 0.0},
+  "scenery": {"theme": "tropical", "seed": 42, "water_level_m": 0.0,
+              "land": [[x_m, y_m], ...], "objects": [{"type": "palm", "x": 0, "y": 0, "rot": 0, "scale": 1}]},
+  "markers": [{"dist_m": 1000, "label": "1 km", "type": "km"}]
+}
+```
+- `kind`: `island_fixed` | `island_follow` | `workout_generated` | `loop_adapted` | `track_400`.
+- `path`: lokale Meterkoordinaten (x Ost, y Nord, Ursprung = Mittelpunkt), Abstand ≤ 5 m, Laufrichtung = Reihenfolge.
+- `elevation.mode`: `static` (Profil gilt fest), `follow_incline` (Höhe aus der Bandsteigung live, Profil leer),
+  `profile` (vorab aus dem Workout berechnet). Höhe in Metern relativ, Interpolation linear über `dist_m`.
+- `scenery.land`: Umriss der Insel (für Gelände), `objects` optional (sonst erzeugt der Client aus `seed`).
+- `geo` optional (Bezug zu realen Koordinaten für FIT-GPS, siehe docs/VIRTUELLER_KURS.md).
+- Validierung: `src/myrun_training/courses/course3d.py` (`validate_course3d(dict)`, deutsche Fehlermeldungen).
+
+### Live-Daten
+Der vorhandene WebSocket-Snapshot reicht weitgehend (`distance_m`, `telemetry`, `current_step`, `next_step`,
+`hr`, `elapsed_s`, …). Ergänzt wird (Häppchen H7): `scene3d: {course_id, altitude_rel_m, course_progress_m}`.
+
+### JavaScript-Module (Dateien unter `src/myrun_training/web/static/3d/`)
+- `engine.js` – `createEngine(canvas, {quality}) → {scene, camera, renderer, onFrame(cb), setQuality(q), dispose()}`
+- `scenery.js` – `buildCourse(engine, course3d, assets) → {curve, heightAt(dist_m), positionAt(dist_m), dispose()}`
+- `motion.js` – `createMotion({engine, course, avatar}) → {update(snapshot), tick(dt_s), setCameraMode(mode)}`
+- `hud.js` – `createHud(container) → {update(snapshot), dispose()}` (reines HTML/CSS-Overlay, kein WebGL)
+- `assets.js` – `loadAssets(quality) → Promise<{palm, tree, rock, pier, lighthouse, chest, runner, …}>`
+- `device.js` – `detectDevice() → {kind: "desktop"|"tablet"|"phone", landscape, webgl2, suggestedQuality}`
+
+Jedes Häppchen arbeitet in **eigenen Dateien**; gemeinsame Dateien (`app.js`, `index.html`, `api.py`) ändert nur das
+dafür benannte Häppchen. Fehlt ein Modul eines anderen Häppchens, mit einem kleinen Platzhalter (Stub) arbeiten.
+
+## Häppchen (unabhängig voneinander umsetzbar, Reihenfolge frei)
+
+| Nr. | Inhalt | Eigene Dateien | Abhängig von |
+|---|---|---|---|
+| H0 | Kursformat-Validator + Beispielkurse als JSON | `courses/course3d.py`, `courses/examples3d/*.json`, `tests/test_course3d.py` | – |
+| H1 | three.js einbinden, Seite „Strecke 3D“ (leere Szene: Himmel, Meer, Boden, FPS), Geräteprüfung/Aktivierung/Querformat-Hinweis, Qualitätsstufen | `vendor/three/*`, `3d/engine.js`, `3d/device.js`, `pages/scene3d.js`, Eintrag in `app.js`/`index.html` | – |
+| H2 | Einblendung (HUD) wie Zwift: Tempo, Pace, Steigung, HF+Zone, Distanz, Zeit, Intervall + Restzeit, nächstes Intervall, Mini-Höhenprofil, Verbindungsstatus, STOP-Knopf; testbar ohne 3D | `3d/hud.js`, `3d/hud.css`, `tests/test_hud_static.py` | – |
+| H3a | Generator 400-m-Bahn (Normmaße: Geraden 84,39 m, Radius 36,5 m, Bahn 1) als `course3d` | `courses/track400.py`, Tests | H0-Format (Dokument genügt) |
+| H3b | Generator „pro Workout“: Länge = geschätzte Workout-Distanz (Zeitschritte über Referenztempo des Nutzers), Höhenprofil = Steigungsprofil × Strecke, Form = prozedurale Insel-/Küstenstrecke (Seed), Umgang mit Abweichung (Strecke verlängern/Runde schließen) | `courses/generate.py`, Tests | H0-Format |
+| H3c | Generator „x-km-Runde angepasst“: Runde fester Länge, Steigungsabschnitte des Workouts entlang der Runde verteilt | `courses/adapt.py`, Tests | H0-Format |
+| H3d | Klaus Island als `course3d`: aus `courses/klaus_island.json` (Teil A) lokale Koordinaten, feste Hügel (`island_fixed`) bzw. `island_follow` | `courses/island3d.py`, Tests | Teil A, H0-Format |
+| H4 | Modelle: CC0-Low-Poly (z. B. Kenney „Nature Kit“, Quaternius) auswählen, Lizenzen prüfen und ablegen, glTF optimieren, Größenbudget (< 3 MB gesamt), Palme, Baum, Fels, Steg, Leuchtturm, Wrack, Truhe (km-Marke), Läuferfigur mit Laufanimation | `3d/assets/*`, `3d/assets.js`, `docs/3D_ASSETS.md` | – |
+| H5 | Szenenaufbau: Gelände aus `scenery.land`, Wasser, Weg als Band entlang `path` mit Höhenprofil, Vegetation instanziert (nicht auf dem Weg), Marker, Stadion für `track_400` | `3d/scenery.js`, `3d/terrain.js` | H0-Format; H1/H4 per Stub |
+| H6 | Bewegung: Position = Distanz (Interpolation zwischen WebSocket-Werten mit Ist-Tempo), Runden, Kamera (Verfolger, Ego), Läuferfigur, Modus `follow_incline` (Höhe live aus Steigung) | `3d/motion.js`, `3d/camera.js`, `3d/avatar.js` | H0-Format; H1/H5 per Stub |
+| H7 | Server: `GET /api/courses3d`, `GET /api/courses3d/{id}`, `GET /api/training/course3d` (Kurs zum geladenen Training, Art wählbar beim Laden), Snapshot-Feld `scene3d`; Auswahl der Streckenart im Training-Dialog (nur Daten, keine 3D) | `web/api.py` (Abschnitt), `web/state.py`, `engine/runner.py` (Snapshot), Tests | H0; H3x per Stub |
+| H8 | Leistung und Geräte: Qualitätsstufen (Schatten, Sichtweite, Dichte der Vegetation, Pixelverhältnis), automatische Absenkung bei < 30 fps, Akkuhinweis; Playwright-Screenshots mit WebGL (Software-Rendering) in `docs/img/` | `3d/quality.js`, Prüfskripte | H1 |
+| H9 | Gestaltung „Insel-Abenteuer“: Farbpalette, Himmel/Sonnenuntergang, Nebel, eigene Ortsnamen (Bucht, Leuchtturmkap, Wrackriff, …), km-Schatztruhen; Leitfaden „inspiriert, kein Nachbau“ | `docs/3D_GESTALTUNG.md`, Paletten-/Namensdatei `3d/theme.js` | – |
+| H10 | FIT-GPS für 3D-Strecken: erzeugte Strecken (H3b/c) über `geo` auf die Meeresfläche von Teil A abbilden, Virtual Run | `fit/export.py` (Abschnitt) | Teil A, H3x |
+
+**Gut parallel (für Codex geeignet):** H0, H2, H3a, H3b, H3c, H4, H9 – je eigene Dateien, keine gemeinsamen
+Änderungen. **Danach:** H1, H5, H6, H7, H8, H3d, H10. Jedes Häppchen: Tests grün, Doku-Abschnitt in
+`docs/3D.md` (Abschnitt je Häppchen), Eintrag in `docs/STAND.md`, Commit.
+
+## Offene Fragen an den Nutzer (vor H3b/H3c)
+- Zeitbasierte Workouts: Streckenlänge wird mit dem Referenztempo geschätzt. Läuft man schneller/langsamer
+  (Versatz, Konsole), endet die Strecke früher/später. Vorschlag: am Ende in eine Zielschleife übergehen bzw. die
+  letzten Meter als Zielgerade verlängern.
+- Höhe im Modus `profile`: Steigungsänderungen des Workouts werden zu Hügeln an der geplanten Stelle; läuft man
+  zeitlich versetzt, passt die Bandsteigung nicht exakt zum sichtbaren Hügel. Vorschlag: Anzeige folgt trotzdem dem
+  Plan (Kulisse), die Einblendung zeigt die echte Steigung.
