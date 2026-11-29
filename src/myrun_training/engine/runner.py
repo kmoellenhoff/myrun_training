@@ -1235,6 +1235,14 @@ class TrainingEngine:
             log.exception("Historie konnte nicht gespeichert werden")
             self._alarm("history_failed", f"Historie konnte nicht gespeichert werden: {e}", "warning")
             return
+        # Übersichts- und Diagrammbild: Fehler vermerkt make_images in summary.json, der Lauf bleibt gespeichert
+        try:
+            await asyncio.to_thread(self.history.make_images, self.user.id, self.run_id, self.user.name,
+                                    self.user.hr_max)
+            self._event("Übersichts- und Diagrammbild erzeugt")
+        except Exception as e:      # noqa: BLE001
+            log.warning("Bilder nicht erzeugt: %s", e)
+            self._hint(f"Übersichtsbild konnte nicht erzeugt werden: {e}")
         # FIT-Datei: Fehler vermerkt export_fit in summary.json; der gespeicherte Lauf bleibt in jedem Fall erhalten
         try:
             await asyncio.to_thread(self.history.export_fit, self.user.id, self.run_id,

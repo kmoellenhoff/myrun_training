@@ -113,7 +113,7 @@ def create_app(config: Config, sim: bool = False, time_scale: float | None = Non
         resp = await call_next(request)
         path = request.url.path
         if path.startswith("/api/") and ("/garmin" in path or path.endswith(("/upload", "/fit"))
-                                         or path.endswith(".fit")):
+                                         or path.endswith((".fit", ".png"))):
             resp.headers["Cache-Control"] = "no-store"
         return resp
 

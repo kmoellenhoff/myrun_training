@@ -218,7 +218,11 @@ async def garmin_put(request: Request, user_id: str):
     u = st.users.get(user_id)
     if user_busy(st, user_id):
         raise err(409, "Das Profil kann während des Trainings nicht geändert werden")
-    g = GarminSettings(u.garmin.upload_enabled, u.garmin.device, u.garmin.serial_number)
+    g = GarminSettings(u.garmin.upload_enabled, u.garmin.device, u.garmin.serial_number, u.garmin.upload_images)
+    if "upload_images" in data:
+        if not isinstance(data["upload_images"], bool):
+            raise err(400, "upload_images: true/false erwartet")
+        g.upload_images = data["upload_images"]
     if "upload_enabled" in data:
         if not isinstance(data["upload_enabled"], bool):
             raise err(400, "upload_enabled: true/false erwartet")
@@ -615,6 +619,52 @@ async def history_upload(request: Request, user_id: str, run_id: str):
     """Upload zu Garmin Connect im Hintergrund starten (wiederholbar); Status steht in der Lauf-Zusammenfassung."""
     st = S(request)
     return {"upload": await asyncio.to_thread(st.garmin.schedule_upload, user_id, run_id)}
+
+
+def run_user(st: AppState, user_id: str) -> tuple[str, int | None]:
+    """Name und Maximalpuls des Profils (ist das Profil gelöscht, gilt die ID als Name)."""
+    if st.users.exists(user_id):
+        u = st.users.get(user_id)
+        return u.name, u.hr_max
+    return user_id, None
+
+
+@router.get("/history/{user_id}/{run_id}/overview")
+async def history_overview(request: Request, user_id: str, run_id: str):
+    """Übersicht des Laufs (Kennwerte, Runden, HF-Zonen, Zeitreihen) als JSON - dieselben Texte wie im Übersichtsbild."""
+    st = S(request)
+    name, hr_max = run_user(st, user_id)
+    return await asyncio.to_thread(st.history.overview, user_id, run_id, name, hr_max)
+
+
+@router.get("/history/{user_id}/{run_id}/overview.png")
+async def history_overview_png(request: Request, user_id: str, run_id: str):
+    path = S(request).history.image_path(user_id, run_id, "overview")
+    return FileResponse(path, media_type="image/png", filename=f"{user_id}_{run_id}_uebersicht.png",
+                        content_disposition_type="inline")
+
+
+@router.get("/history/{user_id}/{run_id}/charts.png")
+async def history_charts_png(request: Request, user_id: str, run_id: str):
+    path = S(request).history.image_path(user_id, run_id, "charts")
+    return FileResponse(path, media_type="image/png", filename=f"{user_id}_{run_id}_diagramme.png",
+                        content_disposition_type="inline")
+
+
+@router.post("/history/{user_id}/{run_id}/images")
+async def history_images_make(request: Request, user_id: str, run_id: str):
+    """Übersichts- und Diagrammbild (neu) erzeugen, z. B. nach einem früheren Fehler oder für ältere Läufe."""
+    st = S(request)
+    name, hr_max = run_user(st, user_id)
+    await asyncio.to_thread(st.history.make_images, user_id, run_id, name, hr_max)
+    return {"images": st.history.get(user_id, run_id).get("images"), "files": st.history.files(user_id, run_id)}
+
+
+@router.post("/history/{user_id}/{run_id}/garmin_images", status_code=202)
+async def history_garmin_images(request: Request, user_id: str, run_id: str):
+    """Bilder (erneut) an die Garmin-Aktivität anhängen (Hintergrund; Status unter upload.images)."""
+    st = S(request)
+    return {"images": await asyncio.to_thread(st.garmin.schedule_images, user_id, run_id)}
 
 
 @router.get("/history/{user_id}/{run_id}")

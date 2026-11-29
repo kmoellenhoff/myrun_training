@@ -12,7 +12,7 @@ requires-python = ">=3.11"
 dependencies = [
     "bleak>=0.22", "defusedxml>=0.7",
     "fastapi>=0.110", "uvicorn[standard]>=0.29", "python-multipart>=0.0.9",
-    "fit-tool>=0.10", "garmin-fit-sdk", "httpx>=0.27",
+    "fit-tool>=0.10", "garmin-fit-sdk", "httpx>=0.27", "Pillow>=10",
 ]
 
 [project.optional-dependencies]
@@ -30,7 +30,7 @@ myrun-training = "myrun_training.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-myrun_training = ["web/static/**/*", "courses/*.json", "examples/workouts/*.json", "examples/workouts/zwo/*.zwo"]
+myrun_training = ["web/static/**/*", "courses/*.json", "fonts/*", "examples/workouts/*.json", "examples/workouts/zwo/*.zwo"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

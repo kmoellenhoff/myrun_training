@@ -2,7 +2,8 @@
 """Historie: abgeschlossene und abgebrochene Trainings auf der Platte.
 
 Ablage: <data_dir>/history/<user_id>/<JJJJMMTT_HHMMSS>_<workout_id>/ mit samples.csv, summary.json,
-activity.fit (FIT-Export) und optional activity_garmin.fit (mit Fit File Faker umgeschrieben). Zeitstempel
+activity.fit (FIT-Export), optional activity_garmin.fit (mit Fit File Faker umgeschrieben) sowie
+overview.png und charts.png (Übersichts- und Diagrammbild). Zeitstempel
 im Verzeichnisnamen: UTC. Geschrieben wird in ein temporäres Verzeichnis, das erst am Ende umbenannt wird
 (atomar: entweder vollständig oder gar nicht). Nachträgliche Änderungen an summary.json (FIT-/Upload-Status)
 laufen über `update_summary` (atomar, mit Sperre)."""
@@ -25,6 +26,7 @@ from .users import SLUG_RE
 RUN_ID_RE = re.compile(r"^\d{8}_\d{6}_[a-z0-9_-]{1,32}(_\d{1,3})?$")
 FIT_NAME = "activity.fit"
 GARMIN_FIT_NAME = "activity_garmin.fit"
+IMAGE_NAMES = {"overview": "overview.png", "charts": "charts.png"}
 
 
 def now_iso() -> str:
@@ -145,7 +147,61 @@ class HistoryStore:
 
     def files(self, user_id: str, run_id: str) -> dict:
         d = self.run_dir(user_id, run_id)
-        return {"fit": (d / FIT_NAME).is_file(), "garmin_fit": (d / GARMIN_FIT_NAME).is_file()}
+        return {"fit": (d / FIT_NAME).is_file(), "garmin_fit": (d / GARMIN_FIT_NAME).is_file(),
+                "overview_png": (d / IMAGE_NAMES["overview"]).is_file(),
+                "charts_png": (d / IMAGE_NAMES["charts"]).is_file()}
+
+    def image_path(self, user_id: str, run_id: str, kind: str) -> Path:
+        """Pfad zu overview.png bzw. charts.png (Datei muss existieren)."""
+        if kind not in IMAGE_NAMES:
+            raise HistoryError(f"Unbekanntes Bild „{kind}“")
+        p = self.run_dir(user_id, run_id) / IMAGE_NAMES[kind]
+        if not p.is_file() or p.is_symlink():
+            raise HistoryError(f"{p.name} für Lauf „{run_id}“ nicht gefunden")
+        return p
+
+    def overview(self, user_id: str, run_id: str, user_name: str, hr_max: int | None = None) -> dict:
+        """Übersicht (Kennwerte, Runden, Zonen, Zeitreihen) aus summary.json und samples.csv."""
+        from .overview import build_overview
+        summary = self.get(user_id, run_id)
+        with open(self.samples_path(user_id, run_id), newline="", encoding="utf-8") as fh:
+            samples = list(csv.DictReader(fh))
+        return build_overview(summary, samples, user_name, hr_max)
+
+    def make_images(self, user_id: str, run_id: str, user_name: str, hr_max: int | None = None) -> dict:
+        """Erzeugt (oder ersetzt) overview.png und charts.png und vermerkt das Ergebnis in summary.json unter `images`
+        ({state: ok|failed, message, t}). Fehler werden nach dem Vermerk weitergereicht; der Lauf bleibt gespeichert."""
+        d = self.run_dir(user_id, run_id)
+        try:
+            from .images import render_charts, render_overview      # verzögert: Pillow nur hier nötig
+            data = self.overview(user_id, run_id, user_name, hr_max)
+            course = track = None
+            if data.get("course"):
+                try:
+                    from .virtual_course import load_course
+                    course = load_course(data["course"]["id"])
+                    track = self.track(user_id, run_id)
+                except Exception:       # noqa: BLE001 - ohne Kurskarte weiter
+                    course = track = None
+            blobs = {"overview": render_overview(data, course, track), "charts": render_charts(data)}
+            for kind, blob in blobs.items():
+                tmp = d / f".{IMAGE_NAMES[kind]}.tmp"
+                tmp.write_bytes(blob)
+                os.replace(tmp, d / IMAGE_NAMES[kind])
+        except Exception as e:      # noqa: BLE001 - jeder Fehler wird im Lauf vermerkt
+            for name in IMAGE_NAMES.values():
+                (d / f".{name}.tmp").unlink(missing_ok=True)
+            msg = str(e) if isinstance(e, MyRunError) else f"{type(e).__name__}: {e}"
+            try:
+                self.update_summary(user_id, run_id, {"images": {"state": "failed", "message": msg, "t": now_iso()}})
+            except HistoryError:
+                pass
+            if isinstance(e, MyRunError):
+                raise
+            raise HistoryError(f"Bilder nicht erzeugt: {msg}") from e
+        info = {"state": "ok", "message": "", "t": now_iso()}
+        self.update_summary(user_id, run_id, {"images": info})
+        return info
 
     def update_summary(self, user_id: str, run_id: str, fields: dict) -> dict:
         """Setzt oberste Schlüssel in summary.json (atomar ersetzt) und liefert die neue Zusammenfassung."""

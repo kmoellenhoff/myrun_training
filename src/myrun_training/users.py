@@ -62,6 +62,7 @@ class GarminSettings:
     upload_enabled: bool = False
     device: str = ""                 # Gerät für Fit File Faker: Produktnummer als Text (z. B. "4315") oder FIT-Name
     serial_number: int | None = None  # leer = stabile Nummer aus der Nutzer-ID
+    upload_images: bool = True       # nach dem Upload Übersichts- und Diagrammbild an die Aktivität hängen
 
 
 @dataclass
@@ -117,6 +118,8 @@ class UserProfile:
         g = self.garmin
         if not isinstance(g.upload_enabled, bool):
             raise UserError("garmin.upload_enabled muss true/false sein")
+        if not isinstance(g.upload_images, bool):
+            raise UserError("garmin.upload_images muss true/false sein")
         if not isinstance(g.device, str) or len(g.device) > 64 or any(ord(c) < 32 for c in g.device):
             raise UserError("garmin.device: Text mit höchstens 64 Zeichen erwartet")
         if g.serial_number is not None and (isinstance(g.serial_number, bool) or not isinstance(g.serial_number, int)
@@ -146,7 +149,7 @@ class UserProfile:
             "max_speed_kmh": self.max_speed_kmh, "max_incline_pct": self.max_incline_pct,
             "hr_max": self.hr_max,
             "garmin": {"upload_enabled": self.garmin.upload_enabled, "device": self.garmin.device,
-                       "serial_number": self.garmin.serial_number},
+                       "serial_number": self.garmin.serial_number, "upload_images": self.garmin.upload_images},
             "hr_sensor": {"address": self.hr_sensor.address, "name": self.hr_sensor.name},
             "virtual_course": {"enabled": self.virtual_course.enabled, "course": self.virtual_course.course,
                                "start_offset_m": self.virtual_course.start_offset_m},
@@ -164,7 +167,7 @@ class UserProfile:
                 max_speed_kmh=d.get("max_speed_kmh"), max_incline_pct=d.get("max_incline_pct"),
                 hr_max=d.get("hr_max"),
                 garmin=GarminSettings(bool(g.get("upload_enabled", False)), str(g.get("device", "")),
-                                      g.get("serial_number")),
+                                      g.get("serial_number"), g.get("upload_images", True)),
                 hr_sensor=HrSensorSettings(str(h.get("address", "")), str(h.get("name", ""))),
                 virtual_course=VirtualCourseSettings(vc.get("enabled", False), vc.get("course", DEFAULT_COURSE),
                                                      vc.get("start_offset_m", 0.0)))
