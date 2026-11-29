@@ -179,4 +179,8 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
 - 29.11.2026: Garmin Connect zeigt die aus der Steigung berechnete Höhe bei `sub_sport = treadmill` als Höhenkurve
   (geprüft mit dem nachbearbeiteten FIT des ersten Trainings: 100–192 m, 93 m Anstieg). Standard bleibt `treadmill`.
   Befund dabei: 8 beschädigte Statusantworten (Steigung 49/50 statt 4,9/5,0 – Dezimalpunkt fehlte); Prüfsumme der
-  Textantworten belegt (Bytesumme mod 256, 111 echte Antworten) – Auswertung in Arbeit.
+  Textantworten belegt (Bytesumme mod 256, 111 echte Antworten).
+- 29.11.2026: Textantworten mit falscher Prüfsumme werden verworfen (`CorruptReply`, Zähler `corrupt_replies`, bei
+  Bedarf einmal sofort neu gelesen); Plausibilitätsgrenzen in `parse_status`; Ausreißerfilter der Steigung für Höhe/FIT.
+  Befund: Die letzten drei Ziffern von `@FWVER#` sind die Prüfsumme – die Firmware heißt `WFW0699_BA30.35`
+  (myrun_diagnostics nennt `WFW0699_BA30.35167`). Simulator erzeugt jetzt echte Prüfsummen. 508 Tests grün.

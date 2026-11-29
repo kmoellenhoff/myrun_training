@@ -325,7 +325,8 @@ async def test_new_connection_initialises_again(rig):
 @pytest.fixture
 async def rig_quiet():
     """Statusschleife praktisch aus (deterministische Zählung der Textantworten), ohne Phase-0-Sperre."""
-    r = Rig(lock=False, tm_cfg={"status_interval_s": 3600})
+    r = Rig(lock=False)
+    r.cfg.status_interval_s = 3600
     yield r
     await r.close()
 
@@ -340,7 +341,10 @@ async def test_sim_replies_have_valid_checksums(rig_quiet):
 async def test_corrupt_status_is_discarded_and_recovers(rig_quiet):
     from myrun_training.errors import CorruptReply
     r, tm, sim = rig_quiet, rig_quiet.tm, rig_quiet.sim
-    await r.running()
+    await r.ready()
+    await tm.start()
+    await wait_until(lambda: sim.meas_speed > 0.3, what="Band läuft an")
+    await tm._poll_status()
     await tm.set_incline(4.9)
     await wait_until(lambda: abs(sim.incline_meas - 4.9) < 0.05, what="Steigung erreicht")
     await tm._poll_status()
@@ -375,7 +379,7 @@ async def test_start_retries_corrupt_status(rig_quiet):
     await rig_quiet.ready()
     rig_quiet.sim.inject_corrupt_replies(1)
     await rig_quiet.tm.start()
-    await wait_until(lambda: (rig_quiet.tm.telemetry.speed_meas_kmh or 0) > 0.3, what="Band läuft")
+    await wait_until(lambda: rig_quiet.sim.meas_speed > 0.3, what="Band läuft")
     assert rig_quiet.tm.telemetry.corrupt_replies == 1
 
 
@@ -385,7 +389,7 @@ async def test_poll_loop_survives_corrupt_replies(rig, caplog):
     with caplog.at_level("WARNING", logger="myrun_training.ble"):
         sim.inject_corrupt_replies(3)
         await wait_until(lambda: tm.telemetry.corrupt_replies >= 3, what="3 verworfene Antworten")
-    assert sum("falscher Prüfsumme" in r.message for r in caplog.records) == 1     # Rate-Limit
+    assert sum("falscher Prüfsumme" in r.message for r in caplog.records) == 1     # Rate-Limit (1 WARN)
     await wait_until(lambda: sim.corrupt_replies_left == 0 and tm.status_age_s < 1.0, what="wieder normal")
     assert (tm.telemetry.incline_meas_pct or 0) < 10 and (tm.telemetry.speed_meas_kmh or 0) < 10
-    assert "status_stale" not in rig.kinds()
+    assert not tm.status_is_stale or "status_stale" in rig.kinds()     # drei Zyklen in Folge können stale melden

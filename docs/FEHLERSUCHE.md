@@ -84,6 +84,18 @@ Die Software verbindet automatisch neu; je nach Dauer läuft das Training weiter
 Meldet das Band selbst „Verbindung verloren“, aber der Browser zeigt „Verbindung zum Pi unterbrochen“, liegt das
 Problem im WLAN zwischen Browser und Pi, nicht am Band: Das Training läuft auf dem Pi weiter.
 
+## Verworfene Textantworten (`corrupt_replies`)
+
+Jede Antwort des Textkanals trägt eine Prüfsumme ([SICHERHEIT.md](SICHERHEIT.md#prüfsumme-der-textantworten)). Stimmt
+sie nicht (z. B. fehlt ein Zeichen), verwirft die Software die Antwort und zählt sie in `corrupt_replies`
+(Telemetrie der Laufband-Seite); im Log steht höchstens alle 30 s
+„Antwort auf … mit falscher Prüfsumme verworfen“, die rohe Antwort im DEBUG-Log (`journalctl`, Loglevel DEBUG).
+
+- **Einzelne verworfene Antworten** sind harmlos: der nächste Statuszyklus liest neu, Tempo und Steigung in
+  Anzeige und FIT-Datei bleiben plausibel.
+- **Der Zähler wächst dauernd** (mehrere je Minute) oder `status_stale` kommt dazu: Funkstörung. Pi näher ans Band,
+  Abstand zu WLAN-Router/USB-3-Geräten, USB-Bluetooth-Stick an Verlängerung, andere BLE-Verbindungen beenden.
+
 ## Herzfrequenz-Gurt
 
 - **Kein Wert / „kein Signal“:** Kontaktflächen befeuchten oder Gurt fester anlegen; der Wert verfällt nach 5 s

@@ -25,7 +25,7 @@ def test_outlier_none_and_start():
 def test_no_jump_in_altitude():
     pts = [(i * 3.0, g) for i, g in enumerate([4.9, 4.9, 49.0, 5.0, 5.0])]
     alts = relative_altitudes(pts)
-    clean = relative_altitudes([(d, 5.0 if g == 49.0 else g) for d, g in pts])
+    clean = relative_altitudes([(d, 4.9 if g == 49.0 else g) for d, g in pts])
     assert alts == pytest.approx(clean)
     assert max(b - a for a, b in zip(alts, alts[1:])) < 0.2
     up, down = ascent_descent(alts)

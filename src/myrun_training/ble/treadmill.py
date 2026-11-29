@@ -569,6 +569,8 @@ class MyRunTreadmill:
                 raise
             except NotConnected:
                 pass
+            except CorruptReply:
+                failures += 1           # schon (rate-limitiert) in _note_corrupt gemeldet; nächster Zyklus liest neu
             except Exception as e:      # noqa: BLE001
                 failures += 1
                 log.warning("Status-Abfrage fehlgeschlagen (%d): %s", failures, e)

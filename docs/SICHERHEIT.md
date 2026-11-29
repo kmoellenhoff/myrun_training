@@ -61,6 +61,36 @@ Die Software sendet ausschließlich in myrun_diagnostics belegte Befehle:
 Die Prüfung steckt in `ble/protocol.py` (`check_text_command`, `check_ftms_payload`) und gilt für Oberfläche,
 Kommandozeile und Training gleichermaßen. Es gibt keinen API-Endpunkt, der einen beliebigen Befehl durchreicht.
 
+## Prüfsumme der Textantworten
+
+Jede Antwort des Textkanals hat die Form `!CMD:<Nutzdaten><ddd>[\r\n]#`. `<ddd>` ist die **Summe der Bytes der
+Nutzdaten** (alles zwischen `CMD:` und den drei Ziffern, einschließlich innerer `\r\n`) **modulo 256**, dreistellig.
+Beispiel: `!RJSK_EN:OK154` → `ord('O') + ord('K') = 154`. Bei `@STATUS#` sind die letzten drei Ziffern von
+`Info:000018` die Prüfsumme (018); bei `@FWVER#` sind es die letzten drei Ziffern der Version (`WFW0699_BA30.35`,
+Prüfsumme 167). `!CMD:ERROR` (unbekannter Befehl) hat keine Prüfsumme.
+
+**Beleg:** Die Formel stimmt für alle 111 Antworten in den Beispiel-Logs von myrun_diagnostics (`docs/beispiel_logs/`:
+STATUS, RERRORLOG, DUMPIO, FWVER, RENC, RPWM, DISABLE_PACE, SSIUNITS, RJSK_EN, LJSK_EN).
+
+**Anlass:** Im ersten Training am echten Gerät (29.11.2026) sprang die gemessene Steigung in 8 einzelnen Sekunden auf
+49,0/50,0 statt 4,9/5,0; in der Antwort fehlte der Dezimalpunkt. Dasselbe wäre beim Tempo möglich („120“ statt „12.0“).
+
+**Verhalten** (`protocol.frame_checksum_ok`, `MyRunTreadmill._text_cmd`):
+
+- Falsche Prüfsumme → die Antwort wird **verworfen** (`CorruptReply`), nie ausgewertet. Sie zählt wie eine fehlende
+  Antwort: Die Statusschleife wertet den Zyklus als Fehlschlag und liest im nächsten neu; das Alter des letzten
+  gültigen Status (`status_age_s`) wächst weiter. Befehle, die einen frischen Status brauchen (`START`,
+  Bandprüfung, Wiederverbindung, Vorbereitung), lesen nach einer beschädigten Antwort **einmal sofort erneut**;
+  danach folgt der Fehler.
+- Antworten ohne Prüfsumme (`:ERROR`) werden wie bisher angenommen.
+- Der Zähler `corrupt_replies` (Telemetrie) zählt verworfene Antworten seit Dienststart; die WARN-Meldung im Log
+  erscheint höchstens alle 30 s, die rohe Antwort steht im DEBUG-Log.
+- **Zweite Verteidigungslinie:** `parse_status` übernimmt Tempo (`SpeedSet`, `MeasSpeed`) nur im Bereich 0–30 km/h und
+  Steigung (`Gradient`, `LastADCMeasGradient`) nur im Bereich -5–20 %; sonst wird das Feld ignoriert (Log-Hinweis).
+  Die Höhenberechnung (`elevation.py`, FIT und Zusammenfassung) ersetzt zusätzlich Steigungen außerhalb -5–20 % und
+  Sprünge von mehr als 8 %-Punkten innerhalb von höchstens 2 s durch den letzten gültigen Wert.
+- Der FTMS-Kanal (STOP, START, Tempo, Steigung) hat keine solche Prüfsumme und bleibt unverändert.
+
 ## Grenzen für Tempo und Steigung
 
 Jeder Tempo- und Steigungsbefehl – aus Workout, manuellem ±, Kommandozeile oder API – läuft **serverseitig** durch
