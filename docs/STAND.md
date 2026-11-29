@@ -79,9 +79,11 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
 
 ## Offene Punkte / Warten auf den Nutzer
 
-1. **Phase-0-Abbruchtest am Gerät** (Anleitung PHASE0_BLE_ABBRUCHTEST.md). Bis zur Auswertung bleibt
-   `phase0_lock = true` (max. 3 km/h). Danach Verhalten bei Verbindungsverlust endgültig festlegen
-   (vorläufig: Wiederverbindung, dann STOP, kein Weiterlaufen) und PLAN.md Abschnitt 7 aktualisieren.
+1. **Phase-0-Abbruchtest am Gerät.** QZ dokumentiert die Wiederverbindung aus Sicht der App. Ob und wann das
+   MyRun selbstständig stoppt, bleibt am Gerät zu messen. Bis zur Auswertung bleibt `phase0_lock = true`
+   (max. 3 km/h). Vorläufig gelten Wiederverbindung, dann STOP und kein automatisches Weiterlaufen. Nach der
+   Auswertung das Verhalten endgültig festlegen und PLAN.md Abschnitt 7 aktualisieren.
+   [Abbruchtest](PHASE0_BLE_ABBRUCHTEST.md) · [QZ-Kanäle](QZ_KANAELE.md)
 2. CLI-Test am echten Gerät (`status`, dann `run --speed 2 --duration 30`, Band leer).
 3. Modell des HF-Gurts; Stabilitätstest am Pi 5: `myrun-training stability --minutes 60 --hr-address <ADR>`
    mit aktivem WLAN (kein START; Anleitung docs/HF.md), Ergebnis-Dateien weitergeben.
@@ -145,3 +147,6 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   `--with-garmin` installiert gcc (bitstruct 8.11.1 nur als Quellpaket); neue Optionen `--no-service`, `--python`.
   Testsuite inkl. Extras unter Python 3.13, 3.14.10 und 3.15.2 grün; 407 Tests. Doku: [FEDORA_NOTEBOOK.md](FEDORA_NOTEBOOK.md).
   Auf echtem Fedora/Pi noch ungetestet.
+- 29.11.2026: QZ-Quellcode zum BLE-Abbruch mit dem Phase-0-Testplan abgeglichen. Der Testplan präzisiert
+  die Angaben zum Messaufbau und unterscheidet Adapterabschaltung per `rfkill`, Softwarehänger und
+  vollständigen Stromausfall. Messwerte für das echte MyRun stehen noch aus. [Abbruchtest](PHASE0_BLE_ABBRUCHTEST.md)

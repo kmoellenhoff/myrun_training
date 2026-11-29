@@ -8,6 +8,9 @@ Wir wissen nicht, was das MyRun tut, wenn die BLE-Verbindung bei laufendem Band 
 2. Ist nach der Wiederverbindung wieder eine Steuerung möglich, mit oder ohne erneutes FTMS-Init?
 3. Entstehen neue Einträge im Fehlerspeicher?
 
+QZ stößt nach einem BLE-Abbruch eine Wiederverbindung an. Die Reaktion des MyRun auf den Abbruch bleibt
+am Gerät zu messen. [QZ-Kanäle und Verhalten bei Abbruch](QZ_KANAELE.md)
+
 Bis zur Auswertung gilt die Regel: kein Training mit Tempo über 3 km/h. Das Skript
 `tools/phase0_ble_abbruchtest.py` testet **ohne Person auf dem Band**.
 
@@ -65,8 +68,8 @@ Die vier Abbruchmethoden:
 |---|---|---|
 | `client` | Der Pi trennt sauber (`disconnect`) | App wird beendet |
 | `adapter` | Adapter wird per `bluetoothctl power off` (bzw. `btmgmt`) abgeschaltet. Der Kernel trennt dabei selbst sauber mit Grund „Remote Device Terminated due to Power Off“ | vergleichbar mit `client`, **kein** Supervision-Timeout; dient als Gegenprobe |
-| `rfkill` | `rfkill block bluetooth` (root). Der Kernel schließt den Controller ohne vorheriges Trennen | **Vermutung:** abrupter Abriss, das Laufband bemerkt es erst per Supervision-Timeout (Funkabriss/Absturz des Pi). Ob das stimmt, zeigt die beobachtete Reaktionszeit (Sekunden bis zum Stopp bzw. kein Stopp) im Vergleich zu `client` und `adapter` |
-| `silent` | Verbindung bleibt, der Pi sendet `--observe` Sekunden nichts; Meldungen des Geräts werden passiv mitgeschrieben | hängende Software |
+| `rfkill` | `rfkill block bluetooth` (root) schaltet Bluetooth ab. Die Art der Trennung hängt von Kernel, Treiber und Adapter ab | Ein abrupter Funkabriss mit Supervision-Timeout ist möglich. Die beobachtete Stoppzeit allein belegt die Art der Trennung nicht |
+| `silent` | Das Skript sendet für `--observe` Sekunden keine GATT-Befehle. Der Bluetooth-Controller hält die BLE-Verbindung aufrecht und das Skript protokolliert eingehende Gerätemeldungen | hängende Software |
 
 Der Adapter wird danach wiederhergestellt (`rfkill unblock bluetooth`, 2 s warten, `bluetoothctl power on`, Gegenprobe) –
 bei der Wiederverbindung, im Notfall-STOP und am Programmende in jedem Fall.
@@ -101,8 +104,11 @@ START mit Strg+C beenden (es zeigt `@RERRORLOG#` im Log), oder `myrun_dump.py`. 
 echten Abrisses (der Pi sendet wirklich nichts mehr, kein Kernel-Eingriff). Das Skript selbst kann dabei keinen
 Abschluss mehr schreiben; Zeiten per Stoppuhr notieren, die TXT/CSV-Dateien bis zum Abriss bleiben erhalten.
 
-Zu notieren (Stoppuhr/Video): wann das Band sichtbar stand (das Skript hält es per Enter fest), ob es ruckartig
-oder auslaufend stoppte, ob am Gerät Anzeigen/LEDs wechselten, Auffälligkeiten beim Wiederverbinden.
+Pro Testserie MyRun-Firmwareversion, Rechnerplattform, Betriebssystem, Kernelversion und Bluetooth-Adaptermodell
+notieren. Seriennummern und Bluetooth-Adressen weglassen. Für jeden Lauf die Zeit bis zum sichtbaren Stillstand
+per Stoppuhr oder Video erfassen (das Skript hält sie per Enter fest). Diese Zeit getrennt von Trennmeldung und
+Wiederverbindung notieren. Dazu festhalten, ob das Band ruckartig oder auslaufend stoppte, ob sich Anzeigen oder
+LEDs änderten und ob beim Wiederverbinden etwas auffiel.
 
 ## Tabelle zum Ausfüllen
 
@@ -156,7 +162,8 @@ Keine Logs mit echten Adressen ins Repo einchecken.
 | Band stoppt sofort (Sekunden) bei Abbruch | Training als **unterbrochen** markieren, Warnung im UI, **kein Auto-Neustart**; Wiederverbindung nur zum Anzeigen/Beenden |
 | Band stoppt mit Verzögerung oder läuft weiter, Wiederverbindung und Steuerung gehen | Sofortige Wiederverbindung mit Ziel STOP oder (nach Nutzerbestätigung) Wiederaufnahme; Warnton im UI; Watchdog im Dienst; ggf. Tempo-Absenkung bei Verbindungsverlust |
 | Steuerung nur nach erneutem Init möglich | Wiederverbindung immer mit vollständigem Init (QZ_INIT + Setup) vor jedem Befehl |
-| Band läuft bei `silent` bzw. T5 endlos weiter | **Watchdog im Dienst Pflicht** (Heartbeat, systemd-Watchdog), Dienst sendet bei Hänger selbst STOP; deutlicher Hinweis in der Bedienung: Not-Stopp-Schlüssel ist die einzige Sicherung bei Ausfall des Pi |
+| Band läuft bei `silent` bis zum Ende des Beobachtungsfensters weiter | Bei einem Softwarehänger kann der systemd-Watchdog einen Neustart anstoßen. Sind Pi und Bluetooth einsatzfähig, kann der neu gestartete Dienst sich verbinden und STOP senden |
+| Band läuft bei T5 bis zum Ende des Beobachtungsfensters weiter | Solange der Pi stromlos ist, kann er keinen STOP senden. Es gilt die physische Sicherung mit dem Not-Stopp-Schlüssel |
 | Neue Fehlerspeicher-Einträge nach Abbruch | Abbruch gilt als Fehlerereignis; Hinweis an den Nutzer, Häufigkeit begrenzen |
 | Band läuft nach Abbruch unbegrenzt weiter und lässt sich nicht stoppen | Tempo-Obergrenze bleibt bei ≤ 3 km/h, Training nur mit Aufsicht und Schlüssel am Körper |
 
