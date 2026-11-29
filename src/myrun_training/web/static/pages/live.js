@@ -175,9 +175,9 @@ export function mount(view) {
     clear(R.end);
     if (ended) {
       const up = s.upload;
-      R.end.append(h('strong', null, OUTCOME[st] || s.state_text), s.reason ? h('p', null, s.reason) : null,
+      R.end.append(...[h('strong', null, OUTCOME[st] || s.state_text), s.reason ? h('p', null, s.reason) : null,
         up ? h('p', null, 'Garmin-Upload: ', h('span', { class: `upstate ${up.state}` }, UPLOAD_TEXT[up.state] || up.state), up.message ? h('span', { class: 'muted' }, ` ${up.message}`) : null) : null,
-        s.user && s.run_id ? h('a', { class: 'btn primary', href: `#/historie/${encodeURIComponent(s.user.id)}/${encodeURIComponent(s.run_id)}` }, 'Lauf in der Historie ansehen') : null);
+        s.user && s.run_id ? h('a', { class: 'btn primary', href: `#/historie/${encodeURIComponent(s.user.id)}/${encodeURIComponent(s.run_id)}` }, 'Lauf in der Historie ansehen') : null].filter(Boolean));
     }
 
     // Bedienung

@@ -32,12 +32,12 @@ export async function mount(view) {
     const tel = t.telemetry || {};
     const active = ctx.snap && ACTIVE_STATES.includes(ctx.snap.state);
     clear(R.status);
-    R.status.append(h('p', null, 'Verbindung Pi ↔ Laufband: ', h('strong', { class: t.connected ? 'okc' : 'err' }, t.connected ? 'verbunden' : 'nicht verbunden'), t.sim ? ' (Simulator)' : ''),
+    R.status.append(...[h('p', null, 'Verbindung Pi ↔ Laufband: ', h('strong', { class: t.connected ? 'okc' : 'err' }, t.connected ? 'verbunden' : 'nicht verbunden'), t.sim ? ' (Simulator)' : ''),
       t.fault ? h('p', { class: 'err' }, 'Hardwarefehler gemeldet!') : null,
       h('table', null, h('tbody', null,
         row('Zustand (Gerät)', tel.state || '–'), row('Tempo Ist', `${num(tel.speed_meas_kmh)} km/h`), row('Tempo Soll', `${num(tel.speed_set_kmh)} km/h`),
         row('Steigung', `${num(tel.incline_meas_pct ?? tel.incline_set_pct)} %`), row('Distanz', `${km(tel.distance_m)} km`),
-        row('Alter des Status', t.status_age_s == null ? '–' : `${num(t.status_age_s)} s`), row('Letzte Meldung', tel.last_message || '–'))));
+        row('Alter des Status', t.status_age_s == null ? '–' : `${num(t.status_age_s)} s`), row('Letzte Meldung', tel.last_message || '–')))].filter(Boolean));   // append(null) schriebe „null“
     discBtn.disabled = !t.connected || !!active;
     connectBtn.disabled = !!t.connected;
   }

@@ -222,8 +222,9 @@ class SimulatedMyRunDevice:
     def _handle_ftms(self, d: bytes) -> None:
         op = d[0] if d else 0xFF
         if d == P.QZ_INIT:
+            # wie am echten MyRun beobachtet: zweites Init auf derselben Verbindung -> OPERATION_FAILED
+            self._indicate(0x00, 4 if self._inited else 1)
             self._inited = True
-            self._indicate(0x00, 1)
             return
         if self.require_init and not self._inited:
             self._indicate(op, 5)           # CONTROL_NOT_PERMITTED

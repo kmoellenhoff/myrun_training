@@ -129,6 +129,7 @@ class MyRunTreadmill:
         self._stop_seq = 0          # zählt STOP-Anforderungen (Schutz vor Wettlauf START/STOP)
         self._lost_at: float | None = None      # Zeitpunkt des Verbindungsverlusts (clock), None: keine Trennung
         self._stop_pending = False  # während der Trennung angeforderter, unbestätigter STOP (wird nachgeholt)
+        self._initialized = False   # FTMS-Init + Setup auf DIESER Verbindung erledigt (neue Verbindung: False)
         self.errorlog_at_start: list[tuple[str, str]] | None = None
 
         self.telemetry = Telemetry()
@@ -283,6 +284,7 @@ class MyRunTreadmill:
                 client = await client
             await asyncio.wait_for(client.connect(), float(self.config.connect_timeout_s))
         self._client = client
+        self._initialized = False
         self._asm.reset()
         while not self._frames.empty():
             self._frames.get_nowait()
@@ -506,18 +508,25 @@ class MyRunTreadmill:
 
     async def _init_device(self) -> None:
         res = await self._ftms(P.QZ_INIT)
-        if res != P.RESULT_SUCCESS:
+        if res == P.RESULT_OPERATION_FAILED:
+            # Am echten MyRun beobachtet (29.11.2026): Ein zweites Init auf derselben Verbindung wird mit 80 00 04
+            # beantwortet. myrun_diagnostics und qdomyos-zwift werten die Antwort gar nicht aus. Weiter mit dem
+            # Setup; ob die Steuerung wirklich geht, zeigen die Quittungen von START/Tempo/STOP.
+            log.warning("FTMS-Init mit OPERATION_FAILED beantwortet (vermutlich schon initialisiert) - Setup wird fortgesetzt")
+        elif res != P.RESULT_SUCCESS:
             raise CommandRejected(f"FTMS-Init nicht bestätigt ({P.ftms_result_name(res)})", 0, res)
         await self._sleep(0.8)
         for cmd in P.SETUP:
             reply = await self._text_cmd(cmd)
             if ":ERROR" in reply:
                 log.warning("Setup %s mit Fehler beantwortet: %r", cmd, reply)
+        self._initialized = True
 
     async def prepare(self) -> PrepareReport:
         self._require_client()
         rep = PrepareReport()
-        await self._init_device()
+        if not self._initialized:          # pro Verbindung nur einmal (zweites Init lehnt das MyRun ab)
+            await self._init_device()
         rep.firmware = P.parse_fwver(await self._text_cmd("@FWVER#"))
         rep.errorlog = P.parse_errorlog(await self._text_cmd("@RERRORLOG#"))
         self.errorlog_at_start = list(rep.errorlog)

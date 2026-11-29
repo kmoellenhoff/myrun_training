@@ -295,3 +295,27 @@ async def test_disconnect_is_clean(rig):
     assert not rig.tm.connected and "connection_lost" not in rig.kinds()
     with pytest.raises(NotConnected):
         await rig.tm.set_speed(2.0)
+
+
+async def test_prepare_twice_sends_init_only_once_per_connection(rig):
+    """Am echten MyRun (29.11.2026): zweites FTMS-Init auf derselben Verbindung -> 80 00 04. prepare() initialisiert
+    deshalb nur einmal je Verbindung; ein dennoch gesendetes zweites Init wird toleriert."""
+    r, tm, sim = rig, rig.tm, rig.sim
+    await r.ready()
+    rep = await tm.prepare()                     # z. B. Dienststart-Prüfung und danach „Training laden“
+    assert rep.ready
+    assert sim.ftms_writes.count(P.QZ_INIT) == 1
+    await tm._init_device()                      # erzwungenes zweites Init: Gerät antwortet OPERATION_FAILED
+    assert sim.ftms_writes.count(P.QZ_INIT) == 2
+    await tm.start()                             # Steuerung funktioniert weiterhin
+    await wait_until(lambda: (tm.telemetry.speed_meas_kmh or 0) > 0.3, what="Band läuft")
+    assert await tm.stop()
+
+
+async def test_new_connection_initialises_again(rig):
+    r, tm, sim = rig, rig.tm, rig.sim
+    await r.ready()
+    await tm.disconnect()
+    await tm.connect()
+    await tm.prepare()
+    assert sim.ftms_writes.count(P.QZ_INIT) == 2  # neue Verbindung -> erneut Init (Antwort SUCCESS)

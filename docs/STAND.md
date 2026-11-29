@@ -164,3 +164,8 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Laufbandsteuerung. Behoben: Garmin-CLI-Tests werden ohne Extra übersprungen; Trockenlauf-Tests der Installation sind
   unabhängig von firewalld/SELinux des Testrechners (`MYRUN_SELINUX`, `MYRUN_FIREWALLD` nur für Tests). Nachgestellt:
   410 passed, 20 skipped.
+- 29.11.2026: **Erster Kontakt am echten Gerät** (Fedora-Laptop): Verbindung, `QSWaitForStartRC` ok. Ein zweites FTMS-Init auf
+  derselben Verbindung (Dienststart-Prüfung, danach „Training laden“) beantwortet das MyRun mit `80 00 04`
+  (OPERATION_FAILED). Behoben: Init nur einmal je Verbindung; `80 00 04` auf Init wird toleriert (wie in
+  myrun_diagnostics/qdomyos-zwift, die die Antwort nicht auswerten); Simulator bildet das nach. Anzeige „null“ auf der
+  Laufband-Seite (und am Trainingsende) behoben. 440 Tests grün.
