@@ -61,6 +61,22 @@ Der vorhandene WebSocket-Snapshot reicht weitgehend (`distance_m`, `telemetry`, 
   (bei geschlossenen Strecken modulo Länge).
 - Umschaltbar in der 3D-Seite (Einstellung), Standard wie oben.
 
+### Wegenetz und Abzweigungen (Wunsch des Nutzers, 29.11.2026)
+Für die **freien** Streckenarten (`island_fixed`, `island_follow`) besteht die Insel aus einem Wegenetz statt nur
+einer Runde. Workout-Strecken (`workout_generated`, `loop_adapted`) und `track_400` bleiben linear.
+- Format-Erweiterung (optional in `course3d`): `"network": {"nodes": [{"id", "x", "y", "name"}],
+  "edges": [{"id", "from", "to", "path": [[x, y], …], "length_m", "name", "elevation": [[dist_m, h], …]}],
+  "default_route": ["edge_id", …], "routes": [{"id", "name", "edges": [...], "length_m"}]}`.
+  `path`/`length_m` auf oberster Ebene beschreiben weiterhin die Standardroute (abwärtskompatibel).
+- Klaus Island: Küstenrunde 10 km als Standardroute plus Abzweige (Leuchtturm, Inselgipfel, Wrackstrand, Dorf) mit
+  eigenen Ortsnamen (H9); vorgeplante Routen (z. B. „Gipfelrunde“).
+- Abbiegen: ~100 m vor einer Kreuzung zeigt die Einblendung die Möglichkeiten (Richtung, Ziel, Entfernung); Auswahl
+  per Tippen/Klick oder Tastatur; ohne Eingabe weiter auf der aktuellen Route. Die Wahl gilt ab der Kreuzung; die
+  Engine/Steuerung des Laufbands ist davon nicht betroffen (reine Anzeige).
+- Der Server merkt sich den gewählten Weg je Training (Liste der Wegstücke mit Distanzen), damit die FIT-Datei die
+  **tatsächlich gelaufene** Spur als GPS erhält (Abbildung der lokalen Koordinaten über `geo` auf die Meeresfläche
+  aus Teil A) und die Historie sie auf der Inselskizze zeigt.
+
 ### JavaScript-Module (Dateien unter `src/myrun_training/web/static/3d/`)
 - `engine.js` – `createEngine(canvas, {quality}) → {scene, camera, renderer, onFrame(cb), setQuality(q), dispose()}`
 - `scenery.js` – `buildCourse(engine, course3d, assets) → {curve, heightAt(dist_m), positionAt(dist_m), dispose()}`
@@ -111,6 +127,7 @@ Erkenntnisse aus dem Prototyp (für die Umsetzung verbindlich zu beachten):
 | H8 | Leistung und Geräte: Qualitätsstufen (Schatten, Sichtweite, Dichte der Vegetation, Pixelverhältnis), automatische Absenkung bei < 30 fps, Akkuhinweis; Playwright-Screenshots mit WebGL (Software-Rendering) in `docs/img/` | `3d/quality.js`, Prüfskripte | H1 |
 | H9 | Gestaltung „Insel-Abenteuer“: Farbpalette, Himmel/Sonnenuntergang, Nebel, eigene Ortsnamen (Bucht, Leuchtturmkap, Wrackriff, …), km-Schatztruhen; Leitfaden „inspiriert, kein Nachbau“ | `docs/3D_GESTALTUNG.md`, Paletten-/Namensdatei `3d/theme.js` | – |
 | H10 | FIT-GPS für 3D-Strecken: erzeugte Strecken (H3b/c) über `geo` auf die Meeresfläche von Teil A abbilden, Virtual Run | `fit/export.py` (Abschnitt) | Teil A, H3x |
+| H11 | Wegenetz und Abzweigungen: Format-Erweiterung `network` (Validator), Wegenetz für Klaus Island (Abzweige, Routen, Namen), Auswahl an Kreuzungen in der Einblendung, Server speichert gewählte Wegstücke je Training (`POST /api/training/route_choice`), FIT-GPS und Historie folgen dem gewählten Weg | `courses/network.py`, `courses/klaus_island_network.json`, `3d/junctions.js`, Abschnitt in `web/api.py` | H0, Teil A; H2/H6 per Stub |
 
 **Gut parallel (für Codex geeignet):** H0, H2, H3a, H3b, H3c, H4, H9 – je eigene Dateien, keine gemeinsamen
 Änderungen. **Danach:** H1, H5, H6, H7, H8, H3d, H10. Jedes Häppchen: Tests grün, Doku-Abschnitt in
