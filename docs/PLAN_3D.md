@@ -29,7 +29,9 @@ Werte des Trainings erscheinen als Einblendung wie bei Zwift. Entscheidungen des
   "geo": {"origin_lat": 0.0, "origin_lon": 0.0},
   "scenery": {"theme": "tropical", "seed": 42, "water_level_m": 0.0,
               "land": [[x_m, y_m], ...], "objects": [{"type": "palm", "x": 0, "y": 0, "rot": 0, "scale": 1}]},
-  "markers": [{"dist_m": 1000, "label": "1 km", "type": "km"}]
+  "markers": [{"dist_m": 1000, "label": "1 km", "type": "km"}],
+  "steps": [{"index": 1, "label": "Einlaufen", "start_m": 0.0, "end_m": 833.0,
+             "duration_s": 300, "distance_m": null}]
 }
 ```
 - `kind`: `island_fixed` | `island_follow` | `workout_generated` | `loop_adapted` | `track_400`.
@@ -38,11 +40,26 @@ Werte des Trainings erscheinen als Einblendung wie bei Zwift. Entscheidungen des
   `profile` (vorab aus dem Workout berechnet). Höhe in Metern relativ, Interpolation linear über `dist_m`.
 - `scenery.land`: Umriss der Insel (für Gelände), `objects` optional (sonst erzeugt der Client aus `seed`).
 - `geo` optional (Bezug zu realen Koordinaten für FIT-GPS, siehe docs/VIRTUELLER_KURS.md).
+- `steps` (nur `workout_generated` und `loop_adapted`): Streckenabschnitt je Workout-Schritt (aufgelöste Schritte;
+  Wiederholungen ausgerollt). `start_m`/`end_m` = Lage auf der Strecke, `duration_s` bzw. `distance_m` wie im Plan.
 - Validierung: `src/myrun_training/courses/course3d.py` (`validate_course3d(dict)`, deutsche Fehlermeldungen).
 
 ### Live-Daten
 Der vorhandene WebSocket-Snapshot reicht weitgehend (`distance_m`, `telemetry`, `current_step`, `next_step`,
 `hr`, `elapsed_s`, …). Ergänzt wird (Häppchen H7): `scene3d: {course_id, altitude_rel_m, course_progress_m}`.
+
+### Positionierung auf der Strecke (Entscheidung des Nutzers, 29.11.2026)
+- **Intervallgenau (Standard für `workout_generated` und `loop_adapted`):** Position auf der Strecke =
+  `steps[i].start_m + Fortschritt_i × (steps[i].end_m − steps[i].start_m)`, wobei `Fortschritt_i` der Fortschritt
+  des aktuellen Schritts laut Engine ist (Zeit- oder Distanzanteil, `current_step.progress` im Snapshot). So
+  beginnt ein Hügel im Bild genau dann, wenn das Band die Steigung ändert – auch wenn man schneller/langsamer als
+  geplant läuft (Versatz, Konsole). Die sichtbare Geschwindigkeit weicht dann leicht von der echten ab (z. B. +1 km/h
+  bei 10 km/h → Figur ~10 % langsamer); echte Distanz in der Einblendung und in der FIT-Datei bleibt unberührt.
+  Pausen: Figur steht. ERG aus: Plan läuft weiter, Figur folgt dem Plan-Fortschritt. Nach dem letzten Schritt:
+  Zielgerade (siehe offene Frage).
+- **Distanzgenau (Standard für `island_fixed`, `island_follow`, `track_400`):** Position = gelaufene Distanz
+  (bei geschlossenen Strecken modulo Länge).
+- Umschaltbar in der 3D-Seite (Einstellung), Standard wie oben.
 
 ### JavaScript-Module (Dateien unter `src/myrun_training/web/static/3d/`)
 - `engine.js` – `createEngine(canvas, {quality}) → {scene, camera, renderer, onFrame(cb), setQuality(q), dispose()}`
@@ -63,12 +80,12 @@ dafür benannte Häppchen. Fehlt ein Modul eines anderen Häppchens, mit einem k
 | H1 | three.js einbinden, Seite „Strecke 3D“ (leere Szene: Himmel, Meer, Boden, FPS), Geräteprüfung/Aktivierung/Querformat-Hinweis, Qualitätsstufen | `vendor/three/*`, `3d/engine.js`, `3d/device.js`, `pages/scene3d.js`, Eintrag in `app.js`/`index.html` | – |
 | H2 | Einblendung (HUD) wie Zwift: Tempo, Pace, Steigung, HF+Zone, Distanz, Zeit, Intervall + Restzeit, nächstes Intervall, Mini-Höhenprofil, Verbindungsstatus, STOP-Knopf; testbar ohne 3D | `3d/hud.js`, `3d/hud.css`, `tests/test_hud_static.py` | – |
 | H3a | Generator 400-m-Bahn (Normmaße: Geraden 84,39 m, Radius 36,5 m, Bahn 1) als `course3d` | `courses/track400.py`, Tests | H0-Format (Dokument genügt) |
-| H3b | Generator „pro Workout“: Länge = geschätzte Workout-Distanz (Zeitschritte über Referenztempo des Nutzers), Höhenprofil = Steigungsprofil × Strecke, Form = prozedurale Insel-/Küstenstrecke (Seed), Umgang mit Abweichung (Strecke verlängern/Runde schließen) | `courses/generate.py`, Tests | H0-Format |
-| H3c | Generator „x-km-Runde angepasst“: Runde fester Länge, Steigungsabschnitte des Workouts entlang der Runde verteilt | `courses/adapt.py`, Tests | H0-Format |
+| H3b | Generator „pro Workout“: Länge = geschätzte Workout-Distanz (Zeitschritte über Referenztempo des Nutzers), Höhenprofil = Steigungsprofil × Strecke, `steps` mit Abschnitten je Schritt, Form = prozedurale Insel-/Küstenstrecke (Seed), Zielgerade am Ende | `courses/generate.py`, Tests | H0-Format |
+| H3c | Generator „x-km-Runde angepasst“: Runde fester Länge, Steigungsabschnitte des Workouts entlang der Runde verteilt, `steps` mit Abschnitten je Schritt | `courses/adapt.py`, Tests | H0-Format |
 | H3d | Klaus Island als `course3d`: aus `courses/klaus_island.json` (Teil A) lokale Koordinaten, feste Hügel (`island_fixed`) bzw. `island_follow` | `courses/island3d.py`, Tests | Teil A, H0-Format |
 | H4 | Modelle: CC0-Low-Poly (z. B. Kenney „Nature Kit“, Quaternius) auswählen, Lizenzen prüfen und ablegen, glTF optimieren, Größenbudget (< 3 MB gesamt), Palme, Baum, Fels, Steg, Leuchtturm, Wrack, Truhe (km-Marke), Läuferfigur mit Laufanimation | `3d/assets/*`, `3d/assets.js`, `docs/3D_ASSETS.md` | – |
 | H5 | Szenenaufbau: Gelände aus `scenery.land`, Wasser, Weg als Band entlang `path` mit Höhenprofil, Vegetation instanziert (nicht auf dem Weg), Marker, Stadion für `track_400` | `3d/scenery.js`, `3d/terrain.js` | H0-Format; H1/H4 per Stub |
-| H6 | Bewegung: Position = Distanz (Interpolation zwischen WebSocket-Werten mit Ist-Tempo), Runden, Kamera (Verfolger, Ego), Läuferfigur, Modus `follow_incline` (Höhe live aus Steigung) | `3d/motion.js`, `3d/camera.js`, `3d/avatar.js` | H0-Format; H1/H5 per Stub |
+| H6 | Bewegung: Positionierung intervallgenau bzw. distanzgenau (siehe oben), weiche Interpolation zwischen WebSocket-Werten, Runden, Kamera (Verfolger, Ego), Läuferfigur, Modus `follow_incline` (Höhe live aus Steigung) | `3d/motion.js`, `3d/camera.js`, `3d/avatar.js` | H0-Format; H1/H5 per Stub |
 | H7 | Server: `GET /api/courses3d`, `GET /api/courses3d/{id}`, `GET /api/training/course3d` (Kurs zum geladenen Training, Art wählbar beim Laden), Snapshot-Feld `scene3d`; Auswahl der Streckenart im Training-Dialog (nur Daten, keine 3D) | `web/api.py` (Abschnitt), `web/state.py`, `engine/runner.py` (Snapshot), Tests | H0; H3x per Stub |
 | H8 | Leistung und Geräte: Qualitätsstufen (Schatten, Sichtweite, Dichte der Vegetation, Pixelverhältnis), automatische Absenkung bei < 30 fps, Akkuhinweis; Playwright-Screenshots mit WebGL (Software-Rendering) in `docs/img/` | `3d/quality.js`, Prüfskripte | H1 |
 | H9 | Gestaltung „Insel-Abenteuer“: Farbpalette, Himmel/Sonnenuntergang, Nebel, eigene Ortsnamen (Bucht, Leuchtturmkap, Wrackriff, …), km-Schatztruhen; Leitfaden „inspiriert, kein Nachbau“ | `docs/3D_GESTALTUNG.md`, Paletten-/Namensdatei `3d/theme.js` | – |
@@ -82,6 +99,5 @@ dafür benannte Häppchen. Fehlt ein Modul eines anderen Häppchens, mit einem k
 - Zeitbasierte Workouts: Streckenlänge wird mit dem Referenztempo geschätzt. Läuft man schneller/langsamer
   (Versatz, Konsole), endet die Strecke früher/später. Vorschlag: am Ende in eine Zielschleife übergehen bzw. die
   letzten Meter als Zielgerade verlängern.
-- Höhe im Modus `profile`: Steigungsänderungen des Workouts werden zu Hügeln an der geplanten Stelle; läuft man
-  zeitlich versetzt, passt die Bandsteigung nicht exakt zum sichtbaren Hügel. Vorschlag: Anzeige folgt trotzdem dem
-  Plan (Kulisse), die Einblendung zeigt die echte Steigung.
+- ~~Hügel passt bei zeitlichem Versatz nicht zur Bandsteigung~~ – gelöst durch intervallgenaue Positionierung
+  (Entscheidung 29.11.2026, siehe oben).
