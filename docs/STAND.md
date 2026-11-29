@@ -150,3 +150,9 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
 - 29.11.2026: QZ-Quellcode zum BLE-Abbruch mit dem Phase-0-Testplan abgeglichen. Der Testplan präzisiert
   die Angaben zum Messaufbau und unterscheidet Adapterabschaltung per `rfkill`, Softwarehänger und
   vollständigen Stromausfall. Messwerte für das echte MyRun stehen noch aus. [Abbruchtest](PHASE0_BLE_ABBRUCHTEST.md)
+- 29.11.2026: Neues Verhalten bei Verbindungsverlust (Entscheidung des Nutzers): ≤ 10 s Training läuft weiter,
+  länger „nur beobachten“ mit Popup (Steuerung übernehmen / STOP); ebenso bei Dienststart mit laufendem Band und bei
+  `status_stale`. Während der Trennung angeforderter STOP wird immer nachgeholt, sonst keine aufgestauten Befehle.
+  Optionen `on_reconnect`, `resume_window_s`, `on_service_start_running`, `on_status_stale` ("stop" = altes Verhalten).
+  438 Tests grün (ein einmaliger, nicht reproduzierbarer Testfehler in 1 von 4 Gesamtläufen – wird beobachtet).
+  Auftrag: [auftraege/VERBINDUNGSVERLUST.md](auftraege/VERBINDUNGSVERLUST.md). Screenshot: [Popup](img/beobachten_iphone.png).

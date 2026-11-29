@@ -39,10 +39,10 @@ wichtig – ihre **Grenzen**. Zurück zur [README](../README.md).
 | START nur im Zustand QSWaitForStart* und nach Bestätigung | kein Anlaufen aus unklarem Zustand | unten |
 | STOP hat Vorrang | unabhängig vom Textkanal, nie hinter anderen Befehlen | unten |
 | Wettlauf START/STOP | nach angefordertem STOP kein START/Tempo/Steigung mehr | unten |
-| Verbindungsverlust | Pause, nach Wiederverbindung STOP, nie Weiterlaufen | unten |
-| Veralteter Status | Watchdog sendet STOP | unten |
+| Verbindungsverlust | kurz: weiter; lang: nur beobachten; Band steht: Pause; angeforderter STOP wird immer gesendet | unten |
+| Veralteter Status | nur beobachten, Popup mit STOP (kein automatischer STOP) | unten |
 | Hardwarefehler, Sicherheitsschlüssel | Abbruch | unten |
-| Dienststart | laufendes Band wird gestoppt | unten |
+| Dienststart | laufendes Band wird nur beobachtet, Alarm mit STOP-Knopf | unten |
 | systemd-Watchdog | hängender Dienst wird neu gestartet | unten |
 | BLE-Koordinator | Laufband hat Vorrang vor Herzfrequenz-Gurt | unten |
 | Origin-Prüfung | fremde Webseiten können nichts auslösen | unten |
@@ -83,7 +83,8 @@ Bis der BLE-Abbruchtest ausgewertet ist, gilt `phase0_lock = true`: Tempo **höc
 Nutzerprofil oder Konfiguration sonst erlauben. Aufheben nur nach bewusster Auswertung, in
 `/etc/myrun_training/config.toml` (`[limits] phase0_lock = false`, Neustart des Dienstes außerhalb eines Trainings;
 Anleitung: [INSTALLATION.md](INSTALLATION.md)). Gleichzeitig ist dann das Verhalten bei Verbindungsverlust
-endgültig festzulegen (siehe unten und PLAN.md Abschnitt 7).
+zu überprüfen (siehe unten und PLAN.md Abschnitt 7). **Unter der Sperre (höchstens 3 km/h) greift die
+Läufererkennung des Bandes womöglich nicht** (siehe „Verbindungsverlust“ unten): ein leeres Band stoppt dann nicht von selbst.
 
 ## Steigung nur bei laufendem Band
 
@@ -100,7 +101,8 @@ endgültig festzulegen (siehe unten und PLAN.md Abschnitt 7).
   Not-Stopp-Schlüssel befestigt“ (`POST /api/training/start` ohne `{"confirm": true}` ergibt 400); Kommandozeile –
   Eingabe `ja` (`--yes` nur für Skripte und Tests).
 - Nach einem **Dienststart, einer Wiederverbindung oder einem Verbindungsverlust** wird nie automatisch
-  gestartet. Das Training läuft nach einem Abbruch nie von selbst weiter, Fortsetzen nur durch den Nutzer.
+  **gestartet** (START). Ein bereits laufendes Band darf dagegen nach kurzer Trennung weiterlaufen (siehe
+  „Verbindungsverlust“); nach einem Halt des Bandes geht es nur durch den Nutzer weiter.
 - Meldet das Gerät `QSHardwareFault`, sind START, Tempo und Steigung gesperrt; nur STOP bleibt erlaubt.
 
 ## STOP hat Vorrang
@@ -118,29 +120,65 @@ endgültig festzulegen (siehe unten und PLAN.md Abschnitt 7).
 - Jedes Training endet mit STOP (auch bei Fehlern, Strg+C, Ausnahmen), liest wenn möglich den Fehlerspeicher
   und speichert die Historie. Ob der STOP bestätigt wurde, steht in `summary.json` (`stop_confirmed`).
 
-## Verbindungsverlust (vorläufige Regel)
+## Verbindungsverlust
 
-Das echte Verhalten des Bandes ist unbekannt; bis zur Auswertung des Phase-0-Tests gilt:
+**Entscheidung des Nutzers (29.11.2026):** Ein harter STOP mitten im Lauf gilt als gefährlicher als Weiterlaufen.
+Ab 3 km/h stoppt das MyRun ohnehin nach einigen Sekunden, wenn niemand mehr auf dem Band läuft (Läufererkennung,
+Schwelle 3,0 km/h laut myrun_diagnostics). Die Software stoppt deshalb nach einer Wiederverbindung nicht mehr von
+sich aus. Vorbild teilweise qdomyos-zwift (schnelle Wiederverbindung, Setup neu, Training läuft weiter),
+**ohne** dessen Nachholen aufgestauter Befehle ([QZ_KANAELE.md](QZ_KANAELE.md)).
 
-1. Bei Verbindungsverlust pausiert das Training (Zeit angehalten), **kritischer Alarm mit Warnton**.
+**Wichtig:** Die Läufererkennung greift erst ab 3,0 km/h. Unter der Phase-0-Sperre (höchstens 3 km/h) stoppt ein
+leeres Band womöglich **nicht** von selbst. Der Not-Stopp-Schlüssel bleibt die eigentliche Sicherung.
+
+Konfiguration `[treadmill] on_reconnect` (Standard `resume_if_short`) und `resume_window_s` (Standard 10, erlaubt
+1 bis 30):
+
+| Lage nach der Wiederverbindung | Reaktion |
+|---|---|
+| Hardwarefehler gemeldet | Abbruch (STOP) wie bisher |
+| Während der Trennung wurde ein STOP angefordert | **STOP wird immer gesendet**, unabhängig von der Richtlinie; Training endet bzw. bleibt pausiert |
+| Band steht (nicht mehr `QSRunning*`, Ist-Tempo ≤ 0,2 km/h) | Training **pausiert**; Fortsetzen über START (Bedienung, Bestätigung) |
+| Richtlinie `stop` | altes Verhalten: Laufband-Schicht sendet STOP, Training pausiert |
+| Band läuft, `resume_if_short`, Trennung ≤ `resume_window_s` | Training **läuft weiter**: Trennungsdauer zählt zur Trainingszeit, aktuelle Soll-Werte werden neu gesendet, Warnung „Verbindung nach X s wiederhergestellt – Training läuft weiter“ |
+| Band läuft, sonst (länger, oder Richtlinie `listen_only`) | **nur beobachten** (`listen_only`): keine Tempo-/Steigungsbefehle, Aufzeichnung läuft weiter, Schrittfortschritt eingefroren, Popup „Steuerung übernehmen“ / „Training beenden (STOP)“, kritischer Alarm mit Warnton |
+
+Dazu gilt immer:
+
+1. Bei Verbindungsverlust gibt es einen **kritischen Alarm mit Warnton** (Zustand `connection_lost`).
 2. Die Software verbindet automatisch neu (bis `reconnect_timeout_s`, Standard 30 s). Nach der Wiederverbindung:
-   FTMS-Init, Setup, Status. **Läuft das Band, sendet sie STOP** (Ereignis `auto_stop`). Es gibt **kein
-   automatisches Weiterlaufen**; Zustand danach „pausiert“, Fortsetzen nur durch den Nutzer.
-3. Gelingt die Wiederverbindung nicht, meldet sie einmal `reconnect_failed` (kritischer Alarm: **Band physisch
+   FTMS-Init, Setup, Status.
+3. **Aufgestaute Befehle werden nie nachgeholt.** Was während der Trennung scheiterte, bleibt gescheitert; es gibt
+   keine Warteschlange. Nur der aktuelle Soll-Wert wird (bei Weiterlaufen) frisch gesendet.
+4. Ein während der Trennung angeforderter **STOP wird nach der Wiederverbindung immer gesendet** (Merker in der
+   Laufband-Schicht, auch wenn die Engine längst beendet ist).
+5. „Steuerung übernehmen“ ist nur im Zustand „nur beobachten“ möglich, verlangt ein laufendes Band mit frischem
+   Status und eine Bestätigung (`POST /api/training/take_control` mit `{"confirm": true}`; Kommandozeile: `c`, dann
+   `ja`). Danach setzt das Workout am eingefrorenen Punkt fort. Steht das Band, wird stattdessen pausiert.
+   Läuft das Band in „nur beobachten“ aus (Konsole, Läufer abgestiegen), wird das Training pausiert.
+6. Gelingt die Wiederverbindung nicht, meldet sie einmal `reconnect_failed` (kritischer Alarm: **Band physisch
    prüfen, Not-Stopp-Schlüssel ziehen**) und **versucht im Hintergrund alle 5 s weiter**. Solange keine Verbindung
    besteht, kann die Software nichts am Band ändern.
-4. Wird der Dienst oder die Kommandozeile beendet, während das Band laufen könnte und keine Verbindung besteht, wartet
+7. Wird der Dienst oder die Kommandozeile beendet, während das Band laufen könnte und keine Verbindung besteht, wartet
    sie auf die Wiederverbindung, um STOP zu senden (Kommandozeile: ein zweites Strg+C beendet trotzdem, Rückgabewert 6,
    dann Not-Stopp-Schlüssel ziehen; Dienst: bis zu `reconnect_timeout_s`, danach Warnung im Log).
 
+Das tatsächliche Verhalten des Bandes beim Abbruch ist noch nicht gemessen; die Beobachtungspunkte stehen in
+[PHASE0_BLE_ABBRUCHTEST.md](PHASE0_BLE_ABBRUCHTEST.md).
 Details: [CLI.md](CLI.md) (Abschnitt „Verhalten bei Verbindungsverlust“), [ENGINE.md](ENGINE.md).
 
 ## Veralteter Status und Fehlerzustände
 
-- **Veralteter Status (Watchdog):** Kommen bei bestehender Verbindung keine gültigen `@STATUS#`-Antworten mehr
-  (Alter über 3 × `status_interval_s`, mindestens 6 s), meldet die Software `status_stale` (kritischer Alarm), hält
-  die Trainingszeit an, **sendet STOP** (der FTMS-Kanal arbeitet unabhängig vom Textkanal) und pausiert.
-  Kommen wieder Antworten, verschwindet nur der Alarm; das Training bleibt pausiert.
+- **Veralteter Status:** Kommen bei bestehender Verbindung keine gültigen `@STATUS#`-Antworten mehr
+  (Alter über 3 × `status_interval_s`, mindestens 6 s), meldet die Software `status_stale` (kritischer Alarm).
+  Nach Entscheidung des Nutzers (29.11.2026) wird im laufenden Training **nicht mehr automatisch gestoppt**:
+  Standard `[treadmill] on_status_stale = "observe"` schaltet in „nur beobachten“ (`listen_only`, Grund
+  `status_stale`): keine Tempo-/Steigungsbefehle mehr, Schrittfortschritt eingefroren, Aufzeichnung soweit Daten
+  da sind. Das Popup sagt „Das Laufband antwortet nicht auf Statusabfragen – es wird nicht mehr gesteuert.“ mit
+  „Steuerung übernehmen“ (erst möglich, wenn wieder ein frischer Status vorliegt; `status_ok` hebt den Zustand
+  **nicht** auf, sondern aktiviert nur den Knopf) und „Training beenden (STOP)“ (der FTMS-Kanal arbeitet unabhängig
+  vom Textkanal). `on_status_stale = "stop"` stellt das alte Verhalten her (Watchdog-STOP, Zustand pausiert).
+  Beim Fortsetzen (`resuming`) bleibt es beim Watchdog-STOP.
 - **Hardwarefehler** (`QSHardwareFault`) und **gezogener Sicherheitsschlüssel:** sofort STOP, Training wird
   abgebrochen, Alarm. Neue Einträge im Fehlerspeicher stehen danach in der Historie.
 - **Abgelehnte Befehle:** Lehnt das Gerät drei Tempo-/Steigungsbefehle in Folge ab, bricht die Engine mit STOP ab.
@@ -151,13 +189,20 @@ Tabelle aller Reaktionen: [ENGINE.md](ENGINE.md).
 
 ## Dienststart und systemd-Watchdog
 
-- **Sicherer Zustand beim Dienststart:** Startet der Dienst neu (Absturz, Watchdog, Stromausfall, Update), weiß er
-  nicht, ob das Band noch läuft. Im Hintergrund verbindet er (mit Vorrang), liest den Status und sendet bei
-  laufendem Band STOP – nie START. Alarme: `restart_band_stopped` (Warnung), `restart_stop_failed` (kritisch),
-  `no_connection_on_start` (kritisch, Versuche laufen weiter). Abschaltbar nur per
+- **Beim Dienststart** (Absturz, Watchdog, Stromausfall, Update) weiß der neue Prozess nicht, ob das Band noch
+  läuft. Im Hintergrund verbindet er (mit Vorrang), liest den Status – nie START. Läuft das Band, wird es nach
+  Entscheidung des Nutzers (29.11.2026) **nicht mehr automatisch gestoppt** (Standard
+  `[treadmill] on_service_start_running = "observe"`), sondern **nur beobachtet**: kritischer Alarm
+  `service_observe` („Dienst neu gestartet – das Band läuft (Ist X km/h) und wird nur beobachtet. Bedienung über die
+  Konsole des Laufbands.“), Popup mit „Band stoppen (STOP)“ und „Weiter beobachten“ (schließt nur das Popup). Steht
+  das Band, verschwindet der Alarm. Ein Training laden geht erst, wenn das Band steht (409). Ist der Zustand nicht
+  lesbar (Status nach Verbindung nicht abrufbar), gibt es **keinen vorsorglichen STOP** mehr, sondern den
+  kritischen Alarm „Zustand des Bandes unbekannt – Band physisch prüfen“ mit demselben Popup; die Versuche laufen
+  weiter. `on_service_start_running = "stop"` stellt das alte Verhalten her (STOP; Alarme `restart_band_stopped`,
+  `restart_stop_failed`). `no_connection_on_start` (kritisch, Versuche laufen weiter) bleibt. Abschaltbar nur per
   `[treadmill] connect_on_start = false`. Tabelle: [INSTALLATION.md](INSTALLATION.md).
 - **systemd-Watchdog:** Die Unit läuft als `Type=notify` mit `WatchdogSec=30`; der Dienst meldet alle 10 s
-  `WATCHDOG=1` aus der Ereignisschleife. Hängt sie, startet systemd den Dienst neu, und der Dienststart-Schutz greift.
+  `WATCHDOG=1` aus der Ereignisschleife. Hängt sie, startet systemd den Dienst neu, und der neue Dienststart (beobachten) greift.
   Das dauert bis zu 30 s plus Neustart; in dieser Zeit ist **kein** Software-STOP möglich.
 - **Reguläres Beenden** (`systemctl stop`, SIGTERM, Strg+C bei `serve`): Ein laufendes Training wird mit STOP beendet
   und gespeichert.

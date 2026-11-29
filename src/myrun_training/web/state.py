@@ -21,7 +21,8 @@ from ..engine import EngineState, TrainingEngine
 from ..engine.runner import ACTIVE, hr_zone
 from ..fit.garmin import GarminService
 from ..history import HistoryStore
-from ..safety import EffectiveLimits, SafetyGuard
+from ..ble import protocol as P
+from ..safety import EffectiveLimits, SafetyGuard, de
 from ..users import UserProfile, UserStore
 from ..workouts.library import WorkoutLibrary, default_examples_dir
 
@@ -30,6 +31,7 @@ log = logging.getLogger("myrun_training.web")
 CLIENT_QUEUE_MAX = 50
 TICK_S = 1.0
 SAFE_START_RETRY_S = 5.0        # Pause zwischen Verbindungsversuchen nach dem Dienststart
+OBSERVE_POLL_S = 1.0            # Abstand der Prüfung, ob das beobachtete Band steht
 
 
 class AppState:
@@ -66,6 +68,10 @@ class AppState:
         self.safe_start_retry_s = SAFE_START_RETRY_S
         self.safe_start_done = False
         self._safe_task: asyncio.Task | None = None
+        # Beobachtungszustand ohne Training (Dienststart bei laufendem Band / Zustand unlesbar):
+        # {"reason": "service_start" | "state_unknown", "speed_kmh": float | None}; kein automatischer STOP.
+        self.service_observe: dict | None = None
+        self._observe_task: asyncio.Task | None = None
         self.tm.add_listener(self._on_tm_event)
 
     # ------------------------------------------------------------------ Start/Ende
@@ -119,18 +125,23 @@ class AppState:
                     if self.engine_busy():
                         log.info("Dienststart: Training bereits aktiv, keine Prüfung des Bandzustands")
                     elif tm.believed_running():
-                        ok = await tm.stop()
-                        if ok:
-                            self._service_alarm("restart_band_stopped", "Dienst neu gestartet – Band lief und "
-                                                "wurde gestoppt. Band physisch prüfen.", "warning")
+                        if self.config.treadmill.on_service_start_running == "stop":
+                            ok = await tm.stop()
+                            if ok:
+                                self._service_alarm("restart_band_stopped", "Dienst neu gestartet – Band lief und "
+                                                    "wurde gestoppt. Band physisch prüfen.", "warning")
+                            else:
+                                self._service_alarm("restart_stop_failed", "Dienst neu gestartet – Band lief, STOP "
+                                                    "wurde NICHT bestätigt! Band physisch prüfen, "
+                                                    "Not-Stopp-Schlüssel ziehen!", "critical")
+                                raise RuntimeError("STOP nach Dienststart nicht bestätigt")
                         else:
-                            self._service_alarm("restart_stop_failed", "Dienst neu gestartet – Band lief, STOP "
-                                                "wurde NICHT bestätigt! Band physisch prüfen, "
-                                                "Not-Stopp-Schlüssel ziehen!", "critical")
-                            raise RuntimeError("STOP nach Dienststart nicht bestätigt")
+                            self._begin_observe("service_start", tm.telemetry.speed_meas_kmh)
                     else:
                         log.info("Dienststart: Band steht, sicherer Zustand bestätigt")
                 self._clear_service_alarm("no_connection_on_start", "restart_stop_failed")
+                if self.service_observe is not None and self.service_observe["reason"] == "state_unknown":
+                    self._end_observe()
                 self.safe_start_done = True
                 return
             except asyncio.CancelledError:
@@ -143,16 +154,68 @@ class AppState:
                     self._service_alarm("no_connection_on_start", "Keine Verbindung zum Laufband nach "
                                         "Dienststart – Band physisch prüfen. Versuche laufen weiter.", "critical")
                 if tm.connected and not self.engine_busy():
-                    # Zustand unklar (z. B. Status-Abfrage gescheitert): vorsichtshalber STOP – schadet nie.
-                    try:
-                        await tm.stop()
-                    except Exception:   # noqa: BLE001
-                        log.debug("STOP nach Fehlversuch fehlgeschlagen", exc_info=True)
+                    if self.config.treadmill.on_service_start_running == "stop":
+                        # altes Verhalten: Zustand unklar, vorsichtshalber STOP – schadet nie.
+                        try:
+                            await tm.stop()
+                        except Exception:   # noqa: BLE001
+                            log.debug("STOP nach Fehlversuch fehlgeschlagen", exc_info=True)
+                    elif self.service_observe is None:
+                        self._begin_observe("state_unknown", None)
                 try:
                     await tm.disconnect()
                 except Exception:       # noqa: BLE001
                     log.debug("Trennen nach Fehlversuch fehlgeschlagen", exc_info=True)
                 await asyncio.sleep(self.safe_start_retry_s)
+
+    # ------------------------------------------------------------------ Beobachtungszustand (kein Training)
+    def _begin_observe(self, reason: str, speed_kmh: float | None) -> None:
+        """Band läuft (oder Zustand unbekannt) und niemand steuert es: nur beobachten, Popup mit STOP in der
+        Oberfläche. Es wird nie automatisch gestoppt (Entscheidung des Nutzers, 29.11.2026)."""
+        self.service_observe = {"reason": reason, "speed_kmh": speed_kmh}
+        if reason == "service_start":
+            v = "" if speed_kmh is None else f" (Ist {de(speed_kmh, 1)} km/h)"
+            self._service_alarm("service_observe", f"Dienst neu gestartet – das Band läuft{v} und wird nur "
+                                "beobachtet. Bedienung über die Konsole des Laufbands.", "critical")
+        else:
+            self._service_alarm("service_observe", "Zustand des Bandes unbekannt – Band physisch prüfen.",
+                                "critical")
+        if self._observe_task is None or self._observe_task.done():
+            self._observe_task = asyncio.get_running_loop().create_task(self._observe_loop())
+
+    def _end_observe(self) -> None:
+        self.service_observe = None
+        self._clear_service_alarm("service_observe")
+
+    def _belt_standing(self) -> bool:
+        t = self.tm.telemetry
+        return bool(t.connected and t.state and not t.state.startswith(P.RUNNING_STATE_PREFIX)
+                    and (t.speed_meas_kmh or 0.0) <= P.BELT_THRESHOLD_KMH)
+
+    async def _observe_loop(self) -> None:
+        """Liest weiter den Status (der Status-Zyklus des Laufbands läuft); steht das Band, verschwindet der Alarm."""
+        while self.service_observe is not None:
+            await asyncio.sleep(OBSERVE_POLL_S)
+            ob = self.service_observe
+            if ob is None or ob["reason"] != "service_start":
+                continue
+            if self._belt_standing():
+                log.info("Beobachtetes Band steht: Alarm gelöscht")
+                self._end_observe()
+            else:
+                ob["speed_kmh"] = self.tm.telemetry.speed_meas_kmh
+
+    def band_observed_running(self) -> str | None:
+        """Meldung, wenn ein Training nicht geladen werden darf, weil das Band im Beobachtungszustand läuft."""
+        ob = self.service_observe
+        if ob is None:
+            return None
+        if ob["reason"] == "service_start" and self._belt_standing():
+            self._end_observe()
+            return None
+        if ob["reason"] == "service_start":
+            return "Das Band läuft (nur beobachtet): erst stoppen (STOP) bzw. auslaufen lassen"
+        return "Der Zustand des Bandes ist unbekannt: Band physisch prüfen, ggf. STOP"
 
     async def _wait_connected(self, timeout_s: float) -> bool:
         end = time.monotonic() + timeout_s
@@ -163,6 +226,9 @@ class AppState:
     async def shutdown(self) -> None:
         """Laufendes Training mit STOP beenden (Historie wird gespeichert), danach trennen."""
         tm, engine = self.tm, self.engine
+        o, self._observe_task = self._observe_task, None
+        if o is not None:
+            o.cancel()
         t, self._safe_task = self._safe_task, None
         if t is not None:
             t.cancel()
@@ -270,6 +336,7 @@ class AppState:
     async def replace_engine(self, *, require_load_id: bool = False) -> TrainingEngine:
         """Neue Engine anlegen (nur unter `lock`, nur wenn die alte nicht aktiv ist)."""
         self._clear_service_alarm("restart_band_stopped")
+        self._end_observe()
         if self.engine is not None:
             await self._stop_pump()
             await self.engine.close()
@@ -327,6 +394,7 @@ class AppState:
         snap = dict(snap)
         snap["load_id"] = self.load_id
         snap["connected"] = self.tm.connected
+        snap["service_observe"] = dict(self.service_observe) if self.service_observe else None
         if self.service_alarms:
             snap["alarms"] = [dict(a) for a in self.service_alarms] + list(snap.get("alarms") or [])
         snap["limits"] = limits_dict(self.guard.limits)

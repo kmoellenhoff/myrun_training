@@ -309,7 +309,7 @@ class SlowScanHr:
 
 async def test_unreachable_hr_belt_never_delays_treadmill_reconnect_and_stop():
     coord = BleCoordinator()
-    rig = Rig()
+    rig = Rig(tm_cfg={"on_reconnect": "stop"})
     rig.tm._coordinator = coord
     await rig.running()
     fac = SlowScanHr(scan_s=3.0)

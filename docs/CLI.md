@@ -124,6 +124,7 @@ Eingaben (Zeile + Enter):
 | `n` | nächster Schritt (im letzten Schritt: Ende) |
 | `+` / `-` | Tempo ±0,1 km/h, nur für den aktuellen Schritt |
 | `u` / `d` | Steigung ±0,5 %, nur für den aktuellen Schritt |
+| `c` | Steuerung übernehmen (nur im Zustand „nur beobachten“; Rückfrage, `ja` bestätigt) |
 | `h` | Hilfe |
 | `s`, `stop` oder leere Zeile | **STOP** und Training beenden |
 
@@ -131,7 +132,8 @@ Strg+C und Ausnahmen führen ebenfalls zu STOP. Ende der Eingabe (EOF): an einem
 läuft der Befehl ohne Terminal (Skript, Pipe, `< /dev/null`), bedeutet EOF nur „keine weiteren Eingaben“, das
 Training läuft weiter (Strg+C/SIGINT stoppt). Jede Fehler- und Abbruchlage (Hardwarefehler, Sicherheitsschlüssel,
 Verbindungsverlust, veralteter Status, Ausnahme) führt zu STOP und zur gespeicherten Historie. Nach einem
-Verbindungsverlust läuft das Band nie von selbst weiter: Das Training pausiert, Fortsetzen nur mit `p`.
+Verbindungsverlust gilt `on_reconnect` (siehe unten): kurze Trennung bei laufendem Band – das Training läuft weiter;
+länger – „nur beobachten“ (`c` = Steuerung übernehmen); Band steht – pausiert, Fortsetzen mit `p`.
 Zustände und Reaktionen im Detail: [ENGINE.md](ENGINE.md).
 
 Rückgabewerte zusätzlich zur Tabelle unten: 0 auch bei vom Nutzer beendetem Training (`s`); 5 bei einem
@@ -205,19 +207,22 @@ myrun-training --sim run --speed 2.5 --duration 5 --yes
 myrun-training --sim --time-scale 20 console
 ```
 
-## Verhalten bei Verbindungsverlust (vorläufig)
+## Verhalten bei Verbindungsverlust
 
-Bis zur Auswertung des Phase-0-Tests gilt (siehe [PLAN.md](PLAN.md), Abschnitt 7):
+Entscheidung des Nutzers vom 29.11.2026 (siehe [PLAN.md](PLAN.md), Abschnitt 7 und [SICHERHEIT.md](SICHERHEIT.md)):
+Ein harter STOP mitten im Lauf gilt als gefährlicher als Weiterlaufen. `[treadmill] on_reconnect` =
+`resume_if_short` (Standard) | `listen_only` | `stop` (altes Verhalten), `resume_window_s` = 1 bis 30 (Standard 10).
 
 1. Ereignis `connection_lost`, automatische Wiederverbindung bis `reconnect_timeout_s` (Standard 30 s).
-2. Nach der Wiederverbindung: FTMS-Init, Setup, Status. Läuft das Band (Zustand `QSRunning*` oder
-   Ist-Tempo > 0,2 km/h), sendet die Software **STOP** (Ereignisse `reconnected`, `auto_stop`).
-   Es gibt **kein automatisches Weiterlaufen**.
+2. Nach der Wiederverbindung: FTMS-Init, Setup, Status; Ereignis `reconnected` mit `disconnected_s`, `belt_running`,
+   `state`, `fault`, `stop_pending_sent`. **Kein automatischer STOP** mehr (außer bei `on_reconnect = "stop"`: dann
+   bei laufendem Band STOP, Ereignis `auto_stop`). Ein **während der Trennung angeforderter STOP wird immer
+   gesendet**; aufgestaute Befehle werden nie nachgeholt. Das Training reagiert wie in [ENGINE.md](ENGINE.md) beschrieben.
 3. Gelingt die Wiederverbindung nicht innerhalb von `reconnect_timeout_s`, meldet die Software einmal
    `reconnect_failed` (**ALARM** in der Konsole). Solange keine Verbindung besteht, kann sie nichts am
    Band ändern: **Not-Stopp-Schlüssel ziehen** bzw. das Band physisch stoppen. Die Software **versucht im
    Hintergrund weiter** (alle 5 s), bis `disconnect()` bzw. Programmende. Gelingt es später, läuft derselbe
-   Ablauf wie in Punkt 2 (Init, Status, `reconnected`, bei laufendem Band `auto_stop` und STOP).
+   Ablauf wie in Punkt 2 (Init, Status, `reconnected`; bei `on_reconnect = "stop"` und laufendem Band `auto_stop` und STOP).
    `run` wartet in dem Fall auch nach Ablauf der Dauer auf die Wiederverbindung (Strg+C beendet).
 
 ### Beenden ohne Verbindung
@@ -225,8 +230,8 @@ Bis zur Auswertung des Phase-0-Tests gilt (siehe [PLAN.md](PLAN.md), Abschnitt 7
 Wird `run`, `console` oder `train` beendet (Dauer erreicht, Strg+C, Ende des Trainings), während keine
 Verbindung besteht und das Band noch laufen könnte, trennt die Software **nicht** sofort: Sie meldet „Keine
 Verbindung – warte auf Wiederverbindung, um STOP zu senden“ und lässt die Wiederverbindungsversuche weiterlaufen.
-Nach der Wiederverbindung stoppt die Laufband-Schicht ein laufendes Band selbst, die CLI sendet bei Bedarf noch
-einmal STOP und trennt erst dann. Ein **weiteres Strg+C** beendet trotzdem (Rückgabewert 6, **dann
+Der angeforderte STOP wird nach der Wiederverbindung von der Laufband-Schicht immer gesendet, die CLI sendet bei
+Bedarf noch einmal STOP und trennt erst dann. Ein **weiteres Strg+C** beendet trotzdem (Rückgabewert 6, **dann
 Not-Stopp-Schlüssel ziehen**).
 
 ### Veralteter Status (`status_stale`)
@@ -236,6 +241,7 @@ Textkanal) meldet die Software `status_stale` (ALARM), sobald der letzte gültig
 3 × `status_interval_s` ist (mindestens 6 s); einmal je Episode. Kommen wieder gültige Antworten, folgt
 `status_ok`. Das Alter steht als `status_age_s` in der Telemetrie (`None`, solange noch nie ein Status
 vorlag). STOP bleibt möglich, weil der FTMS-Kanal unabhängig vom Textkanal arbeitet. Das Ereignis ist die
-Grundlage für den Watchdog der Training-Engine (Phase 2); die CLI gibt es nur aus.
+Grundlage für die Reaktion der Training-Engine (Standard `on_status_stale = "observe"`: „nur beobachten“ statt
+STOP, [ENGINE.md](ENGINE.md)); die CLI gibt es nur aus.
 
 Was das Band bei einem Abbruch selbst tut, klärt der [Phase-0-Test](PHASE0_BLE_ABBRUCHTEST.md).

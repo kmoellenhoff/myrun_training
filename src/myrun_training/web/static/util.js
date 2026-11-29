@@ -80,7 +80,7 @@ export function store(key, value) {
   return null;
 }
 
-export const ACTIVE_STATES = ['starting', 'running', 'pausing', 'paused', 'resuming', 'connection_lost'];
+export const ACTIVE_STATES = ['starting', 'running', 'pausing', 'paused', 'resuming', 'connection_lost', 'listen_only'];
 
 // Garmin-Upload-Status (summary.json: upload.state) in lesbarer Form
 export const UPLOAD_TEXT = { pending: 'läuft', ok: 'hochgeladen', duplicate: 'bereits bei Garmin vorhanden', failed: 'fehlgeschlagen', skipped: 'übersprungen' };

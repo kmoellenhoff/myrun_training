@@ -680,6 +680,9 @@ async def prepare_workout(st: AppState, user: UserProfile, workout: Workout, *, 
     """Lädt und bereitet ein Training unter der Lebenszyklus-Sperre vor."""
     if st.engine_busy():
         raise err(409, "Es läuft bereits ein Training - zuerst beenden")
+    blocked = st.band_observed_running()
+    if blocked:
+        raise err(409, blocked)
     eng = await st.replace_engine(require_load_id=require_load_id)
     eng.load(workout, user)
     await st.hr_start(user)     # HF-Gurt des Nutzers verbinden (nur Anzeige; Fehler stören nie)
@@ -756,6 +759,17 @@ async def training_adjust(request: Request):
     return snap(st)
 
 
+@router.post("/training/take_control")
+async def training_take_control(request: Request):
+    """„Steuerung übernehmen“ aus dem Zustand „nur beobachten“ (Bestätigung Pflicht)."""
+    st = S(request)
+    data = await body_json(request)
+    if data.get("confirm") is not True:
+        raise err(400, "Bestätigung fehlt: {\"confirm\": true}")
+    await need_engine(st).take_control()
+    return snap(st)
+
+
 @router.post("/training/stop")
 async def training_stop(request: Request):
     st = S(request)
@@ -768,3 +782,34 @@ async def training_stop(request: Request):
 async def emergency_stop(request: Request):
     """Not-STOP: nie Sperre, nie 409, nie auf andere Befehle warten."""
     return JSONResponse(await S(request).emergency_stop())
+
+
+# --------------------------------------------------------------------------- Nur Simulator
+sim_router = APIRouter(prefix="/api/sim")
+SIM_MAX_DISCONNECT_S = 120.0
+
+
+@sim_router.post("/disconnect")
+async def sim_disconnect(request: Request):
+    """Nur mit `--sim` registriert (im echten Betrieb 404): simuliert einen Verbindungsabbruch der angegebenen
+    Dauer (Sekunden Simulationszeit), danach darf die Wiederverbindung gelingen. Für Tests und Screenshots."""
+    st = S(request)
+    data = await body_json(request)
+    seconds = finite(data, "seconds", SIM_MAX_DISCONNECT_S)
+    if seconds is None or seconds <= 0:
+        raise err(400, "seconds (> 0) erforderlich")
+    dev = st.sim_device
+    if dev is None:
+        raise err(409, "Kein Simulator aktiv")
+    dev.allow_reconnect = False
+    dev.inject_disconnect()
+
+    async def later() -> None:
+        await asyncio.sleep(seconds / st.time_scale)
+        dev.allow_reconnect = True
+
+    st.sim_tasks = getattr(st, "sim_tasks", set())
+    t = asyncio.get_running_loop().create_task(later())
+    st.sim_tasks.add(t)
+    t.add_done_callback(st.sim_tasks.discard)
+    return {"disconnect_s": seconds}

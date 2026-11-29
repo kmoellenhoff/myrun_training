@@ -16,11 +16,18 @@ myrun-training serve --host 0.0.0.0 --port 8080 # echtes Laufband (Standard aus 
 
 Beispiel-Workouts (Paketdaten) werden beim Start in eine leere Bibliothek kopiert.
 
-**Sicherer Zustand beim Start** (`[treadmill] connect_on_start = true`, Standard): im Hintergrund wird das Band
-verbunden, initialisiert und `@STATUS#` gelesen; läuft es, folgt STOP (nie START). Der Webserver wartet nicht
-darauf. Ergebnis als Dienst-Alarm in `alarms` jedes Snapshots (REST und WebSocket): `restart_band_stopped`,
-`restart_stop_failed`, `no_connection_on_start` (Verbindungsversuche alle 5 s weiter). Details:
-[INSTALLATION.md](INSTALLATION.md). Für Tests: `serve --sim --sim-running` (Band läuft beim Start).
+**Zustand beim Start** (`[treadmill] connect_on_start = true`, Standard): im Hintergrund wird das Band
+verbunden, initialisiert und `@STATUS#` gelesen (nie START). Läuft es, wird es nach Entscheidung des Nutzers
+(29.11.2026) **nur beobachtet**, nicht gestoppt (`on_service_start_running = "observe"`, Standard): Dienst-Alarm
+`service_observe` (kritisch) und `service_observe` im Snapshot (`{reason: "service_start" | "state_unknown", speed_kmh}`,
+`null` sonst); die Oberfläche zeigt ein Popup mit STOP. Steht das Band, verschwindet der Alarm. `POST
+/api/training/load` (und das Laden eines Kalendertrainings) liefert **409**, solange das Band so beobachtet wird.
+Mit `on_service_start_running = "stop"` gilt das alte Verhalten (STOP; Alarme `restart_band_stopped`,
+`restart_stop_failed`). Der Webserver wartet nicht darauf. Dienst-Alarme stehen in `alarms` jedes Snapshots (REST
+und WebSocket), dazu `no_connection_on_start` (Verbindungsversuche alle 5 s weiter). Details:
+[INSTALLATION.md](INSTALLATION.md). Für Tests: `serve --sim --sim-running` (Band läuft beim Start). Nur mit `--sim` gibt es zusätzlich
+`POST /api/sim/disconnect {"seconds": n}` (Verbindungsabbruch von n Sekunden Simulationszeit, höchstens 120; im
+echten Betrieb nicht registriert); er dient Tests und Screenshots.
 Mit systemd (`$NOTIFY_SOCKET`) sendet der Dienst `READY=1` und alle 10 s `WATCHDOG=1`. Ctrl+C beendet den Server sauber:
 Ein laufendes Training wird mit STOP beendet und in der Historie gespeichert, danach wird getrennt (ohne
 Verbindung: bis zu `reconnect_timeout_s` auf Wiederverbindung warten, dann STOP; sonst Warnung im Log).
@@ -75,6 +82,7 @@ Nutzer/Workout existiert), **413** zu groß, **503** Laufband nicht erreichbar. 
 | `POST /api/training/load` `{user, workout}` | Engine anlegen, verbinden, vorbereiten → `{snapshot, prepare}` |
 | `POST /api/training/start` `{"confirm": true, "load_id": "…"}` | START; ohne `confirm: true` → 400. Die `load_id` aus dem Snapshot ist für Kalendereinheiten Pflicht und wird, falls angegeben, auch bei Workouts aus der Bibliothek geprüft. Bei fehlender oder abweichender Pflicht-ID → 409 |
 | `POST /api/training/pause`, `/resume`, `/skip` | Bedienung |
+| `POST /api/training/take_control` `{"confirm": true}` | „Steuerung übernehmen“ aus dem Zustand `listen_only` (nur beobachten); ohne `confirm: true` → 400, in anderen Zuständen oder bei stehendem Band bzw. ohne frischen Status → 409. Antwort: Snapshot |
 | `POST /api/training/adjust` `{speed_delta_kmh?, incline_delta_pct?}` | manuell ± (je Befehl höchstens ±5) |
 | `POST /api/training/stop` | Training beenden (Nutzer-STOP) |
 | `POST /api/stop` | **Not-STOP**, siehe unten |
@@ -114,6 +122,8 @@ Server → Client (JSON):
 {"type": "pong"}
 ```
 
+- Zusätzliche Snapshot-Felder (Verbindungsverlust, [ENGINE.md](ENGINE.md)): `listen_reason`, `can_take_control`, `takeover`,
+  `reconnect`; app-weit `service_observe`. Zustand `listen_only` = „nur beobachten“.
 - Beim Verbinden sofort ein `snapshot` (Engine-Snapshot, sonst `state: "idle"` mit `telemetry`/`connected`),
   danach ca. 1/s und bei jedem Engine-Snapshot bzw. Laufband-Ereignis (zusätzlich `event`).
 - `snapshot.hr` (auch ohne Training): `{bpm, connected, state, zone, hr_max}`; `zone` 1–5 aus dem Maximalpuls
@@ -130,6 +140,9 @@ Server → Client (JSON):
   aktives Training → `engine.stop()` (STOP, Historie), sonst direkt `treadmill.stop()`. Antwort immer 200
   `{"stop_confirmed": bool, "message": "…"}`; bei `false` (keine Verbindung / nicht quittiert) steht dort der
   Hinweis auf Band prüfen und Not-Stopp-Schlüssel. Ein Software-STOP ersetzt nie den physischen Stopp.
+- **`POST /api/stop` im Zustand „nur beobachten“** wirkt wie immer (`engine.stop()`; im Beobachtungszustand ohne
+  Training `treadmill.stop()`). Ein während einer Trennung angeforderter STOP wird nach der Wiederverbindung immer
+  gesendet; aufgestaute Befehle nie.
 - **START** nur mit `confirm: true` (Sicherheitsbestätigung der Oberfläche) und nur im Zustand „bereit“.
   Die `load_id` bindet den Start an das vorbereitete Training und wird unter der Lebenszyklus-Sperre geprüft.
 - **Grenzen serverseitig:** Tempo und Steigung laufen ausschließlich durch Engine → `MyRunTreadmill` →

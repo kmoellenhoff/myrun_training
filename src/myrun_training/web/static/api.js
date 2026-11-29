@@ -95,6 +95,7 @@ export const api = {
   pause: () => request('POST', '/api/training/pause', {}, 60000),
   resume: () => request('POST', '/api/training/resume', {}, 60000),
   skip: () => request('POST', '/api/training/skip', {}),
+  takeControl: () => request('POST', '/api/training/take_control', { confirm: true }, 60000),
   adjust: (d) => request('POST', '/api/training/adjust', d),
   training: () => request('GET', '/api/training'),
   // Not-STOP: kurze Frist, nie hinter einer Rückfrage

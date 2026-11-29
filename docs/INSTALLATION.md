@@ -152,7 +152,11 @@ Die Datei gehört nur auf den Pi, **nie in ein Repository** (sie enthält die Ad
 | `status_interval_s` | `2.0` | Abstand der `@STATUS#`-Abfrage in Sekunden (0,5 bis 60). Bestimmt auch den Watchdog für veralteten Status. |
 | `connect_timeout_s` | `20` | Zeitlimit für den ersten Verbindungsaufbau. |
 | `reconnect_timeout_s` | `30` | Wie lange nach einem Verbindungsverlust wiederverbunden wird, bevor ein Alarm erscheint. Danach wird weiter versucht. |
-| `connect_on_start` | `true` | Beim Dienststart das Band verbinden und ein noch laufendes Band stoppen. Nur zum Testen abschalten. |
+| `connect_on_start` | `true` | Beim Dienststart das Band verbinden und den Zustand lesen. Nur zum Testen abschalten. |
+| `on_reconnect` | `"resume_if_short"` | Verhalten nach Verbindungsverlust: `resume_if_short` (kurze Trennung: Training läuft weiter, länger: nur beobachten), `listen_only` (immer nur beobachten), `stop` (altes Verhalten, STOP). Steht das Band, wird immer pausiert. Details: [SICHERHEIT.md](SICHERHEIT.md). |
+| `resume_window_s` | `10` | Bis zu dieser Trennungsdauer (1 bis 30 s) läuft das Training bei `resume_if_short` weiter. |
+| `on_service_start_running` | `"observe"` | Band läuft beim Dienststart (oder Zustand unlesbar): `observe` (nur beobachten, Alarm und Popup mit STOP) oder `stop` (altes Verhalten). |
+| `on_status_stale` | `"observe"` | Band antwortet im Training nicht mehr auf Statusabfragen: `observe` (nur beobachten, Popup mit STOP) oder `stop` (Watchdog-STOP, altes Verhalten). |
 
 ### `[limits]`
 
@@ -212,8 +216,8 @@ am Gerät ist ein reiner Statusabruf ohne START: `sudo /opt/myrun_training/venv/
 ### Phase-0-Sperre aufheben (erst nach der Auswertung)
 
 Die Sperre darf **erst** aufgehoben werden, wenn der Abbruchtest am Gerät durchgeführt und ausgewertet ist
-([PHASE0_BLE_ABBRUCHTEST.md](PHASE0_BLE_ABBRUCHTEST.md)) und das Verhalten bei Verbindungsverlust endgültig
-festgelegt ist. Dann:
+([PHASE0_BLE_ABBRUCHTEST.md](PHASE0_BLE_ABBRUCHTEST.md)) und das Verhalten bei Verbindungsverlust
+(Standard `resume_if_short`, [SICHERHEIT.md](SICHERHEIT.md)) überprüft ist. Dann:
 
 ```bash
 sudo nano /etc/myrun_training/config.toml     # unter [limits]: phase0_lock = false
@@ -241,22 +245,25 @@ sudo systemctl disable myrun-training      # nicht mehr beim Booten starten
 Die Unit ([install/myrun-training.service](../install/myrun-training.service)) läuft als Nutzer `myrun` mit
 Härtung (`NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, `UMask=0077`; schreiben darf
 sie nur nach `/var/lib/myrun_training`). Sie ist `Type=notify` mit `WatchdogSec=30`: Hängt der Dienst, startet
-systemd ihn neu. Beim Start stoppt der Dienst ein womöglich noch laufendes Band und zeigt dazu einen Alarm
-(Einzelheiten und Alarmarten: [SICHERHEIT.md](SICHERHEIT.md)).
+systemd ihn neu. Beim Start beobachtet der Dienst ein womöglich noch laufendes Band und zeigt dazu einen Alarm
+mit STOP-Knopf (Einzelheiten und Alarmarten: [SICHERHEIT.md](SICHERHEIT.md)).
 
 ### Sicherer Zustand beim Dienststart
 
 Nach einem Absturz, Watchdog-Neustart, Stromausfall oder Update weiß der neue Prozess nicht, ob das Band noch
 läuft. Deshalb verbindet der Dienst im Hintergrund (der Webserver wartet nicht darauf), liest den Status und
-sendet bei laufendem Band STOP – nie START. Das Ergebnis erscheint als Alarm in der Oberfläche:
+sendet nie START. Läuft das Band, wird es nach Entscheidung des Nutzers (29.11.2026) **nicht automatisch
+gestoppt**, sondern nur beobachtet (`on_service_start_running = "observe"`, Standard). Das Ergebnis erscheint als
+Alarm in der Oberfläche; das Popup bietet „Band stoppen (STOP)“ und „Weiter beobachten“:
 
 | Alarm (`kind`) | Bedeutung |
 |---|---|
-| `restart_band_stopped` (Warnung) | „Dienst neu gestartet – Band lief und wurde gestoppt“ |
-| `restart_stop_failed` (kritisch) | Band lief, STOP nicht bestätigt – **Not-Stopp-Schlüssel ziehen** |
+| `service_observe` (kritisch) | „Dienst neu gestartet – das Band läuft (Ist X km/h) und wird nur beobachtet. Bedienung über die Konsole des Laufbands.“ Endet, sobald das Band steht; ein Training laden geht erst dann (409). Auch „Zustand des Bandes unbekannt – Band physisch prüfen“, wenn der Status nach der Verbindung nicht lesbar ist (kein vorsorglicher STOP mehr) |
+| `restart_band_stopped` (Warnung), `restart_stop_failed` (kritisch) | nur mit `on_service_start_running = "stop"` (altes Verhalten): Band wurde gestoppt bzw. STOP nicht bestätigt – **Not-Stopp-Schlüssel ziehen** |
 | `no_connection_on_start` (kritisch) | keine Verbindung nach Dienststart; Versuche laufen alle 5 s weiter, der Alarm endet nach Erfolg. Band physisch prüfen |
 
-Abschaltbar nur per `[treadmill] connect_on_start = false` (nicht empfohlen). Test ohne Laufband:
+Der systemd-Watchdog bleibt: Hängt die Ereignisschleife, startet systemd den Dienst neu, danach gilt der neue
+Dienststart (beobachten). Abschaltbar nur per `[treadmill] connect_on_start = false` (nicht empfohlen). Test ohne Laufband:
 `myrun-training serve --sim --sim-running` (das simulierte Band läuft beim Start).
 
 ## 6. Update

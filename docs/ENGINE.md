@@ -17,7 +17,8 @@ ersetzt nie den physischen Stopp.
 | `pausing` | STOP für die Pause ist unterwegs | `stop` |
 | `paused` | Band steht, Zeit angehalten | `resume`, `skip`, `stop` |
 | `resuming` | wartet auf Stillstand (`QSWaitForStart*`), sendet START | `stop` |
-| `connection_lost` | Verbindung weg, Zeit angehalten, Alarm | `stop` (ohne Verbindung nicht bestätigbar) |
+| `connection_lost` | Verbindung weg, Zeit angehalten, Alarm | `stop` (ohne Verbindung nicht bestätigbar; der STOP wird nach der Wiederverbindung nachgeholt) |
+| `listen_only` | „nur beobachten“: Band läuft, die Engine sendet **keine** Tempo-/Steigungsbefehle; Aufzeichnung läuft weiter, Schrittfortschritt eingefroren (Grund `reconnect_long` oder `status_stale`) | `take_control`, `pause` (= STOP, dann `paused`), `stop` |
 | `finishing` | Ende läuft: STOP, Fehlerspeicher lesen, Historie speichern | – |
 | `finished` / `aborted` | Ende (regulär / abgebrochen); Historie gespeichert | `load` für ein neues Training |
 
@@ -56,17 +57,57 @@ wird nur im Zustand `running` angerechnet; `summary.json` weist `elapsed_s` (Tra
 |---|---|
 | `fault` (Hardwarefehler) | sofort `treadmill.stop()`, Zustand `aborted`, Alarm |
 | `safety_key` | `aborted`, Alarm „Sicherheitsschlüssel gezogen“ |
-| `connection_lost` | Zustand `connection_lost`, Zeit angehalten, Alarm; im Zustand `starting`: Abbruch. Das Laufband verbindet sich selbst neu und stoppt ein laufendes Band (vorläufige Regel, PLAN.md Abschnitt 7) |
-| `reconnected` | Zustand `paused` (nie `running`): **kein automatisches Weiterlaufen**, Fortsetzen nur durch den Nutzer |
+| `connection_lost` | Zustand `connection_lost`, Zeit angehalten, Alarm; im Zustand `starting`: Abbruch. Das Laufband verbindet sich selbst neu |
+| `reconnected` | Entscheidung nach Richtlinie `on_reconnect`, siehe „Verhalten nach Wiederverbindung“ unten. Das Ereignis trägt `disconnected_s`, `belt_running`, `state`, `fault`, `stop_pending_sent` |
 | `reconnect_failed` | Alarm bleibt aktiv („Band physisch prüfen, Not-Stopp-Schlüssel“); die Wiederverbindungsversuche laufen weiter |
-| `status_stale` | in `running`/`resuming`: Watchdog – Zeit anhalten, `treadmill.stop()` (FTMS arbeitet unabhängig vom Textkanal), Zustand `paused`, Alarm |
-| `status_ok` | löscht nur den Alarm; das Training bleibt pausiert |
+| `status_stale` | in `running`: Standard (`on_status_stale = "observe"`) **kein STOP**, sondern Zustand `listen_only` mit Grund `status_stale` (keine Befehle mehr, Schrittfortschritt eingefroren) und Alarm; mit `on_status_stale = "stop"` und in `resuming`: Watchdog – Zeit anhalten, `treadmill.stop()` (FTMS arbeitet unabhängig vom Textkanal), Zustand `paused`, Alarm |
+| `status_ok` | löscht nur den Alarm `status_stale`; ein Zustand `listen_only` bleibt bestehen, „Steuerung übernehmen“ wird wieder möglich (`can_take_control`) |
 | `limited`, `auto_stop`, `stop_failed` | Hinweis bzw. Alarm im Snapshot |
 | Ausnahme in der Engine-Schleife | `treadmill.stop()`, `aborted`, Fehler im Log und im Alarm |
 | STOP nicht bestätigt (Pause, Ende) | Alarm `stop_unconfirmed`, bei der Pause Abbruch; die Historie vermerkt `stop_confirmed: false` |
 
 Jedes Ende (`finished` und `aborted`) sendet STOP, liest – falls möglich – den Fehlerspeicher (neue Einträge
 seit `prepare()` landen in der Historie) und speichert die Historie, auch nach Abbruch.
+
+## Verhalten nach Wiederverbindung und „nur beobachten“
+
+Entscheidung des Nutzers vom 29.11.2026 (Begründung: [SICHERHEIT.md](SICHERHEIT.md), Auftrag
+[auftraege/VERBINDUNGSVERLUST.md](auftraege/VERBINDUNGSVERLUST.md)). Konfiguration `[treadmill] on_reconnect`
+(`resume_if_short` Standard, `listen_only`, `stop`) und `resume_window_s` (1 bis 30, Standard 10).
+
+Bei `reconnected` im Zustand `connection_lost` entscheidet die Engine der Reihe nach:
+
+1. Fehler gemeldet oder Engine endet gerade: Abbruch wie bisher.
+2. STOP wurde während der Trennung angefordert (`stop_pending_sent`) oder Richtlinie `stop` (altes Verhalten): `paused`.
+3. Band läuft nicht (mehr): `paused` (Fortsetzen über START).
+4. Band läuft, Richtlinie `resume_if_short`, `disconnected_s <= resume_window_s`, Zustand vor dem Verlust war
+   `running`: **weiter `running`**. Die Trennungsdauer zählt zur Trainingszeit und zum Schrittfortschritt, die
+   aktuellen Soll-Werte (Tempo inkl. Handversatz, Steigung) werden neu gesendet, Alarm
+   `resumed_after_reconnect` (Warnung, verschwindet nach 15 s Trainingszeit), Eintrag in der Historie.
+5. Band läuft sonst (Fenster überschritten, Richtlinie `listen_only`, Zustand vorher nicht `running`):
+   **`listen_only`** mit Alarm `listen_only` (kritisch).
+
+**`listen_only`:** keine Tempo-/Steigungsbefehle, `@STATUS#` wird weiter gelesen. Die Aufzeichnung läuft weiter
+(Samples, Distanz, Trainingszeit inkl. der Trennungsdauer), der Schrittfortschritt ist eingefroren
+(`_step_elapsed`; bei Distanz-Schritten wird der Startpunkt mitgeführt). Eine eigene Runde „Konsole“ nimmt die Daten
+auf; die Runde des Schritts wird mit Ergebnis „unterbrochen“ geschlossen und bei „Steuerung übernehmen“ (oder
+Pause) als neue Runde desselben Schritts fortgesetzt. Läuft das Band aus (`QSStopping*`/`QSWaitForStart*` oder
+Ist-Tempo ≤ 0,2 km/h über drei Takte), wechselt die Engine nach `paused` mit Hinweis. Bricht die Verbindung erneut
+ab, gilt wieder `connection_lost`; nach der Wiederverbindung läuft die Entscheidung erneut (Band läuft: wieder
+`listen_only`).
+
+- `take_control()` (nur aus `listen_only`, REST `POST /api/training/take_control` mit `{"confirm": true}`, CLI
+  `c`): liest einen frischen Status; bei Grund `status_stale` zusätzlich erst möglich, wenn wieder ein gültiger
+  Status vorliegt. Band läuft: Runde „Konsole“ schließen, Workout am eingefrorenen Schritt fortsetzen, Soll-Werte
+  senden, Zustand `running`. Band steht: `paused` und `EngineError`. Hardwarefehler: `EngineError`.
+- `stop()` aus `listen_only` beendet wie gewohnt (STOP, Historie). `pause()` ist STOP, danach `paused`.
+- **Aufgestaute Befehle werden nie nachgeholt.** Ein während der Trennung angeforderter STOP wird nach der
+  Wiederverbindung immer gesendet (Merker `_stop_pending` in `MyRunTreadmill`, unabhängig von der Richtlinie).
+- Snapshot (zusätzlich): `state: "listen_only"`, `listen_reason` (`reconnect_long` | `status_stale`),
+  `can_take_control`, `takeover` (`{speed: {kmh, pace}, incline_pct}`: Werte, die bei „Steuerung übernehmen“
+  gesetzt würden), `reconnect` (`{disconnected_s, policy, window_s}`).
+- Unverändert: Whitelist, SafetyGuard, `_stop_seq`-Prüfung vor dem Schreiben, Koordinator-Vorrang,
+  Phase-0-Sperre. Der systemd-Watchdog (Neustart bei hängender Ereignisschleife) bleibt.
 
 ## Distanzmessung
 

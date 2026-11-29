@@ -179,6 +179,7 @@ class TrainingEngine:
         self._reconnect: dict | None = None
         self._console_lap = False           # Runde „Konsole“ (listen_only) ist offen
         self._listen_idle = 0
+        self._listen_reason: str | None = None      # reconnect_long | status_stale
         self._resumed_at: float | None = None
 
     @property
@@ -721,7 +722,7 @@ class TrainingEngine:
         await self._apply_targets()
 
     # ------------------------------------------------------------------ nur beobachten (listen_only)
-    def _enter_listen_only(self, disconnected_s: float) -> None:
+    def _enter_listen_only(self, disconnected_s: float, reason: str = "reconnect_long") -> None:
         """Band läuft, Steuerung bleibt bei der Konsole: keine Tempo-/Steigungsbefehle, Aufzeichnung läuft weiter,
         Schrittfortschritt eingefroren, eigene Runde „Konsole“."""
         if not self._console_lap and self.steps:
@@ -735,6 +736,13 @@ class TrainingEngine:
             self._credit(lost, self.tm.telemetry.speed_meas_kmh or 0.0, None, step=False)
         self._last_acct = self._clock()
         self._listen_idle = 0
+        self._listen_reason = reason
+        if reason == "status_stale":
+            self._event("Nur beobachten: Status veraltet, keine Steuerung")
+            self._alarm("listen_only", "Das Laufband antwortet nicht auf Statusabfragen – es wird nicht mehr "
+                        "gesteuert. Das Band läuft womöglich weiter; Steuerung über die Konsole des Laufbands. "
+                        "„Steuerung übernehmen“ (sobald wieder ein Status vorliegt) oder STOP.", "critical")
+            return
         self._event(f"Nur beobachten: Verbindung war {disconnected_s:.0f} s unterbrochen, keine Steuerung")
         self._alarm("listen_only",
                     f"Verbindung war {disconnected_s:.0f} s unterbrochen. Das Band läuft weiter und wird nur "
@@ -778,6 +786,9 @@ class TrainingEngine:
                                   f"{STATE_TEXT[self._state]}“ nicht möglich")
             if self.tm.fault:
                 raise EngineError("Hardwarefehler gemeldet - Steuerung übernehmen nicht möglich")
+            if self._listen_reason == "status_stale" and self.tm.status_is_stale:
+                raise EngineError("Das Laufband antwortet nicht auf Statusabfragen - Steuerung erst möglich, "
+                                  "wenn wieder ein frischer Status vorliegt")
             try:
                 info = await self.tm.refresh_status()           # frischer Status (@STATUS#)
             except (NotConnected, TimeoutError, MyRunError) as e:
@@ -909,10 +920,13 @@ class TrainingEngine:
             self._alarm("stop_failed", ev.message, "critical")
         elif k == "status_stale":
             self._alarm("status_stale", ev.message, "critical")
-            if st in (S.running, S.resuming):
+            if st == S.running and self.tm.config.on_status_stale == "observe":
+                self._enter_listen_only(0.0, "status_stale")      # kein STOP, keine Befehle mehr
+            elif st in (S.running, S.resuming):
                 self._spawn(self._watchdog_stop())
         elif k == "status_ok":
             self._clear_alarm("status_stale")
+            self._push_snapshot()           # „Steuerung übernehmen“ ist wieder möglich
 
     def _on_reconnected(self, d: dict) -> None:
         """Entscheidung nach der Wiederverbindung (Richtlinie `on_reconnect`, docs/ENGINE.md)."""
@@ -1180,5 +1194,8 @@ class TrainingEngine:
             "manual_offsets": {"speed_kmh": self._off_speed, "incline_pct": self._off_incline},
             "outcome": self._outcome, "reason": self._reason, "run_id": self.run_id,
             "reconnect": dict(self._reconnect) if self._reconnect else None,
+            "listen_reason": self._listen_reason if self._state == S.listen_only else None,
+            "can_take_control": (self._state == S.listen_only and not self.tm.fault
+                                 and not (self._listen_reason == "status_stale" and self.tm.status_is_stale)),
             "takeover": self._step_targets() if self._state == S.listen_only else None,
         }

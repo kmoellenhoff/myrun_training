@@ -136,15 +136,31 @@ neuen kritischen Alarm ertönt ein Warnton, solange er aktiv ist alle 2 Sekunden
 erst nach der ersten Berührung der Seite: Tippe nach dem Öffnen einmal irgendwo hin, sonst steht dort „Warnton
 noch nicht freigeschaltet“. Der Schalter „Ton an/aus“ im Kopf wird im Browser gemerkt. Typische Alarme:
 
-- **Verbindung zum Laufband verloren** – das Training pausiert; nach dem Wiederverbinden wird das Band gestoppt,
-  es läuft nie von selbst weiter. Fortsetzen nur durch dich. Gelingt das Wiederverbinden nicht, steht
-  „Band physisch prüfen“ – dann **Not-Stopp-Schlüssel ziehen**.
-- **Status veraltet** – das Band meldet nichts mehr (kritisch); die Software stoppt vorsichtshalber und pausiert.
+- **Verbindung zum Laufband verloren** – kritischer Alarm mit Ton, die Software verbindet automatisch neu. Danach:
+  - Dauerte die Trennung **höchstens 10 Sekunden** (Einstellung `resume_window_s`) und läuft das Band, **läuft das
+    Training weiter** (gelbe Warnung „Verbindung nach X s wiederhergestellt – Training läuft weiter“, Tempo und
+    Steigung werden neu gesetzt).
+  - War die Trennung länger und das Band läuft, erscheint das Popup **„nur beobachten“**: Die Software sendet nichts
+    mehr, das Band läuft mit dem zuletzt eingestellten Tempo weiter und lässt sich über die **Konsole des Laufbands**
+    bedienen. Du wählst **„Steuerung übernehmen“** (setzt Tempo und Steigung des Plans wieder, das Workout geht am
+    selben Punkt weiter) oder **„Training beenden (STOP)“**. Läuft das Band in der Zwischenzeit aus, wird das
+    Training pausiert.
+  - Steht das Band nach der Wiederverbindung, ist das Training pausiert (Fortsetzen mit START).
+  - Hast du während der Trennung STOP gedrückt, wird der STOP nach der Wiederverbindung gesendet.
+  - Gelingt das Wiederverbinden nicht, steht „Band physisch prüfen“ – dann **Not-Stopp-Schlüssel ziehen**.
+  Hinweis: Das Band stoppt von selbst nur, wenn es einen leeren Lauf erkennt (ab 3 km/h). Bei der Phase-0-Sperre
+  (höchstens 3 km/h) ist das nicht sicher – der Not-Stopp-Schlüssel bleibt die Sicherung.
+- **Status veraltet** – das Band antwortet nicht mehr auf Statusabfragen (kritisch). Die Software steuert dann
+  nicht mehr (Popup „nur beobachten“, keine automatische STOP-Aktion); „Steuerung übernehmen“ geht erst, wenn das
+  Band wieder antwortet. **STOP** wirkt trotzdem.
 - **Hardwarefehler / Sicherheitsschlüssel gezogen** – Training wird abgebrochen.
 - **„Verbindung zum Pi unterbrochen“** – dein Browser (nicht das Band) hat den Kontakt zum Pi verloren; das
   Training auf dem Pi läuft weiter, die angezeigten Werte sind nicht aktuell. Im Zweifel Band mit dem
   Not-Stopp-Schlüssel anhalten.
-- **Dienst neu gestartet** – Warnung nach einem Neustart des Dienstes; ein laufendes Band wurde gestoppt.
+- **Dienst neu gestartet – das Band läuft** (kritisch) – nach einem Neustart des Dienstes lief das Band noch. Es
+  wird **nur beobachtet**, nicht automatisch gestoppt; das Popup bietet „Band stoppen (STOP)“ und „Weiter
+  beobachten“. Erst wenn das Band steht, verschwindet der Alarm und ein Training lässt sich wieder laden.
+  „Zustand des Bandes unbekannt“ (Status nicht lesbar) zeigt dasselbe Popup; Band physisch prüfen.
 
 Bildschirm: Am Handy Bildschirmsperre und Energiesparen ausschalten oder die Seite offen halten. Die Seite
 verhindert die Sperre nur, wo der Browser das anbietet (im reinen http meist nicht).

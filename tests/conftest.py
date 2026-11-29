@@ -26,12 +26,12 @@ async def wait_until(cond, timeout: float = 5.0, what: str = "Bedingung"):
 class Rig:
     """Laufband + Simulator + gesammelte Ereignisse."""
 
-    def __init__(self, lock: bool = True, **sim_kw):
+    def __init__(self, lock: bool = True, tm_cfg: dict | None = None, **sim_kw):
         self.sim = SimulatedMyRunDevice(time_scale=TIME_SCALE, **sim_kw)
         self.limits = LimitsConfig(phase0_lock=lock)
         self.guard = SafetyGuard(self.limits)
         self.cfg = TreadmillConfig(byte_delay=0.0, status_interval_s=2.0, reconnect_timeout_s=2.0,
-                                   connect_timeout_s=5)
+                                   connect_timeout_s=5, **(tm_cfg or {}))
         self.tm = MyRunTreadmill(self.cfg, self.guard, client_factory=sim_client_factory(self.sim),
                                  time_scale=TIME_SCALE)
         self.events = []

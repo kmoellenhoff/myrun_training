@@ -6,6 +6,7 @@ let muted = store('myrun.mute') === '1';
 let timer = null;
 let seen = new Set();
 let wantAlarm = false;
+const noticed = new Set();
 
 export const sound = {
   get muted() { return muted; },
@@ -25,6 +26,12 @@ export const sound = {
     if (!wantAlarm) { stopLoop(); return; }
     if (fresh.length && !muted) beep();
     if (!muted) startLoop();
+  },
+  // Kurzer Ton genau einmal je neuer Meldung (Warnungen ohne Dauerton)
+  notice(keys) {
+    const fresh = keys.filter((k) => !noticed.has(k));
+    for (const k of fresh) noticed.add(k);
+    if (fresh.length && !muted) beep();
   },
   test() { this.unlock(); beep(); },
 };

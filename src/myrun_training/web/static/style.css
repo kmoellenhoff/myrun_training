@@ -199,3 +199,17 @@ th { color: var(--muted); font-weight: 600; }
 .workout-choice > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .workout-warnings { padding-left: 32px; }
 .workout-start { min-height: 64px; font-size: 1.3rem; }
+
+/* Popup „nur beobachten“: modal, die STOP-Leiste (z-index 50) bleibt darunter bedienbar */
+.badge.listen_only { background: var(--danger); border-color: #ff8a86; animation: blink 1s steps(2, start) infinite; }
+.observe { position: fixed; left: 0; right: 0; top: 0; bottom: calc(var(--stop-h) + var(--safe-b) + 12px); z-index: 45; background: rgba(0,0,0,.78);
+  display: flex; align-items: center; justify-content: center; padding: 12px; overflow-y: auto; }
+.obs-card { width: 100%; max-width: 520px; background: var(--panel); border: 3px solid var(--danger); border-radius: 14px; padding: 16px; }
+.obs-card h2 { margin: 0 0 8px; font-size: 1.3rem; }
+.obs-text { font-size: 1.05rem; }
+.obs-vals { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; margin: 12px 0; }
+.obs-vals > div { background: var(--panel2); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; }
+.obs-vals .k { font-size: .85rem; color: var(--muted); }
+.obs-vals strong { font-size: 1.2rem; white-space: nowrap; }
+.obs-btns { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.obs-btns .btn { min-height: 60px; font-size: 1.1rem; width: 100%; }

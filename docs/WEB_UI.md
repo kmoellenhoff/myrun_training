@@ -92,6 +92,15 @@ den jeweiligen Termin direkt im Wochenkalender. [Kalender einrichten](BEDIENUNG.
   und die angezeigten Werte nicht aktuell sind; Warnton wie bei kritischem Alarm, wenn zuvor ein Training aktiv war.
   Wiederverbindung automatisch (Abstand 0,5 bis 3 s). Meldet der Pi, dass die Verbindung zum Laufband fehlt,
   erscheint ein eigenes Banner.
+- **Popup „nur beobachten“** (`observe.js`): modal, die rote STOP-Leiste bleibt darunter bedienbar. Im Zustand
+  `listen_only` (lange Trennung oder veralteter Status) zeigt es den Text, das gemessene **Ist-Tempo**, **Zieltempo
+  und -steigung** und die Knöpfe **„Steuerung übernehmen (X km/h, Y %)“** und **„Training beenden (STOP)“**; bei
+  veraltetem Status ist „Steuerung übernehmen“ gesperrt (mit Hinweis), bis wieder ein Status vorliegt. Beim
+  Dienststart mit laufendem Band (und bei unlesbarem Zustand) zeigt es **„Band stoppen (STOP)“** und **„Weiter
+  beobachten“** (schließt nur das Popup; der Alarm bleibt, bis das Band steht). Warnton wie bei jedem kritischen
+  Alarm. Die Live-Seite zeigt „nur beobachten“ als Zustand. Die Warnung `resumed_after_reconnect` („Verbindung nach
+  X s wiederhergestellt – Training läuft weiter“) erscheint als gelbes Banner mit einem kurzen Ton.
+  Screenshot: [beobachten_iphone.png](img/beobachten_iphone.png).
 - **Fehler der API** (`detail`) werden als Meldung über der STOP-Leiste angezeigt.
 - **XSS**: Texte aus Dateien und Eingaben (Namen, Workout-Titel, Labels) werden nur als Textknoten eingefügt,
   nirgends als HTML (ein Test prüft, dass kein `innerHTML` vorkommt). Zusätzlich beschränkt eine
@@ -107,7 +116,7 @@ den jeweiligen Termin direkt im Wochenkalender. [Kalender einrichten](BEDIENUNG.
 | ![Live iPad quer](img/live_ipad_quer.png) | ![Editor](img/editor_iphone.png) |
 | ![Bibliothek](img/bibliothek_laptop.png) | ![Historie](img/historie_laptop.png) |
 | ![Trainingskalender am Laptop](img/kalender_laptop.png) | ![Heutige Läufe am iPhone](img/training_heute_iphone.png) |
-| ![Startfreigabe aus dem Kalender am iPhone](img/kalender_start_iphone.png) | |
+| ![Startfreigabe aus dem Kalender am iPhone](img/kalender_start_iphone.png) | ![Popup „nur beobachten“ am iPhone](img/beobachten_iphone.png) |
 
 ## Prüfung
 

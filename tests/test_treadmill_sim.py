@@ -129,8 +129,17 @@ async def test_stop_failing_twice_returns_false(rig):
     assert await rig.tm.stop() is False
 
 
-async def test_connection_loss_while_running_reconnects_and_stops(rig):
-    r, sim = rig, rig.sim
+async def test_connection_loss_while_running_reconnects_and_stops():
+    """Richtlinie on_reconnect = "stop" (altes Verhalten)."""
+    r = Rig(tm_cfg={"on_reconnect": "stop"})
+    try:
+        await _loss_reconnects_and_stops(r)
+    finally:
+        await r.close()
+
+
+async def _loss_reconnects_and_stops(r):
+    sim = r.sim
     await r.running()
     n = len(sim.ftms_writes)
     sim.inject_disconnect()
@@ -156,8 +165,17 @@ async def test_connection_loss_idle_no_stop(rig):
     assert "auto_stop" not in rig.kinds()
 
 
-async def test_reconnect_alarm_then_keeps_trying_and_stops_belt(rig):
-    r, sim = rig, rig.sim
+async def test_reconnect_alarm_then_keeps_trying_and_stops_belt():
+    """Ein während der Trennung angeforderter STOP wird unabhängig von der Richtlinie nachgeholt."""
+    r = Rig()
+    try:
+        await _reconnect_alarm_stops_belt(r)
+    finally:
+        await r.close()
+
+
+async def _reconnect_alarm_stops_belt(r):
+    sim = r.sim
     sim.allow_reconnect = False
     await r.running()
     n = len(sim.ftms_writes)
@@ -170,7 +188,8 @@ async def test_reconnect_alarm_then_keeps_trying_and_stops_belt(rig):
     sim.allow_reconnect = True
     await wait_until(lambda: "reconnected" in r.kinds(), timeout=6, what="reconnected")
     await wait_until(lambda: STOP in sim.ftms_writes[n:], what="STOP nach später Wiederverbindung")
-    assert "auto_stop" in r.kinds()
+    ev = [e for e in r.events if e.kind == "reconnected"][0]
+    assert ev.data["stop_pending_sent"] is True and ev.data["belt_running"] is True
     await wait_until(lambda: sim.state == "QSWaitForStartRC", what="Band steht")
 
 

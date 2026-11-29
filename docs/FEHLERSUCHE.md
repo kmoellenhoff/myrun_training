@@ -66,7 +66,7 @@ angehakt ist oder das Training nicht „bereit“ ist.
 
 ## Verbindungsabbrüche im Training
 
-Die Software pausiert dann, stoppt nach der Wiederverbindung ein laufendes Band und zeigt einen Alarm
+Die Software verbindet automatisch neu; je nach Dauer läuft das Training weiter, wird nur beobachtet („nur beobachten“) oder pausiert (siehe [SICHERHEIT.md](SICHERHEIT.md)), und sie zeigt einen Alarm
 ([SICHERHEIT.md](SICHERHEIT.md)). Häufen sich die Abbrüche:
 
 1. **Stabilitätstest** durchführen: `myrun-training stability --minutes 60 --hr-address ADRESSE_DES_GURTS`

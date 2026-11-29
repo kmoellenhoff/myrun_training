@@ -3,6 +3,7 @@ import { api } from './api.js';
 import { ctx } from './ctx.js';
 import { connectLive } from './ws.js';
 import { sound } from './sound.js';
+import { mountObserve } from './observe.js';
 import { h, clear, num, ACTIVE_STATES } from './util.js';
 
 const ROUTES = {
@@ -101,6 +102,7 @@ function renderBanners() {
   const unlockHint = criticalKeys.size > 0 && !sound.muted && !sound.unlocked;
   if (unlockHint) box.append(h('div', { class: 'banner warn' }, 'Warnton noch nicht freigeschaltet – den Bildschirm einmal berühren.'));
   sound.update(criticalKeys);
+  sound.notice(activeAlarms().filter((a) => a.level === 'warning' && a.kind === 'resumed_after_reconnect').map((a) => `${a.kind}@${a.wallclock || a.t}`));
 }
 
 // ------------------------------------------------------------------ STOP
@@ -179,6 +181,7 @@ async function wakeSync() {
 function start() {
   buildHeader();
   buildStop();
+  mountObserve($('observe'));
   ctx.on(() => { renderLimits(); renderBanners(); wakeSync(); });
   document.addEventListener('visibilitychange', wakeSync);
   window.addEventListener('hashchange', route);

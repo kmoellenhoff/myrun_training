@@ -39,7 +39,8 @@ Steigung nach Plan, zeichnet das Training auf und kann es als FIT-Datei an Garmi
 - **Garmin Connect:** optionaler Upload der Läufe (inoffizielle Schnittstelle, nur das Anmelde-Token wird
   gespeichert, nie das Passwort).
 - **Sicherheitsnetz:** Tempo- und Steigungsgrenzen serverseitig, nur belegte Befehle ans Gerät, Band wird bei
-  Verbindungsverlust und beim Neustart des Dienstes gestoppt.
+  Verbindungsverlust und beim Neustart des Dienstes nur beobachtet (Popup mit STOP; Entscheidung des Nutzers,
+  siehe docs/SICHERHEIT.md).
 - **Simulator:** alles lässt sich ohne Laufband ausprobieren.
 
 ## Screenshots

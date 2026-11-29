@@ -21,6 +21,24 @@ reconnect_timeout_s = 30
 # senden (sicherer Zustand nach Absturz, Neustart oder Update). Nur zum Testen abschalten.
 connect_on_start = true
 
+# Verhalten nach einem Verbindungsverlust (Entscheidung des Nutzers vom 29.11.2026; Begründung: docs/SICHERHEIT.md).
+# Ein harter STOP mitten im Lauf gilt als gefährlicher als Weiterlaufen. Aufgestaute Befehle werden nie
+# nachgeholt; ein während der Trennung angeforderter STOP wird nach der Wiederverbindung immer gesendet.
+#   "resume_if_short" (Standard): Band läuft und die Trennung war höchstens resume_window_s lang -> das Training
+#                      läuft weiter (Sollwerte werden neu gesendet, Warnung). Sonst "nur beobachten".
+#   "listen_only"    : nach jeder Trennung bei laufendem Band nur beobachten (keine Befehle, Popup in der Oberfläche).
+#   "stop"           : altes Verhalten, STOP nach der Wiederverbindung, wenn das Band läuft.
+# Steht das Band nach der Wiederverbindung, pausiert das Training in jedem Fall.
+on_reconnect = "resume_if_short"
+# Trennungsdauer in Sekunden (1 bis 30), bis zu der bei "resume_if_short" weitergelaufen wird.
+resume_window_s = 10
+# Band läuft beim Start des Dienstes (oder der Zustand ist nicht lesbar): "observe" (Standard) beobachtet nur
+# und zeigt einen Alarm mit STOP-Knopf; "stop" sendet sofort STOP (altes Verhalten).
+on_service_start_running = "observe"
+# Antwortet das Laufband während eines Trainings nicht mehr auf Statusabfragen (status_stale): "observe" (Standard)
+# friert das Training ein und beobachtet nur (Popup mit STOP); "stop" sendet STOP (altes Verhalten, Watchdog).
+on_status_stale = "observe"
+
 [limits]
 # Globale Obergrenzen (serverseitig erzwungen).
 max_speed_kmh = 20.0

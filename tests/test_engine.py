@@ -34,8 +34,8 @@ USER = UserProfile(id="anna", name="Anna", ref_paces_s_per_km={"10k": 360.0})
 
 
 class ERig:
-    def __init__(self, tmp_path, lock=False, **sim_kw):
-        self.rig = Rig(lock=lock, **sim_kw)
+    def __init__(self, tmp_path, lock=False, tm_cfg=None, **sim_kw):
+        self.rig = Rig(lock=lock, tm_cfg=tm_cfg, **sim_kw)
         self.history = HistoryStore(tmp_path)
         self.engine = TrainingEngine(self.rig.tm, self.rig.guard, time_scale=TIME_SCALE,
                                      history=self.history, software_version="test")
@@ -313,7 +313,16 @@ async def test_safety_key_aborts(er):
     assert er.sim.ftms_writes[-1] == STOP
 
 
-async def test_connection_lost_then_reconnected_pauses_never_resumes_alone(er):
+async def test_connection_lost_then_reconnected_pauses_never_resumes_alone(tmp_path):
+    """Richtlinie on_reconnect = "stop" (altes Verhalten)."""
+    er = ERig(tmp_path, tm_cfg={"on_reconnect": "stop"})
+    try:
+        await _connection_lost_policy_stop(er)
+    finally:
+        await er.close()
+
+
+async def _connection_lost_policy_stop(er):
     await er.go(workout(seg("a", dur=60, v0=4)))
     await er.settled(4.0)
     states = []
@@ -357,7 +366,16 @@ async def test_connection_never_returns_alarm_and_stop_unconfirmed(tmp_path):
         await er.close()
 
 
-async def test_status_stale_watchdog_stops_and_pauses(er):
+async def test_status_stale_watchdog_stops_and_pauses(tmp_path):
+    """Richtlinie on_status_stale = "stop" (altes Verhalten: Watchdog-STOP)."""
+    er = ERig(tmp_path, tm_cfg={"on_status_stale": "stop"})
+    try:
+        await _status_stale_policy_stop(er)
+    finally:
+        await er.close()
+
+
+async def _status_stale_policy_stop(er):
     await er.go(workout(seg("a", dur=60, v0=4)))
     await er.settled(4.0)
     er.sim.inject_text_silence(True)

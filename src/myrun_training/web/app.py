@@ -22,7 +22,7 @@ from ..errors import (CommandNotAllowed, CommandRejected, InclineNotAllowed, MyR
                       StartNotAllowed)
 from ..engine import EngineError
 from .. import sdnotify
-from .api import router
+from .api import router, sim_router
 from .state import TICK_S, AppState, put_drop_oldest
 
 log = logging.getLogger("myrun_training.web")
@@ -118,6 +118,8 @@ def create_app(config: Config, sim: bool = False, time_scale: float | None = Non
         return resp
 
     app.include_router(router)
+    if sim:
+        app.include_router(sim_router)      # Test-Endpunkte nur im Simulator (sonst 404)
 
     @app.websocket("/ws")
     async def ws_endpoint(ws: WebSocket):

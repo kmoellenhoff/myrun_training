@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from myrun_training.config import Config, LimitsConfig, PathsConfig
 from myrun_training.web.app import STATIC_DIR, create_app
 
-FILES = ["index.html", "app.js", "api.js", "ws.js", "style.css", "util.js", "chart.js", "sound.js", "ctx.js",
+FILES = ["index.html", "app.js", "api.js", "ws.js", "style.css", "util.js", "chart.js", "sound.js", "ctx.js", "observe.js",
          "pages/live.js", "pages/training.js", "pages/calendar.js", "pages/library.js", "pages/editor.js", "pages/history.js",
          "pages/users.js", "pages/treadmill.js",
          "vendor/uplot/uPlot.iife.min.js", "vendor/uplot/uPlot.min.css", "vendor/uplot/LICENSE"]

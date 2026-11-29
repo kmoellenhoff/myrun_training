@@ -7,6 +7,13 @@ Wir wissen nicht, was das MyRun tut, wenn die BLE-Verbindung bei laufendem Band 
 1. Läuft das Band weiter oder stoppt es? Nach welcher Zeit?
 2. Ist nach der Wiederverbindung wieder eine Steuerung möglich, mit oder ohne erneutes FTMS-Init?
 3. Entstehen neue Einträge im Fehlerspeicher?
+4. **Konsole:** Lässt sich das Band nach dem Abbruch über die Konsole bzw. die Tasten des Laufbands bedienen
+   (Tempo +/−, Stopp)? Wechselt der Zustand von `QSRunningRC` in einen Konsolenzustand?
+5. Nimmt das Gerät **nach der Wiederverbindung Tempobefehle ohne erneutes START** an?
+
+Die Punkte 4 und 5 sind die Grundlage des neuen Verhaltens bei Verbindungsverlust („nur beobachten“, Steuerung über
+die Konsole, „Steuerung übernehmen“; [SICHERHEIT.md](SICHERHEIT.md)). Die Software stoppt nach einer Wiederverbindung
+nicht mehr von sich aus; ob das Band bei Abbruch weiterläuft, ist damit besonders wichtig zu messen.
 
 QZ stößt nach einem BLE-Abbruch eine Wiederverbindung an. Die Reaktion des MyRun auf den Abbruch bleibt
 am Gerät zu messen. [QZ-Kanäle und Verhalten bei Abbruch](QZ_KANAELE.md)
@@ -168,3 +175,5 @@ Keine Logs mit echten Adressen ins Repo einchecken.
 | Band läuft nach Abbruch unbegrenzt weiter und lässt sich nicht stoppen | Tempo-Obergrenze bleibt bei ≤ 3 km/h, Training nur mit Aufsicht und Schlüssel am Körper |
 
 Diese Zuordnung ist ein Vorschlag auf Basis der Messungen; verbindlich wird sie erst durch die Entscheidung des Nutzers.
+Für den Verbindungsverlust hat der Nutzer am 29.11.2026 bereits entschieden (Standard `resume_if_short`, sonst nur
+beobachten, kein automatischer STOP; [SICHERHEIT.md](SICHERHEIT.md)); die Messung dient der Überprüfung dieser Entscheidung.

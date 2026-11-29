@@ -683,6 +683,7 @@ Eingaben (Zeile + Enter):
   n        nächster Schritt
   + / -    Tempo +0,1 / -0,1 km/h (nur dieser Schritt)
   u / d    Steigung +0,5 / -0,5 % (nur dieser Schritt)
+  c        Steuerung übernehmen (nur im Zustand „nur beobachten“, mit Bestätigung „ja“)
   h        diese Hilfe
   s        STOP und Training beenden (leere Zeile ebenfalls)"""
 
@@ -704,6 +705,10 @@ def _train_line(snap: dict) -> str:
                   f"Soll {soll}", f"Ist {fmt(t['speed_meas_kmh'], 1, 'km/h')}",
                   f"Steigung {fmt(t['incline_set_pct'], 1, '%')}"]
     parts.append(f"Distanz {fmt(snap['distance_m'], 0, 'm')}")
+    if st == "listen_only":
+        tk = snap.get("takeover") or {}
+        parts.append(f"NUR BEOBACHTEN (c = Steuerung übernehmen auf {fmt((tk.get('speed') or {}).get('kmh'), 1, 'km/h')}, "
+                     "s = STOP)")
     hr = snap.get("hr")
     if hr and hr.get("bpm") is not None:
         parts.append(f"HF {hr['bpm']}" + (f" (Z{hr['zone']})" if hr.get("zone") else ""))
@@ -758,6 +763,24 @@ async def _train_command(engine: TrainingEngine, cmd: str) -> None:
         out(TRAIN_HELP)
     else:
         out("Unbekannte Eingabe. 'h' zeigt die Befehle.")
+
+
+async def _take_control_command(engine: TrainingEngine, reader: StdinReader | None, s: Session) -> None:
+    """`c`: Steuerung übernehmen, nur im Zustand „nur beobachten“ und nach Bestätigung mit „ja“."""
+    if engine.state != EngineState.listen_only:
+        out("Steuerung übernehmen ist nur im Zustand „nur beobachten“ möglich.")
+        return
+    tk = engine.snapshot().get("takeover") or {}
+    sp = (tk.get("speed") or {}).get("kmh")
+    out(f"Steuerung übernehmen? Das Laufband wird auf {fmt(sp, 1, 'km/h')} und "
+        f"{fmt(tk.get('incline_pct'), 1, '%')} Steigung gestellt. Niemand ungesichert auf dem Band? "
+        'Zum Übernehmen "ja" eingeben (alles andere bricht ab).')
+    kind, line = await _wait_input(reader, s, 30.0)
+    if kind != "line" or (line or "").strip().lower() != "ja":
+        out("Nicht bestätigt - Steuerung bleibt bei der Konsole.")
+        return
+    await engine.take_control()
+    out("Steuerung übernommen.")
 
 
 async def cmd_train(args, cfg: Config) -> int:
@@ -941,6 +964,9 @@ async def _train_body(s: Session, engine: TrainingEngine, args, user: UserProfil
                         out("STOP ...")
                         await engine.stop()
                         break
+                    if cmd == "c":
+                        await _take_control_command(engine, reader, s)
+                        continue
                     await _train_command(engine, cmd)
                 except (EngineError, MyRunError) as e:
                     out(f"Nicht ausgeführt: {e}")

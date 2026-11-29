@@ -160,6 +160,11 @@ class MyRunTreadmill:
         return max(6.0, 3.0 * self.config.status_interval_s) / self.time_scale
 
     @property
+    def status_is_stale(self) -> bool:
+        """True, solange `status_stale` gemeldet ist und noch kein gültiger Status folgte."""
+        return self._stale
+
+    @property
     def last_status(self) -> P.StatusInfo | None:
         return self._status
 
