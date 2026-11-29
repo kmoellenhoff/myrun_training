@@ -154,5 +154,6 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   länger „nur beobachten“ mit Popup (Steuerung übernehmen / STOP); ebenso bei Dienststart mit laufendem Band und bei
   `status_stale`. Während der Trennung angeforderter STOP wird immer nachgeholt, sonst keine aufgestauten Befehle.
   Optionen `on_reconnect`, `resume_window_s`, `on_service_start_running`, `on_status_stale` ("stop" = altes Verhalten).
-  438 Tests grün (ein einmaliger, nicht reproduzierbarer Testfehler in 1 von 4 Gesamtläufen – wird beobachtet).
+  438 Tests grün (ein einzelner Testfehler im ersten Gesamtlauf direkt nach der Agentenarbeit, in 8 weiteren Läufen nicht
+  reproduzierbar – vermutlich Umgebung; bei erneutem Auftreten mit `-rf` den Testnamen festhalten).
   Auftrag: [auftraege/VERBINDUNGSVERLUST.md](auftraege/VERBINDUNGSVERLUST.md). Screenshot: [Popup](img/beobachten_iphone.png).
