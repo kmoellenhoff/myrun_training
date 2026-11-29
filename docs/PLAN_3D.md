@@ -115,7 +115,7 @@ Erkenntnisse aus dem Prototyp (für die Umsetzung verbindlich zu beachten):
 |---|---|---|---|
 | H0 | Kursformat-Validator + Beispielkurse als JSON | `courses/course3d.py`, `courses/examples3d/*.json`, `tests/test_course3d.py` | – |
 | H1 | three.js einbinden, Seite „Strecke 3D“ (leere Szene: Himmel, Meer, Boden, FPS), Geräteprüfung/Aktivierung/Querformat-Hinweis, Qualitätsstufen | `vendor/three/*`, `3d/engine.js`, `3d/device.js`, `pages/scene3d.js`, Eintrag in `app.js`/`index.html` | – |
-| H2 | Einblendung (HUD) wie Zwift: Tempo, Pace, Steigung, HF+Zone, Distanz, Zeit, Intervall + Restzeit, nächstes Intervall, Mini-Höhenprofil, Verbindungsstatus, STOP-Knopf; testbar ohne 3D | `3d/hud.js`, `3d/hud.css`, `tests/test_hud_static.py` | – |
+| H2 | Einblendung (HUD) wie Zwift: Tempo, Pace, Steigung, HF+Zone, Distanz, Zeit, Intervall + Restzeit, nächstes Intervall, Mini-Höhenprofil, Verbindungsstatus, STOP-Knopf (kompakt wie in der App seit 29.11.2026: ~44 px hoch, nicht größer als in den Konzeptbildern); testbar ohne 3D | `3d/hud.js`, `3d/hud.css`, `tests/test_hud_static.py` | – |
 | H3a | Generator 400-m-Bahn (Normmaße: Geraden 84,39 m, Radius 36,5 m, Bahn 1) als `course3d` | `courses/track400.py`, Tests | H0-Format (Dokument genügt) |
 | H3b | Generator „pro Workout“: Länge = geschätzte Workout-Distanz (Zeitschritte über Referenztempo des Nutzers), Höhenprofil = Steigungsprofil × Strecke, `steps` mit Abschnitten je Schritt, Form = prozedurale Insel-/Küstenstrecke (Seed), Zielgerade am Ende | `courses/generate.py`, Tests | H0-Format |
 | H3c | Generator „x-km-Runde angepasst“: Runde fester Länge, Steigungsabschnitte des Workouts entlang der Runde verteilt, `steps` mit Abschnitten je Schritt | `courses/adapt.py`, Tests | H0-Format |
