@@ -190,3 +190,8 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Sardiniens (Mitte 40,2000° N / 8,3301° O, 9,5–12,5 km vor der Küste, Hoheitsgewässer, Zeitzone Europe/Rome; offline
   geprüft: alle Punkte Wasser, kein Land im 3-km-Umkreis). FIT mit GPS und `virtual_activity`, GPX-Export, Inselskizze in
   der Historie. 526 Tests grün. [VIRTUELLER_KURS.md](VIRTUELLER_KURS.md). Offen: Darstellung bei Garmin/Strava.
+- 29.11.2026: Bilder zur Garmin-Aktivität: Übersichtsbild (alle Kennwerte, Diagramme, Runden, ggf. Inselkarte) und
+  Diagrammbild (Pillow, DejaVu-Schrift); Übersicht am Trainingsende in der App; nach dem Upload automatisch an die
+  Garmin-Aktivität angehängt (`garmin.upload_images`, Standard an; ID aus `detailedImportResult.successes[0].internalId`).
+  540 Tests grün (der WIP-Commit e87a9db davor hatte 4 rote Garmin-Tests – behoben). Offen mit echtem Konto: ID in der
+  Antwort, Anzeige der Fotos.

@@ -118,7 +118,7 @@ def test_history_export_writes_file_and_status(tmp_path):
     assert not list(path.parent.glob(".*.tmp"))
     s = hs.get("anna", rid)
     assert s["fit"]["state"] == "ok" and s["fit"]["bytes"] == path.stat().st_size
-    assert hs.files("anna", rid) == {"fit": True, "garmin_fit": False}
+    assert hs.files("anna", rid) == {"fit": True, "garmin_fit": False, "overview_png": False, "charts_png": False}
     assert frames(path.read_bytes())["file_id"][0]["serial_number"] == 1_500_000_000
     assert hs.list("anna")[0]["fit"] == "ok"
     with pytest.raises(HistoryError):

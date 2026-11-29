@@ -5,9 +5,11 @@ import { calendarRunUrl, dateKey, plannedRun, todayRuns } from '../calendar-runs
 import { profileChart, legend } from '../chart.js';
 import { h, clear, num, dur, km, pace, store, ACTIVE_STATES, UPLOAD_TEXT } from '../util.js';
 import { wake } from '../wake.js';
+import { overviewBox } from '../overview.js';
 
 const sg = (v, d = 1) => (v > 0 ? '+' : '') + num(v, d);   // Zahl mit Vorzeichen (+0,4)
 
+const IMAGE_TEXT = { pending: 'werden angehängt', ok: 'angehängt', failed: 'fehlgeschlagen', skipped: 'übersprungen' };
 const OUTCOME = { finished: 'Training beendet', aborted: 'Training abgebrochen' };
 const ZONE_TEXT = { 1: 'Zone 1 · unter 60 %', 2: 'Zone 2 · 60–70 %', 3: 'Zone 3 · 70–80 %', 4: 'Zone 4 · 80–90 %', 5: 'Zone 5 · ab 90 %' };
 const HR_STATE_TEXT = { none: 'kein Gurt verbunden', stopped: 'kein Gurt verbunden', connecting: 'Gurt wird verbunden …',
@@ -37,6 +39,8 @@ export function mount(view) {
   R.status = h('div', { class: 'statusline' });
   R.idle = h('div', { class: 'card hidden' });
   R.end = h('div', { class: 'card hidden' });
+  R.overview = h('div', { class: 'card hidden' });
+  let ovKey = null, ovHandle = null;
   R.today = h('div', { role: 'status' });
   const suggestions = h('section', { class: 'card today-runs hidden' }, h('h2', null, 'Heute geplant'), R.today);
   const values = h('div', { class: 'values' },
@@ -92,7 +96,7 @@ export function mount(view) {
       h('div', null, values),
       h('div', null,
         h('div', { class: 'stepbox' }, R.stepcur, h('div', { class: 'progressbar' }, R.bar), R.stepnext),
-        R.controls, R.ergconfirm, R.offsetline, R.end,
+        R.controls, R.ergconfirm, R.offsetline, R.end, R.overview,
         h('h3', null, 'Verlauf des Workouts'), R.chartBox, legend([['#4cc2ff', 'Tempo km/h'], ['#ffb000', 'Steigung %', true], ['#ffffff', 'aktuelle Position']]),
         R.hints)));
 
@@ -196,8 +200,19 @@ export function mount(view) {
       const up = s.upload;
       R.end.append(...[h('strong', null, OUTCOME[st] || s.state_text), s.reason ? h('p', null, s.reason) : null,
         up ? h('p', null, 'Garmin-Upload: ', h('span', { class: `upstate ${up.state}` }, UPLOAD_TEXT[up.state] || up.state), up.message ? h('span', { class: 'muted' }, ` ${up.message}`) : null) : null,
+        up && up.images ? h('p', null, 'Garmin-Bilder: ', h('span', { class: `upstate ${up.images.state}` }, IMAGE_TEXT[up.images.state] || up.images.state), up.images.message ? h('span', { class: 'muted' }, ` ${up.images.message}`) : null) : null,
         s.user && s.run_id ? h('a', { class: 'btn primary', href: `#/historie/${encodeURIComponent(s.user.id)}/${encodeURIComponent(s.run_id)}` }, 'Lauf in der Historie ansehen') : null].filter(Boolean));
     }
+
+    // Übersicht mit allen Werten und Bild (einmal je Lauf laden, nicht bei jedem Telemetrie-Takt)
+    const ovk = ended && s.user && s.run_id ? `${s.user.id}/${s.run_id}` : null;
+    if (ovk !== ovKey) {
+      ovKey = ovk;
+      if (ovHandle) { ovHandle.destroy(); ovHandle = null; }
+      clear(R.overview);
+      if (ovk) { ovHandle = overviewBox(s.user.id, s.run_id); R.overview.append(h('h2', null, 'Übersicht'), ovHandle.el); }
+    }
+    R.overview.classList.toggle('hidden', !ovk);
 
     // Versatz und ERG
     const offs = mo.speed_kmh || mo.incline_pct;
@@ -247,5 +262,5 @@ export function mount(view) {
 
   const off = ctx.on(paint);
   paint();
-  return { destroy() { destroyed = true; off(); if (chart) chart.destroy(); } };
+  return { destroy() { destroyed = true; off(); if (ovHandle) ovHandle.destroy(); if (chart) chart.destroy(); } };
 }

@@ -48,8 +48,8 @@ Nutzer/Workout existiert), **413** zu groß, **503** Laufband nicht erreichbar. 
 | `GET /api/info` | Version, `sim`, wirksame Grenzen (`phase0_locked`, `speed_limit_source`), Sicherheitshinweis |
 | `GET /api/users`, `POST /api/users` | Liste, anlegen (201; 409 wenn vorhanden) |
 | `GET /api/courses`, `GET /api/courses/{id}`, `GET /api/courses/{id}.gpx` | virtuelle Kurse: Kurzinfo, mit Punkten, GPX 1.1 (404 bei unbekannter Kennung). Profilschlüssel `virtual_course {enabled, course, start_offset_m}` in `/api/users` (PUT/POST, 400 bei ungültigen Werten) |
-| `GET /api/users/{id}/garmin` | Garmin-Status: `linked` („hinterlegt“), `needs_relogin`, `login_at`, `upload_enabled`, `device`, `device_name`, `serial_number`, `effective_serial`, `mfa_pending`, `packages` (nie Token, nie E-Mail) |
-| `PUT /api/users/{id}/garmin` `{upload_enabled?, device?, serial_number?}` | Einstellungen am Profil (400 bei unbekanntem Gerät/ungültiger Seriennummer; 409 während des Trainings des Nutzers) → Status |
+| `GET /api/users/{id}/garmin` | Garmin-Status: `linked` („hinterlegt“), `needs_relogin`, `login_at`, `upload_enabled`, `upload_images`, `device`, `device_name`, `serial_number`, `effective_serial`, `mfa_pending`, `packages` (nie Token, nie E-Mail) |
+| `PUT /api/users/{id}/garmin` `{upload_enabled?, upload_images?, device?, serial_number?}` | Einstellungen am Profil (400 bei unbekanntem Gerät/ungültiger Seriennummer; 409 während des Trainings des Nutzers) → Status |
 | `POST /api/users/{id}/garmin/login` `{email, password}` | Anmeldung → `{state: "ok"}` oder `{state: "needs_mfa", mfa_id}`; 400 abgelehnt, 429 Rate-Limit, 502 Garmin nicht erreichbar, 503 Pakete fehlen. Das Passwort wird nie gespeichert und nie zurückgegeben |
 | `POST /api/users/{id}/garmin/mfa` `{mfa_id, code}` | MFA-Code → `{state: "ok"}` (Vorgang verfällt nach 10 min / 3 Fehlversuchen) |
 | `DELETE /api/users/{id}/garmin/login` | Token löschen (Abmelden) → Status |
@@ -78,6 +78,10 @@ Nutzer/Workout existiert), **413** zu groß, **503** Laufband nicht erreichbar. 
 | `GET /api/history/{user}/{run}/activity.fit` | FIT-Aktivität (404, wenn nicht erzeugt); `summary.json` zeigt `fit {state, message}` und `files {fit, garmin_fit}` |
 | `GET /api/history/{user}/{run}/activity_garmin.fit` | mit Fit File Faker umgeschriebene Datei (bei jedem Abruf frisch; 503 ohne Fit File Faker) |
 | `POST /api/history/{user}/{run}/fit` | `activity.fit` neu erzeugen → `{fit, files}` |
+| `GET /api/history/{user}/{run}/overview` | Übersicht als JSON (`title`, `user_name`, `start_text`, `stats [{label, value, unit}]`, `zones`, `laps`, `series`, …), dieselben Texte wie im Bild |
+| `GET /api/history/{user}/{run}/overview.png`, `…/charts.png` | Übersichts- bzw. Diagrammbild (PNG, inline; 404, wenn nicht erzeugt); `files {overview_png, charts_png}`, Status `images {state, message, t}` in der Zusammenfassung |
+| `POST /api/history/{user}/{run}/images` | Bilder (neu) erzeugen → `{images, files}` |
+| `POST /api/history/{user}/{run}/garmin_images` | Bilder erneut an die Garmin-Aktivität hängen → **202**; 409 ohne Anmeldung oder ohne bekannte Aktivität; Status in `upload.images` |
 | `POST /api/history/{user}/{run}/upload` | Upload zu Garmin im Hintergrund starten → **202** `{upload: {state: "pending", …}}`; 409 ohne Anmeldung oder wenn für den Lauf schon ein Upload läuft; Status später in `summary.json` (`upload {state: pending/ok/duplicate/failed/skipped, message, t}`) |
 | `DELETE /api/history/{user}/{run}` | Lauf löschen |
 | `GET /api/treadmill` | verbunden?, Telemetrie, letzter Status, Fehler |

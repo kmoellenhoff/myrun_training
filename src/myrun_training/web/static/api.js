@@ -75,6 +75,11 @@ export const api = {
   runDelete: (user, run) => request('DELETE', `/api/history/${q(user)}/${q(run)}`),
   fitUrl: (user, run) => `/api/history/${q(user)}/${q(run)}/activity.fit`,
   garminFitUrl: (user, run) => `/api/history/${q(user)}/${q(run)}/activity_garmin.fit`,
+  overview: (user, run) => request('GET', `/api/history/${q(user)}/${q(run)}/overview`),
+  overviewUrl: (user, run, v) => `/api/history/${q(user)}/${q(run)}/overview.png${v ? `?v=${q(v)}` : ''}`,
+  chartsUrl: (user, run, v) => `/api/history/${q(user)}/${q(run)}/charts.png${v ? `?v=${q(v)}` : ''}`,
+  imagesMake: (user, run) => request('POST', `/api/history/${q(user)}/${q(run)}/images`, {}, 60000),
+  garminImages: (user, run) => request('POST', `/api/history/${q(user)}/${q(run)}/garmin_images`, {}),
   fitMake: (user, run) => request('POST', `/api/history/${q(user)}/${q(run)}/fit`, {}, 60000),
   upload: (user, run) => request('POST', `/api/history/${q(user)}/${q(run)}/upload`, {}),
   // Garmin: nur Status und Token, nie Passwörter zurück. Anmeldung kann bis ca. 1 Minute dauern.

@@ -17,8 +17,12 @@ Training endet ─► Historie speichern (samples.csv, summary.json)
                ─► activity.fit erzeugen (fit-tool, manufacturer development)          [immer]
                ─► Auto-Upload an und Token vorhanden? ─► Hintergrund-Thread:
                      activity_garmin.fit (Fit File Faker) ─► Anmeldung mit Token ─► upload_activity
-                     Status in summary.json: upload {state, message, t}
+                     Status in summary.json: upload {state, message, t, activity_id, images {state, message}}
+                     ─► Upload ok und `garmin.upload_images` an? ─► overview.png und charts.png als Fotos anhängen
 ```
+
+Davor (immer, unabhängig von Garmin) erzeugt das Training `overview.png` und `charts.png` in der Historie
+(siehe „Bilder zur Aktivität“).
 
 - **FIT-Export** (`export.py`, Bibliothek `fit-tool`): `file_id` (Typ activity, **manufacturer development 255**,
   product 0, Seriennummer aus dem Profil oder stabil aus der Nutzer-ID abgeleitet), `device_info` (Ersteller,
@@ -56,6 +60,39 @@ Training endet ─► Historie speichern (samples.csv, summary.json)
   kurzem Lauf unter 30 s bzw. 20 m).
 - **Auto-Upload** ist standardmäßig **aus** (`garmin.upload_enabled` am Profil). Manuell: Historie → „Zu Garmin
   hochladen“ / „Erneut hochladen“, `POST /api/history/{user}/{run}/upload`, `myrun-training garmin upload`.
+
+## Bilder zur Aktivität
+
+Nach jedem Training entstehen mit Pillow und der mitgelieferten Schrift DejaVu Sans (Lizenz:
+`src/myrun_training/fonts/LICENSE-DejaVu.txt`) zwei PNG-Dateien im Verzeichnis des Laufs:
+
+- `overview.png` (Hochformat, 1080 px breit, mindestens 1350 hoch): Titel mit Workout, Datum/Uhrzeit und Nutzername,
+  alle Kennwerte (Dauer, Trainingszeit, Distanz, Ø/max. Tempo und Pace, Höhenmeter, Ø/max. Herzfrequenz), bei
+  gesetztem Maximalpuls die Herzfrequenz-Zonen-Anteile, Ergebnis/Abbruchgrund, kleine Diagramme (Tempo/Pace,
+  Herzfrequenz, Steigung/Höhe), bei aktivem virtuellem Kurs die Inselskizze mit der gelaufenen Strecke und die
+  Rundentabelle (Schritt, Zeit, Strecke, Ø Pace, Ø HF, Steigung; ab 24 Runden gekürzt).
+- `charts.png` (Querformat 1600 × 900): Tempo/Pace, Herzfrequenz und Steigung/Höhe übereinander.
+
+Die Bilder enthalten außer dem Namen des Nutzerprofils keine persönlichen Daten. Fehler beim Erzeugen stehen in
+`summary.json` unter `images`; der Lauf bleibt gespeichert. Nachträglich/neu: Historie → „Bilder erzeugen“ bzw.
+`POST /api/history/{user}/{run}/images`.
+
+**Anhängen an die Garmin-Aktivität** (Einstellung je Nutzer `garmin.upload_images`, Standard **an**): Nach einem
+erfolgreichen Upload werden beide Bilder mit `Garmin.upload_activity_image(activity_id, pfad)` (garminconnect 0.3.21,
+`POST /activity-service/activity/{id}/image`, PNG/JPEG) als Fotos angehängt.
+
+- **Aktivitäts-ID:** `upload_activity` liefert bei 0.3.21 das geparste JSON (kein Response-Objekt). Die ID steht in
+  `detailedImportResult.successes[0].internalId` (Ersatzweise `activityId`/`internalId` auf oberster Ebene; auch
+  Objekte mit `.json()` werden gelesen). Sie wird in `summary.json` unter `upload.activity_id` vermerkt. Fehlt sie
+  (z. B. weil Garmin die Datei noch verarbeitet und `successes` leer ist), gibt es einen Hinweis und **keine Bilder**;
+  geraten wird nicht.
+- **Duplikat (409 oder `failures` mit „Duplicate“):** keine Bilder.
+- **Fehler beim Bild:** der Upload bleibt „hochgeladen“; der Bildstatus (`upload.images {state: ok|failed|skipped|
+  pending, message, count, ids}`) zeigt das Ergebnis. Historie → „Bilder erneut anhängen“ rendert neu, entfernt
+  die früher von uns angehängten Bilder (`delete_activity_image`, soweit die `imageId` bekannt ist) und hängt die
+  neuen an.
+- **Strava:** Bilder werden nicht übertragen; die öffentliche Strava-API erlaubt keinen Foto-Upload. Die Bilder
+  lassen sich aus der Historie herunterladen und in der Strava-App von Hand hinzufügen.
 
 ## Sicherheit der Zugangsdaten (verbindlich)
 
@@ -148,7 +185,7 @@ im Garmin-Abschnitt), FIT-Export und alles übrige funktionieren weiter. `fit-fi
 | garmin-fit-sdk 21.222.0 | `Decoder(Stream.from_file/from_byte_array).is_fit()`, `.check_integrity()`, `.read()` | Prüfung in den Tests |
 | fitdecode 0.11.0 | `FitReader`, `FIT_FRAME_DATA` | Werte in den Tests zurücklesen |
 | fit-file-faker 2.3.0 | `fit_file_faker.fit_editor.FitEditor(profile).edit_fit(Path, output=Path)`; `fit_file_faker.config.Profile`, `AppType.CUSTOM`, `get_supported_garmin_devices(show_all)`, `SUPPLEMENTAL_GARMIN_DEVICES`; `fit_file_faker.vendor.fit_tool.profile.profile_type.GarminProduct`/`Manufacturer` | Hersteller/Gerät/Seriennummer umschreiben; Geräteliste |
-| garminconnect 0.3.21 | `Garmin(email, password, return_on_mfa=True)`, `.login()`, `.resume_login(state, code)`, `.client.dump(Verzeichnis)`; `Garmin().login(tokenstore=Verzeichnis)`, `.upload_activity(Pfad)`; Ausnahmen `GarminConnectAuthenticationError`, `GarminConnectConnectionError` (mit `.response.status_code`, 409 = Duplikat), `GarminConnectTooManyRequestsError` | Anmeldung, Token, Upload |
+| garminconnect 0.3.21 | `Garmin(email, password, return_on_mfa=True)`, `.login()`, `.resume_login(state, code)`, `.client.dump(Verzeichnis)`; `Garmin().login(tokenstore=Verzeichnis)`, `.upload_activity(Pfad)` (liefert das JSON als dict), `.upload_activity_image(activity_id, Pfad)` (liefert `imageId`, `url`, …), `.delete_activity_image(activity_id, image_id)`; Ausnahmen `GarminConnectAuthenticationError`, `GarminConnectConnectionError` (mit `.response.status_code`, 409 = Duplikat), `GarminConnectTooManyRequestsError` | Anmeldung, Token, Upload |
 
 Besonderheiten der Version 0.3.21: Mit `return_on_mfa=True` speichert `login()` das Token **nicht** (es kehrt vor dem
 Schreiben zurück) – deshalb ruft der Dienst `client.dump()` selbst auf, auch im Fall ohne MFA. Beim Anmelden mit
@@ -163,5 +200,8 @@ HTTP ≥ 400 eine `GarminConnectConnectionError` mit `.response`; ein Duplikat m
 Die Tests mocken `garminconnect` vollständig. Offen bleiben: tatsächlicher Anmelde- und MFA-Ablauf (Cloudflare,
 Änderungen bei Garmin), Lebensdauer des Tokens, die Annahme des umgeschriebenen FIT durch Garmin Connect (Anzeige
 als Laufband-Lauf, Gerät, Trainingseffekt), das Duplikat-Verhalten (409 oder 202-Antwort) und die Antwortzeit
-auf dem Pi (Upload-Timeout der Bibliothek: 15 s je Anfrage). Geklärt (29.11.2026): Die aus der Steigung
+auf dem Pi (Upload-Timeout der Bibliothek: 15 s je Anfrage). Für die Bilder zusätzlich: ob Garmin in der
+Upload-Antwort bei neuen FIT-Dateien tatsächlich `successes[0].internalId` liefert (sonst gibt es nur den Hinweis
+„keine Aktivitäts-ID“), ob beide Fotos in der Aktivität erscheinen (Reihenfolge, Größe, Anzeige in App und Web)
+und das Entfernen alter Bilder beim erneuten Anhängen. Geklärt (29.11.2026): Die aus der Steigung
 berechnete Höhe wird bei `sub_sport = treadmill` als Höhenkurve angezeigt.

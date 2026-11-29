@@ -146,13 +146,14 @@ function garminSection(u) {
     device: h('select', { 'aria-label': 'Garmin-Gerät' }),
     serial: h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'off', placeholder: 'automatisch', 'aria-label': 'Seriennummer' }),
     auto: h('input', { type: 'checkbox', id: 'garmin-auto' }),
+    images: h('input', { type: 'checkbox', id: 'garmin-images' }),
   };
   let st = null, devices = null, devErr = '', mfaId = null, busy = false;
 
   async function load() {
     try { st = await api.garmin(u.id); } catch (e) { ctx.notify(e.message, 'error'); }
     try { devices = (await api.garminDevices()).devices; devErr = ''; } catch (e) { devices = null; devErr = e.message; }
-    if (st) { f.serial.value = st.serial_number == null ? '' : String(st.serial_number); f.auto.checked = !!st.upload_enabled; }
+    if (st) { f.serial.value = st.serial_number == null ? '' : String(st.serial_number); f.auto.checked = !!st.upload_enabled; f.images.checked = st.upload_images !== false; }
     paint();
   }
   async function act(fn, ok) {
@@ -163,7 +164,7 @@ function garminSection(u) {
   const save = () => act(async () => {
     const t = f.serial.value.trim();
     if (t && !/^\d{10}$/.test(t)) throw new Error('Seriennummer: 10 Ziffern (1000000000 bis 4294967295) oder leer');
-    st = await api.garminSave(u.id, { upload_enabled: f.auto.checked, device: f.device.value, serial_number: t ? Number(t) : null });
+    st = await api.garminSave(u.id, { upload_enabled: f.auto.checked, upload_images: f.images.checked, device: f.device.value, serial_number: t ? Number(t) : null });
   }, 'Garmin-Einstellungen gespeichert.');
   const login = () => act(async () => {
     const email = f.email.value.trim(), password = f.password.value;
@@ -217,6 +218,8 @@ function garminSection(u) {
     if (devErr) box.append(h('p', { class: 'muted' }, devErr));
     box.append(h('label', null, 'Seriennummer (10 Ziffern, optional)'), f.serial,
       h('label', { class: 'switch', for: 'garmin-auto' }, f.auto, h('span', null, 'Nach dem Training automatisch hochladen')),
+      h('label', { class: 'switch', for: 'garmin-images' }, f.images, h('span', null, 'Übersichts- und Diagrammbild an die Aktivität anhängen')),
+      h('p', { class: 'muted' }, 'Nach dem Upload werden zwei Bilder (Trainingsübersicht, Diagramme) als Fotos an die Garmin-Aktivität gehängt. Bei einem Duplikat oder fehlender Aktivitäts-ID gibt es keine Bilder.'),
       h('p', { class: 'muted' }, 'Aus ist der Standard. Der Upload läuft im Hintergrund und beeinflusst das Laufband nie; die FIT-Datei bleibt immer auf dem Pi.'),
       h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'button', disabled: busy, onclick: save }, 'Garmin-Einstellungen speichern')));
 

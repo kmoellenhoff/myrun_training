@@ -4,7 +4,9 @@ import { ctx } from '../ctx.js';
 import { runChart, legend } from '../chart.js';
 import { h, clear, num, dur, km, dateTime, store, UPLOAD_TEXT } from '../util.js';
 import { courseSketch } from '../course-map.js';
+import { lapTable, zoneBar, imageBlock } from '../overview.js';
 
+const IMAGE_TEXT = { pending: 'werden angehängt', ok: 'angehängt', failed: 'fehlgeschlagen', skipped: 'übersprungen' };
 const OUTCOME = { finished: 'beendet', aborted: 'abgebrochen' };
 
 function parseCsv(text) {
@@ -93,15 +95,22 @@ export async function mount(view, { args }) {
       } catch (e) { mapBox.append(h('p', { class: 'err' }, e.message)); }
     }
 
-    const laps = s.laps || [];
-    const lapRow = (l) => h('tr', null, h('td', null, l.index), h('td', null, l.label || ''), h('td', { class: 'num' }, dur(l.duration_s)),
-      h('td', { class: 'num' }, l.distance_m != null ? Math.round(l.distance_m) : '–'), h('td', { class: 'num' }, num(l.avg_speed_kmh)), h('td', { class: 'num' }, l.avg_hr_bpm != null ? `${Math.round(l.avg_hr_bpm)} / ${Math.round(l.max_hr_bpm)}` : '–'), h('td', null, l.result || ''));
-    view.append(h('h2', null, 'Runden'));
-    if (laps.length) {
-      view.append(h('div', { class: 'tablewrap' }, h('table', null,
-        h('thead', null, h('tr', null, ['#', 'Schritt', 'Zeit', 'm', 'Ø km/h', 'HF Ø / max', 'Ergebnis'].map((c) => h('th', null, c)))),
-        h('tbody', null, laps.map(lapRow)))));
-    } else view.append(h('p', { class: 'muted' }, 'Keine Runden.'));
+    // Übersicht (gleiche Quelle wie das Bild): Zonen, Runden, Bilder
+    const imgBox = h('div');
+    const lapBox = h('div');
+    view.append(h('h2', null, 'Runden'), lapBox, h('h2', null, 'Übersichtsbild'), imgBox);
+    let ov = null;
+    try { ov = await api.overview(userId, runId); } catch (e) { lapBox.append(h('p', { class: 'err' }, e.message)); }
+    if (ov) { lapBox.append(lapTable(ov)); const z = zoneBar(ov); if (z) lapBox.before(h('h2', null, 'Herzfrequenz-Zonen'), z); }
+    function paintImages(sum) {
+      const files = sum.files || {}, im = sum.images || {};
+      clear(imgBox).append(imageBlock(userId, runId, files, im.t),
+        im.state === 'failed' ? h('p', { class: 'err' }, `Bilder nicht erzeugt: ${im.message}`) : null,
+        h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', onclick: async () => {
+          try { await api.imagesMake(userId, runId); ctx.notify('Bilder erzeugt.', 'ok'); paintImages(await api.run(userId, runId)); } catch (e) { ctx.notify(e.message, 'error'); }
+        } }, files.overview_png ? 'Bilder neu erzeugen' : 'Bilder erzeugen')));
+    }
+    paintImages(s);
     // Handversatz (App/CLI/Konsole) und ERG-Wechsel mit Zeit und Quelle
     const changes = (s.events || []).filter((e) => e.kind === 'offset' || e.kind === 'erg');
     if (changes.length) view.append(h('h2', null, 'Versatz und ERG'), h('ul', null, changes.map((e) => h('li', null, `${dur(e.elapsed_s)} – ${e.message}`))));
@@ -123,12 +132,17 @@ export async function mount(view, { args }) {
             try { await api.fitMake(userId, runId); ctx.notify('FIT-Datei erzeugt.', 'ok'); await refreshFit(); } catch (e) { ctx.notify(e.message, 'error'); }
           } }, 'FIT-Datei erzeugen')));
       }
-      const pending = up && up.state === 'pending';
+      const im = up && up.images;
+      const pending = (up && up.state === 'pending') || (im && im.state === 'pending');
       fitBox.append(h('p', null, 'Garmin-Upload: ', up ? h('span', { class: `upstate ${up.state}` }, UPLOAD_TEXT[up.state] || up.state) : h('span', { class: 'muted' }, 'nicht hochgeladen'),
         up && up.message ? h('span', { class: 'muted' }, ` ${up.message}`) : null),
         h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', disabled: pending || !files.fit, onclick: async () => {
           try { await api.upload(userId, runId); ctx.notify('Upload gestartet.', 'ok'); await refreshFit(); } catch (e) { ctx.notify(e.message, 'error'); }
-        } }, up && up.state !== 'skipped' ? 'Erneut hochladen' : 'Zu Garmin hochladen')));
+        } }, up && up.state !== 'skipped' ? 'Erneut hochladen' : 'Zu Garmin hochladen'),
+        files.overview_png && up && up.state === 'ok' && up.activity_id ? h('button', { class: 'btn', type: 'button', disabled: pending, onclick: async () => {
+          try { await api.garminImages(userId, runId); ctx.notify('Bilder werden angehängt.', 'ok'); await refreshFit(); } catch (e) { ctx.notify(e.message, 'error'); }
+        } }, 'Bilder erneut anhängen') : null),
+        im ? h('p', null, 'Garmin-Bilder: ', h('span', { class: `upstate ${im.state}` }, IMAGE_TEXT[im.state] || im.state), im.message ? h('span', { class: 'muted' }, ` ${im.message}`) : null) : null);
       clearTimeout(pollTimer);
       if (pending) pollTimer = setTimeout(refreshFit, 2000);
     }

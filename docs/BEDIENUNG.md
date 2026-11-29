@@ -183,7 +183,12 @@ Schritt, Alarme und neue Einträge des Fehlerspeichers. Möglich sind:
 - **CSV herunterladen** (Rohdaten je Sekunde),
 - **FIT herunterladen** (`activity.fit`, Standardformat für Trainingsdaten),
 - **FIT für Garmin** (für den Upload umgeschriebene Datei, siehe unten),
+- **Übersichtsbild und Diagramme** ansehen, herunterladen, teilen (am Trainingsende erscheint dieselbe Übersicht
+  schon auf der Live-Seite),
 - **Löschen** des Laufs.
+
+Bei sehr schmalen Bildschirmen zeigt die Rundentabelle nur Schritt, Zeit, Pace und Herzfrequenz; alle Werte stehen
+im Übersichtsbild.
 
 Die FIT-Datei wird am Ende jedes Trainings automatisch erzeugt und bleibt lokal auf dem Pi.
 
@@ -202,7 +207,10 @@ verloren.
 3. **Upload:** In der Historie beim Lauf „Zu Garmin hochladen“ (bzw. „Erneut hochladen“). Wer es automatisch
    will, schaltet „Nach dem Training automatisch hochladen“ ein (Standard aus). Status: läuft, hochgeladen, bereits
    vorhanden, fehlgeschlagen, übersprungen (Läufe unter 30 s bzw. 20 m).
-4. **Abmelden** löscht das Token. Zeigt die Seite „abgelaufen – neu anmelden nötig“, melde dich neu an.
+4. **Bilder:** Nach dem Upload hängt die App das Übersichts- und das Diagrammbild als Fotos an die Aktivität
+   (Schalter im Nutzerprofil, Standard an; bei einem Duplikat oder wenn Garmin keine Aktivitäts-ID nennt gibt es
+   keine Bilder; „Bilder erneut anhängen“ in der Historie). Strava bekommt keine Bilder.
+5. **Abmelden** löscht das Token. Zeigt die Seite „abgelaufen – neu anmelden nötig“, melde dich neu an.
 
 Einzelheiten: [GARMIN.md](GARMIN.md).
 

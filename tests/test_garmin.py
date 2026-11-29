@@ -55,6 +55,8 @@ class FakeGarmin:
     """Verhalten wird über FakeGarmin.cfg gesteuert."""
     cfg: dict = {}
     created: list = []
+    images: list = []
+    deleted: list = []
 
     def __init__(self, email=None, password=None, is_cn=False, prompt_mfa=None, return_on_mfa=False, **kw):
         self.username, self.password, self.return_on_mfa = email, password, return_on_mfa
@@ -101,8 +103,23 @@ class FakeGarmin:
             raise AuthErr("401")
         if kind == "429":
             raise TooMany("429")
+        if kind == "dict":                              # wie garminconnect 0.3.21: geparstes JSON statt Response
+            return {"detailedImportResult": {"successes": [{"internalId": 4711, "externalId": "x"}], "failures": []}}
+        if kind == "noid":                              # Garmin verarbeitet noch: keine ID in der Antwort
+            return {"detailedImportResult": {"uploadId": 5, "successes": [], "failures": []}}
         return SimpleNamespace(status_code=202, json=lambda: {"detailedImportResult": {"successes": [{"internalId": 1}],
                                                                                          "failures": []}})
+
+    def upload_activity_image(self, activity_id, path):
+        assert os.path.isfile(path) and path.endswith(".png")
+        FakeGarmin.images.append((activity_id, os.path.basename(path)))
+        if FakeGarmin.cfg.get("image_fail") == "all" or (
+                FakeGarmin.cfg.get("image_fail") == "second" and len(FakeGarmin.images) % 2 == 0):
+            raise ConnErr(f"Bild abgelehnt {self.password}")
+        return {"imageId": f"00000000-0000-0000-0000-{len(FakeGarmin.images):012d}", "url": "x"}
+
+    def delete_activity_image(self, activity_id, image_id):
+        FakeGarmin.deleted.append((activity_id, image_id))
 
 
 FAKE_GC = SimpleNamespace(Garmin=FakeGarmin, GarminConnectAuthenticationError=AuthErr,
@@ -115,6 +132,8 @@ def env(tmp_path, monkeypatch):
     monkeypatch.delenv("GARMINTOKENS", raising=False)
     FakeGarmin.cfg = {}
     FakeGarmin.created = []
+    FakeGarmin.images = []
+    FakeGarmin.deleted = []
     data = tmp_path / "data"
     users, hist = UserStore(data), HistoryStore(data)
     users.save(UserProfile(id="anna", name="Anna", ref_paces_s_per_km={"10k": 360.0}))
@@ -349,7 +368,7 @@ def test_fff_rewrite_manufacturer_device_and_serial(env):
 def test_fff_creates_missing_activity_fit(env):
     (env.data / "history/anna" / env.run / "activity.fit").unlink()
     env.svc.build_garmin_fit("anna", env.run)
-    assert env.hist.files("anna", env.run) == {"fit": True, "garmin_fit": True}
+    assert env.hist.files("anna", env.run) == {"fit": True, "garmin_fit": True, "overview_png": False, "charts_png": False}
 
 
 @needs_fff
@@ -502,3 +521,76 @@ def test_log_factory_keeps_args_untouched_without_secrets():
         assert rec.getMessage() == "pw ***"
     finally:
         unregister_secret("xyz-geheim")
+
+
+# --------------------------------------------------------------------------- Bilder an der Aktivität
+def with_images(env, kind="ok"):
+    env.hist.make_images("anna", env.run, "Anna", None)
+    FakeGarmin.cfg = {"upload": kind}
+    return upload(env)
+
+
+@pytest.mark.parametrize("kind", ["ok", "dict"])
+@needs_fff
+def test_upload_attaches_both_images(env, kind):
+    linked(env)
+    FakeGarmin.cfg = {"upload": kind}
+    up = with_images(env, kind)
+    aid = 1 if kind == "ok" else 4711
+    assert up["state"] == "ok" and up["activity_id"] == aid
+    assert up["images"]["state"] == "ok" and up["images"]["count"] == 2 and len(up["images"]["ids"]) == 2
+    assert FakeGarmin.images == [(aid, "overview.png"), (aid, "charts.png")]
+
+
+@needs_fff
+def test_images_are_rendered_when_missing(env):
+    linked(env)
+    up = upload(env)                                         # Bilder lagen noch nicht vor: werden nachträglich erzeugt
+    assert up["images"]["state"] == "ok" and env.hist.files("anna", env.run)["overview_png"]
+
+
+@needs_fff
+def test_no_images_on_duplicate_or_missing_id_or_setting_off(env):
+    linked(env)
+    FakeGarmin.cfg = {"upload": "409"}
+    assert upload(env)["state"] == "duplicate" and FakeGarmin.images == []
+    FakeGarmin.cfg = {"upload": "202dup"}
+    assert "images" not in upload(env) and FakeGarmin.images == []
+    FakeGarmin.cfg = {"upload": "noid"}
+    up = upload(env)
+    assert up["state"] == "ok" and "activity_id" not in up
+    assert up["images"]["state"] == "skipped" and "Aktivitäts-ID" in up["images"]["message"] and FakeGarmin.images == []
+    u = env.users.get("anna")
+    u.garmin.upload_images = False
+    env.users.save(u)
+    FakeGarmin.cfg = {"upload": "ok"}
+    up = upload(env)
+    assert up["state"] == "ok" and "images" not in up and FakeGarmin.images == []
+
+
+@pytest.mark.parametrize("fail,count", [("all", 0), ("second", 1)])
+@needs_fff
+def test_image_failure_keeps_upload_ok(env, caplog, fail, count):
+    caplog.set_level(logging.DEBUG)
+    linked(env)
+    FakeGarmin.cfg = {"upload": "ok", "image_fail": fail}
+    up = upload(env)
+    assert up["state"] == "ok" and up["images"]["state"] == "failed" and up["images"]["count"] == count
+    assert env.hist.list("anna")[0]["upload"] == "ok"
+    assert PASSWORD not in json.dumps(up) + caplog.text
+
+
+@needs_fff
+def test_reattach_images_replaces_old_ones(env):
+    linked(env)
+    with pytest.raises(GarminError, match="keine Garmin-Aktivität"):
+        env.svc.schedule_images("anna", env.run)             # noch nie hochgeladen
+    FakeGarmin.cfg = {"upload": "dict"}
+    first = upload(env)["images"]["ids"]
+    FakeGarmin.images.clear()
+    FakeGarmin.cfg = {}
+    env.svc.schedule_images("anna", env.run)
+    assert env.svc.wait(30)
+    up = env.hist.get("anna", env.run)["upload"]
+    assert up["state"] == "ok" and up["activity_id"] == 4711 and up["images"]["state"] == "ok"
+    assert [d[1] for d in FakeGarmin.deleted] == first and len(FakeGarmin.images) == 2

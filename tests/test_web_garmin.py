@@ -57,7 +57,7 @@ def test_status_settings_and_no_store(client):
     d = r.json()
     assert d["upload_enabled"] is True and d["device_name"] == "Edge 830" and d["serial_number"] == 3000000001
     assert client.get("/api/users/anna").json()["garmin"] == {"upload_enabled": True, "device": "3122",
-                                                              "serial_number": 3000000001}
+                                                              "serial_number": 3000000001, "upload_images": True}
     for bad in ({"upload_enabled": "ja"}, {"device": "GIBTS_NICHT"}, {"device": "x" * 70},
                 {"serial_number": 12}, {"serial_number": 1.5}, {"serial_number": 99999999999}):
         assert client.put("/api/users/anna/garmin", json=bad).status_code == 400, bad
@@ -136,7 +136,7 @@ def test_secrets_not_reachable_via_web(client):
 def test_fit_after_training_downloads_and_regenerates(client):
     run = run_training(client)
     s = client.get(f"/api/history/anna/{run}").json()
-    assert s["fit"]["state"] == "ok" and s["files"] == {"fit": True, "garmin_fit": False}
+    assert s["fit"]["state"] == "ok" and s["files"] == {"fit": True, "garmin_fit": False, "overview_png": True, "charts_png": True}
     assert client.get("/api/history/anna").json()[0]["fit"] == "ok"
     r = client.get(f"/api/history/anna/{run}/activity.fit")
     assert r.status_code == 200 and r.headers["cache-control"] == "no-store"

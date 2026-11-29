@@ -51,10 +51,19 @@ Querformat werden unterstützt, es gibt keine horizontale Scrollleiste.
   Upload-Status (läuft / hochgeladen / bereits bei Garmin vorhanden / fehlgeschlagen / übersprungen, mit
   Meldung) und „Zu Garmin hochladen“ bzw. „Erneut hochladen“. Läuft ein Upload, fragt die Seite alle 2 s nach.
   Fehlt die FIT-Datei oder schlug der Export fehl, steht der Grund da und „FIT-Datei erzeugen“.
-- **Live** (nach dem Ende): Hinweis „Garmin-Upload: …“ unter dem Ergebnis, solange ein Upload angestoßen wurde.
+- **Bilder:** Im Nutzerprofil der Schalter „Übersichts- und Diagrammbild an die Aktivität anhängen“ (Standard an).
+  Historie → Lauf: „Runden“ (auf dem Smartphone verdichtet: Schritt, Zeit, Pace, HF; Strecke und Steigung erscheinen
+  ab 600 px Breite), Herzfrequenz-Zonen, „Übersichtsbild“ mit den beiden Bildern, „Übersicht laden“, „Diagramme laden“,
+  „Teilen“ (Teilen-Dialog des Telefons, sonst neues Fenster), „Bilder (neu) erzeugen“ und – nach erfolgreichem
+  Upload – „Bilder erneut anhängen“ mit Status „Garmin-Bilder“.
+- **Live** (nach dem Ende): Abschnitt „Übersicht“ mit allen Kennwerten, Zonen, Rundentabelle und dem Bild zum Ansehen,
+  Herunterladen und Teilen (die Seite wartet kurz, bis das Bild erzeugt ist). Dazu Hinweis „Garmin-Upload: …“ unter dem Ergebnis, solange ein Upload angestoßen wurde.
 - Screenshots (Simulator, Nutzer „Läufer A“; Anmeldung im Browser abgefangen, ohne Garmin-Zugriff):
   [garmin_iphone.png](img/garmin_iphone.png), [garmin_iphone_mfa.png](img/garmin_iphone_mfa.png),
-  [historie_fit_iphone.png](img/historie_fit_iphone.png). Hintergrund und Sicherheit: [GARMIN.md](GARMIN.md).
+  [historie_fit_iphone.png](img/historie_fit_iphone.png). Übersicht am Trainingsende:
+  [uebersicht_iphone.png](img/uebersicht_iphone.png), verdichtete Rundentabelle in der Historie:
+  [historie_runden_iphone.png](img/historie_runden_iphone.png), das erzeugte Übersichtsbild selbst (Simulator,
+  „Läufer A“, aktiver Kurs Klaus Island): [overview_beispiel.png](img/overview_beispiel.png). Hintergrund und Sicherheit: [GARMIN.md](GARMIN.md).
 
 ## Ablauf eines Trainings
 

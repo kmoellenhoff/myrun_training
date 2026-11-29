@@ -112,7 +112,7 @@ def line_chart(cv: Canvas, box, xs, ys, color, *, title, unit="", ymin=None, yma
     cv.text((x0 + 16, y0 + 10), title, size, MUTED, bold=True)
     if unit:
         cv.text((x1 - 16, y0 + 10), unit, size - 3, MUTED, anchor="ra")
-    pl, pr, pt, pb = x0 + 62, x1 - (70 if right_fmt else 18), y0 + 18 + size, y1 - 34
+    pl, pr, pt, pb = x0 + 62, x1 - (70 if right_fmt else 18), y0 + 34 + size, y1 - 34
     valid = [(x, y) for x, y in zip(xs, ys) if y is not None]
     if len(valid) < 2:
         cv.text(((x0 + x1) / 2, (y0 + y1) / 2), "Keine Messwerte", size, MUTED, anchor="mm")
@@ -123,8 +123,6 @@ def line_chart(cv: Canvas, box, xs, ys, color, *, title, unit="", ymin=None, yma
     a, b, ticks = _nice(lo, hi, 3)
     if ymin is not None:
         a = ymin
-    if ymax is not None:
-        b = ymax
     ticks = [t for t in ticks if a - 1e-9 <= t <= b + 1e-9]
     xlo, xhi = xs[0], xs[-1] if xs[-1] > xs[0] else xs[0] + 1
     X = lambda x: pl + (x - xlo) / (xhi - xlo) * (pr - pl)         # noqa: E731
@@ -169,8 +167,8 @@ def line_chart(cv: Canvas, box, xs, ys, color, *, title, unit="", ymin=None, yma
                 hi2 = lo2 + 1
             Y2 = lambda y: pb - (y - lo2) / (hi2 - lo2) * (pb - pt) * 0.9 - 4        # noqa: E731
             cv.line([(X(x), Y2(y)) for x, y in v2], color2 or WARN, 2)
-    for tx in (xlo, (xlo + xhi) / 2, xhi):
-        cv.text((X(tx), pb + 6), _tfmt(tx), size - 6, MUTED, anchor="ma")
+    for tx, anc in ((xlo, "la"), ((xlo + xhi) / 2, "ma"), (xhi, "ra")):
+        cv.text((X(tx), pb + 6), _tfmt(tx), size - 6, MUTED, anchor=anc)
 
 
 def _blend(fg: str, bg: str, a: float) -> str:
@@ -277,9 +275,9 @@ def render_overview(data: dict, course=None, track=None) -> bytes:
     y_zones = y_stats + rows_stats * 118 + 14
     zones = data.get("zones") or []
     y_charts = y_zones + (112 if zones else 0)
-    chart_h = 190
+    chart_h = 230
     y_course = y_charts + 3 * (chart_h + 12) + 8
-    course_h = 400 if course is not None else 0
+    course_h = 340 if course is not None else 0
     y_laps = y_course + (course_h + 16 if course is not None else 0)
     lap_h = 46
     H = max(1350, y_laps + 70 + (len(laps) + (1 if more > 0 else 0)) * lap_h + 54)
@@ -288,9 +286,9 @@ def render_overview(data: dict, course=None, track=None) -> bytes:
     # Kopf
     cv.rect((0, 0, W, 160), fill="#10151a")
     cv.text((M, 26), data["title"], 52, TEXT, bold=True, maxw=W - 2 * M)
-    cv.text((M, 96), f"{data['user_name']}  ·  {data['start_text']}", 28, MUTED, maxw=W - 2 * M)
+    cv.text((M, 90), f"{data['user_name']}  ·  {data['start_text']}", 28, MUTED, maxw=W - 2 * M)
     oc = OK if data["outcome"] == "finished" else "#ff8a86"
-    cv.text((M, 130), data["outcome_text"] + (f": {data['reason']}" if data["reason"] else ""), 22, oc, bold=True,
+    cv.text((M, 128), data["outcome_text"] + (f": {data['reason']}" if data["reason"] else ""), 22, oc, bold=True,
             maxw=W - 2 * M)
 
     # Kennwerte (3 Spalten)

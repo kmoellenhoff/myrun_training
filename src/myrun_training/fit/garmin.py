@@ -831,7 +831,8 @@ class GarminService:
                 except HistoryError:
                     base = {}
             base = dict(base)
-            base["images"] = {**images, "t": _utc_now()}
+            keep = {"ids": (base.get("images") or {}).get("ids")} if images.get("state") == "pending" else {}
+            base["images"] = {**images, **{k: v for k, v in keep.items() if v}, "t": _utc_now()}
             self._info[(user_id, run_id)] = base
             return base
         if locked:

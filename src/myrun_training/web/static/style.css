@@ -229,3 +229,19 @@ th { color: var(--muted); font-weight: 600; }
 .coursebox .switch { display: flex; align-items: center; gap: 12px; min-height: 48px; margin: 10px 0 4px; }
 .coursebox .switch input { margin: 0; }
 .coursebox .switch span { font-weight: 600; }
+
+/* Übersicht (Trainingsende, Historie) */
+.ovstats { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 8px 0; }
+.ovstats .v.ov { font-size: 1.7rem; letter-spacing: 0; }
+.ovstats .v.ov small { font-size: .9rem; font-weight: 600; color: var(--muted); }
+.zonebox { margin: 10px 0; }
+.zonebar { display: flex; height: 22px; border-radius: 8px; overflow: hidden; background: var(--panel2); }
+.zonebar span { display: block; height: 100%; }
+.laptable { font-size: .9rem; }
+.laptable th, .laptable td { padding: 6px 4px; }
+.laptable .idx { color: var(--muted); }
+.laptable .lapres { display: block; font-size: .8rem; color: var(--warn); }
+.laptable td.num { white-space: nowrap; }
+@media (max-width: 599px) { .laptable .wide { display: none; } .laptable { font-size: .85rem; } }
+.imgblock img { display: block; width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--line); margin: 8px 0; background: var(--panel); }
+.imgblock .row { margin: 8px 0; }
