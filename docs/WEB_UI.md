@@ -22,6 +22,7 @@ Start: `myrun-training serve --host 0.0.0.0 --port 8080` (Simulator: `--sim`), d
 | **Historie** | Läufe je Nutzer (mit Garmin-Upload-Status), Details mit Diagramm (Tempo Ist/Soll, Steigung, HF), Runden, Alarme, **FIT-Download** (`activity.fit` und für Garmin umgeschrieben), Garmin-Upload-Status mit „Zu Garmin hochladen“/„Erneut hochladen“, CSV-Download, Löschen; bei aktivem virtuellem Kurs die gelaufene Strecke auf der Inselskizze |
 | **Nutzer** | anlegen/bearbeiten, Referenz-Paces als „m:ss“, persönliche Grenzen, Maximalpuls; **HF-Gurt koppeln** (Suchen → Liste → Auswählen; Entfernen); **Garmin Connect** (Gerät, Seriennummer, Auto-Upload, Anmelden/Abmelden); **Virtueller Kurs** (Option, Startpunkt, Inselskizze, GPX, siehe [VIRTUELLER_KURS.md](VIRTUELLER_KURS.md)) |
 | **Laufband** | Verbinden/Trennen, Status, Fehlerspeicher, letzte Ereignisse |
+| **Strecke 3D** (`#/3d`) | Reine Anzeige (H1: Grundszene mit Himmel, Meer und Eiland, noch ohne Trainingswerte); Details und Geräteregeln in [3D.md](3D.md#h1--grundgerüst). Die STOP-Leiste bleibt sichtbar |
 
 Bedienung am Telefon: Menü-Knopf oben rechts. Bedienflächen sind mindestens 48 px hoch; Hoch- und
 Querformat werden unterstützt, es gibt keine horizontale Scrollleiste.

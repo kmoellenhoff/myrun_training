@@ -14,7 +14,8 @@ FILES = ["index.html", "app.js", "api.js", "ws.js", "style.css", "util.js", "cha
          "pages/live.js", "pages/training.js", "pages/calendar.js", "pages/library.js", "pages/editor.js", "pages/history.js",
          "pages/users.js", "pages/treadmill.js", "wake.js",
          "vendor/uplot/uPlot.iife.min.js", "vendor/uplot/uPlot.min.css", "vendor/uplot/LICENSE",
-         "vendor/nosleep/NoSleep.min.js", "vendor/nosleep/LICENSE"]
+         "vendor/nosleep/NoSleep.min.js", "vendor/nosleep/LICENSE",
+         "pages/scene3d.js", "3d/engine.js", "3d/device.js", "vendor/three/three.module.min.js", "vendor/three/LICENSE"]
 
 
 @pytest.fixture
@@ -45,7 +46,7 @@ def test_index_has_no_external_urls():
 
 
 def test_own_sources_load_nothing_from_internet():
-    for p in list(STATIC_DIR.glob("*.js")) + list(STATIC_DIR.glob("pages/*.js")) + [STATIC_DIR / "style.css"]:
+    for p in list(STATIC_DIR.glob("*.js")) + list(STATIC_DIR.glob("pages/*.js")) + list(STATIC_DIR.glob("3d/*.js")) + [STATIC_DIR / "style.css"]:
         txt = p.read_text(encoding="utf-8")
         assert not re.search(r"https?://", txt), p.name
         assert "innerHTML" not in txt and "insertAdjacentHTML" not in txt and "document.write" not in txt, p.name
@@ -83,3 +84,21 @@ def test_wake_activation_only_from_user_gestures():
         line = next(ln for ln in api_js.splitlines() if ln.strip().startswith(name))
         assert "gesture()" in line, name
     assert "gesture()" in next(ln for ln in api_js.splitlines() if ln.strip().startswith("erg:"))
+
+
+def test_three_vendored_locally_and_3d_page_wired():
+    lib = (STATIC_DIR / "vendor/three/three.module.min.js").read_text(encoding="utf-8")
+    assert 'const t="170"' in lib and "SPDX-License-Identifier: MIT" in lib
+    assert "MIT License" in (STATIC_DIR / "vendor/three/LICENSE").read_text(encoding="utf-8")
+    html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    assert "unsafe-eval" not in html and "cdn" not in html
+    app_js = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
+    assert "'3d': () => import('./pages/scene3d.js')" in app_js and "Strecke 3D" in app_js
+    engine = (STATIC_DIR / "3d/engine.js").read_text(encoding="utf-8")
+    assert "../vendor/three/three.module.min.js" in engine and "dispose" in engine and "__ready" in engine
+    page = (STATIC_DIR / "pages/scene3d.js").read_text(encoding="utf-8")
+    assert "quer halten" in page and "hoher Akkuverbrauch" in page and "engine.dispose()" in page
+    # reine Anzeige: die 3D-Seite sendet keine Befehle
+    for name in ("pages/scene3d.js", "3d/engine.js", "3d/device.js"):
+        txt = (STATIC_DIR / name).read_text(encoding="utf-8")
+        assert "api." not in txt and "fetch(" not in txt and "WebSocket" not in txt, name

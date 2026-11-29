@@ -220,3 +220,7 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
 - 29.11.2026: 3D-Themen festgelegt ([3D_THEMEN.md](3D_THEMEN.md)): Bar „Zum Laufenden Fass“ an jeder Strecke (auch 400-m-Bahn),
   Gummiente als Easter Egg, Affenstatue mit fünf Köpfen, keine Voodoo-Hütte; Spielideen H12–H15 vor weiteren Inseln (H16,
   ganz zuletzt). Nur geplant.
+- 29.11.2026: H1 fertig (Claude): three.js 0.170.0 lokal, Seite „Strecke 3D“ (`#/3d`) mit Grundszene (Himmel, Meer,
+  Platzhalter-Insel, Licht), Geräteregeln (PC/Tablet direkt, Smartphone nur quer und nach Aktivierung), Qualitätsstufen,
+  `3d/engine.js`, `3d/device.js`, `pages/scene3d.js`. 665 Tests grün. Offen bei Codex: H3c, H9 (H2 optional).
+  Als Nächstes möglich ohne Konflikt: H3d (Klaus Island als course3d), H7 (Server-Schnittstellen).

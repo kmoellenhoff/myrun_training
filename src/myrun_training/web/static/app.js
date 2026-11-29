@@ -16,9 +16,10 @@ const ROUTES = {
   historie: () => import('./pages/history.js'),
   nutzer: () => import('./pages/users.js'),
   laufband: () => import('./pages/treadmill.js'),
+  '3d': () => import('./pages/scene3d.js'),
 };
 const NAV = [['live', 'Live'], ['training', 'Training'], ['kalender', 'Kalender'], ['bibliothek', 'Bibliothek'],
-  ['historie', 'Historie'], ['nutzer', 'Nutzer'], ['laufband', 'Laufband']];
+  ['historie', 'Historie'], ['nutzer', 'Nutzer'], ['laufband', 'Laufband'], ['3d', 'Strecke 3D']];
 
 const $ = (id) => document.getElementById(id);
 let current = null, navToken = 0;
