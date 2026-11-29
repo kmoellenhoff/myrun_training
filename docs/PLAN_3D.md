@@ -88,6 +88,8 @@ einer Runde. Workout-Strecken (`workout_generated`, `loop_adapted`) und `track_4
 Jedes Häppchen arbeitet in **eigenen Dateien**; gemeinsame Dateien (`app.js`, `index.html`, `api.py`) ändert nur das
 dafür benannte Häppchen. Fehlt ein Modul eines anderen Häppchens, mit einem kleinen Platzhalter (Stub) arbeiten.
 
+Ideen für Hommagen, Spielelemente und weitere Inseln: [3D_THEMEN.md](3D_THEMEN.md).
+
 ## Konzeptbilder (Prototyp, 29.11.2026)
 
 Gerendert mit three.js 0.170.0 (prozedurale Low-Poly-Szene, HUD als HTML-Overlay) – Zielbild für H1–H9:
