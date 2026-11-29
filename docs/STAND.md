@@ -23,9 +23,12 @@ Plan und Architektur: [PLAN.md](PLAN.md). Entscheidungen des Nutzers: PLAN.md Ab
 ## 3D-Streckenansicht
 
 - H0 umgesetzt. Kursformat, Validator und drei JSON-Beispiele bilden die Grundlage für die
-  Streckengeneratoren. Die vollständige Testsuite mit H0 meldet 641 bestandene Tests. Danach folgt H3a
-  (400-m-Bahn).
+  Streckengeneratoren. Die vollständige Testsuite mit H0 meldet 641 bestandene Tests.
   [3D-Dokumentation](3D.md) · [3D-Plan](PLAN_3D.md)
+- H3a umgesetzt. Der Generator liefert die flache 400-m-Bahn als geschlossenen 3D-Kurs entlang
+  der Messlinie von Bahn 1. Die vollständige Testsuite meldet 645 bestandene Tests. Danach folgt H3b
+  (Strecke pro Workout).
+  [400-m-Bahn](3D.md#h3a--400-m-bahn)
 - Das gebaute Wheel enthält alle drei JSON-Beispiele. Der aktuelle 3D-Plan enthält Konzeptbilder
   für Insel, Workout-Strecke und Stadion sowie einen Entwurf für ein Wegenetz mit Abzweigungen (H11).
 
@@ -201,6 +204,8 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   der Historie. 526 Tests grün. [VIRTUELLER_KURS.md](VIRTUELLER_KURS.md). Offen: Darstellung bei Garmin/Strava.
 - 29.11.2026: H0 fertig. Das 3D-Kursformat wird validiert, drei JSON-Beispiele sind im Wheel enthalten.
   Die vollständige Testsuite auf Basis von `b405019` meldet 641 bestandene Tests. [3D-Dokumentation](3D.md#h0--kursformat-und-beispiele)
+- 29.11.2026: H3a fertig. Der 400-m-Bahn-Generator erzeugt eine Runde mit Start-/Ziellinie und flachem
+  Höhenprofil. Die vollständige Testsuite meldet 645 bestandene Tests. [400-m-Bahn](3D.md#h3a--400-m-bahn)
 - 29.11.2026: Bilder zur Garmin-Aktivität: Übersichtsbild (alle Kennwerte, Diagramme, Runden, ggf. Inselkarte) und
   Diagrammbild (Pillow, DejaVu-Schrift); Übersicht am Trainingsende in der App; nach dem Upload automatisch an die
   Garmin-Aktivität angehängt (`garmin.upload_images`, Standard an; ID aus `detailedImportResult.successes[0].internalId`).
