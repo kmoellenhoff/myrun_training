@@ -44,8 +44,15 @@ Training läuft weiter) – **ohne** dessen Nachholen aufgestauter Befehle. Sieh
 - Läuft das Band während `listen_only` aus (Läufer abgestiegen, QSStopping*/QSWaitForStart*, MeasSpeed 0) →
   `paused` mit Hinweis.
 - Verbindung bricht in `listen_only` erneut ab → `connection_lost` wie gewohnt.
-- **Unverändert** (Nutzer wird gesondert gefragt): `status_stale` → Watchdog-STOP; Dienststart bei laufendem
-  Band → STOP.
+- **Ergänzung (Nutzer, 29.11.2026): ebenfalls beobachten statt STOP**
+  - Dienststart (`web/state.py`): Band läuft → kein STOP, Beobachtungszustand ohne Training, Alarm + Popup
+    („Band stoppen (STOP)“ / „Weiter beobachten“); Status nicht lesbar → Alarm „Zustand unbekannt“ + Popup, kein
+    automatischer STOP; Training laden → 409, solange das Band im Beobachtungszustand läuft.
+    `[treadmill] on_service_start_running = "observe"` (Standard) | `"stop"`.
+  - `status_stale` im Training → `listen_only` (Grund `status_stale`), keine Sollwerte mehr, Popup; „Steuerung
+    übernehmen“ erst nach frischem Status (`status_ok` aktiviert nur den Knopf), STOP jederzeit (FTMS).
+    `[treadmill] on_status_stale = "observe"` (Standard) | `"stop"`.
+  - Snapshot/Popup unterscheidet die Gründe `reconnect_long`, `status_stale`, `service_start`.
 - Snapshot: Zustand `listen_only`, `reconnect: {disconnected_s, policy, window_s}`, Zieltempo/-steigung, die
   bei „Steuerung übernehmen“ gesetzt würden.
 
