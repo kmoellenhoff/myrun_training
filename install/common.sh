@@ -193,7 +193,12 @@ find_uv() {
 
 # SELinux-Kontexte der Installationsverzeichnisse setzen, wenn SELinux aktiv ist (Fedora: Standard).
 # Im Trockenlauf auf Fedora ohne selinuxenabled wird der Befehl zur Ansicht gezeigt.
+# MYRUN_SELINUX=0|1 erzwingt das Ergebnis (nur für Tests/Trockenläufe, unabhängig vom Rechner).
 restore_selinux_contexts() {
+    case "${MYRUN_SELINUX:-}" in
+        1) run restorecon -R "$APP_DIR" "$DATA_DIR" "$CONF_DIR"; return 0 ;;
+        0) skip "SELinux nicht aktiv"; return 0 ;;
+    esac
     if command -v selinuxenabled > /dev/null 2>&1; then
         if selinuxenabled; then
             run restorecon -R "$APP_DIR" "$DATA_DIR" "$CONF_DIR"
@@ -210,9 +215,16 @@ restore_selinux_contexts() {
 
 # Öffnet TCP-Port $1 in firewalld, wenn firewalld läuft und der Port noch nicht offen ist. Merkt sich den Port
 # in ${FIREWALL_MARKER}, damit uninstall.sh nur selbst geöffnete Ports wieder schließt.
+# MYRUN_FIREWALLD=absent|open|closed erzwingt den Zustand (nur für Tests/Trockenläufe, unabhängig vom Rechner).
 open_firewall_port() {
     local p="$1"
-    if command -v firewall-cmd > /dev/null 2>&1; then
+    case "${MYRUN_FIREWALLD:-}" in
+        absent) skip "firewalld nicht vorhanden"; return 0 ;;
+        open) skip "Port ${p}/tcp ist in firewalld bereits offen"; return 0 ;;
+    esac
+    if [ "${MYRUN_FIREWALLD:-}" = "closed" ]; then
+        :
+    elif command -v firewall-cmd > /dev/null 2>&1; then
         if ! firewall-cmd --state > /dev/null 2>&1; then
             skip "firewalld läuft nicht"
             return 0

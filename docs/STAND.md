@@ -160,3 +160,7 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
 - 29.11.2026: Der Nutzer hebt die Phase-0-Sperre auf seinem Fedora-Laptop bewusst vor dem Abbruchtest auf
   (`phase0_lock = false` in seiner lokalen Konfiguration; „Ich bin mir der Gefahr bewusst“). Im Repo bleibt der
   Standard `phase0_lock = true` zum Schutz Dritter. Der Abbruchtest bleibt offen.
+- 29.11.2026: Rückmeldung vom Fedora-Notebook (Python 3.14, ohne Extra `garmin`): 5 Testfehler, alle in Tests, nicht in der
+  Laufbandsteuerung. Behoben: Garmin-CLI-Tests werden ohne Extra übersprungen; Trockenlauf-Tests der Installation sind
+  unabhängig von firewalld/SELinux des Testrechners (`MYRUN_SELINUX`, `MYRUN_FIREWALLD` nur für Tests). Nachgestellt:
+  410 passed, 20 skipped.

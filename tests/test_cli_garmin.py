@@ -4,6 +4,8 @@
 import getpass
 import json
 
+import importlib.util
+
 import pytest
 from fitdata import START, synthetic_run
 from test_cli_train import SIM, _prepare, cfg, run  # noqa: F401  (cfg ist eine Fixture)
@@ -13,6 +15,10 @@ import myrun_training.fit.garmin as G
 from myrun_training.history import HistoryStore
 
 fitdecode = pytest.importorskip("fitdecode")
+# Ohne Extra `garmin` (pip install -e '.[dev]') werden die Tests, die Fit File Faker/garminconnect brauchen, übersprungen.
+needs_garmin_extra = pytest.mark.skipif(
+    importlib.util.find_spec("fit_file_faker") is None or importlib.util.find_spec("garminconnect") is None,
+    reason="Extra 'garmin' nicht installiert (fit-file-faker, garminconnect)")
 
 
 @pytest.fixture(autouse=True)
@@ -45,6 +51,7 @@ def _saved_run(tmp_path):
     return hs.save("anna", "test", START, summary, samples)
 
 
+@needs_garmin_extra
 def test_fit_export_command(cfg, capsys, tmp_path):
     run(cfg, capsys, "users", "add", "--id", "anna", "--name", "Anna", "--pace-10k", "6:00")
     rid = _saved_run(tmp_path)
@@ -56,6 +63,7 @@ def test_fit_export_command(cfg, capsys, tmp_path):
     assert run(cfg, capsys, "fit", "export", "--user", "anna", "20200101_000000_x")[0] == 2
 
 
+@needs_garmin_extra
 def test_garmin_status_login_upload_logout(cfg, capsys, tmp_path, monkeypatch):
     run(cfg, capsys, "users", "add", "--id", "anna", "--name", "Anna", "--pace-10k", "6:00")
     rid = _saved_run(tmp_path)
@@ -92,6 +100,7 @@ def test_garmin_login_wrong_password(cfg, capsys, tmp_path, monkeypatch):
     assert rc == 2 and "abgelehnt" in o and "pw-xyz-wrong" not in o
 
 
+@needs_garmin_extra
 def test_garmin_devices(cfg, capsys):
     rc, o = run(cfg, capsys, "garmin", "devices")
     assert rc == 0 and "Forerunner 965" in o and "4315" in o

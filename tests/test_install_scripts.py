@@ -18,7 +18,17 @@ def bash(*args, env=None):
     return subprocess.run(["bash", *args], capture_output=True, text=True, timeout=60, env=full_env)
 
 
+def host_env(fedora: bool) -> dict:
+    """Unabhängig vom Testrechner: Fedora mit aktivem SELinux und geschlossenem Port, Debian ohne beides."""
+    return ({"MYRUN_SELINUX": "1", "MYRUN_FIREWALLD": "closed"} if fedora
+            else {"MYRUN_SELINUX": "0", "MYRUN_FIREWALLD": "absent"})
+
+
 def dry_install(*args, env=None):
+    env = dict(env or {})
+    fedora = "fedora" in args or "fedora" in env.get("OS_RELEASE_FILE", "") or (
+        "OS_RELEASE_FILE" in env and "ID=fedora" in Path(env["OS_RELEASE_FILE"]).read_text(encoding="utf-8"))
+    env = {**host_env(fedora), **env}
     r = bash(str(INSTALL / "install.sh"), "--dry-run", "--yes", *args, env=env)
     assert r.returncode == 0, r.stderr
     return r.stdout
@@ -195,7 +205,7 @@ def test_dry_run_debian_no_service():
 
 
 def test_update_and_uninstall_fedora_dry_run():
-    r = bash(str(INSTALL / "update.sh"), "--dry-run", "--os", "fedora", env={"MYRUN_BT_GROUP": "0"})
+    r = bash(str(INSTALL / "update.sh"), "--dry-run", "--os", "fedora", env={"MYRUN_BT_GROUP": "0", **host_env(True)})
     assert r.returncode == 0, r.stderr
     assert "/usr/bin/uv pip install" in r.stdout and "restorecon" in r.stdout
     assert "systemctl restart myrun-training.service" in r.stdout
