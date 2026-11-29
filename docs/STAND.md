@@ -186,3 +186,7 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   (myrun_diagnostics nennt `WFW0699_BA30.35167`). Simulator erzeugt jetzt echte Prüfsummen. 508 Tests grün.
 - 29.11.2026: Plan für eine 3D-Streckenansicht (three.js im Browser, Häppchen H0–H10 mit festen Schnittstellen und
   getrennten Dateien für paralleles Arbeiten, auch mit Codex): [PLAN_3D.md](PLAN_3D.md). Noch nicht umgesetzt.
+- 29.11.2026: Virtueller Kurs „Klaus Island“ (Option je Nutzer, Standard aus): fiktive 10-km-Runde vor der Westküste
+  Sardiniens (Mitte 40,2000° N / 8,3301° O, 9,5–12,5 km vor der Küste, Hoheitsgewässer, Zeitzone Europe/Rome; offline
+  geprüft: alle Punkte Wasser, kein Land im 3-km-Umkreis). FIT mit GPS und `virtual_activity`, GPX-Export, Inselskizze in
+  der Historie. 526 Tests grün. [VIRTUELLER_KURS.md](VIRTUELLER_KURS.md). Offen: Darstellung bei Garmin/Strava.
