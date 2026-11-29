@@ -1,0 +1,22 @@
+{
+  "format": "myrun_training.course3d",
+  "version": 1,
+  "id": "beispiel_workout",
+  "name": "Beispiel mit zwei Workout-Schritten",
+  "kind": "workout_generated",
+  "length_m": 18,
+  "closed": false,
+  "path": [[-9, 0], [-4.5, 0], [0, 0], [4.5, 0], [9, 0]],
+  "elevation": {"mode": "profile", "profile": [[0, 0.4], [8, 0.8], [17, 0.62], [18, 0.62]]},
+  "scenery": {
+    "theme": "tropical",
+    "seed": 27,
+    "water_level_m": 0,
+    "land": [[-10, -2], [10, -2], [10, 2], [-10, 2]]
+  },
+  "markers": [{"dist_m": 18, "label": "Ziel", "type": "finish"}],
+  "steps": [
+    {"index": 1, "label": "Anstieg", "start_m": 0, "end_m": 8, "duration_s": 4, "distance_m": null},
+    {"index": 2, "label": "Abstieg", "start_m": 8, "end_m": 17, "distance_m": 9}
+  ]
+}

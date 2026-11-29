@@ -1,0 +1,223 @@
+# SPDX-License-Identifier: EUPL-1.2
+"""Validierung des JSON-Kursformats für die 3D-Streckenansicht."""
+
+from __future__ import annotations
+
+import math
+
+from ..errors import MyRunError
+
+FORMAT = "myrun_training.course3d"
+VERSION = 1
+WORKOUT_KINDS = ("workout_generated", "loop_adapted")
+KINDS = ("island_fixed", "island_follow", *WORKOUT_KINDS, "track_400")
+ELEVATION_MODES = ("static", "follow_incline", "profile")
+MAX_PATH_SPACING_M = 5.0
+# Rundungstoleranz für berechnete Streckenabstände und Abschnittsgrenzen.
+DISTANCE_TOLERANCE_M = 1e-9
+
+
+class Course3DError(MyRunError):
+    """Ungültige Daten für einen 3D-Kurs."""
+
+
+def _object(value: object, where: str) -> dict:
+    if not isinstance(value, dict):
+        raise Course3DError(f"{where}: JSON-Objekt erwartet")
+    return value
+
+
+def _array(value: object, where: str) -> list:
+    if not isinstance(value, list):
+        raise Course3DError(f"{where}: Liste erwartet")
+    return value
+
+
+def _text(value: object, where: str, *, allow_empty: bool = False) -> None:
+    if not isinstance(value, str) or (not allow_empty and not value.strip()):
+        expected = "Text" if allow_empty else "nichtleerer Text"
+        raise Course3DError(f"{where}: {expected} erwartet")
+
+
+def _number(value: object, where: str) -> float:
+    if type(value) in (int, float):
+        try:
+            number = float(value)
+        except OverflowError:
+            pass
+        else:
+            if math.isfinite(number):
+                return number
+    raise Course3DError(f"{where}: endliche Zahl erwartet")
+
+
+def _positive(value: object, where: str) -> float:
+    number = _number(value, where)
+    if number <= 0:
+        raise Course3DError(f"{where}: muss größer als 0 sein")
+    return number
+
+
+def _integer(value: object, where: str) -> int:
+    if type(value) is not int:
+        raise Course3DError(f"{where}: ganze Zahl erwartet")
+    _number(value, where)
+    return value
+
+
+def _pair(value: object, where: str) -> tuple[float, float]:
+    pair = _array(value, where)
+    if len(pair) != 2:
+        raise Course3DError(f"{where}: genau zwei Zahlen erwartet")
+    return _number(pair[0], f"{where}[0]"), _number(pair[1], f"{where}[1]")
+
+
+def _distance(value: object, where: str, length: float) -> float:
+    distance = _number(value, where)
+    if not 0 <= distance <= length:
+        raise Course3DError(f"{where}: muss zwischen 0 und length_m liegen")
+    return distance
+
+
+def _same_distance(a: float, b: float) -> bool:
+    return math.isclose(a, b, rel_tol=0, abs_tol=DISTANCE_TOLERANCE_M)
+
+
+def _validate_path(value: object, closed: bool) -> None:
+    path = [_pair(point, f"path[{i}]") for i, point in enumerate(_array(value, "path"))]
+    if len(path) < 2:
+        raise Course3DError("path: mindestens zwei Punkte erforderlich")
+    if closed:
+        if len(set(path)) < 3:
+            raise Course3DError("path: eine Runde braucht mindestens drei verschiedene Punkte")
+        if path[-1] != path[0]:
+            path.append(path[0])
+    for i, (start, end) in enumerate(zip(path, path[1:]), 1):
+        spacing = math.dist(start, end)
+        if not 0 < spacing <= MAX_PATH_SPACING_M + DISTANCE_TOLERANCE_M:
+            raise Course3DError(f"path[{i}]: Abstand zum vorherigen Punkt muss größer als 0 und höchstens 5 m sein")
+
+
+def _validate_elevation(value: object, length: float) -> None:
+    elevation = _object(value, "elevation")
+    mode = elevation.get("mode")
+    if mode not in ELEVATION_MODES:
+        raise Course3DError(f"elevation.mode: erlaubt sind {', '.join(ELEVATION_MODES)}")
+    profile = _array(elevation.get("profile"), "elevation.profile")
+    if mode == "follow_incline":
+        if profile:
+            raise Course3DError("elevation.profile: muss bei follow_incline leer sein")
+        return
+    if len(profile) < 2:
+        raise Course3DError("elevation.profile: mindestens zwei Punkte erforderlich")
+
+    previous = -1.0
+    for i, point in enumerate(profile):
+        where = f"elevation.profile[{i}]"
+        distance, _ = _pair(point, where)
+        if not 0 <= distance <= length:
+            raise Course3DError(f"{where}[0]: muss zwischen 0 und length_m liegen")
+        if i == 0 and distance != 0:
+            raise Course3DError(f"{where}[0]: das Profil muss bei 0 beginnen")
+        if distance <= previous:
+            raise Course3DError(f"{where}[0]: die Profildistanzen müssen streng aufsteigen")
+        previous = distance
+    if not _same_distance(previous, length):
+        raise Course3DError("elevation.profile: muss bei length_m enden")
+
+
+def _validate_geo(value: object) -> None:
+    geo = _object(value, "geo")
+    for field, limit in (("origin_lat", 90), ("origin_lon", 180)):
+        where = f"geo.{field}"
+        if not -limit <= _number(geo.get(field), where) <= limit:
+            raise Course3DError(f"{where}: muss zwischen {-limit} und {limit} liegen")
+
+
+def _validate_scenery(value: object) -> None:
+    scenery = _object(value, "scenery")
+    _text(scenery.get("theme"), "scenery.theme")
+    _integer(scenery.get("seed"), "scenery.seed")
+    _number(scenery.get("water_level_m"), "scenery.water_level_m")
+    land = [_pair(point, f"scenery.land[{i}]")
+            for i, point in enumerate(_array(scenery.get("land"), "scenery.land"))]
+    if land and len(set(land)) < 3:
+        raise Course3DError("scenery.land: ein Umriss braucht mindestens drei verschiedene Punkte")
+    if "objects" in scenery:
+        for i, raw_object in enumerate(_array(scenery["objects"], "scenery.objects")):
+            where = f"scenery.objects[{i}]"
+            item = _object(raw_object, where)
+            _text(item.get("type"), f"{where}.type")
+            for field in ("x", "y", "rot"):
+                _number(item.get(field), f"{where}.{field}")
+            _positive(item.get("scale"), f"{where}.scale")
+
+
+def _validate_markers(value: object, length: float) -> None:
+    for i, raw_marker in enumerate(_array(value, "markers")):
+        where = f"markers[{i}]"
+        marker = _object(raw_marker, where)
+        _distance(marker.get("dist_m"), f"{where}.dist_m", length)
+        _text(marker.get("label"), f"{where}.label")
+        _text(marker.get("type"), f"{where}.type")
+
+
+def _validate_steps(value: object, length: float, kind: str) -> None:
+    steps = _array(value, "steps")
+    if kind not in WORKOUT_KINDS:
+        if steps:
+            raise Course3DError("steps: nur für workout_generated und loop_adapted erlaubt")
+        return
+    if not steps:
+        raise Course3DError("steps: mindestens ein Workout-Schritt erforderlich")
+
+    previous_end = 0.0
+    for i, raw_step in enumerate(steps):
+        where = f"steps[{i}]"
+        step = _object(raw_step, where)
+        if _integer(step.get("index"), f"{where}.index") != i + 1:
+            raise Course3DError(f"{where}.index: erwartet wird {i + 1}")
+        _text(step.get("label"), f"{where}.label", allow_empty=True)
+        start = _distance(step.get("start_m"), f"{where}.start_m", length)
+        end = _distance(step.get("end_m"), f"{where}.end_m", length)
+        if not _same_distance(start, previous_end):
+            raise Course3DError(f"{where}.start_m: muss am Ende des vorherigen Schritts bzw. bei 0 liegen")
+        if end <= start or end <= previous_end:
+            raise Course3DError(f"{where}.end_m: muss nach dem Schrittbeginn und dem vorherigen Ende liegen")
+        duration, distance = step.get("duration_s"), step.get("distance_m")
+        if (duration is None) == (distance is None):
+            raise Course3DError(f"{where}: genau eines von duration_s und distance_m angeben")
+        if duration is not None:
+            _positive(duration, f"{where}.duration_s")
+        else:
+            _positive(distance, f"{where}.distance_m")
+        previous_end = end
+
+
+def validate_course3d(course: dict) -> None:
+    """Prüft ein dekodiertes Kurs-JSON ohne Änderungen und meldet Fehler als Course3DError.
+
+    Geschlossene Pfade können den Startpunkt am Ende wiederholen. Die horizontale
+    Polylinienlänge wird nicht mit der deklarierten Kurslänge gleichgesetzt.
+    """
+    course = _object(course, "Kurs")
+    if course.get("format") != FORMAT:
+        raise Course3DError(f"format: erwartet wird {FORMAT}")
+    if _integer(course.get("version"), "version") != VERSION:
+        raise Course3DError(f"version: nur Version {VERSION} wird unterstützt")
+    _text(course.get("id"), "id")
+    _text(course.get("name"), "name")
+    kind = course.get("kind")
+    if kind not in KINDS:
+        raise Course3DError(f"kind: erlaubt sind {', '.join(KINDS)}")
+    length = _positive(course.get("length_m"), "length_m")
+    closed = course.get("closed")
+    if not isinstance(closed, bool):
+        raise Course3DError("closed: boolescher Wert erwartet")
+    _validate_path(course.get("path"), closed)
+    _validate_elevation(course.get("elevation"), length)
+    if "geo" in course:
+        _validate_geo(course["geo"])
+    _validate_scenery(course.get("scenery"))
+    _validate_markers(course.get("markers"), length)
+    _validate_steps(course.get("steps", []), length, kind)

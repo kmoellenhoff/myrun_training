@@ -20,6 +20,15 @@ Arbeitsschritt aktualisieren und mit committen.
 
 Plan und Architektur: [PLAN.md](PLAN.md). Entscheidungen des Nutzers: PLAN.md Abschnitt 7.
 
+## 3D-Streckenansicht
+
+- H0 umgesetzt. Kursformat, Validator und drei JSON-Beispiele bilden die Grundlage für die
+  Streckengeneratoren. Die vollständige Testsuite mit H0 meldet 641 bestandene Tests. Danach folgt H3a
+  (400-m-Bahn).
+  [3D-Dokumentation](3D.md) · [3D-Plan](PLAN_3D.md)
+- Das gebaute Wheel enthält alle drei JSON-Beispiele. Der aktuelle 3D-Plan enthält Konzeptbilder
+  für Insel, Workout-Strecke und Stadion sowie einen Entwurf für ein Wegenetz mit Abzweigungen (H11).
+
 ## Kalender und Trainingsvorschläge
 
 - **Heute geplant** zeigt die Tagesläufe auf **Live** vor dem Laden bzw. nach dem Ende eines Trainings,
@@ -190,6 +199,8 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Sardiniens (Mitte 40,2000° N / 8,3301° O, 9,5–12,5 km vor der Küste, Hoheitsgewässer, Zeitzone Europe/Rome; offline
   geprüft: alle Punkte Wasser, kein Land im 3-km-Umkreis). FIT mit GPS und `virtual_activity`, GPX-Export, Inselskizze in
   der Historie. 526 Tests grün. [VIRTUELLER_KURS.md](VIRTUELLER_KURS.md). Offen: Darstellung bei Garmin/Strava.
+- 29.11.2026: H0 fertig. Das 3D-Kursformat wird validiert, drei JSON-Beispiele sind im Wheel enthalten.
+  Die vollständige Testsuite auf Basis von `b405019` meldet 641 bestandene Tests. [3D-Dokumentation](3D.md#h0--kursformat-und-beispiele)
 - 29.11.2026: Bilder zur Garmin-Aktivität: Übersichtsbild (alle Kennwerte, Diagramme, Runden, ggf. Inselkarte) und
   Diagrammbild (Pillow, DejaVu-Schrift); Übersicht am Trainingsende in der App; nach dem Upload automatisch an die
   Garmin-Aktivität angehängt (`garmin.upload_images`, Standard an; ID aus `detailedImportResult.successes[0].internalId`).
