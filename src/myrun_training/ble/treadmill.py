@@ -33,6 +33,9 @@ FTMS_TIMEOUT_S = 4.0
 STATUS_MAX_AGE_S = 3.0
 STOP_PRIORITY_WAIT_S = 1.0
 RECONNECT_RETRY_LATE_S = 5.0     # Abstand der Versuche nach Ablauf von reconnect_timeout_s
+CONSOLE_WINDOW_S = 1.5           # so lange nach einem eigenen Befehl gelten gemeldete Sollwerte als dessen Quittung
+CONSOLE_WINDOW_MIN_S = 0.1       # Untergrenze der (mit time_scale verkürzten) Frist
+CONSOLE_EPS = {"speed": 0.05, "incline": 0.1}       # Mindestabweichung zum eigenen Sollwert (km/h bzw. %)
 
 
 # --------------------------------------------------------------------------- Datentypen
@@ -68,10 +71,11 @@ class PrepareReport:
 @dataclass
 class TreadmillEvent:
     kind: str       # fault, connection_lost, reconnected, reconnect_failed, limited, auto_stop,
-                    # stop_failed, safety_key
+                    # stop_failed, safety_key, console_setpoint
     message: str
     t: float = 0.0
-    # Zusatzdaten (nur `reconnected`): disconnected_s, belt_running, state, fault, stop_pending_sent
+    # Zusatzdaten `reconnected`: disconnected_s, belt_running, state, fault, stop_pending_sent;
+    # `console_setpoint`: what ("speed"|"incline"), value, source ("0x2ADA"|"0x2ACD"), own (letzter eigener Sollwert)
     data: dict = field(default_factory=dict)
 
 
@@ -131,6 +135,11 @@ class MyRunTreadmill:
         self._stop_pending = False  # während der Trennung angeforderter, unbestätigter STOP (wird nachgeholt)
         self._initialized = False   # FTMS-Init + Setup auf DIESER Verbindung erledigt (neue Verbindung: False)
         self.errorlog_at_start: list[tuple[str, str]] | None = None
+        # Erkennung von Sollwertänderungen an der Konsole (siehe _note_reported)
+        self._own_inflight = 0                      # eigene Tempo-/Steigungs-/START-/STOP-Befehle unterwegs
+        self._own_cmd_t: float | None = None        # Zeitpunkt des Endes des letzten eigenen Befehls
+        self._own_set: dict[str, float | None] = {"speed": None, "incline": None}      # zuletzt bestätigter eigener Sollwert
+        self._reported: dict[str, float | None] = {"speed": None, "incline": None}     # zuletzt gemeldeter Sollwert
 
         self.telemetry = Telemetry()
         self._subscribers: list[asyncio.Queue] = []
@@ -261,6 +270,10 @@ class MyRunTreadmill:
             ch["incline_set_pct"] = dec["incline_pct"]
         if ch:
             self._touch(**ch)
+            if "speed_kmh" in dec:
+                self._note_reported("speed", dec["speed_kmh"], "0x2ACD")
+            if "incline_pct" in dec:
+                self._note_reported("incline", dec["incline_pct"], "0x2ACD")
 
     def _on_machine_status(self, _sender, data) -> None:
         dec = P.decode_machine_status(bytes(data))
@@ -272,8 +285,49 @@ class MyRunTreadmill:
         if "incline_pct" in dec:
             ch["incline_set_pct"] = dec["incline_pct"]
         self._touch(**ch)
+        if "speed_kmh" in dec:
+            self._note_reported("speed", dec["speed_kmh"], "0x2ADA")
+        if "incline_pct" in dec:
+            self._note_reported("incline", dec["incline_pct"], "0x2ADA")
         if dec["opcode"] == 0x03:
             self._emit("safety_key", "Gerät meldet: gestoppt durch Sicherheitsschlüssel")
+
+    # ------------------------------------------------------------------ Sollwerte, die nicht von uns stammen
+    def _own_window_s(self) -> float:
+        return max(CONSOLE_WINDOW_MIN_S, CONSOLE_WINDOW_S / self.time_scale)
+
+    def _own_busy(self) -> bool:
+        """Eigener Befehl unterwegs oder gerade erst beendet: gemeldete Sollwerte sind dessen Quittung."""
+        if self._own_inflight > 0:
+            return True
+        return self._own_cmd_t is not None and self._clock() - self._own_cmd_t < self._own_window_s()
+
+    def _own_begin(self) -> None:
+        self._own_inflight += 1
+
+    def _own_end(self) -> None:
+        self._own_inflight = max(0, self._own_inflight - 1)
+        self._own_cmd_t = self._clock()
+
+    def _own_forget(self) -> None:
+        """START/STOP/neue Verbindung: das Gerät setzt eigene Sollwerte; es gibt keinen eigenen Wert zum Vergleichen."""
+        self._own_set = {"speed": None, "incline": None}
+
+    def _note_reported(self, what: str, value: float, source: str) -> None:
+        """Verarbeitet einen vom Gerät gemeldeten Sollwert (0x2ADA oder 0x2ACD). Meldet `console_setpoint` nur,
+        wenn der Wert sich gegenüber der letzten Meldung geändert hat (Flanke), vom letzten eigenen Sollwert um
+        mindestens CONSOLE_EPS abweicht und kein eigener Befehl unterwegs ist oder weniger als die Frist zurückliegt.
+        Alles andere (Quittungen, die 1-Hz-Wiederholung in 0x2ACD, START/STOP-Meldungen) setzt nur die Basis."""
+        prev = self._reported[what]
+        self._reported[what] = value
+        own = self._own_set[what]
+        if own is None or self._own_busy() or prev is None or abs(value - prev) < 1e-6:
+            return
+        if abs(value - own) < CONSOLE_EPS[what] - 1e-9:
+            return
+        unit = "km/h" if what == "speed" else "%"
+        self._emit("console_setpoint", f"Konsole: {'Tempo' if what == 'speed' else 'Steigung'} {value:g} {unit}",
+                   what=what, value=value, source=source, own=own)
 
     # ------------------------------------------------------------------ Verbindung
     async def _open_client(self) -> None:
@@ -303,6 +357,8 @@ class MyRunTreadmill:
             except Exception as e:      # noqa: BLE001 - best effort
                 log.warning("Abo %s fehlgeschlagen: %s", uuid, e)
         self._connected = True
+        self._own_forget()
+        self._reported = {"speed": None, "incline": None}
         self._touch()
 
     @staticmethod
@@ -653,7 +709,12 @@ class MyRunTreadmill:
             raise CommandNotAllowed("Hardwarefehler gemeldet: START nicht möglich")
         if info.state not in P.SAFE_START_STATES:
             raise StartNotAllowed(f"START nur im Zustand QSWaitForStart* möglich (aktuell {info.state})")
-        res = await self._ftms(P.start_payload(), stop_seq=seq)
+        self._own_begin()
+        self._own_forget()
+        try:
+            res = await self._ftms(P.start_payload(), stop_seq=seq)
+        finally:
+            self._own_end()
         if seq != self._stop_seq:
             # STOP kam, nachdem START geschrieben wurde: Band könnte anlaufen -> sofort noch einmal STOP
             log.warning("STOP während START angefordert: sende STOP erneut")
@@ -669,10 +730,15 @@ class MyRunTreadmill:
         g = self.guard.check_speed(kmh)
         if g.clamped:
             self._emit("limited", g.reason or "Tempo begrenzt")
-        res = await self._ftms(P.speed_payload(g.value), stop_seq=seq)
+        self._own_begin()
+        try:
+            res = await self._ftms(P.speed_payload(g.value), stop_seq=seq)
+        finally:
+            self._own_end()
         if res != P.RESULT_SUCCESS:
             raise CommandRejected(f"Tempo {g.value:.2f} km/h abgelehnt ({P.ftms_result_name(res)})",
                                   P.OP_SET_SPEED, res)
+        self._own_set["speed"] = round(g.value, 2)
         self._touch(speed_set_kmh=g.value)
         return g
 
@@ -683,10 +749,15 @@ class MyRunTreadmill:
         g = self.guard.check_incline(pct, running)
         if g.clamped:
             self._emit("limited", g.reason or "Steigung begrenzt")
-        res = await self._ftms(P.incline_payload(g.value), stop_seq=seq)
+        self._own_begin()
+        try:
+            res = await self._ftms(P.incline_payload(g.value), stop_seq=seq)
+        finally:
+            self._own_end()
         if res != P.RESULT_SUCCESS:
             raise CommandRejected(f"Steigung {g.value:.1f} % abgelehnt ({P.ftms_result_name(res)})",
                                   P.OP_SET_INCLINE, res)
+        self._own_set["incline"] = round(g.value, 1)
         self._touch(incline_set_pct=g.value)
         return g
 
@@ -702,6 +773,14 @@ class MyRunTreadmill:
         Bei Nicht-SUCCESS einmal Init und STOP erneut. True nur bei SUCCESS.
         Wartet nie auf den Textkanal. Ein Software-STOP ersetzt nie den physischen Stopp."""
         self._stop_seq += 1         # als Erstes, vor jedem await
+        self._own_forget()          # STOP-Meldungen (Tempo 0) sind keine Konsoleneingabe
+        self._own_begin()
+        try:
+            return await self._stop_impl()
+        finally:
+            self._own_end()
+
+    async def _stop_impl(self) -> bool:
         if not self._connected or self._client is None:
             if self._lost_at is not None:
                 self._stop_pending = True       # wird nach der Wiederverbindung immer gesendet

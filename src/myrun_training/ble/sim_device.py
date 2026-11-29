@@ -6,7 +6,8 @@ FTMS Control Point) und antwortet im echten Format (Formate aus myrun_diagnostic
 Damit läuft im Simulator derselbe Code (MyRunTreadmill) wie am Laufband.
 
 Fehlerinjektion: inject_disconnect(), allow_reconnect, inject_hardware_fault(), reject_next_stop,
-runner_detection."""
+runner_detection. Konsole: console_set_speed() / console_set_incline() ändern den Sollwert wie ein Tastendruck am
+Gerät und melden ihn über 0x2ADA und/oder 0x2ACD (`console_reports`)."""
 
 from __future__ import annotations
 
@@ -59,6 +60,7 @@ class SimulatedMyRunDevice:
         self.require_init = require_init
         self.reject_next_stop = False
         self.text_silence = False
+        self.console_reports: tuple[str, ...] = ("status", "data")    # Meldewege einer Konsoleneingabe
         self.firmware = "SIM_FW"
 
         # Gerätezustand
@@ -186,6 +188,30 @@ class SimulatedMyRunDevice:
         """Zustand QSHardwareFault, Band läuft aus, neuer Fehlerspeichereintrag 904."""
         self.state = "QSHardwareFault"
         self.errorlog.insert(0, ("904", "2026/01/02,12:00"))
+
+    def console_set_speed(self, kmh: float) -> bool:
+        """Eingabe an der Konsole des Geräts: neuer Tempo-Sollwert (nur bei laufendem Band). Das Gerät meldet ihn wie
+        bei eigenen Befehlen über Machine Status 0x2ADA (`05 LL HH`, 0,01 km/h) und/oder Treadmill Data 0x2ACD
+        (siehe `console_reports`). Liefert False, wenn das Band nicht läuft."""
+        if not self.running:
+            return False
+        self.speed_set = round(float(kmh), 2)
+        self._report_console(self._ms_speed(self.speed_set))
+        return True
+
+    def console_set_incline(self, pct: float) -> bool:
+        """Wie console_set_speed, für die Steigung (0x2ADA `06 LL HH`, 0,1 %)."""
+        if not self.running:
+            return False
+        self.incline_set = round(float(pct), 1)
+        self._report_console(self._ms_incline(self.incline_set))
+        return True
+
+    def _report_console(self, status: bytes) -> None:
+        if "status" in self.console_reports:
+            self._notify(P.MACHINE_STATUS, status)
+        if "data" in self.console_reports:
+            self._notify(P.TREADMILL_DATA, self._treadmill_data())
 
     def start_running(self, speed_kmh: float = 3.0) -> None:
         """Gerät läuft bereits (z. B. nach Dienstneustart während eines Laufs); nur für Tests/Simulation."""
