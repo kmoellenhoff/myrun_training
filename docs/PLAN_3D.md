@@ -72,6 +72,27 @@ Der vorhandene WebSocket-Snapshot reicht weitgehend (`distance_m`, `telemetry`, 
 Jedes Häppchen arbeitet in **eigenen Dateien**; gemeinsame Dateien (`app.js`, `index.html`, `api.py`) ändert nur das
 dafür benannte Häppchen. Fehlt ein Modul eines anderen Häppchens, mit einem kleinen Platzhalter (Stub) arbeiten.
 
+## Konzeptbilder (Prototyp, 29.11.2026)
+
+Gerendert mit three.js 0.170.0 (prozedurale Low-Poly-Szene, HUD als HTML-Overlay) – Zielbild für H1–H9:
+
+| Klaus Island (feste Kulisse) | Strecke pro Workout (intervallgenau) | 400-m-Bahn |
+|---|---|---|
+| ![Insel](img/konzept3d_insel.png) | ![Workout](img/konzept3d_workout.png) | ![Stadion](img/konzept3d_stadion.png) |
+
+Erkenntnisse aus dem Prototyp (für die Umsetzung verbindlich zu beachten):
+- **Licht:** Gegenlicht der tiefen Sonne macht die Figur dunkel → Zusatzlicht von hinten + kräftiges Hemisphärenlicht.
+- **Wasserstand:** Weg und Gelände am Weg nie unter `water_level_m` (Mindesthöhe), sonst versinkt der Weg.
+- **Weg-Band:** Dreiecksreihenfolge prüfen (Normalen nach oben), Weg leicht über dem Gelände und mit Polygon-Offset;
+  Gelände im Nahbereich des Wegs seitlich flach (kein Z-Fighting, keine Kanten).
+- **Überhöhung:** Echte 5 % wirken im Bild kaum → konfigurierbarer Überhöhungsfaktor nur für die Darstellung
+  (z. B. 3–4×); Höhenprofil und Werte bleiben echt.
+- **Beschriftungen** (Tore, km-Schilder) als Textur auf unbeleuchtetem Material, groß genug und rechtzeitig vor der
+  Figur. **HUD-Zonen** oben links, oben rechts und unten bleiben frei von wichtigen Szenenelementen.
+- **Leistung:** Palmen/Objekte gemergt oder instanziert (eine Palme aus ~20 Einzelteilen ist für Tablets zu viel),
+  Schatten nur im Bereich um die Figur, Bahnlinien ≥ 0,05 m breit.
+- Rendern im Headless-Chromium (Swiftshader) funktioniert für Screenshots/Tests (`window.__ready` nach zwei Frames).
+
 ## Häppchen (unabhängig voneinander umsetzbar, Reihenfolge frei)
 
 | Nr. | Inhalt | Eigene Dateien | Abhängig von |
