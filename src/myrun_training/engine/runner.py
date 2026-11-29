@@ -5,7 +5,12 @@ Die Engine sendet nie selbst etwas an BLE: jeder Befehl geht über die Laufband-
 (MyRunTreadmill: Whitelist, SafetyGuard, Steigung nur bei laufendem Band). Jede Fehler- und
 Abbruchlage führt zu treadmill.stop() und zur gespeicherten Historie. Es gibt kein automatisches
 Weiterlaufen nach Verbindungsverlust oder veraltetem Status. Der Not-Stopp-Schlüssel bleibt die
-eigentliche Sicherung."""
+eigentliche Sicherung.
+
+Verbindungsverlust (Entscheidung des Nutzers vom 29.11.2026, docs/SICHERHEIT.md): Nach der Wiederverbindung
+läuft ein laufendes Band je nach Richtlinie `on_reconnect` weiter (kurze Trennung), wird nur beobachtet
+(`listen_only`, keine Tempo-/Steigungsbefehle) oder gestoppt. Aufgestaute Befehle werden nie nachgeholt;
+ein während der Trennung angeforderter STOP wird immer gesendet (Laufband-Schicht)."""
 
 from __future__ import annotations
 
@@ -41,6 +46,9 @@ INCLINE_RAMP_MIN_DELTA = 0.1
 SNAPSHOT_PUSH_S = 1.0           # Echtzeit zwischen Schnappschüssen für Abonnenten
 MAX_HINTS = 5
 HR_LOSS_NOTICE_S = 10.0         # Trainingszeit ohne HF-Wert, ab der ein Hinweis erscheint
+RESUMED_ALARM_S = 15.0          # Trainingszeit, nach der der Hinweis „Training läuft weiter“ verschwindet
+LISTEN_IDLE_TICKS = 3           # so viele Ticks in Folge ohne laufendes Band: aus listen_only wird paused
+CONSOLE_LAP = "Konsole"
 
 HR_ZONE_LIMITS = (0.60, 0.70, 0.80, 0.90)      # Obergrenzen der Zonen 1-4 (Anteil von HFmax)
 
@@ -69,20 +77,21 @@ class EngineState(str, Enum):
     paused = "paused"
     resuming = "resuming"
     connection_lost = "connection_lost"
+    listen_only = "listen_only"
     finishing = "finishing"
     finished = "finished"
     aborted = "aborted"
 
 
 S = EngineState
-ACTIVE = frozenset({S.starting, S.running, S.pausing, S.paused, S.resuming, S.connection_lost})
+ACTIVE = frozenset({S.starting, S.running, S.pausing, S.paused, S.resuming, S.connection_lost, S.listen_only})
 ENDED = frozenset({S.finishing, S.finished, S.aborted})
 LOADABLE = frozenset({S.idle, S.ready, S.finished, S.aborted})
 
 STATE_TEXT = {
     S.idle: "Leerlauf", S.ready: "bereit", S.starting: "startet", S.running: "läuft",
     S.pausing: "pausiert gerade", S.paused: "pausiert", S.resuming: "setzt fort",
-    S.connection_lost: "Verbindung verloren", S.finishing: "beendet gerade", S.finished: "beendet",
+    S.connection_lost: "Verbindung verloren", S.listen_only: "nur beobachten", S.finishing: "beendet gerade", S.finished: "beendet",
     S.aborted: "abgebrochen",
 }
 
@@ -165,6 +174,12 @@ class TrainingEngine:
         self._hr_seen = False               # überhaupt schon ein Wert in diesem Training
         self._hr_missing_s = 0.0            # Dauer ohne gültigen Wert seit dem letzten Wert
         self._hr_alerted = False
+        self._lost_prev: EngineState | None = None     # Zustand vor connection_lost
+        self._lost_acc = 0.0                # Zeit in connection_lost (wird nur bei Weiterlaufen gutgeschrieben)
+        self._reconnect: dict | None = None
+        self._console_lap = False           # Runde „Konsole“ (listen_only) ist offen
+        self._listen_idle = 0
+        self._resumed_at: float | None = None
 
     @property
     def state(self) -> EngineState:
@@ -175,6 +190,13 @@ class TrainingEngine:
             return
         self._account()                     # Zeit bis zum Wechsel noch dem alten Zustand zurechnen
         log.info("Engine: %s -> %s", self._state.value, new.value)
+        old = self._state
+        if new == S.connection_lost:
+            self._lost_prev, self._lost_acc = old, 0.0
+        if new != S.listen_only:
+            self._clear_alarm("listen_only")
+            if self._console_lap and new != S.connection_lost and new not in ENDED:
+                self._reopen_step_lap()
         self._state = new
         if self._t0 is not None:
             self.recorder.event("state", f"Zustand {STATE_TEXT[new]} ({new.value})", self._elapsed)
@@ -380,7 +402,34 @@ class TrainingEngine:
                 self._dist_integral += speed / 3.6 * dt
                 self.recorder.accumulate(dt, speed, bpm)
             self._update_distance()
+        elif self._state == S.listen_only and self._last_acct is not None:
+            dt = (now - self._last_acct) * self.time_scale
+            if dt > 0:
+                self._credit(dt, self.tm.telemetry.speed_meas_kmh or 0.0, self._hr_bpm(), step=False)
+        elif self._state == S.connection_lost and self._last_acct is not None:
+            self._lost_acc += max(0.0, (now - self._last_acct) * self.time_scale)
         self._last_acct = now
+
+    def _credit(self, dt: float, speed: float, bpm: int | None, step: bool) -> None:
+        """Schreibt Zeit der Trainingszeit gut. step=False (listen_only): Schrittfortschritt bleibt eingefroren."""
+        self._hr_track(dt, bpm)
+        self._elapsed += dt
+        if step:
+            self._step_elapsed += dt
+        self._dist_integral += speed / 3.6 * dt
+        self.recorder.accumulate(dt, speed, bpm)
+        before = self._distance
+        self._update_distance()
+        if not step:
+            self._step_dist0 += self._distance - before
+
+    def _reopen_step_lap(self) -> None:
+        """Runde „Konsole“ schließen und die Runde des (eingefrorenen) Schritts fortsetzen."""
+        self._console_lap = False
+        self.recorder.end_lap("beendet", self._elapsed, self._distance)
+        if self.steps and self._state not in ENDED:
+            s = self._step()
+            self.recorder.begin_lap(s.index, s.label, self._elapsed, self._distance)
 
     def _update_distance(self) -> None:
         """Distanz = Integral des Ist-Tempos, bei jedem neuen Gerätewert auf dessen Zuwachs korrigiert."""
@@ -453,6 +502,11 @@ class TrainingEngine:
         now = time.monotonic()
         if now - self._last_push >= SNAPSHOT_PUSH_S:
             self._push_snapshot()
+        if self._state == S.listen_only:
+            self._check_listen_only()
+        if self._resumed_at is not None and self._elapsed - self._resumed_at >= RESUMED_ALARM_S:
+            self._resumed_at = None
+            self._clear_alarm("resumed_after_reconnect")
         if self._state != S.running:
             return
         step = self._step()
@@ -590,7 +644,7 @@ class TrainingEngine:
 
     async def pause(self) -> None:
         """Pause = STOP (FTMS 08 01): nur dieser Befehl ist belegt (kein FTMS-Pause 08 02)."""
-        self._require_state("Pause", S.running)
+        self._require_state("Pause", S.running, S.listen_only)
         self._begin_op()
         async with self._op_lock:
             self._set_state(S.pausing)
@@ -664,6 +718,84 @@ class TrainingEngine:
             self._set_state(S.running)
             self._last_acct = self._clock()
             self._event("Fortgesetzt (START)")
+        await self._apply_targets()
+
+    # ------------------------------------------------------------------ nur beobachten (listen_only)
+    def _enter_listen_only(self, disconnected_s: float) -> None:
+        """Band läuft, Steuerung bleibt bei der Konsole: keine Tempo-/Steigungsbefehle, Aufzeichnung läuft weiter,
+        Schrittfortschritt eingefroren, eigene Runde „Konsole“."""
+        if not self._console_lap and self.steps:
+            self.recorder.end_lap("unterbrochen", self._elapsed, self._distance)
+            self.recorder.begin_lap(0, CONSOLE_LAP, self._elapsed, self._distance)
+            self._console_lap = True
+        lost = self._lost_acc
+        self._set_state(S.listen_only)
+        lost, self._lost_acc = max(lost, self._lost_acc), 0.0
+        if lost > 0:                        # die Band lief während der Trennung weiter
+            self._credit(lost, self.tm.telemetry.speed_meas_kmh or 0.0, None, step=False)
+        self._last_acct = self._clock()
+        self._listen_idle = 0
+        self._event(f"Nur beobachten: Verbindung war {disconnected_s:.0f} s unterbrochen, keine Steuerung")
+        self._alarm("listen_only",
+                    f"Verbindung war {disconnected_s:.0f} s unterbrochen. Das Band läuft weiter und wird nur "
+                    "beobachtet – Steuerung über die Konsole des Laufbands. „Steuerung übernehmen“ oder STOP.",
+                    "critical")
+
+    def _check_listen_only(self) -> None:
+        """Läuft das Band aus (Läufer abgestiegen, Konsole gestoppt), wird aus „nur beobachten“ „pausiert“."""
+        t = self.tm.telemetry
+        st = t.state or ""
+        if st and not st.startswith(P.RUNNING_STATE_PREFIX):
+            self._listen_idle = LISTEN_IDLE_TICKS
+        elif self._belt_running_now():
+            self._listen_idle = 0
+        else:
+            self._listen_idle += 1
+        if self._listen_idle >= LISTEN_IDLE_TICKS:
+            self._hint("Das Band ist ausgelaufen (Konsole oder Läufer abgestiegen). Training pausiert; "
+                       "Fortsetzen über START.")
+            self._event("Band steht während „nur beobachten“: pausiert")
+            self._set_state(S.paused)
+
+    def _step_targets(self) -> dict | None:
+        """Soll-Werte des eingefrorenen Schritts (Guard-begrenzt), wie sie bei „Steuerung übernehmen“ gesetzt würden."""
+        if not self.steps:
+            return None
+        s = self._step()
+        base = self._speed_base(s)
+        speed = None if base is None else self._effective_speed(self._target_speed(base))[1]
+        inc = self.guard.check_incline(round(self._incline_base(s) + self._off_incline, 1), True).value
+        return {"speed": self._speed_info(speed), "incline_pct": inc}
+
+    async def take_control(self) -> None:
+        """„Steuerung übernehmen“ (nur aus listen_only): Band muss laufen; Schritt setzt am eingefrorenen Punkt fort,
+        Soll-Werte werden gesendet. Steht das Band, wird pausiert."""
+        self._require_state("Steuerung übernehmen", S.listen_only)
+        self._begin_op()
+        async with self._op_lock:
+            if self._state != S.listen_only:
+                raise EngineError("Steuerung übernehmen im Zustand „"
+                                  f"{STATE_TEXT[self._state]}“ nicht möglich")
+            if self.tm.fault:
+                raise EngineError("Hardwarefehler gemeldet - Steuerung übernehmen nicht möglich")
+            try:
+                info = await self.tm.refresh_status()           # frischer Status (@STATUS#)
+            except (NotConnected, TimeoutError, MyRunError) as e:
+                raise EngineError(f"Status nicht lesbar - Steuerung nicht übernommen: {e}") from e
+            if self._state != S.listen_only:
+                raise EngineError("Der Zustand hat sich geändert - Steuerung nicht übernommen")
+            if info.fault:
+                raise EngineError("Hardwarefehler gemeldet - Steuerung übernehmen nicht möglich")
+            if not (info.running or (info.meas_speed or 0.0) > P.BELT_THRESHOLD_KMH):
+                self._hint("Das Band steht: Steuerung nicht übernommen, Training pausiert (Fortsetzen über START).")
+                self._set_state(S.paused)
+                raise EngineError("Das Band steht - Training pausiert; Fortsetzen über START")
+            self._set_state(S.running)          # schließt die Runde „Konsole“, setzt die Schritt-Runde fort
+            self._last_acct = self._clock()
+            self._last_sent_speed = None
+            self._last_sent_incline = None
+            self._speed_sent_for_step = self._incline_sent_for_step = False
+            self._event("Steuerung übernommen")
         await self._apply_targets()
 
     async def _safe_stop(self) -> bool:
@@ -760,7 +892,7 @@ class TrainingEngine:
             if st == S.starting:
                 self._alarm("connection_lost", ev.message, "critical")
                 self._spawn(self._end("aborted", "Verbindung beim Start verloren"))
-            elif st in (S.running, S.pausing, S.resuming, S.paused):
+            elif st in (S.running, S.pausing, S.resuming, S.paused, S.listen_only):
                 self._set_state(S.connection_lost)
                 self._alarm("connection_lost", ev.message, "critical")
             else:
@@ -768,8 +900,7 @@ class TrainingEngine:
         elif k == "reconnected":
             self._clear_alarm("connection_lost", "reconnect_failed")
             if st == S.connection_lost:
-                self._set_state(S.paused)
-                self._hint("Verbindung wiederhergestellt. Das Band wurde gestoppt; Fortsetzen mit „p“ (Pause/Fortsetzen).")
+                self._on_reconnected(ev.data)
         elif k == "reconnect_failed":
             self._alarm("reconnect_failed", ev.message, "critical")
         elif k == "auto_stop":
@@ -782,6 +913,45 @@ class TrainingEngine:
                 self._spawn(self._watchdog_stop())
         elif k == "status_ok":
             self._clear_alarm("status_stale")
+
+    def _on_reconnected(self, d: dict) -> None:
+        """Entscheidung nach der Wiederverbindung (Richtlinie `on_reconnect`, docs/ENGINE.md)."""
+        cfg = self.tm.config
+        disc = float(d.get("disconnected_s") or 0.0)
+        belt = bool(d.get("belt_running"))
+        policy, window = cfg.on_reconnect, float(cfg.resume_window_s)
+        self._reconnect = {"disconnected_s": round(disc, 1), "policy": policy, "window_s": window}
+        if d.get("fault") or self.tm.fault:
+            return                          # Hardwarefehler: Abbruch läuft (Ereignis `fault`), wie bisher
+        prev = self._lost_prev
+        if d.get("stop_pending_sent") or policy == "stop":
+            self._set_state(S.paused)
+            self._hint("Verbindung wiederhergestellt. Das Band wurde gestoppt; Fortsetzen mit „p“ (Pause/Fortsetzen).")
+        elif not belt:
+            self._set_state(S.paused)
+            self._hint(f"Verbindung nach {disc:.0f} s wiederhergestellt. Das Band steht; "
+                       "Fortsetzen mit „p“ (Pause/Fortsetzen).")
+        elif policy == "resume_if_short" and disc <= window and prev == S.running:
+            self._resume_after_reconnect(disc)
+        else:
+            self._enter_listen_only(disc)
+
+    def _resume_after_reconnect(self, disc: float) -> None:
+        """Kurze Trennung, Band läuft: Training läuft weiter. Die Trennungsdauer zählt zur Trainingszeit,
+        die aktuellen Soll-Werte werden neu gesendet (keine aufgestauten Befehle)."""
+        self._set_state(S.running)
+        lost, self._lost_acc = self._lost_acc, 0.0
+        if lost > 0:
+            self._credit(lost, self.tm.telemetry.speed_meas_kmh or 0.0, None, step=True)
+        self._last_acct = self._clock()
+        self._last_sent_speed = None
+        self._last_sent_incline = None
+        self._speed_sent_for_step = self._incline_sent_for_step = False
+        self._resumed_at = self._elapsed
+        self._event(f"Verbindung nach {disc:.0f} s wiederhergestellt - Training läuft weiter")
+        self._alarm("resumed_after_reconnect",
+                    f"Verbindung nach {disc:.0f} s wiederhergestellt – Training läuft weiter", "warning")
+        self._spawn(self._apply_targets())
 
     async def _watchdog_stop(self) -> None:
         """Veralteter Status: Zeit anhalten, STOP versuchen (FTMS arbeitet unabhängig vom Textkanal), pausieren."""
@@ -1009,4 +1179,6 @@ class TrainingEngine:
             "profile": [list(p) for p in profile_points(self.steps)] if self.steps else [],
             "manual_offsets": {"speed_kmh": self._off_speed, "incline_pct": self._off_incline},
             "outcome": self._outcome, "reason": self._reason, "run_id": self.run_id,
+            "reconnect": dict(self._reconnect) if self._reconnect else None,
+            "takeover": self._step_targets() if self._state == S.listen_only else None,
         }

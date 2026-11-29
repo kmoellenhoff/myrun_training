@@ -29,6 +29,13 @@ class TreadmillConfig:
     connect_timeout_s: float = 20
     reconnect_timeout_s: float = 30
     connect_on_start: bool = True   # beim Dienststart Band verbinden und sicheren Zustand herstellen
+    # Verhalten nach einem Verbindungsverlust (Entscheidung des Nutzers vom 29.11.2026, docs/SICHERHEIT.md):
+    # "resume_if_short" (Standard), "listen_only" oder "stop" (altes Verhalten: STOP nach Wiederverbindung).
+    on_reconnect: str = "resume_if_short"
+    resume_window_s: float = 10     # bis zu dieser Trennungsdauer läuft das Training bei resume_if_short weiter
+
+
+ON_RECONNECT_POLICIES = ("resume_if_short", "listen_only", "stop")
 
 
 @dataclass
@@ -165,6 +172,9 @@ def validate(cfg: Config) -> None:
     need(0.5 <= t.status_interval_s <= 60, "[treadmill] status_interval_s muss zwischen 0,5 und 60 s liegen")
     need(t.connect_timeout_s > 0, "[treadmill] connect_timeout_s muss > 0 sein")
     need(t.reconnect_timeout_s >= 0, "[treadmill] reconnect_timeout_s darf nicht negativ sein")
+    need(t.on_reconnect in ON_RECONNECT_POLICIES,
+         f"[treadmill] on_reconnect muss \"resume_if_short\", \"listen_only\" oder \"stop\" sein (gefunden {t.on_reconnect!r})")
+    need(1 <= t.resume_window_s <= 30, "[treadmill] resume_window_s muss zwischen 1 und 30 s liegen")
     need(0 < lim.max_speed_kmh <= 25, "[limits] max_speed_kmh muss > 0 und höchstens 25 sein")
     need(0 <= lim.max_incline_pct <= 15, "[limits] max_incline_pct muss zwischen 0 und 15 liegen")
     need(0 < lim.min_speed_kmh < lim.max_speed_kmh,

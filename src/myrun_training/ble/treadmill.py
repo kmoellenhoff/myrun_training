@@ -71,6 +71,8 @@ class TreadmillEvent:
                     # stop_failed, safety_key
     message: str
     t: float = 0.0
+    # Zusatzdaten (nur `reconnected`): disconnected_s, belt_running, state, fault, stop_pending_sent
+    data: dict = field(default_factory=dict)
 
 
 ClientFactory = Callable[[TreadmillConfig, Callable], "Awaitable | object"]
@@ -125,6 +127,8 @@ class MyRunTreadmill:
         self._watch_task: asyncio.Task | None = None
         self._fault = False
         self._stop_seq = 0          # zählt STOP-Anforderungen (Schutz vor Wettlauf START/STOP)
+        self._lost_at: float | None = None      # Zeitpunkt des Verbindungsverlusts (clock), None: keine Trennung
+        self._stop_pending = False  # während der Trennung angeforderter, unbestätigter STOP (wird nachgeholt)
         self.errorlog_at_start: list[tuple[str, str]] | None = None
 
         self.telemetry = Telemetry()
@@ -189,9 +193,9 @@ class MyRunTreadmill:
         if cb in self._listeners:
             self._listeners.remove(cb)
 
-    def _emit(self, kind: str, message: str) -> None:
+    def _emit(self, kind: str, message: str, **data) -> None:
         log.info("Ereignis %s: %s", kind, message)
-        ev = TreadmillEvent(kind, message, self._clock())
+        ev = TreadmillEvent(kind, message, self._clock(), dict(data))
         for cb in list(self._listeners):
             try:
                 cb(ev)
@@ -303,6 +307,8 @@ class MyRunTreadmill:
 
     async def connect(self) -> None:
         self._closing = False
+        self._lost_at = None
+        self._stop_pending = False
         await self._open_client()
         log.info("Verbunden mit %s", getattr(self._client, "name", None) or "MyRun")
 
@@ -345,6 +351,7 @@ class MyRunTreadmill:
         if not self._connected:
             return
         self._connected = False
+        self._lost_at = self._clock()
         self._coordinator.set_priority_offline(True)    # HF-Gurt macht keine Versuche, bis wieder verbunden
         self._touch()
         self._fail_pending(NotConnected(reason))
@@ -397,11 +404,28 @@ class MyRunTreadmill:
             else:
                 return
             self._coordinator.set_priority_offline(False)
-            self._emit("reconnected", "Verbindung wiederhergestellt")
             running = info.running or (info.meas_speed or 0.0) > P.BELT_THRESHOLD_KMH
+            lost_at, self._lost_at = self._lost_at, None
+            disconnected_s = 0.0 if lost_at is None else max(0.0, (self._clock() - lost_at) * self.time_scale)
+            pending = self._stop_pending
+            policy_stop = self.config.on_reconnect == "stop" and running and not pending
+            data = dict(disconnected_s=round(disconnected_s, 1), belt_running=bool(running), state=info.state,
+                        fault=bool(info.fault), stop_pending_sent=pending)
             self._reconnecting = False
-            if running:
-                self._emit("auto_stop", "Band läuft nach Verbindungsverlust: STOP (vorläufige Regel)")
+            msg = f"Verbindung nach {disconnected_s:.0f} s wiederhergestellt"
+            if pending:
+                # Ein während der Trennung angeforderter STOP wird immer gesendet (vor dem Ereignis), nie ein Befehl sonst.
+                log.warning("STOP wurde während der Trennung angefordert: wird jetzt gesendet")
+                ok = await self.stop()
+                if ok:
+                    self._stop_pending = False
+                self._emit("reconnected", msg, **data)
+                if not ok:
+                    self._emit("stop_failed", "STOP nach Wiederverbindung nicht bestätigt - Band physisch prüfen")
+                return
+            self._emit("reconnected", msg, **data)
+            if policy_stop:
+                self._emit("auto_stop", "Band läuft nach Verbindungsverlust: STOP (on_reconnect = \"stop\")")
                 ok = await self.stop()
                 if not ok:
                     self._emit("stop_failed", "STOP nach Wiederverbindung nicht bestätigt - Band physisch prüfen")
@@ -507,6 +531,11 @@ class MyRunTreadmill:
         if self._watch_task is None or self._watch_task.done():
             self._watch_task = asyncio.get_running_loop().create_task(self._watch_loop())
         return rep
+
+    async def refresh_status(self) -> P.StatusInfo:
+        """Liest `@STATUS#` frisch (reiner Lesebefehl)."""
+        self._require_client()
+        return await self._poll_status()
 
     async def read_errorlog(self) -> list[tuple[str, str]]:
         return P.parse_errorlog(await self._text_cmd("@RERRORLOG#"))
@@ -660,6 +689,8 @@ class MyRunTreadmill:
         Wartet nie auf den Textkanal. Ein Software-STOP ersetzt nie den physischen Stopp."""
         self._stop_seq += 1         # als Erstes, vor jedem await
         if not self._connected or self._client is None:
+            if self._lost_at is not None:
+                self._stop_pending = True       # wird nach der Wiederverbindung immer gesendet
             log.error("STOP nicht möglich: keine Verbindung - Band physisch prüfen")
             return False
         inc = self.telemetry.incline_set_pct
@@ -683,6 +714,10 @@ class MyRunTreadmill:
             log.error("STOP fehlgeschlagen: %s: %s", type(e).__name__, e)
         ok = res == P.RESULT_SUCCESS
         self._status_at = None
+        if ok:
+            self._stop_pending = False
+        elif self._lost_at is not None and (not self._connected or self._reconnecting):
+            self._stop_pending = True           # Verbindung brach beim STOP ab: nach Wiederverbindung nachholen
         if ok:
             log.info("STOP bestätigt - Band physisch prüfen")
         else:
