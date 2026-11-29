@@ -157,3 +157,6 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   438 Tests grün (ein einzelner Testfehler im ersten Gesamtlauf direkt nach der Agentenarbeit, in 8 weiteren Läufen nicht
   reproduzierbar – vermutlich Umgebung; bei erneutem Auftreten mit `-rf` den Testnamen festhalten).
   Auftrag: [auftraege/VERBINDUNGSVERLUST.md](auftraege/VERBINDUNGSVERLUST.md). Screenshot: [Popup](img/beobachten_iphone.png).
+- 29.11.2026: Der Nutzer hebt die Phase-0-Sperre auf seinem Fedora-Laptop bewusst vor dem Abbruchtest auf
+  (`phase0_lock = false` in seiner lokalen Konfiguration; „Ich bin mir der Gefahr bewusst“). Im Repo bleibt der
+  Standard `phase0_lock = true` zum Schutz Dritter. Der Abbruchtest bleibt offen.
