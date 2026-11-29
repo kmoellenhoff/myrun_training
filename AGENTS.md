@@ -21,4 +21,6 @@ Besonders wichtig (Laufband mit Motor, Verletzungsgefahr):
   https://github.com/kmoellenhoff/myrun_diagnostics und ohne Freigabe des Nutzers.
 - Tempo/Steigung immer über `MyRunTreadmill` (SafetyGuard), nie direkt.
 - `phase0_lock` (max. 3 km/h) nicht entfernen oder umgehen; aufheben darf nur der Nutzer per Konfiguration.
-- Verhalten bei Verbindungsverlust nicht lockern (kein automatisches Weiterlaufen).
+- Verhalten bei Verbindungsverlust ist eine Entscheidung des Nutzers (29.11.2026, docs/PLAN.md Abschnitt 7,
+  docs/auftraege/VERBINDUNGSVERLUST.md): nicht ohne seine Freigabe ändern. Aufgestaute Befehle werden nach einer
+  Wiederverbindung nie nachgeholt; ein während der Trennung angeforderter STOP wird immer gesendet.

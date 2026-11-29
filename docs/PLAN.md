@@ -138,7 +138,7 @@ Ob `Power` linear zur Geschwindigkeit oder zur Pace-Zeit gilt, ist nicht belegt;
 - Phase 0 zuerst: Abbruchtest nach [PHASE0_BLE_ABBRUCHTEST.md](PHASE0_BLE_ABBRUCHTEST.md).
 - Bis zur Auswertung gilt im Code `phase0_lock = true`: **Tempo ≤ 3,0 km/h**, unabhängig von allen
   anderen Grenzen. Aufheben nur durch bewusste Änderung der Konfiguration nach Auswertung.
-- Verhalten bei Verbindungsverlust wird nach dem Test festgelegt; bis dahin: Training pausiert als
+- Verhalten bei Verbindungsverlust: siehe Abschnitt 7 (Entscheidung des Nutzers vom 29.11.2026). Früher vorläufig: Training pausiert als
   „Verbindung verloren“, Warnung im UI, Wiederverbindung, danach **STOP** (kein automatisches Weiterlaufen).
 - UI-Hinweis überall sichtbar: „Der Not-Stopp-Schlüssel ist die eigentliche Sicherung.“
 - Keine Befehle an die Steuerung außer den in myrun_diagnostics belegten (siehe CLAUDE.md).
@@ -167,4 +167,4 @@ sonnet/medium), Prüfung durch Claude.
 | Branch | Entwicklung auf `main` |
 | Python | Installationsskript legt die venv mit Python 3.12 über `uv` an; Code bleibt 3.11-kompatibel, soweit Abhängigkeiten es zulassen |
 | Hardware | Raspberry Pi 5 (vermutlich, eingebauter Adapter), einfacher BLE-Brustgurt (Modell folgt) |
-| Verbindungsverlust | vorläufig: Wiederverbindung, dann STOP, kein automatisches Weiterlaufen – endgültig nach Phase-0-Auswertung |
+| Verbindungsverlust | **29.11.2026 (Nutzer):** Ein harter STOP mitten im Lauf gilt als gefährlicher als Weiterlaufen (das Band stoppt ab 3 km/h ohnehin, wenn niemand darauf läuft – Läufererkennung). Standard `on_reconnect = "resume_if_short"`: Wiederverbindung ≤ 10 s und Band läuft → Training läuft weiter (Sollwerte neu senden, Warnung); länger → nur beobachten (keine Befehle, Steuerung über die Konsole), Popup „Steuerung übernehmen“ / „Training beenden“; Band steht → Pause. Ein während der Trennung angeforderter STOP wird immer gesendet; aufgestaute Befehle nie. Option `"stop"` = altes Verhalten. Am Gerät zu prüfen (Phase 0): Bedienbarkeit über die Konsole nach dem Abbruch. Offen (Nutzer fragen): Dienststart bei laufendem Band und `status_stale` – derzeit weiterhin STOP. |
