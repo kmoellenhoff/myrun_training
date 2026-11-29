@@ -1,0 +1,91 @@
+# SPDX-License-Identifier: EUPL-1.2
+"""Katalog der festen 3D-Kurse (Klaus Island, 400-m-Bahn, Beispielkurse).
+
+Teure Erzeugung (Klaus Island) geschieht höchstens einmal je Prozess; die zurückgegebenen Kurse sind
+gemeinsam genutzt und dürfen nicht verändert werden."""
+
+from __future__ import annotations
+
+import json
+import re
+import threading
+from collections.abc import Callable
+from importlib import resources
+
+from .course3d import Course3DError, validate_course3d
+from .island3d import klaus_island_course3d
+from .track400 import generate_track400
+
+ID_RE = re.compile(r"^[a-z0-9_]{1,64}$")
+_EXAMPLE_DIR = "examples3d"
+
+_lock = threading.Lock()
+_cache: dict[str, dict] = {}
+
+
+def _example_files() -> dict[str, str]:
+    """id (aus dem Dateinamen) -> Dateiname der Beispielkurse."""
+    out: dict[str, str] = {}
+    for entry in resources.files(__package__).joinpath(_EXAMPLE_DIR).iterdir():
+        if entry.name.endswith(".json"):
+            out[entry.name[:-5]] = entry.name
+    return out
+
+
+def _load_example(name: str) -> dict:
+    text = resources.files(__package__).joinpath(_EXAMPLE_DIR, name).read_text(encoding="utf-8")
+    return json.loads(text)
+
+
+def _builders() -> dict[str, Callable[[], dict]]:
+    b: dict[str, Callable[[], dict]] = {
+        "klaus_island": lambda: klaus_island_course3d("island_fixed"),
+        "klaus_island_follow": lambda: klaus_island_course3d("island_follow"),
+        "track_400": generate_track400,
+    }
+    return b
+
+
+def _example_ids() -> dict[str, str]:
+    """Kurs-id (aus dem Inhalt) -> Dateiname; liest die kleinen Dateien einmalig."""
+    key = "__examples__"
+    with _lock:
+        if key not in _cache:
+            _cache[key] = {}
+            for fname in sorted(_example_files().values()):
+                d = _load_example(fname)
+                _cache[key][d["id"]] = fname
+        return _cache[key]
+
+
+def course_ids() -> list[str]:
+    return list(_builders()) + sorted(i for i in _example_ids() if i not in _builders())
+
+
+def get_course(course_id: str) -> dict:
+    """Kurs zur id; `Course3DError`, wenn unbekannt. Ergebnis ist zwischengespeichert (nicht verändern)."""
+    if not isinstance(course_id, str) or not ID_RE.fullmatch(course_id):
+        raise Course3DError("Unbekannter 3D-Kurs")
+    with _lock:
+        hit = _cache.get(course_id)
+    if hit is not None:
+        return hit
+    builders = _builders()
+    if course_id in builders:
+        course = builders[course_id]()
+    elif course_id in _example_ids():
+        course = _load_example(_example_ids()[course_id])
+    else:
+        raise Course3DError("Unbekannter 3D-Kurs")
+    validate_course3d(course)
+    with _lock:
+        return _cache.setdefault(course_id, course)
+
+
+def list_courses() -> list[dict]:
+    """Kurzliste: id, name, kind, length_m (erzeugt Klaus Island beim ersten Aufruf)."""
+    out = []
+    for cid in course_ids():
+        c = get_course(cid)
+        out.append({"id": c["id"], "name": c["name"], "kind": c["kind"], "length_m": c["length_m"]})
+    return out

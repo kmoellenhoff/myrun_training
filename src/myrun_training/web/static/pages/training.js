@@ -5,6 +5,58 @@ import { workoutLaunch } from '../workout-launch.js';
 import { ctx } from '../ctx.js';
 import { h, clear, dur, km, store } from '../util.js';
 
+const COURSE3D_OPTIONS = [
+  ['none', 'keine'],
+  ['island_fixed', 'Klaus Island – feste Kulisse'],
+  ['island_follow', 'Klaus Island – Weg folgt Band'],
+  ['workout_generated', 'Strecke pro Workout'],
+  ['loop_adapted', 'Runde an Workout angepasst'],
+  ['track_400', '400-m-Bahn'],
+];
+
+// Auswahl der 3D-Strecke beim Laden (nur Anzeige auf der Seite „Strecke 3D“); Wahl je Nutzer im Browser gemerkt.
+function courseChooser(getUser) {
+  const select = h('select', { id: 'course3d' }, COURSE3D_OPTIONS.map(([value, text]) => h('option', { value }, text)));
+  const loopKm = h('input', { id: 'course3d-km', type: 'number', min: '1', max: '50', step: '0.5', value: '5', class: 'num' });
+  const loopRow = h('label', { for: 'course3d-km' }, 'Länge der Runde (km) ', loopKm);
+  const box = h('div', { class: 'card course3d-choice' },
+    h('label', { for: 'course3d' }, '3D-Strecke'), select, loopRow,
+    h('p', { class: 'muted' }, 'Anzeige auf der Seite Strecke 3D. Die Steuerung des Laufbands bleibt unverändert.'));
+  let generators = null;       // null: noch unbekannt oder nicht erreichbar
+  const key = () => `myrun.course3d.${getUser()}`;
+
+  function sync() {
+    for (const option of select.options) {
+      if (option.value !== 'loop_adapted') continue;
+      option.disabled = !(generators && generators.includes('loop_adapted'));
+      option.textContent = 'Runde an Workout angepasst (x km)' + (option.disabled ? ' – noch nicht verfügbar' : '');
+    }
+    if (select.selectedOptions[0]?.disabled) select.value = 'none';
+    loopRow.hidden = select.value !== 'loop_adapted';
+  }
+  function save() {
+    store(key(), JSON.stringify({ kind: select.value, loop_km: Number(loopKm.value) }));
+  }
+  function restore() {
+    let saved = null;
+    try { saved = JSON.parse(store(key()) || 'null'); } catch (e) { saved = null; }
+    select.value = COURSE3D_OPTIONS.some(([value]) => value === saved?.kind) ? saved.kind : 'none';
+    if (Number.isFinite(saved?.loop_km)) loopKm.value = String(saved.loop_km);
+    sync();
+  }
+  select.addEventListener('change', () => { sync(); save(); });
+  loopKm.addEventListener('change', save);
+  api.courses3d().then((res) => { generators = res.generators || []; restore(); }).catch(() => { generators = null; sync(); });
+  sync();
+  return {
+    box, restore,
+    choice() {
+      if (select.value === 'none') return null;
+      return select.value === 'loop_adapted' ? { kind: select.value, loop_km: Number(loopKm.value) } : { kind: select.value };
+    },
+  };
+}
+
 export function mount(view, { query }) {
   let userId = query.get('user') || store('myrun.user') || '';
   let selectedWorkout = query.get('workout') || '', workouts = [], eventButton = null, revision = 0;
@@ -15,7 +67,8 @@ export function mount(view, { query }) {
   const loadBox = h('div');
   const ready = h('div');
   const launch = workoutLaunch({ preview, loadBox, ready, allowExisting: (snap) => snap.user?.id === userId });
-  const details = h('div', { class: 'workout-details' }, preview, loadBox, h('h2', null, 'Start'), ready);
+  const course3d = courseChooser(() => userId);
+  const details = h('div', { class: 'workout-details' }, preview, course3d.box, loadBox, h('h2', null, 'Start'), ready);
   const library = h('div', null, h('h2', null, 'Bibliothek'), list, details);
 
   view.append(h('h1', null, 'Training wählen'),
@@ -30,6 +83,7 @@ export function mount(view, { query }) {
     for (const user of users) userSelect.append(h('option', { value: user.id }, user.name));
     userSelect.value = userId;
     userSelect.disabled = !users.length;
+    course3d.restore();
     refresh();
   }).catch((error) => {
     if (initial === revision) clear(today).append(h('p', { class: 'muted' }, error.message));
@@ -38,6 +92,7 @@ export function mount(view, { query }) {
   userSelect.addEventListener('change', () => {
     userId = userSelect.value;
     store('myrun.user', userId);
+    course3d.restore();
     selectedWorkout = '';
     refresh();
   });
@@ -111,7 +166,7 @@ export function mount(view, { query }) {
     resetEventButton();
     library.append(details);
     const user = userId;
-    launch.select({ preview: () => api.resolved(id, user), load: () => api.load(user, id) });
+    launch.select({ preview: () => api.resolved(id, user), load: () => api.load(user, id, course3d.choice()) });
   }
 
   function drawList() {

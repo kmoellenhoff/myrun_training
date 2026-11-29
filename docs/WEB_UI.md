@@ -71,6 +71,10 @@ Querformat werden unterstützt, es gibt keine horizontale Scrollleiste.
 1. Auf **Training** ein Workout aus der Bibliothek wählen oder unter **Heute geplant** bzw. im **Kalender**
    einen geplanten Lauf mit **Training prüfen** öffnen. Schritte, Profil, Tempogrenzen und FIT-Hinweise stehen
    in der Vorschau. Dann **Laden und Laufband vorbereiten** wählen (verbindet bei Bedarf, liest Status).
+   Über dem Knopf wählt **3D-Strecke** die Kulisse für die Seite „Strecke 3D“: keine (Standard), Klaus Island fest
+   oder mit Weg nach Bandsteigung, Strecke pro Workout, Runde an das Workout angepasst (mit Länge in km; nur wählbar,
+   wenn der Server den Generator hat) oder 400-m-Bahn. Die Wahl gilt je Nutzer und bleibt im Browser gespeichert.
+   Es ist nur eine Anzeige; die Steuerung des Laufbands ändert sich nicht.
 2. Erst wenn der Zustand „bereit“ ist, erscheint der Startbereich. **START bleibt gesperrt**, bis das Kästchen
    „Band frei, niemand steht darauf, Not-Stopp-Schlüssel befestigt“ angehakt ist. Die Oberfläche sendet
    `POST /api/training/start` mit `confirm: true` und der `load_id` des vorbereiteten Trainings.

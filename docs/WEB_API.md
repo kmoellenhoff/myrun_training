@@ -87,7 +87,7 @@ Nutzer/Workout existiert), **413** zu groß, **503** Laufband nicht erreichbar. 
 | `GET /api/treadmill` | verbunden?, Telemetrie, letzter Status, Fehler |
 | `POST /api/treadmill/connect`, `/disconnect` | Verbindung (Trennen nur ohne aktives Training) |
 | `GET /api/treadmill/errorlog` | Fehlerspeicher (`@RERRORLOG#`) |
-| `POST /api/training/load` `{user, workout}` | Engine anlegen, verbinden, vorbereiten → `{snapshot, prepare}` |
+| `POST /api/training/load` `{user, workout, course3d?}` | Engine anlegen, verbinden, vorbereiten → `{snapshot, prepare}`. Optional `course3d: {kind, loop_km?}` wählt eine 3D-Strecke (siehe [3D-Strecken](#3d-strecken)); ungültig → 400 |
 | `POST /api/training/start` `{"confirm": true, "load_id": "…"}` | START; ohne `confirm: true` → 400. Die `load_id` aus dem Snapshot ist für Kalendereinheiten Pflicht und wird, falls angegeben, auch bei Workouts aus der Bibliothek geprüft. Bei fehlender oder abweichender Pflicht-ID → 409 |
 | `POST /api/training/pause`, `/resume`, `/skip` | Bedienung |
 | `POST /api/training/take_control` `{"confirm": true}` | „Steuerung übernehmen“ aus dem Zustand `listen_only` (nur beobachten); ohne `confirm: true` → 400, in anderen Zuständen oder bei stehendem Band bzw. ohne frischen Status → 409. Antwort: Snapshot |
@@ -96,6 +96,21 @@ Nutzer/Workout existiert), **413** zu groß, **503** Laufband nicht erreichbar. 
 | `POST /api/training/stop` | Training beenden (Nutzer-STOP) |
 | `POST /api/stop` | **Not-STOP**, siehe unten |
 | `GET /api/training` | aktueller Snapshot (ohne Training `{"state": "idle", …}`) |
+
+### 3D-Strecken
+
+Reine Daten für die Seite „Strecke 3D“ ([3D.md](3D.md#h7--server-und-auswahl)); keine Befehle ans Laufband.
+
+| Endpunkt | Wirkung |
+|---|---|
+| `GET /api/courses3d` | `{courses: [{id, name, kind, length_m}], generators: ["workout_generated", "loop_adapted"?]}`; `generators` nennt die beim Laden wählbaren erzeugten Streckenarten (`loop_adapted` nur, wenn der Generator vorhanden ist) |
+| `GET /api/courses3d/{id}` | vollständiger `course3d` eines festen Kurses (`klaus_island`, `klaus_island_follow`, `track_400`, `beispiel_*`); unbekannte oder ungültige id → 404 |
+| `GET /api/training/course3d` | Kurs zum geladenen Training; ohne Wahl → 404 „Kein 3D-Kurs gewählt“ |
+
+`course3d.kind` beim Laden: `island_fixed`, `island_follow`, `track_400` (feste Kurse), `workout_generated` (aus Workout
+und Nutzer erzeugt), `loop_adapted` (`loop_km` 1 bis 50 Pflicht; solange der Generator fehlt → 409 „noch nicht
+verfügbar“). Der Kurs wird beim Laden einmal erzeugt und bis zum nächsten Laden gehalten. Der Snapshot enthält dann
+`scene3d` (Beispiel in [3D.md](3D.md#h7--server-und-auswahl)); `summary.json` vermerkt `course3d {kind, id, loop_km}`.
 
 ### Kalendertraining
 

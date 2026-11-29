@@ -228,3 +228,8 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   72 m Anstieg/Runde, max. 5 %, Gipfel bei km 6,5, und `island_follow`), lokale Meter ↔ GPS, Kulisse mit Palmen, Leuchtturm,
   Steg, Wrack, Truhen je km, Bar „Zum Laufenden Fass“ nahe Start/Ziel, Affenstatue mit fünf Köpfen, Gummiente bei 3730 m.
   678 Tests grün. Als Nächstes H7 (Claude).
+- 29.11.2026: H7 fertig (Claude): `courses/catalog.py`, `courses/scene3d.py`; `GET /api/courses3d`, `/api/courses3d/{id}`,
+  `/api/training/course3d`; `POST /api/training/load` mit `course3d: {kind, loop_km?}`; Snapshot-Feld `scene3d`
+  (intervall- bzw. distanzgenau, Höhe aus Profil oder Bandsteigung); Auswahl „3D-Strecke“ im Training-Dialog. 710 Tests grün.
+  **Für Codex (H3c):** Der Server erwartet `courses.adapt.generate_adapted_course(workout, user, loop_km=...)`; bei anderem
+  Namen nur `loop_generator()` in `web/api.py` anpassen. Als Nächstes möglich: H5 (Szene), H6 (Bewegung), H4 (Modelle), H8.

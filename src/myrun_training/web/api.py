@@ -18,6 +18,8 @@ from fastapi import APIRouter, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 
 from .. import __version__
+from ..courses import catalog as catalog3d
+from ..courses.course3d import Course3DError
 from ..virtual_course import list_courses, load_course
 from ..engine import EngineError
 from ..engine.runner import ACTIVE, EngineState
@@ -184,6 +186,92 @@ async def courses_gpx(course_id: str):
 @router.get("/courses/{course_id}")
 async def courses_get(course_id: str):
     return load_course(course_id).detail()
+
+
+# --------------------------------------------------------------------------- 3D-Strecken (nur Daten, reine Anzeige)
+COURSE3D_KINDS = ("island_fixed", "island_follow", "workout_generated", "loop_adapted", "track_400")
+KIND_COURSE_IDS = {"island_fixed": "klaus_island", "island_follow": "klaus_island_follow", "track_400": "track_400"}
+LOOP_KM_MIN, LOOP_KM_MAX = 1.0, 50.0
+
+
+def loop_generator():
+    """Generator für `loop_adapted` (courses/adapt.py, Häppchen H3c) oder None, solange er fehlt."""
+    try:
+        from ..courses import adapt
+    except ImportError:
+        return None
+    return getattr(adapt, "generate_adapted_course", None)
+
+
+def generators_available() -> list[str]:
+    return ["workout_generated"] + (["loop_adapted"] if loop_generator() is not None else [])
+
+
+@router.get("/courses3d")
+async def courses3d_list():
+    try:
+        courses = await asyncio.to_thread(catalog3d.list_courses)
+    except Exception as e:      # noqa: BLE001
+        log.exception("3D-Kurskatalog nicht verfügbar")
+        raise err(500, f"3D-Kurse nicht verfügbar: {type(e).__name__}") from e
+    return {"courses": courses, "generators": generators_available()}
+
+
+@router.get("/courses3d/{course_id}")
+async def courses3d_get(course_id: str):
+    try:
+        return await asyncio.to_thread(catalog3d.get_course, course_id)
+    except Course3DError as e:
+        raise err(404, "Unbekannter 3D-Kurs") from e
+
+
+@router.get("/training/course3d")
+async def training_course3d(request: Request):
+    eng = S(request).engine
+    if eng is None or eng.course3d is None:
+        raise err(404, "Kein 3D-Kurs gewählt")
+    return eng.course3d
+
+
+def parse_course3d_choice(data: dict) -> dict | None:
+    """Prüft `course3d` aus dem Ladevorgang: {kind, loop_km?}; None = keine Auswahl."""
+    raw = data.get("course3d")
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise err(400, "course3d: Objekt {kind, loop_km?} erwartet")
+    kind = raw.get("kind")
+    if kind not in COURSE3D_KINDS:
+        raise err(400, "course3d.kind: " + ", ".join(COURSE3D_KINDS) + " erwartet")
+    loop_km = raw.get("loop_km")
+    if kind == "loop_adapted":
+        if (isinstance(loop_km, bool) or not isinstance(loop_km, (int, float)) or not math.isfinite(loop_km)
+                or not LOOP_KM_MIN <= loop_km <= LOOP_KM_MAX):
+            raise err(400, f"course3d.loop_km: Zahl von {LOOP_KM_MIN:g} bis {LOOP_KM_MAX:g} erwartet")
+        return {"kind": kind, "loop_km": float(loop_km)}
+    return {"kind": kind, "loop_km": None}
+
+
+def build_course3d(choice: dict, user: UserProfile, workout: Workout) -> dict:
+    """Erzeugt den Kurs zur Auswahl (einmal beim Laden). 409 bei fehlendem Generator, 500 bei Fehlern."""
+    kind = choice["kind"]
+    try:
+        if kind in KIND_COURSE_IDS:
+            return catalog3d.get_course(KIND_COURSE_IDS[kind])
+        if kind == "workout_generated":
+            from ..courses.generate import generate_workout_course
+            return generate_workout_course(workout, user)
+        gen = loop_generator()
+        if gen is None:
+            raise err(409, "Die an das Workout angepasste Runde ist noch nicht verfügbar")
+        return gen(workout, user, loop_km=choice["loop_km"])
+    except HTTPException:
+        raise
+    except Course3DError as e:
+        raise err(400, f"3D-Strecke nicht möglich: {e}") from e
+    except Exception as e:      # noqa: BLE001
+        log.exception("3D-Strecke konnte nicht erzeugt werden")
+        raise err(500, f"3D-Strecke nicht möglich: {type(e).__name__}") from e
 
 
 # --------------------------------------------------------------------------- Garmin (nur Status und Token, nie Passwörter)
@@ -751,15 +839,21 @@ async def training_get(request: Request):
     return snap(S(request))
 
 
-async def prepare_workout(st: AppState, user: UserProfile, workout: Workout, *, require_load_id: bool = False) -> dict:
-    """Lädt und bereitet ein Training unter der Lebenszyklus-Sperre vor."""
+async def prepare_workout(st: AppState, user: UserProfile, workout: Workout, *, require_load_id: bool = False,
+                          course3d: dict | None = None) -> dict:
+    """Lädt und bereitet ein Training unter der Lebenszyklus-Sperre vor. `course3d`: geprüfte Auswahl oder None."""
     if st.engine_busy():
         raise err(409, "Es läuft bereits ein Training - zuerst beenden")
     blocked = st.band_observed_running()
     if blocked:
         raise err(409, blocked)
+    course = None
+    if course3d is not None:        # Kurs vor dem Austausch der Engine erzeugen: Fehler lassen das alte Training stehen
+        course = await asyncio.to_thread(build_course3d, course3d, user, workout)
     eng = await st.replace_engine(require_load_id=require_load_id)
     eng.load(workout, user)
+    if course is not None:
+        eng.set_course3d(course, {"kind": course3d["kind"], "id": course["id"], "loop_km": course3d["loop_km"]})
     await st.hr_start(user)     # HF-Gurt des Nutzers verbinden (nur Anzeige; Fehler stören nie)
     try:
         rep = await eng.prepare()
@@ -777,9 +871,10 @@ async def training_load(request: Request):
     user_id, workout_id = data.get("user"), data.get("workout")
     if not isinstance(user_id, str) or not isinstance(workout_id, str):
         raise err(400, "user und workout (IDs) erforderlich")
+    choice = parse_course3d_choice(data)
     async with st.lock:
         user, workout = st.users.get(user_id), st.library.get(workout_id)
-        return await prepare_workout(st, user, workout)
+        return await prepare_workout(st, user, workout, course3d=choice)
 
 
 @router.post("/training/start")

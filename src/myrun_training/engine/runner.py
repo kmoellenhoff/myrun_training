@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING
 
 from ..ble import protocol as P
 from ..ble.treadmill import MyRunTreadmill, PrepareReport, TreadmillEvent
+from ..courses.scene3d import distance_position, interval_position, positioning_for, scene_state
 from ..elevation import ascent_descent, relative_altitudes
 from ..errors import (CommandNotAllowed, CommandRejected, InclineNotAllowed, LimitViolation, MyRunError,
                       NotConnected, StartNotAllowed)
@@ -134,6 +135,9 @@ class TrainingEngine:
         self.workout: Workout | None = None
         self.user: UserProfile | None = None
         self.steps: list[ResolvedStep] = []
+        self.course3d: dict | None = None   # gewählter 3D-Kurs (nur Anzeige) und Auswahl {kind, id, loop_km}
+        self.course3d_choice: dict | None = None
+        self._alt_cache: tuple[int, float] | None = None
         self._reset_run()
         self.tm.add_listener(self._on_tm_event)
 
@@ -262,12 +266,48 @@ class TrainingEngine:
             raise EngineError("Das Workout enthält keine Schritte")
         self.guard.set_user_limits(user.max_speed_kmh, user.max_incline_pct)
         self._reset_run()
+        self.course3d = self.course3d_choice = self._alt_cache = None
         self.workout, self.user, self.steps = workout, user, steps
         for s in steps:
             for n in s.notes:
                 self._hint(n)
         self._state = S.idle
         self._push_snapshot()
+
+    def set_course3d(self, course: dict, choice: dict) -> None:
+        """3D-Kurs zum geladenen Training (reine Anzeige, ohne Wirkung auf die Steuerung). Nach `load()` aufrufen."""
+        self.course3d, self.course3d_choice, self._alt_cache = course, dict(choice), None
+
+    def _follow_altitude(self) -> float:
+        """Aus der echten Steigung aufsummierte Höhe (wie in summary/FIT, inkl. Ausreißerfilter), je Probenzahl gemerkt."""
+        rows = [r for r in self.recorder.samples if r.get("state") == "running"]
+        if self._alt_cache is not None and self._alt_cache[0] == len(rows):
+            return self._alt_cache[1]
+        alts = relative_altitudes(
+            [(r.get("distance_m"), r["incline_meas_pct"] if r.get("incline_meas_pct") is not None
+              else r.get("incline_set_pct")) for r in rows],
+            [r.get("elapsed_s") or 0.0 for r in rows])
+        alt = alts[-1] if alts else 0.0
+        self._alt_cache = (len(rows), alt)
+        return alt
+
+    def _scene3d(self) -> dict | None:
+        c = self.course3d
+        if c is None:
+            return None
+        try:
+            positioning = positioning_for(c["kind"])
+            if positioning == "interval" and len(c.get("steps") or []) == len(self.steps) and self.steps:
+                done = self._state == S.finished and self._outcome == "finished"
+                pos = interval_position(c, self._step_idx, self._progress(self._step()), finished=done)
+            else:
+                positioning = "distance"
+                pos = distance_position(c, self._distance)
+            follow = self._follow_altitude() if (c.get("elevation") or {}).get("mode") == "follow_incline" else None
+            return scene_state(c, positioning=positioning, progress_m=pos, follow_altitude_m=follow)
+        except Exception:       # noqa: BLE001 - die Anzeige darf das Training nie stören
+            log.exception("scene3d konnte nicht berechnet werden")
+            return None
 
     async def prepare(self) -> PrepareReport:
         """Verbinden (falls nötig), Laufband vorbereiten. Nicht bereit: Meldung, Zustand bleibt idle."""
@@ -1214,6 +1254,8 @@ class TrainingEngine:
         vc = self.user.virtual_course if self.user is not None else None
         if vc is not None and vc.enabled:
             out["virtual_course"] = {"course": vc.course, "start_offset_m": vc.start_offset_m}
+        if self.course3d_choice is not None:
+            out["course3d"] = dict(self.course3d_choice)
         return out
 
     def _erg_periods_final(self) -> list[dict]:
@@ -1337,7 +1379,7 @@ class TrainingEngine:
             remaining = (s.duration_s - self._step_elapsed if s.duration_s is not None
                          else s.est_duration_s * (1.0 - p))
             remaining = max(0.0, remaining) + sum(x.est_duration_s for x in self.steps[self._step_idx + 1:])
-        return {
+        out = {
             "state": self._state.value, "state_text": STATE_TEXT[self._state],
             "user": {"id": self.user.id, "name": self.user.name} if self.user else None,
             "workout": {"id": self.workout.id, "name": self.workout.name} if self.workout else None,
@@ -1362,3 +1404,7 @@ class TrainingEngine:
                                  and not (self._listen_reason == "status_stale" and self.tm.status_is_stale)),
             "takeover": self._step_targets() if self._state == S.listen_only else None,
         }
+        scene = self._scene3d()
+        if scene is not None:
+            out["scene3d"] = scene
+        return out
