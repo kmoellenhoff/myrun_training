@@ -173,5 +173,6 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   (`altitude`, `total_ascent/descent`, Basis `[fit] base_altitude_m`, wählbarer `sub_sport`); Handversatz gilt bis
   Trainingsende (+ „Versatz zurücksetzen“); Sollwertänderungen an der Konsole werden zum Versatz (eigene Befehle und
   Quittungen ausgeschlossen); ERG-Modus an/aus (aus = nur aufzeichnen, Plan läuft weiter); Bildschirm bleibt an über
-  NoSleep.js 0.12.0 (auch über http). 468 Tests grün. Am Gerät/bei Garmin offen: Konsoleneingaben im Zustand
-  `QSRunningRC`, Höhenkurve bei `sub_sport = treadmill`, NoSleep auf echtem iOS/Android.
+  NoSleep.js 0.12.0 (auch über http). 468 Tests grün. Am Gerät/bei Garmin offen: Höhenkurve bei `sub_sport = treadmill`, NoSleep auf echtem iOS/Android.
+- 29.11.2026: Am Gerät bestätigt (Nutzer): Tempoänderungen an der Konsole werden auch während der App-Steuerung
+  (`QSRunningRC`) angenommen.
