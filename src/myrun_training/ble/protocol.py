@@ -6,6 +6,7 @@ Grundlagen und Antwortformate stammen aus https://github.com/kmoellenhoff/myrun_
 
 from __future__ import annotations
 
+import logging
 import math
 import re
 import struct
@@ -150,7 +151,39 @@ class FrameAssembler:
         return bytes(self.buf).decode("latin-1", "replace")
 
 
+# --------------------------------------------------------------------------- Prüfsumme
+_FRAME_HEAD = re.compile(r"!\w+:")
+_FRAME_TAIL = re.compile(r"(\d{3})(?:\r\n)?#\s*$")
+
+
+def frame_checksum_ok(frame: str | bytes) -> bool | None:
+    """Prüfsumme einer Textkanal-Antwort `!CMD:<Nutzdaten><ddd>[\\r\\n]#`.
+
+    `<ddd>` ist die Summe der Bytes der Nutzdaten (alles zwischen `CMD:` und den drei Ziffern, einschließlich
+    innerer \\r\\n) modulo 256, dreistellig. True/False: Prüfsumme stimmt/stimmt nicht. None: keine Prüfsumme
+    vorhanden (`!CMD:ERROR` des Geräts für unbekannte Befehle, kein `!CMD:`-Kopf oder kein Abschluss `#`)."""
+    text = bytes(frame).decode("latin-1") if isinstance(frame, (bytes, bytearray)) else frame
+    text = text.strip()
+    head = _FRAME_HEAD.match(text)
+    if not head or not text.endswith("#"):
+        return None
+    body = text[head.end():]
+    if body.rstrip("#").strip() == "ERROR":
+        return None
+    m = _FRAME_TAIL.search(body)
+    if not m:
+        return False                    # Kopf und Abschluss da, aber keine Prüfziffern: beschädigt
+    payload = body[: m.start()]
+    return sum(payload.encode("latin-1", "replace")) % 256 == int(m.group(1))
+
+
 # --------------------------------------------------------------------------- Parser
+# Plausibilitätsgrenzen (zweite Verteidigungslinie, falls ein Übertragungsfehler die Prüfsumme zufällig trifft)
+PLAUSIBLE_SPEED_KMH = (0.0, 30.0)
+PLAUSIBLE_GRADE_PCT = (-5.0, 20.0)
+log = logging.getLogger("myrun_training.ble")
+
+
 @dataclass
 class StatusInfo:
     state: str | None = None
@@ -185,18 +218,25 @@ def _num(pattern: str, text: str, cast=float):
         return None
 
 
+def _plausible(name: str, value: float | None, limits: tuple[float, float]) -> float | None:
+    if value is None or limits[0] <= value <= limits[1]:
+        return value
+    log.warning("@STATUS#: %s=%s außerhalb %s..%s - Wert wird nicht übernommen", name, value, *limits)
+    return None
+
+
 def parse_status(text: str) -> StatusInfo:
-    """@STATUS#-Antwort auswerten (fehlende Felder bleiben None)."""
+    """@STATUS#-Antwort auswerten (fehlende Felder bleiben None; unplausible Tempo-/Steigungswerte werden None)."""
     st = re.search(r"Status:\s*(QS\w+)", text)
     elev = _num(r"ElevON:\s*(\d+)", text, int)
     mot = _num(r"MotON:\s*(\d+)", text, int)
     act = _num(r"Active:\s*(\d+)", text, int)
     return StatusInfo(
         state=st.group(1) if st else None,
-        speed_set=_num(r"SpeedSet:\s*(-?[\d.]+)", text),
-        gradient=_num(r"Gradient:\s*(-?[\d.]+)", text),
-        meas_speed=_num(r"MeasSpeed:\s*(-?[\d.]+)", text),
-        last_adc_gradient=_num(r"LastADCMeasGradient:\s*(-?[\d.]+)", text),
+        speed_set=_plausible("SpeedSet", _num(r"SpeedSet:\s*(-?[\d.]+)", text), PLAUSIBLE_SPEED_KMH),
+        gradient=_plausible("Gradient", _num(r"Gradient:\s*(-?[\d.]+)", text), PLAUSIBLE_GRADE_PCT),
+        meas_speed=_plausible("MeasSpeed", _num(r"MeasSpeed:\s*(-?[\d.]+)", text), PLAUSIBLE_SPEED_KMH),
+        last_adc_gradient=_plausible("LastADCMeasGradient", _num(r"LastADCMeasGradient:\s*(-?[\d.]+)", text), PLAUSIBLE_GRADE_PCT),
         elev_on=None if elev is None else bool(elev),
         mot_on=None if mot is None else bool(mot),
         active=None if act is None else bool(act),
@@ -236,7 +276,12 @@ def parse_renc(text: str) -> tuple[float | None, float | None]:
 
 def parse_fwver(text: str) -> str | None:
     m = re.search(r"!FWVER:\s*([^\r\n#]+)", text)
-    return m.group(1).strip() if m else None
+    if not m:
+        return None
+    ver = m.group(1).strip()
+    if frame_checksum_ok(text) is True:
+        ver = ver[:-3]                  # die letzten drei Ziffern sind die Prüfsumme, nicht Teil der Version
+    return ver
 
 
 def parse_dumpio(text: str) -> dict[str, int]:

@@ -17,8 +17,16 @@ STATUS_WAIT = ("!STATUS:SpeedSet: 00.0, Gradient: 06.8\r\nMeasSpeed: 00.0, LastA
                "Status: QSWaitForStartRC\r\nSensDOWN:0, SensUP:0\r\nSPM:000, Info:000081\r\n#")
 ERRORLOG = ("!RERRORLOG:\r\n0 901 2026/11/23,21:06\r\n1 1004 2026/11/23,20:58\r\n2 1004 2026/11/23,20:58\r\n"
             "3 902 2026/11/21,12:12\r\n4 902 2026/11/21,11:20\r\n180\r\n#")
-DUMPIO = ("!DUMPIO:OUT EM_ENGAGE = 0\r\nOUT EM_POWENA = 1\r\nIN  EM_STATUS = 1\r\nIN  LK_ENABLE = 1\r\n"
-          "PWM PWM_MOTOR = 0\r\n032\r\n#")
+ERRORLOG2 = ("!RERRORLOG:\r\n0 902 2026/11/21,12:12\r\n1 902 2026/11/21,11:20\r\n2 904 2026/11/21,09:44\r\n"
+             "3 904 2026/11/19,22:02\r\n4 904 2026/11/19,21:53\r\n106\r\n#")
+DUMPIO = ("!DUMPIO:OUT EM_ENGAGE = 0\r\nOUT EM_POWENA = 1\r\nOUT EM_WATCHD = 1\r\nOUT LK_SL_WRK = 1\r\n"
+          "OUT ELEVAT_UP = 0\r\nOUT ELEV_DOWN = 0\r\nIN  EM_STATUS = 1\r\nIN  LK_PW_ENABLE = 1\r\n"
+          "IN  ACC_WK_SENSOR = 1\r\nIN  UNFOLD_NC = 1\r\nIN  LOWKITENA = 1\r\nIN  LOWKITENB = 1\r\n"
+          "IN  DSENSOR_B = 1\r\nIN  LK_ENABLE = 1\r\nPWM PWM_MOTOR = 0\r\n032\r\n#")
+REAL_REPLIES = [STATUS_STOPPING, STATUS_FAULT, STATUS_WAIT, ERRORLOG, ERRORLOG2, DUMPIO,
+                "!DISABLE_PACE:PACE OFF020\r\n#", "!SSIUNITS:SI UNITS079\r\n#", "!RJSK_EN:OK154\r\n#",
+                "!LJSK_EN:OK154\r\n#", "!FWVER:WFW0699_BA30.35167\r\n#",
+                "!RENC:240 Hz -> 0.942478 km/h082\r\n#", "!RENC:300 Hz -> 1.178097 km/h078\r\n#"]
 
 
 def test_parse_status_stopping():
@@ -56,7 +64,7 @@ def test_parse_errorlog_and_new_entries():
 
 
 def test_parse_fwver_renc_dumpio():
-    assert P.parse_fwver("!FWVER:WFW0699_BA30.35167\r\n#") == "WFW0699_BA30.35167"
+    assert P.parse_fwver("!FWVER:WFW0699_BA30.35167\r\n#") == "WFW0699_BA30.35"   # 167 = Prüfsumme
     assert P.parse_renc("!RENC:300 Hz -> 1.178097 km/h078\r\n#") == (300.0, pytest.approx(1.178097))
     assert P.parse_renc("nix") == (None, None)
     d = P.parse_dumpio(DUMPIO)
@@ -131,3 +139,52 @@ def test_decode_treadmill_data_and_machine_status():
         "opcode": 5, "name": "Target speed changed", "speed_kmh": 2.0}
     assert P.decode_machine_status(bytes.fromhex("06 14 00"))["incline_pct"] == 2.0
     assert P.decode_machine_status(bytes.fromhex("02 01"))["name"].startswith("Stopped")
+
+
+# ----------------------------------------------------------------------------- Prüfsumme
+@pytest.mark.parametrize("reply", REAL_REPLIES)
+def test_checksum_real_replies_ok(reply):
+    assert P.frame_checksum_ok(reply) is True
+    assert P.frame_checksum_ok(reply.encode("latin-1")) is True
+
+
+@pytest.mark.parametrize("reply", REAL_REPLIES)
+def test_checksum_damaged_replies_fail(reply):
+    i = reply.index(":") + 1
+    assert P.frame_checksum_ok(reply[:i] + reply[i + 1:]) is False           # erstes Nutzdatenbyte fehlt
+    j = reply.index(".") if "." in reply else i
+    assert P.frame_checksum_ok(reply[:j] + reply[j + 1:]) is False           # (ersten) Punkt entfernt
+    k = i + 2
+    assert P.frame_checksum_ok(reply[:k] + chr(ord(reply[k]) ^ 1) + reply[k + 1:]) is False   # Byte verändert
+
+
+def test_checksum_missing_decimal_point_in_gradient():
+    bad = STATUS_STOPPING.replace("LastADCMeasGradient: -0.1", "LastADCMeasGradient: -01")
+    assert P.frame_checksum_ok(bad) is False
+    assert P.frame_checksum_ok(STATUS_WAIT.replace("MeasSpeed: 00.0", "MeasSpeed: 000")) is False
+
+
+def test_checksum_none_without_checksum():
+    assert P.frame_checksum_ok("!FOO:ERROR") is None
+    assert P.frame_checksum_ok(b"!FOO:ERROR") is None
+    assert P.frame_checksum_ok("") is None
+    assert P.frame_checksum_ok("kein Frame#") is None
+    assert P.frame_checksum_ok("!STATUS:abc") is None            # ohne Abschluss '#'
+
+
+def test_checksum_lost_digit_is_damaged():
+    assert P.frame_checksum_ok("!RJSK_EN:OK15\r\n#") is False
+
+
+def test_parse_status_implausible_values_become_none(caplog):
+    bad = STATUS_WAIT.replace("LastADCMeasGradient: 06.8", "LastADCMeasGradient: 68.0").replace(
+        "MeasSpeed: 00.0", "MeasSpeed: 120.0").replace("SpeedSet: 00.0", "SpeedSet: 99.0").replace(
+        "Gradient: 06.8\r\nMeas", "Gradient: 49.0\r\nMeas")
+    with caplog.at_level("WARNING"):
+        s = P.parse_status(bad)
+    assert s.last_adc_gradient is None and s.meas_speed is None and s.speed_set is None and s.gradient is None
+    assert s.state == "QSWaitForStartRC" and s.distance_m == 0
+    assert "außerhalb" in caplog.text
+    ok = P.parse_status(STATUS_STOPPING)
+    assert ok.last_adc_gradient == -0.1 and ok.meas_speed == 0.2
+    assert P.parse_status(STATUS_WAIT.replace("Gradient: 06.8\r\nMeas", "Gradient: 20.0\r\nMeas")).gradient == 20.0

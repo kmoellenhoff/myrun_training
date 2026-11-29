@@ -1180,8 +1180,9 @@ class TrainingEngine:
         rep = self.prepare_report
         rows = [r for r in self.recorder.samples if r.get("state") == "running"]
         up, down = ascent_descent(relative_altitudes(
-            (r.get("distance_m"), r["incline_meas_pct"] if r.get("incline_meas_pct") is not None
-             else r.get("incline_set_pct")) for r in rows))
+            [(r.get("distance_m"), r["incline_meas_pct"] if r.get("incline_meas_pct") is not None
+              else r.get("incline_set_pct")) for r in rows],
+            [r.get("elapsed_s") or 0.0 for r in rows]))
         return {
             "format": "myrun_training.run", "version": 1,
             "workout": self.workout.to_dict() if self.workout else None,

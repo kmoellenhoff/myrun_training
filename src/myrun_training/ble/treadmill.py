@@ -20,7 +20,7 @@ from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime
 
 from ..config import TreadmillConfig
-from ..errors import (CommandNotAllowed, CommandRejected, LimitViolation, NotConnected,
+from ..errors import (CommandNotAllowed, CommandRejected, CorruptReply, LimitViolation, NotConnected,
                       StartNotAllowed)
 from ..safety import GuardResult, SafetyGuard
 from . import protocol as P
@@ -31,6 +31,7 @@ log = logging.getLogger("myrun_training.ble")
 TEXT_TIMEOUT_S = 4.0
 FTMS_TIMEOUT_S = 4.0
 STATUS_MAX_AGE_S = 3.0
+CORRUPT_WARN_EVERY_S = 30.0    # Rate-Limit der WARN-Meldung bei verworfenen Antworten (Trainingszeit)
 STOP_PRIORITY_WAIT_S = 1.0
 RECONNECT_RETRY_LATE_S = 5.0     # Abstand der Versuche nach Ablauf von reconnect_timeout_s
 CONSOLE_WINDOW_S = 1.5           # so lange nach einem eigenen Befehl gelten gemeldete Sollwerte als dessen Quittung
@@ -54,6 +55,7 @@ class Telemetry:
     fault: bool = False
     last_message: str | None = None
     status_age_s: float | None = None   # Alter des letzten gültigen @STATUS# (None: noch nie)
+    corrupt_replies: int = 0            # Textantworten mit falscher Prüfsumme (verworfen), seit Dienststart
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -119,6 +121,8 @@ class MyRunTreadmill:
         self._text_lock = asyncio.Lock()
         self._ftms_lock = asyncio.Lock()
         self._asm = P.FrameAssembler()
+        self._corrupt_replies = 0
+        self._corrupt_warned_at: float | None = None
         self._frames: asyncio.Queue = asyncio.Queue()
         self._pending: dict[int, deque] = {}
         self._poll_task: asyncio.Task | None = None
@@ -182,7 +186,8 @@ class MyRunTreadmill:
     def _touch(self, **changes) -> None:
         self.telemetry = replace(
             self.telemetry, t=self._clock(), wallclock=datetime.now().isoformat(timespec="milliseconds"),
-            connected=self._connected, fault=self._fault, status_age_s=self.status_age_s, **changes)
+            connected=self._connected, fault=self._fault, status_age_s=self.status_age_s,
+            corrupt_replies=self._corrupt_replies, **changes)
         for q in list(self._subscribers):
             if q.full():
                 try:
@@ -445,7 +450,7 @@ class MyRunTreadmill:
                 try:
                     await self._open_client()
                     await self._init_device()
-                    info = await self._poll_status()
+                    info = await self._poll_status(retry=True)
                 except asyncio.CancelledError:
                     raise
                 except Exception as e:       # noqa: BLE001
@@ -521,10 +526,31 @@ class MyRunTreadmill:
                 raise TimeoutError(f"Keine Antwort auf {cmd} (Teilantwort: {part!r})") from None
             if frame is None:
                 raise NotConnected("Verbindung während {cmd} verloren".format(cmd=cmd))
-            return frame.decode("latin-1", "replace").strip()
+            reply = frame.decode("latin-1", "replace").strip()
+            if P.frame_checksum_ok(reply) is False:       # None (keine Prüfsumme, z. B. :ERROR) wird angenommen
+                self._note_corrupt(cmd, reply)
+                raise CorruptReply(f"Antwort auf {cmd} mit falscher Prüfsumme verworfen (Übertragungsfehler)")
+            return reply
 
-    async def _poll_status(self) -> P.StatusInfo:
-        info = P.parse_status(await self._text_cmd("@STATUS#"))
+    def _note_corrupt(self, cmd: str, reply: str) -> None:
+        self._corrupt_replies += 1
+        log.debug("Verworfene Antwort auf %s (Prüfsumme falsch): %r", cmd, reply)
+        now = self._clock()
+        if self._corrupt_warned_at is None or (now - self._corrupt_warned_at) * self.time_scale >= CORRUPT_WARN_EVERY_S:
+            self._corrupt_warned_at = now
+            log.warning("Antwort auf %s mit falscher Prüfsumme verworfen (bisher %d)", cmd, self._corrupt_replies)
+        self._touch()
+
+    async def _text_cmd_retry(self, cmd: str) -> str:
+        """Wie _text_cmd, liest nach einer beschädigten Antwort einmal sofort neu (dann Fehler)."""
+        try:
+            return await self._text_cmd(cmd)
+        except CorruptReply:
+            return await self._text_cmd(cmd)
+
+    async def _poll_status(self, retry: bool = False) -> P.StatusInfo:
+        reply = await (self._text_cmd_retry if retry else self._text_cmd)("@STATUS#")
+        info = P.parse_status(reply)
         if info.state is None:
             raise TimeoutError("@STATUS# ohne auswertbaren Zustand")
         self._apply_status(info)
@@ -573,7 +599,10 @@ class MyRunTreadmill:
             raise CommandRejected(f"FTMS-Init nicht bestätigt ({P.ftms_result_name(res)})", 0, res)
         await self._sleep(0.8)
         for cmd in P.SETUP:
-            reply = await self._text_cmd(cmd)
+            try:
+                reply = await self._text_cmd(cmd)
+            except CorruptReply:
+                continue            # Befehl kam an (Antwort da, nur beschädigt); Setup-Befehle sind wiederholbar, aber nicht nötig
             if ":ERROR" in reply:
                 log.warning("Setup %s mit Fehler beantwortet: %r", cmd, reply)
         self._initialized = True
@@ -583,10 +612,10 @@ class MyRunTreadmill:
         rep = PrepareReport()
         if not self._initialized:          # pro Verbindung nur einmal (zweites Init lehnt das MyRun ab)
             await self._init_device()
-        rep.firmware = P.parse_fwver(await self._text_cmd("@FWVER#"))
-        rep.errorlog = P.parse_errorlog(await self._text_cmd("@RERRORLOG#"))
+        rep.firmware = P.parse_fwver(await self._text_cmd_retry("@FWVER#"))
+        rep.errorlog = P.parse_errorlog(await self._text_cmd_retry("@RERRORLOG#"))
         self.errorlog_at_start = list(rep.errorlog)
-        info = await self._poll_status()
+        info = await self._poll_status(retry=True)
         rep.state = info.state
         if not info.fault:
             self._fault = False
@@ -605,10 +634,10 @@ class MyRunTreadmill:
     async def refresh_status(self) -> P.StatusInfo:
         """Liest `@STATUS#` frisch (reiner Lesebefehl)."""
         self._require_client()
-        return await self._poll_status()
+        return await self._poll_status(retry=True)
 
     async def read_errorlog(self) -> list[tuple[str, str]]:
-        return P.parse_errorlog(await self._text_cmd("@RERRORLOG#"))
+        return P.parse_errorlog(await self._text_cmd_retry("@RERRORLOG#"))
 
     def new_errorlog_entries(self, current: list[tuple[str, str]]) -> list[tuple[str, str]]:
         """Einträge in `current`, die seit prepare() hinzugekommen sind."""
@@ -694,7 +723,7 @@ class MyRunTreadmill:
     async def _belt_running(self) -> bool:
         age = None if self._status_at is None else self._clock() - self._status_at
         if self._status is None or age is None or age > STATUS_MAX_AGE_S:
-            await self._poll_status()
+            await self._poll_status(retry=True)
         s = self._status
         return bool(s and s.running and (s.meas_speed or 0.0) > P.BELT_THRESHOLD_KMH)
 
@@ -704,7 +733,7 @@ class MyRunTreadmill:
         self._require_command_allowed()
         if self.guard.limits.max_speed_kmh < 1.2:
             raise StartNotAllowed("Anlauftempo des Geräts (ca. 1,2 km/h) liegt über der Tempo-Grenze")
-        info = await self._poll_status()
+        info = await self._poll_status(retry=True)
         if info.fault:
             raise CommandNotAllowed("Hardwarefehler gemeldet: START nicht möglich")
         if info.state not in P.SAFE_START_STATES:

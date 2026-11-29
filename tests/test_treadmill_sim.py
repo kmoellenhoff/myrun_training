@@ -319,3 +319,73 @@ async def test_new_connection_initialises_again(rig):
     await tm.connect()
     await tm.prepare()
     assert sim.ftms_writes.count(P.QZ_INIT) == 2  # neue Verbindung -> erneut Init (Antwort SUCCESS)
+
+
+# ----------------------------------------------------------------------------- Prüfsumme der Textantworten
+@pytest.fixture
+async def rig_quiet():
+    """Statusschleife praktisch aus (deterministische Zählung der Textantworten), ohne Phase-0-Sperre."""
+    r = Rig(lock=False, tm_cfg={"status_interval_s": 3600})
+    yield r
+    await r.close()
+
+
+async def test_sim_replies_have_valid_checksums(rig_quiet):
+    await rig_quiet.ready()
+    for cmd in ("@FWVER#", "@RERRORLOG#", "@STATUS#", "@RENC#", "@DUMPIO#"):
+        assert P.frame_checksum_ok(await rig_quiet.tm._text_cmd(cmd)) is True, cmd
+    assert rig_quiet.tm.telemetry.corrupt_replies == 0
+
+
+async def test_corrupt_status_is_discarded_and_recovers(rig_quiet):
+    from myrun_training.errors import CorruptReply
+    r, tm, sim = rig_quiet, rig_quiet.tm, rig_quiet.sim
+    await r.running()
+    await tm.set_incline(4.9)
+    await wait_until(lambda: abs(sim.incline_meas - 4.9) < 0.05, what="Steigung erreicht")
+    await tm._poll_status()
+    assert tm.telemetry.incline_meas_pct == 4.9
+    age = tm.status_age_s
+    sim.inject_corrupt_replies(2)
+    for n in (1, 2):
+        with pytest.raises(CorruptReply):
+            await tm._poll_status()
+        assert tm.telemetry.corrupt_replies == n
+        assert tm.telemetry.incline_meas_pct == 4.9              # keine 49.0 in der Telemetrie
+    assert tm.status_age_s >= age                               # Alter springt nicht zurück
+    info = await tm._poll_status()                              # beschädigte Antworten aufgebraucht
+    assert info.last_adc_gradient == 4.9 and tm.telemetry.incline_meas_pct == 4.9
+    assert tm.telemetry.corrupt_replies == 2
+
+
+async def test_retry_once_then_error(rig_quiet):
+    from myrun_training.errors import CorruptReply
+    tm, sim = rig_quiet.tm, rig_quiet.sim
+    await rig_quiet.ready()
+    sim.inject_corrupt_replies(1)
+    info = await tm.refresh_status()                            # einmal sofort erneut gelesen
+    assert info.state == "QSWaitForStartRC" and tm.telemetry.corrupt_replies == 1
+    sim.inject_corrupt_replies(2)
+    with pytest.raises(CorruptReply):
+        await tm.refresh_status()
+    assert tm.telemetry.corrupt_replies == 3
+
+
+async def test_start_retries_corrupt_status(rig_quiet):
+    await rig_quiet.ready()
+    rig_quiet.sim.inject_corrupt_replies(1)
+    await rig_quiet.tm.start()
+    await wait_until(lambda: (rig_quiet.tm.telemetry.speed_meas_kmh or 0) > 0.3, what="Band läuft")
+    assert rig_quiet.tm.telemetry.corrupt_replies == 1
+
+
+async def test_poll_loop_survives_corrupt_replies(rig, caplog):
+    await rig.running()
+    tm, sim = rig.tm, rig.sim
+    with caplog.at_level("WARNING", logger="myrun_training.ble"):
+        sim.inject_corrupt_replies(3)
+        await wait_until(lambda: tm.telemetry.corrupt_replies >= 3, what="3 verworfene Antworten")
+    assert sum("falscher Prüfsumme" in r.message for r in caplog.records) == 1     # Rate-Limit
+    await wait_until(lambda: sim.corrupt_replies_left == 0 and tm.status_age_s < 1.0, what="wieder normal")
+    assert (tm.telemetry.incline_meas_pct or 0) < 10 and (tm.telemetry.speed_meas_kmh or 0) < 10
+    assert "status_stale" not in rig.kinds()

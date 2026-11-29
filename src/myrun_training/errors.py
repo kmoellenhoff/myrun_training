@@ -37,3 +37,7 @@ class CommandNotAllowed(MyRunError):
 
 class ConfigError(MyRunError):
     """Ungültige Konfiguration."""
+
+
+class CorruptReply(MyRunError):
+    """Antwort des Textkanals mit falscher Prüfsumme (Übertragungsfehler); sie wurde verworfen."""

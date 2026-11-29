@@ -37,8 +37,14 @@ SETUP_REPLIES = {
 }
 
 
-def _checksum(text: str) -> str:
-    return f"{sum(text.encode('latin-1')) % 1000:03d}"
+def _checksum(payload: str) -> str:
+    """Dreistellige Prüfsumme: Summe der Bytes der Nutzdaten (nach `!CMD:`) modulo 256."""
+    return f"{sum(payload.encode('latin-1')) % 256:03d}"
+
+
+def _frame(cmd: str, payload: str) -> str:
+    """`!CMD:<Nutzdaten><ddd>\\r\\n#` mit korrekter Prüfsumme."""
+    return f"!{cmd}:{payload}{_checksum(payload)}\r\n#"
 
 
 class SimulatedMyRunDevice:
@@ -60,6 +66,7 @@ class SimulatedMyRunDevice:
         self.require_init = require_init
         self.reject_next_stop = False
         self.text_silence = False
+        self.corrupt_replies_left = 0       # beschädigt die nächsten n Textantworten (siehe inject_corrupt_replies)
         self.console_reports: tuple[str, ...] = ("status", "data")    # Meldewege einer Konsoleneingabe
         self.firmware = "SIM_FW"
 
@@ -184,6 +191,18 @@ class SimulatedMyRunDevice:
         """Textbefehle werden nicht beantwortet (FTMS arbeitet normal weiter)."""
         self.text_silence = bool(on)
 
+    def inject_corrupt_replies(self, n: int) -> None:
+        """Entfernt in den nächsten n Textantworten ein Byte (den ersten Dezimalpunkt, sonst das erste
+        Nutzdatenzeichen); die Prüfsumme bleibt die der unbeschädigten Antwort."""
+        self.corrupt_replies_left = max(0, int(n))
+
+    @staticmethod
+    def _corrupt(reply: str) -> str:
+        i = reply.find(".")
+        if i < 0:
+            i = reply.find(":") + 1
+        return reply[:i] + reply[i + 1:]
+
     def inject_hardware_fault(self) -> None:
         """Zustand QSHardwareFault, Band läuft aus, neuer Fehlerspeichereintrag 904."""
         self.state = "QSHardwareFault"
@@ -300,7 +319,7 @@ class SimulatedMyRunDevice:
 
     # ------------------------------------------------------------------ Textkanal
     def status_text(self) -> str:
-        return (f"!STATUS:SpeedSet: {self.speed_set:04.1f}, Gradient: {self.incline_set:04.1f}\r\n"
+        body = (f"SpeedSet: {self.speed_set:04.1f}, Gradient: {self.incline_set:04.1f}\r\n"
                 f"MeasSpeed: {self.meas_speed:04.1f}, LastADCMeasGradient: {self.incline_meas:.1f}\r\n"
                 f"ElevON: {int(abs(self.incline_set - self.incline_meas) > 0.05)}, "
                 f"MotON:{int(self.meas_speed > 0.05)}\r\n"
@@ -310,32 +329,32 @@ class SimulatedMyRunDevice:
                 f"ElevGain: 0\r\n"
                 f"Status: {self.state}\r\n"
                 f"SensDOWN:0, SensUP:0\r\n"
-                f"SPM:000, Info:000018\r\n#")
+                f"SPM:000, Info:000")      # die letzten drei Ziffern sind die Prüfsumme
+        return _frame("STATUS", body)
 
     def _reply_for(self, cmd: str) -> str:
         if cmd in SETUP_REPLIES:
             return SETUP_REPLIES[cmd]
         if cmd == "@FWVER#":
-            return f"!FWVER:{self.firmware}\r\n#"
+            return _frame("FWVER", self.firmware)
         if cmd == "@RERRORLOG#":
-            body = "!RERRORLOG:\r\n" + "".join(
+            body = "\r\n" + "".join(
                 f"{i} {code} {date}\r\n" for i, (code, date) in enumerate(self.errorlog[:5]))
-            return body + _checksum(body) + "\r\n#"
+            return _frame("RERRORLOG", body)
         if cmd == "@STATUS#":
             return self.status_text()
         if cmd == "@RENC#":
             hz = int(self.meas_speed * 254.6)
-            body = f"!RENC:{hz} Hz -> {self.meas_speed:.6f} km/h"
-            return body + _checksum(body) + "\r\n#"
+            return _frame("RENC", f"{hz} Hz -> {self.meas_speed:.6f} km/h")
         if cmd == "@DUMPIO#":
             pwm = int(self.meas_speed * 1500)
-            body = ("!DUMPIO:OUT EM_ENGAGE = 0\r\nOUT EM_POWENA = 1\r\nOUT EM_WATCHD = 1\r\n"
+            body = ("OUT EM_ENGAGE = 0\r\nOUT EM_POWENA = 1\r\nOUT EM_WATCHD = 1\r\n"
                     "OUT LK_SL_WRK = 1\r\nOUT ELEVAT_UP = 0\r\nOUT ELEV_DOWN = 0\r\n"
                     "IN  EM_STATUS = 1\r\nIN  LK_PW_ENABLE = 1\r\n"
                     f"IN  ACC_WK_SENSOR = {int(self.runner_detection)}\r\n"
                     "IN  UNFOLD_NC = 1\r\nIN  LOWKITENA = 1\r\nIN  LOWKITENB = 1\r\nIN  DSENSOR_B = 1\r\n"
                     f"IN  LK_ENABLE = 1\r\nPWM PWM_MOTOR = {pwm}\r\n")
-            return body + _checksum(body) + "\r\n#"
+            return _frame("DUMPIO", body)
         name = cmd.strip("@#").split(" ")[0]
         return f"!{name}:ERROR"                 # unbekannt: ohne Terminator '#'
 
@@ -345,6 +364,9 @@ class SimulatedMyRunDevice:
             if self.text_silence:
                 return
             reply = self._reply_for(cmd)        # Zustand zum Zeitpunkt der Antwort
+            if self.corrupt_replies_left > 0 and not reply.endswith(":ERROR"):
+                self.corrupt_replies_left -= 1
+                reply = self._corrupt(reply)
             data = reply.encode("latin-1")
             for i in range(0, len(data), 20):
                 self._notify(P.TG_NOTIFY, data[i:i + 20])

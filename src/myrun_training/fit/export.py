@@ -176,7 +176,7 @@ def build_fit(summary: dict, samples: list[dict], *, serial_number: int | None =
         dist_of[id(p)] = last_dist
     total_dist = last_dist
     # ---- Höhe je aktivem Punkt (relativ, dann + Basis) und Anstieg/Abstieg je Punkt
-    rel_alt = relative_altitudes((dist_of[id(p)], p.grade) for p in active)
+    rel_alt = relative_altitudes([(dist_of[id(p)], p.grade) for p in active], [p.ts for p in active])
     alt_of = {id(p): base_altitude_m + a for p, a in zip(active, rel_alt)}
     delta_of = {id(p): (rel_alt[i] - rel_alt[i - 1]) if i else 0.0 for i, p in enumerate(active)}
 
