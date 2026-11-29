@@ -18,6 +18,7 @@ from fastapi import APIRouter, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 
 from .. import __version__
+from ..virtual_course import list_courses, load_course
 from ..engine import EngineError
 from ..engine.runner import ACTIVE, EngineState
 from ..fit.garmin import list_devices, packages_status, resolve_device
@@ -165,6 +166,24 @@ async def users_delete(request: Request, user_id: str):
         raise err(409, "Der Nutzer trainiert gerade und kann nicht gelöscht werden")
     st.users.delete(user_id)
     return {"deleted": user_id}
+
+
+# --------------------------------------------------------------------------- Virtuelle Kurse (fiktiv, offline)
+@router.get("/courses")
+async def courses_list():
+    return [c.info() for c in list_courses()]
+
+
+@router.get("/courses/{course_id}.gpx")
+async def courses_gpx(course_id: str):
+    c = load_course(course_id)
+    return Response(c.to_gpx(), media_type="application/gpx+xml",
+                    headers={"Content-Disposition": f'attachment; filename="{c.id}.gpx"'})
+
+
+@router.get("/courses/{course_id}")
+async def courses_get(course_id: str):
+    return load_course(course_id).detail()
 
 
 # --------------------------------------------------------------------------- Garmin (nur Status und Token, nie Passwörter)
@@ -552,6 +571,12 @@ async def calendar_load(request: Request, user_id: str, event_id: int, day: date
 @router.get("/history/{user_id}")
 async def history_list(request: Request, user_id: str):
     return S(request).history.list(user_id)
+
+
+@router.get("/history/{user_id}/{run_id}/track")
+async def history_track(request: Request, user_id: str, run_id: str):
+    """Gelaufene Strecke auf dem virtuellen Kurs; `null`, wenn der Lauf ohne Kurs aufgezeichnet wurde."""
+    return await asyncio.to_thread(S(request).history.track, user_id, run_id)
 
 
 @router.get("/history/{user_id}/{run_id}/samples.csv")

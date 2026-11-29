@@ -10,6 +10,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .virtual_course import DEFAULT_COURSE, MAX_OFFSET_M, course_ids
 from .errors import MyRunError
 
 REFERENCE_KEYS = ("mile", "5k", "10k", "half", "marathon")
@@ -69,6 +70,14 @@ class HrSensorSettings:
     name: str = ""
 
 
+@dataclass
+class VirtualCourseSettings:
+    """Virtueller Kurs für die FIT-Datei (GPS-Positionen auf einem fiktiven Rundkurs, sub_sport virtual_activity)."""
+    enabled: bool = False
+    course: str = DEFAULT_COURSE
+    start_offset_m: float = 0.0       # Startpunkt auf dem Kurs: Strecke ab Kursanfang
+
+
 def _num(value, what: str) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
         raise UserError(f"{what}: Zahl erwartet, gefunden {value!r}")
@@ -85,6 +94,7 @@ class UserProfile:
     hr_max: int | None = None
     garmin: GarminSettings = field(default_factory=GarminSettings)
     hr_sensor: HrSensorSettings = field(default_factory=HrSensorSettings)
+    virtual_course: VirtualCourseSettings = field(default_factory=VirtualCourseSettings)
 
     def validate(self) -> None:
         if not isinstance(self.id, str) or not SLUG_RE.match(self.id):
@@ -112,6 +122,13 @@ class UserProfile:
         if g.serial_number is not None and (isinstance(g.serial_number, bool) or not isinstance(g.serial_number, int)
                                             or not SERIAL_MIN <= g.serial_number <= SERIAL_MAX):
             raise UserError(f"garmin.serial_number: ganze Zahl zwischen {SERIAL_MIN} und {SERIAL_MAX} oder leer")
+        v = self.virtual_course
+        if not isinstance(v.enabled, bool):
+            raise UserError("virtual_course.enabled muss true/false sein")
+        if not isinstance(v.course, str) or v.course not in course_ids():
+            raise UserError(f"virtual_course.course: unbekannter Kurs {v.course!r} (vorhanden: {', '.join(course_ids())})")
+        if not 0 <= _num(v.start_offset_m, "virtual_course.start_offset_m") <= MAX_OFFSET_M:
+            raise UserError(f"virtual_course.start_offset_m muss zwischen 0 und {MAX_OFFSET_M:g} m liegen")
         if self.hr_max is not None:
             if isinstance(self.hr_max, bool) or not isinstance(self.hr_max, int) or not 100 <= self.hr_max <= 230:
                 raise UserError("Maximalpuls muss eine ganze Zahl zwischen 100 und 230 sein")
@@ -131,22 +148,26 @@ class UserProfile:
             "garmin": {"upload_enabled": self.garmin.upload_enabled, "device": self.garmin.device,
                        "serial_number": self.garmin.serial_number},
             "hr_sensor": {"address": self.hr_sensor.address, "name": self.hr_sensor.name},
+            "virtual_course": {"enabled": self.virtual_course.enabled, "course": self.virtual_course.course,
+                               "start_offset_m": self.virtual_course.start_offset_m},
         }
 
     @classmethod
     def from_dict(cls, d: dict) -> "UserProfile":
         if not isinstance(d, dict):
             raise UserError("Nutzerprofil muss ein Objekt sein")
-        g, h = d.get("garmin") or {}, d.get("hr_sensor") or {}
-        if not isinstance(g, dict) or not isinstance(h, dict):
-            raise UserError("garmin/hr_sensor müssen Objekte sein")
+        g, h, vc = d.get("garmin") or {}, d.get("hr_sensor") or {}, d.get("virtual_course") or {}
+        if not isinstance(g, dict) or not isinstance(h, dict) or not isinstance(vc, dict):
+            raise UserError("garmin/hr_sensor/virtual_course müssen Objekte sein")
         p = cls(id=d.get("id", ""), name=d.get("name", ""),
                 ref_paces_s_per_km=dict(d.get("ref_paces_s_per_km") or {}),
                 max_speed_kmh=d.get("max_speed_kmh"), max_incline_pct=d.get("max_incline_pct"),
                 hr_max=d.get("hr_max"),
                 garmin=GarminSettings(bool(g.get("upload_enabled", False)), str(g.get("device", "")),
                                       g.get("serial_number")),
-                hr_sensor=HrSensorSettings(str(h.get("address", "")), str(h.get("name", ""))))
+                hr_sensor=HrSensorSettings(str(h.get("address", "")), str(h.get("name", ""))),
+                virtual_course=VirtualCourseSettings(vc.get("enabled", False), vc.get("course", DEFAULT_COURSE),
+                                                     vc.get("start_offset_m", 0.0)))
         p.validate()
         return p
 

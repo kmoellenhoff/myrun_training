@@ -70,6 +70,8 @@ myrun-training run --speed 2.5 --incline 1 --duration 600
 myrun-training train --user anna --workout intervalle-5x3min     # Workout ausführen (Phase 2b)
 myrun-training history list --user anna                          # abgeschlossene/abgebrochene Trainings
 myrun-training history show --user anna 20261128_174255_kurz
+myrun-training courses list                                      # virtuelle Kurse (siehe VIRTUELLER_KURS.md)
+myrun-training courses export klaus_island [-o klaus_island.gpx] # Kurs als GPX 1.1 (Standardausgabe ohne -o)
 myrun-training hr scan                                           # HF-Gurte suchen (Phase 4, siehe HF.md)
 myrun-training hr monitor --address ADR [--seconds N]            # bpm je Sekunde ausgeben
 myrun-training stability --minutes 60 [--hr-address ADR]         # Stabilitätstest, KEIN START des Bandes

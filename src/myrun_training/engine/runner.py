@@ -1183,7 +1183,7 @@ class TrainingEngine:
             [(r.get("distance_m"), r["incline_meas_pct"] if r.get("incline_meas_pct") is not None
               else r.get("incline_set_pct")) for r in rows],
             [r.get("elapsed_s") or 0.0 for r in rows]))
-        return {
+        out = {
             "format": "myrun_training.run", "version": 1,
             "workout": self.workout.to_dict() if self.workout else None,
             "user_id": self.user.id if self.user else None,
@@ -1211,6 +1211,10 @@ class TrainingEngine:
             "hints": list(self.hints),
             "erg_off_periods": self._erg_periods_final(),
         }
+        vc = self.user.virtual_course if self.user is not None else None
+        if vc is not None and vc.enabled:
+            out["virtual_course"] = {"course": vc.course, "start_offset_m": vc.start_offset_m}
+        return out
 
     def _erg_periods_final(self) -> list[dict]:
         out = list(self._erg_off_periods)

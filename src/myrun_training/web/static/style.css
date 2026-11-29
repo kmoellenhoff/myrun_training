@@ -223,3 +223,9 @@ th { color: var(--muted); font-weight: 600; }
 .wakeinfo { font-size: .85rem; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--line); }
 .wakeinfo.on { color: var(--ok); border-color: var(--ok); }
 .wakeinfo.off { color: var(--warn); border-color: var(--warn); }
+
+/* Virtueller Kurs: Kartenskizze (SVG) */
+.course-map { display: block; width: 100%; max-width: 420px; height: auto; margin: 8px 0; }
+.coursebox .switch { display: flex; align-items: center; gap: 12px; min-height: 48px; margin: 10px 0 4px; }
+.coursebox .switch input { margin: 0; }
+.coursebox .switch span { font-weight: 600; }

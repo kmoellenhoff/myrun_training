@@ -19,8 +19,8 @@ Start: `myrun-training serve --host 0.0.0.0 --port 8080` (Simulator: `--sim`), d
 | **Kalender** (`#/kalender`) | Woche und Nutzer wählen, geplante Läufe aus Intervals.icu anzeigen, direkt prüfen, laden und starten; optional in die Bibliothek übernehmen |
 | **Bibliothek** | Liste, Import von ZWO, FIT-Workouts und MyRun-JSON mit Warnungen, ZWO-Export, Löschen, Schätzung für einen Nutzer |
 | **Editor** | Blöcke und Segmente anlegen, verschieben, löschen; Wiederholungsblöcke; Dauer (mm:ss) oder Distanz (m); Tempo als % der Pace, km/h oder „halten“ (mit Rampe); Steigung; Vorschau mit Fehlermeldung an der Stelle; Speichern |
-| **Historie** | Läufe je Nutzer (mit Garmin-Upload-Status), Details mit Diagramm (Tempo Ist/Soll, Steigung, HF), Runden, Alarme, **FIT-Download** (`activity.fit` und für Garmin umgeschrieben), Garmin-Upload-Status mit „Zu Garmin hochladen“/„Erneut hochladen“, CSV-Download, Löschen |
-| **Nutzer** | anlegen/bearbeiten, Referenz-Paces als „m:ss“, persönliche Grenzen, Maximalpuls; **HF-Gurt koppeln** (Suchen → Liste → Auswählen; Entfernen); **Garmin Connect** (Gerät, Seriennummer, Auto-Upload, Anmelden/Abmelden) |
+| **Historie** | Läufe je Nutzer (mit Garmin-Upload-Status), Details mit Diagramm (Tempo Ist/Soll, Steigung, HF), Runden, Alarme, **FIT-Download** (`activity.fit` und für Garmin umgeschrieben), Garmin-Upload-Status mit „Zu Garmin hochladen“/„Erneut hochladen“, CSV-Download, Löschen; bei aktivem virtuellem Kurs die gelaufene Strecke auf der Inselskizze |
+| **Nutzer** | anlegen/bearbeiten, Referenz-Paces als „m:ss“, persönliche Grenzen, Maximalpuls; **HF-Gurt koppeln** (Suchen → Liste → Auswählen; Entfernen); **Garmin Connect** (Gerät, Seriennummer, Auto-Upload, Anmelden/Abmelden); **Virtueller Kurs** (Option, Startpunkt, Inselskizze, GPX, siehe [VIRTUELLER_KURS.md](VIRTUELLER_KURS.md)) |
 | **Laufband** | Verbinden/Trennen, Status, Fehlerspeicher, letzte Ereignisse |
 
 Bedienung am Telefon: Menü-Knopf oben rechts. Bedienflächen sind mindestens 48 px hoch; Hoch- und

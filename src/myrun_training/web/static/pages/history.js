@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { ctx } from '../ctx.js';
 import { runChart, legend } from '../chart.js';
 import { h, clear, num, dur, km, dateTime, store, UPLOAD_TEXT } from '../util.js';
+import { courseSketch } from '../course-map.js';
 
 const OUTCOME = { finished: 'beendet', aborted: 'abgebrochen' };
 
@@ -80,6 +81,17 @@ export async function mount(view, { args }) {
       legendBox.append(legend([['#4cc2ff', 'Tempo Ist km/h'], ['#9ad7ff', 'Tempo Soll km/h', true], ['#ffb000', 'Steigung %'], ...(hasHr ? [['#ff6b81', 'Herzfrequenz (Schläge/min)']] : [])]));
       if (cols.x.length > 1) chart = runChart(chartBox, cols); else chartBox.append(h('p', { class: 'muted' }, 'Keine Messwerte vorhanden.'));
     } catch (e) { chartBox.append(h('p', { class: 'err' }, e.message)); }
+
+    // Virtueller Kurs: gelaufene Strecke auf der Inselskizze (nur, wenn der Lauf mit Kurs aufgezeichnet wurde)
+    if (s.virtual_course) {
+      const mapBox = h('div');
+      view.append(h('h2', null, 'Virtueller Kurs'), mapBox);
+      try {
+        const [course, track] = await Promise.all([api.course(s.virtual_course.course), api.runTrack(userId, runId)]);
+        mapBox.append(courseSketch(course, track, `${course.name}: gelaufene Strecke`),
+          h('p', { class: 'muted' }, `${course.name} (fiktiv), ${km(track && track.distance_m)} km gelaufen, Start bei ${Math.round(s.virtual_course.start_offset_m || 0)} m. Grün: Start, orange: Ziel.`));
+      } catch (e) { mapBox.append(h('p', { class: 'err' }, e.message)); }
+    }
 
     const laps = s.laps || [];
     const lapRow = (l) => h('tr', null, h('td', null, l.index), h('td', null, l.label || ''), h('td', { class: 'num' }, dur(l.duration_s)),

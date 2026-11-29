@@ -173,7 +173,7 @@ class HistoryStore:
                 samples = list(csv.DictReader(fh))
             data = build_fit(summary, samples, serial_number=serial_number or None,
                              software_version=software_version or str(summary.get("software_version") or ""),
-                             **self.fit_options)
+                             **self.fit_options, **self._course_options(summary))
             tmp = d / ".activity.fit.tmp"
             tmp.write_bytes(data)
             os.replace(tmp, d / FIT_NAME)
@@ -190,6 +190,49 @@ class HistoryStore:
         self.update_summary(user_id, run_id, {"fit": {"state": "ok", "message": "", "t": now_iso(),
                                                       "bytes": len(data)}})
         return d / FIT_NAME
+
+    @staticmethod
+    def _course_options(summary: dict) -> dict:
+        """Virtueller Kurs aus der Zusammenfassung des Laufs (vom Nutzerprofil beim Start übernommen)."""
+        vc = summary.get("virtual_course")
+        if not isinstance(vc, dict) or not vc.get("course"):
+            return {}
+        from .virtual_course import load_course
+        return {"course": load_course(str(vc["course"])), "course_offset_m": float(vc.get("start_offset_m") or 0.0)}
+
+    def track(self, user_id: str, run_id: str, max_points: int = 600) -> dict | None:
+        """Gelaufene Strecke auf dem virtuellen Kurs ({course, start_offset_m, points: [[lat, lon], ...]}) oder
+        None, wenn der Lauf ohne Kurs aufgezeichnet wurde. Aus samples.csv (Zustand running), ausgedünnt."""
+        summary = self.get(user_id, run_id)
+        opts = self._course_options(summary)
+        if not opts:
+            return None
+        course, offset = opts["course"], opts["course_offset_m"]
+        with open(self.samples_path(user_id, run_id), newline="", encoding="utf-8") as fh:
+            dists = []
+            for row in csv.DictReader(fh):
+                if row.get("state") != "running":
+                    continue
+                try:
+                    d = float(row.get("distance_m") or "")
+                except ValueError:
+                    continue
+                if d == d and (not dists or d > dists[-1]):
+                    dists.append(d)
+        if not dists:
+            return {"course": course.id, "start_offset_m": offset, "points": []}
+        d0 = dists[0]
+        total = dists[-1] - d0
+        step = max(total / max_points, 1.0)
+        keep, nxt = [], 0.0
+        for d in dists:
+            if d - d0 >= nxt:
+                keep.append(d - d0)
+                nxt = (d - d0) + step
+        if keep[-1] < total:
+            keep.append(total)
+        return {"course": course.id, "start_offset_m": offset, "distance_m": round(total, 1),
+                "points": [[round(a, 6), round(b, 6)] for a, b in (course.position_at(x + offset) for x in keep)]}
 
     def samples_path(self, user_id: str, run_id: str) -> Path:
         """Pfad zu samples.csv (prüft ID und Existenz)."""

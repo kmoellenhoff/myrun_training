@@ -66,6 +66,10 @@ export const api = {
   importCalendarWorkout: (user, event, day) =>
     request('POST', `/api/calendar/${q(user)}/${q(event)}/import?day=${q(day)}`, {}),
   exportUrl: (id, user) => `/api/workouts/${q(id)}/export.zwo` + (user ? `?user=${q(user)}` : ''),
+  courses: () => request('GET', '/api/courses'),
+  course: (id) => request('GET', `/api/courses/${q(id)}`),
+  courseGpxUrl: (id) => `/api/courses/${q(id)}.gpx`,
+  runTrack: (user, run) => request('GET', `/api/history/${q(user)}/${q(run)}/track`),
   history: (user) => request('GET', `/api/history/${q(user)}`),
   run: (user, run) => request('GET', `/api/history/${q(user)}/${q(run)}`),
   runDelete: (user, run) => request('DELETE', `/api/history/${q(user)}/${q(run)}`),

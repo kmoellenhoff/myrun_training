@@ -53,7 +53,7 @@ def test_store_roundtrip_multiple_users(tmp_path):
     assert not list((tmp_path / "users").glob("*.tmp"))
     data = json.loads((tmp_path / "users" / "anna.json").read_text(encoding="utf-8"))
     assert set(data) == {"id", "name", "ref_paces_s_per_km", "max_speed_kmh", "max_incline_pct", "hr_max",
-                         "garmin", "hr_sensor"}
+                         "garmin", "hr_sensor", "virtual_course"}
     st.delete("anna")
     assert [u.id for u in st.list()] == ["ben"]
     with pytest.raises(UserError):

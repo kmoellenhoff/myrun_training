@@ -35,6 +35,8 @@ Steigung nach Plan, zeichnet das Training auf und kann es als FIT-Datei an Garmi
 - **Training:** Pause und Fortsetzen, Schritt überspringen, Tempo und Steigung von Hand nachregeln (Versatz bis zum Trainingsende, auch
   Änderungen an der Laufband-Konsole), ERG-Modus an/aus, Höhenmeter in FIT und Historie, Bildschirm bleibt
   während des Trainings an (auch über http), Alarme mit Warnton, Training läuft auf dem Pi weiter, auch wenn der Browser schließt.
+- **Virtueller Kurs** (Option je Nutzer, Standard aus): Die FIT-Datei erhält GPS-Positionen auf der fiktiven Insel
+  „Klaus Island“ (10 km, Mittelmeer vor Sardinien) und gilt als „Virtual Run“. [Beschreibung](docs/VIRTUELLER_KURS.md)
 - **Herzfrequenz** über einen Bluetooth-Brustgurt (Anzeige, Zonen, Aufzeichnung).
 - **Historie** mit Diagramm, Runden, CSV- und **FIT-Download**.
 - **Garmin Connect:** optionaler Upload der Läufe (inoffizielle Schnittstelle, nur das Anmelde-Token wird
@@ -120,6 +122,7 @@ läuft er im Zeitraffer. Für die Tests `pip install -e '.[dev]'` und `python -m
 | [docs/WEB_API.md](docs/WEB_API.md) | REST- und WebSocket-Schnittstelle |
 | [docs/ENGINE.md](docs/ENGINE.md) | Ablauf eines Trainings, Zustände, Historie-Dateien |
 | [docs/ZWO.md](docs/ZWO.md) | ZWO-Import und -Export |
+| [docs/VIRTUELLER_KURS.md](docs/VIRTUELLER_KURS.md) | Virtueller Kurs „Klaus Island“: Lage, Prüfung, FIT mit GPS, GPX-Export |
 | [docs/HF.md](docs/HF.md) | Herzfrequenz-Gurt, Stabilitätstest |
 | [docs/GARMIN.md](docs/GARMIN.md) | FIT-Export, Garmin-Upload, Umgang mit Zugangsdaten |
 | [docs/PHASE0_BLE_ABBRUCHTEST.md](docs/PHASE0_BLE_ABBRUCHTEST.md) | Abbruchtest: Was tut das Band bei Verbindungsverlust? |

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: EUPL-1.2
-"""Kommandozeile: myrun-training scan | status | console | run | train | users | workouts | history | fit | garmin |
+"""Kommandozeile: myrun-training scan | status | console | run | train | users | workouts | history | fit | garmin | courses |
 hr | stability | serve (auch mit --sim ohne Laufband).
 
 Rückgabewerte:
@@ -30,6 +30,7 @@ from pathlib import Path
 
 from . import __version__
 from .ble import protocol as P
+from .virtual_course import list_courses, load_course
 from .ble.factory import build_hr_backend, build_treadmill
 from .ble.heartrate import HrEvent
 from .ble.treadmill import MyRunTreadmill, PrepareReport, Telemetry, TreadmillEvent
@@ -590,6 +591,8 @@ def cmd_users(args, cfg: Config) -> int:
             f"Maximalpuls: {u.hr_max if u.hr_max is not None else '-'}")
         out(f"Garmin-Upload: {'ein' if u.garmin.upload_enabled else 'aus'}"
             f"{' (Gerät ' + u.garmin.device + ')' if u.garmin.device else ''}")
+        vc = u.virtual_course
+        out(f"Virtueller Kurs: {'ein (' + vc.course + ', Start bei ' + format(vc.start_offset_m, 'g') + ' m)' if vc.enabled else 'aus'}")
         return RC_OK
     if args.action == "delete":
         store.get(args.id)
@@ -603,6 +606,23 @@ def cmd_users(args, cfg: Config) -> int:
                 return RC_DECLINED
         store.delete(args.id)
         out(f"Nutzer „{args.id}“ gelöscht.")
+        return RC_OK
+    return RC_ARGS
+
+
+def cmd_courses(args, cfg: Config) -> int:
+    if args.action == "list":
+        for c in list_courses():
+            out(f"{c.id}: {c.name}, {c.length_m / 1000:.2f} km, {len(c.points)} Punkte - {c.notice}")
+        return RC_OK
+    if args.action == "export":
+        course = load_course(args.id)
+        gpx = course.to_gpx()
+        if args.output:
+            Path(args.output).write_text(gpx, encoding="utf-8")
+            out(f"GPX geschrieben: {args.output}")
+        else:
+            sys.stdout.write(gpx)
         return RC_OK
     return RC_ARGS
 
@@ -1294,6 +1314,12 @@ def build_parser() -> argparse.ArgumentParser:
     ud = usub.add_parser("delete", help="Nutzer löschen")
     ud.add_argument("id")
     ud.add_argument("--yes", action="store_true", help="ohne Rückfrage löschen")
+    cs = sub.add_parser("courses", help="virtuelle Kurse (list, export als GPX)")
+    csub = cs.add_subparsers(dest="action", required=True)
+    csub.add_parser("list", help="Kurse auflisten")
+    ce = csub.add_parser("export", help="Kurs als GPX 1.1 ausgeben (z. B. für Strava „Route importieren“)")
+    ce.add_argument("id", help="Kurs-ID, z. B. klaus_island")
+    ce.add_argument("-o", "--output", help="Zieldatei (ohne Angabe: Standardausgabe)")
     wk = sub.add_parser("workouts", help="Workouts (list, show, import, export)")
     wsub = wk.add_subparsers(dest="action", required=True)
     wl = wsub.add_parser("list", help="Bibliothek auflisten")
@@ -1385,10 +1411,10 @@ def main(argv: list[str] | None = None) -> int:
         except MyRunError as e:
             out(f"Fehler: {e}")
             return RC_INTERNAL
-    if args.command in ("users", "workouts", "history", "fit", "garmin"):
+    if args.command in ("users", "workouts", "history", "fit", "garmin", "courses"):
         try:
             return {"users": cmd_users, "workouts": cmd_workouts, "history": cmd_history, "fit": cmd_fit,
-                    "garmin": cmd_garmin}[args.command](args, cfg)
+                    "garmin": cmd_garmin, "courses": cmd_courses}[args.command](args, cfg)
         except MyRunError as e:
             out(f"Fehler: {e}")
             return RC_ARGS

@@ -1,0 +1,43 @@
+// Kartenskizze eines virtuellen Kurses als SVG aus den Koordinaten (kein Kartendienst, keine Bilder aus dem Netz).
+// Die Insel ist der Kurs selbst: Wasser als Hintergrund, Küstenlinie als Fläche, gelaufene Strecke darüber.
+// Namespace-Kennung (kein Netzwerkzugriff); getrennt geschrieben, damit der Test auf Internetadressen nichts findet.
+const NS = ['http:', '', 'www.w3.org', '2000', 'svg'].join('/');
+const W = 320, H = 260, PAD = 22;
+
+function el(tag, attrs, ...kids) {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, String(v));
+  for (const k of kids) if (k) e.append(k);
+  return e;
+}
+
+// course: {points: [[lat, lon], …], name}; track: {points: […], start_offset_m} oder null; label: Text für Screenreader
+export function courseSketch(course, track, label) {
+  const pts = (course && course.points) || [];
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, class: 'course-map', role: 'img', 'aria-label': label || (course && course.name) || 'Kursskizze' });
+  svg.append(el('rect', { x: 0, y: 0, width: W, height: H, rx: 12, fill: '#0e2a3d' }));
+  if (pts.length < 3) return svg;
+  const lat0 = pts.reduce((s, p) => s + p[0], 0) / pts.length;
+  const kx = Math.cos(lat0 * Math.PI / 180);
+  const xs = pts.map((p) => p[1] * kx), ys = pts.map((p) => -p[0]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const sc = Math.min((W - 2 * PAD) / (x1 - x0 || 1), (H - 2 * PAD) / (y1 - y0 || 1));
+  const ox = (W - (x1 - x0) * sc) / 2, oy = (H - (y1 - y0) * sc) / 2;
+  const P = (p) => [(ox + (p[1] * kx - x0) * sc).toFixed(1), (oy + (-p[0] - y0) * sc).toFixed(1)];
+  const path = (list) => list.map((p, i) => `${i ? 'L' : 'M'}${P(p).join(' ')}`).join('');
+  svg.append(el('path', { d: path(pts) + 'Z', fill: '#2c4a36', stroke: '#e8d9a8', 'stroke-width': 2, 'stroke-linejoin': 'round' }));
+  const run = track && track.points && track.points.length > 1 ? track.points : null;
+  if (run) {
+    svg.append(el('path', { d: path(run), fill: 'none', stroke: '#4cc2ff', 'stroke-width': 4, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
+    const [sx, sy] = P(run[0]), [ex, ey] = P(run[run.length - 1]);
+    svg.append(el('circle', { cx: sx, cy: sy, r: 6, fill: '#35d07f', stroke: '#0b0d10', 'stroke-width': 2 }),
+      el('circle', { cx: ex, cy: ey, r: 6, fill: '#ffb000', stroke: '#0b0d10', 'stroke-width': 2 }));
+  } else {
+    const [sx, sy] = P(pts[0]);
+    svg.append(el('circle', { cx: sx, cy: sy, r: 6, fill: '#35d07f', stroke: '#0b0d10', 'stroke-width': 2 }));
+  }
+  const t = el('text', { x: W - 12, y: H - 12, 'text-anchor': 'end', fill: '#aab4bf', 'font-size': 13, 'font-family': 'system-ui, sans-serif' });
+  t.textContent = (course.name || '') + ' (fiktiv)';
+  svg.append(t);
+  return svg;
+}

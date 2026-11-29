@@ -47,6 +47,7 @@ Nutzer/Workout existiert), **413** zu groß, **503** Laufband nicht erreichbar. 
 |---|---|
 | `GET /api/info` | Version, `sim`, wirksame Grenzen (`phase0_locked`, `speed_limit_source`), Sicherheitshinweis |
 | `GET /api/users`, `POST /api/users` | Liste, anlegen (201; 409 wenn vorhanden) |
+| `GET /api/courses`, `GET /api/courses/{id}`, `GET /api/courses/{id}.gpx` | virtuelle Kurse: Kurzinfo, mit Punkten, GPX 1.1 (404 bei unbekannter Kennung). Profilschlüssel `virtual_course {enabled, course, start_offset_m}` in `/api/users` (PUT/POST, 400 bei ungültigen Werten) |
 | `GET /api/users/{id}/garmin` | Garmin-Status: `linked` („hinterlegt“), `needs_relogin`, `login_at`, `upload_enabled`, `device`, `device_name`, `serial_number`, `effective_serial`, `mfa_pending`, `packages` (nie Token, nie E-Mail) |
 | `PUT /api/users/{id}/garmin` `{upload_enabled?, device?, serial_number?}` | Einstellungen am Profil (400 bei unbekanntem Gerät/ungültiger Seriennummer; 409 während des Trainings des Nutzers) → Status |
 | `POST /api/users/{id}/garmin/login` `{email, password}` | Anmeldung → `{state: "ok"}` oder `{state: "needs_mfa", mfa_id}`; 400 abgelehnt, 429 Rate-Limit, 502 Garmin nicht erreichbar, 503 Pakete fehlen. Das Passwort wird nie gespeichert und nie zurückgegeben |
@@ -72,6 +73,7 @@ Nutzer/Workout existiert), **413** zu groß, **503** Laufband nicht erreichbar. 
 | `POST /api/calendar/{user}/{event}/load?day=YYYY-MM-DD&revision=…` | FIT-Einheit direkt laden und Laufband vorbereiten → `{snapshot, prepare}`. Bei 409 wegen einer geänderten Einheit oder Vorschau erneut prüfen |
 | `GET /api/history/{user}` | Läufe, neueste zuerst |
 | `GET /api/history/{user}/{run}` | `summary.json` |
+| `GET /api/history/{user}/{run}/track` | gelaufene Strecke auf dem virtuellen Kurs (`course`, `start_offset_m`, `distance_m`, `points [[lat, lon], …]`, ausgedünnt); `null` ohne Kurs |
 | `GET /api/history/{user}/{run}/samples.csv` | Rohdaten |
 | `GET /api/history/{user}/{run}/activity.fit` | FIT-Aktivität (404, wenn nicht erzeugt); `summary.json` zeigt `fit {state, message}` und `files {fit, garmin_fit}` |
 | `GET /api/history/{user}/{run}/activity_garmin.fit` | mit Fit File Faker umgeschriebene Datei (bei jedem Abruf frisch; 503 ohne Fit File Faker) |

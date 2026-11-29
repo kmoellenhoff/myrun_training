@@ -36,6 +36,11 @@ Training endet ─► Historie speichern (samples.csv, summary.json)
 - **`[fit] sub_sport`** (`"treadmill"` Standard | `"indoor_running"` | `"virtual_activity"`): Am 29.11.2026 mit einer
   echten Aktivität geprüft: Garmin Connect zeigt bei `treadmill` („Laufbandtraining“) die Höhenkurve und Minimum/
   Maximum (100–192 m) an. Der Standard bleibt daher `treadmill`; die anderen Werte nur bei Bedarf.
+- **Virtueller Kurs:** Ist er im Nutzerprofil aktiv ([VIRTUELLER_KURS.md](VIRTUELLER_KURS.md)), erhalten Records, Runden und
+  Session GPS-Positionen auf der fiktiven Insel „Klaus Island“ und `sub_sport` ist immer **`virtual_activity`**
+  (unabhängig von `[fit] sub_sport`): Garmin/Strava zeigen „Virtuelles Laufen“/„Virtual Run“, Outdoor-Bestleistungen
+  und Segmente werden nicht verfälscht. Die Höhe kommt weiter aus der Laufbandsteigung. Ob Garmin Connect bei
+  `virtual_activity` die Höhenkurve ebenso zeigt wie bei `treadmill`, ist am echten Konto noch nicht geprüft.
 - **Zeitbasis:** Startzeit aus `summary.json`; danach läuft die Zeit mit der Trainingszeit (`elapsed_s`), in
   Pausen mit der Wanduhr (im Simulator-Zeitraffer mal `time_scale`). Zeitstempel sind streng aufsteigend
   (FIT kennt nur Sekunden). In Pausen gibt es keine Records.

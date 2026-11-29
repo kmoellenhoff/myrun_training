@@ -3,6 +3,7 @@
 import { api } from '../api.js';
 import { ctx } from '../ctx.js';
 import { h, clear, parseNum, dateTime } from '../util.js';
+import { courseSketch } from '../course-map.js';
 
 const REFS = [['mile', '1 Meile'], ['5k', '5 km'], ['10k', '10 km (Pflicht)'], ['half', 'Halbmarathon'], ['marathon', 'Marathon']];
 
@@ -45,6 +46,8 @@ export async function mount(view) {
       h('p', { class: 'muted' }, 'Ein Brustgurt kann nach dem Speichern des Nutzers gekoppelt werden.'));
     const garminBox = id ? garminSection(u) : h('div', { class: 'card' }, h('h3', null, 'Garmin Connect'),
       h('p', { class: 'muted' }, 'Garmin kann nach dem Speichern des Nutzers eingerichtet werden.'));
+    const vc = u.virtual_course || { enabled: false, course: 'klaus_island', start_offset_m: 0 };
+    const courseBox = courseSection(vc);
     clear(form);
     form.append(h('div', { class: 'card' },
       L('Kennung (a–z, 0–9, _ -)', f.id), L('Name', f.name),
@@ -53,7 +56,7 @@ export async function mount(view) {
       h('h3', null, 'Persönliche Grenzen (nur strenger als global)'),
       h('div', { class: 'grid2' }, L('Höchsttempo km/h', f.maxv), L('Höchststeigung %', f.maxi)),
       L('Maximalpuls (optional, für die Zonen)', f.hrmax),
-      hrBox, garminBox,
+      hrBox, garminBox, courseBox.el,
       h('div', { class: 'row' }, h('button', { class: 'btn go', type: 'button', onclick: save }, 'Speichern'),
         h('button', { class: 'btn', type: 'button', onclick: () => clear(form) }, 'Abbrechen'))));
     f.name.scrollIntoView?.({ block: 'center' });
@@ -65,7 +68,8 @@ export async function mount(view) {
       try {
         const body = { ...u, id: id || f.id.value.trim(), name: f.name.value.trim(), ref_paces: paces,
           max_speed_kmh: numOrNull(f.maxv, 'Höchsttempo'), max_incline_pct: numOrNull(f.maxi, 'Höchststeigung'),
-          hr_max: f.hrmax.value.trim() ? Math.round(numOrNull(f.hrmax, 'Maximalpuls')) : null };
+          hr_max: f.hrmax.value.trim() ? Math.round(numOrNull(f.hrmax, 'Maximalpuls')) : null,
+          virtual_course: courseBox.value() };
         delete body.ref_paces_s_per_km; delete body.ref_speeds_kmh;
         if (id) await api.userSave(id, body); else await api.userCreate(body);
         ctx.notify('Nutzer gespeichert.', 'ok');
@@ -236,4 +240,35 @@ function garminSection(u) {
   paint();
   load();
   return box;
+}
+
+// Virtueller Kurs (Option je Nutzer, Standard aus): GPS-Positionen auf einem fiktiven Rundkurs in der FIT-Datei.
+function courseSection(vc) {
+  const f = {
+    on: h('input', { type: 'checkbox', id: 'vc-on', checked: !!vc.enabled }),
+    offset: h('input', { type: 'text', inputmode: 'decimal', value: String(vc.start_offset_m || 0).replace('.', ','), 'aria-label': 'Startpunkt auf dem Kurs in Metern' }),
+  };
+  const sketch = h('div');
+  const info = h('p', { class: 'muted' }, 'Kurs wird geladen …');
+  const course = { id: vc.course || 'klaus_island' };
+  (async () => {
+    try {
+      const c = await api.course(course.id);
+      info.textContent = `${c.name}: ${(c.length_m / 1000).toFixed(2).replace('.', ',')} km Rundkurs. ${c.notice}`;
+      sketch.replaceChildren(courseSketch(c, null));
+    } catch (e) { info.textContent = e.message; }
+  })();
+  const el = h('div', { class: 'card coursebox' }, h('h3', null, 'Virtueller Kurs „Klaus Island“'),
+    h('p', { class: 'muted' }, 'Wie bei Zwift: Die FIT-Datei erhält GPS-Positionen auf einer fiktiven Insel im Mittelmeer und gilt als „Virtuelles Laufen“ (Garmin/Strava), nicht als Outdoor-Lauf. Höhe und Anstieg kommen weiter aus der Steigung des Laufbands. Aus ist der Standard.'),
+    h('label', { class: 'switch', for: 'vc-on' }, f.on, h('span', null, 'Virtuellen Kurs für die FIT-Datei verwenden')),
+    h('label', null, 'Startpunkt auf dem Kurs (m ab Kursanfang, 0 = Start)'), f.offset, info, sketch,
+    h('a', { class: 'btn small', href: api.courseGpxUrl(course.id), download: `${course.id}.gpx` }, 'Kurs als GPX (z. B. für Strava „Route importieren“)'));
+  return {
+    el,
+    value() {
+      const v = parseNum(f.offset.value);
+      if (Number.isNaN(v)) throw new Error('Startpunkt: Zahl erwartet');
+      return { enabled: f.on.checked, course: course.id, start_offset_m: v == null ? 0 : v };
+    },
+  };
 }
