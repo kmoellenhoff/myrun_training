@@ -169,3 +169,9 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   (OPERATION_FAILED). Behoben: Init nur einmal je Verbindung; `80 00 04` auf Init wird toleriert (wie in
   myrun_diagnostics/qdomyos-zwift, die die Antwort nicht auswerten); Simulator bildet das nach. Anzeige „null“ auf der
   Laufband-Seite (und am Trainingsende) behoben. 440 Tests grün.
+- 29.11.2026: Rückmeldungen nach dem ersten Training umgesetzt ([Auftrag](auftraege/FEEDBACK_2911.md)): FIT mit Höhe
+  (`altitude`, `total_ascent/descent`, Basis `[fit] base_altitude_m`, wählbarer `sub_sport`); Handversatz gilt bis
+  Trainingsende (+ „Versatz zurücksetzen“); Sollwertänderungen an der Konsole werden zum Versatz (eigene Befehle und
+  Quittungen ausgeschlossen); ERG-Modus an/aus (aus = nur aufzeichnen, Plan läuft weiter); Bildschirm bleibt an über
+  NoSleep.js 0.12.0 (auch über http). 468 Tests grün. Am Gerät/bei Garmin offen: Konsoleneingaben im Zustand
+  `QSRunningRC`, Höhenkurve bei `sub_sport = treadmill`, NoSleep auf echtem iOS/Android.

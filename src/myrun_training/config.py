@@ -68,6 +68,17 @@ class WebConfig:
 
 
 @dataclass
+class FitConfig:
+    # Das Laufband meldet keine Höhe: sie wird aus Steigung x Strecke aufsummiert, beginnend bei diesem Wert (m).
+    base_altitude_m: float = 100.0
+    # Garmin-Sportart: "treadmill" (Standard) | "indoor_running" | "virtual_activity" (zum Vergleichen der Anzeige).
+    sub_sport: str = "treadmill"
+
+
+FIT_SUB_SPORTS = ("treadmill", "indoor_running", "virtual_activity")
+
+
+@dataclass
 class SimulatorConfig:
     time_scale: float = 1.0
 
@@ -79,6 +90,7 @@ class Config:
     paths: PathsConfig = field(default_factory=PathsConfig)
     web: WebConfig = field(default_factory=WebConfig)
     simulator: SimulatorConfig = field(default_factory=SimulatorConfig)
+    fit: FitConfig = field(default_factory=FitConfig)
     source: Path | None = None      # geladene Datei (None = Standardwerte)
 
     @property
@@ -98,6 +110,7 @@ _SECTIONS = {
     "paths": PathsConfig,
     "web": WebConfig,
     "simulator": SimulatorConfig,
+    "fit": FitConfig,
 }
 
 _NUMBER_TYPES = {"float": float, "int": int}
@@ -200,6 +213,9 @@ def validate(cfg: Config) -> None:
         need(normalize_origin(o) is not None,
              f"[web] allowed_origins: ungültiger Eintrag {o!r} (erwartet z. B. \"https://host.example\": "
              "nur http/https, kein Pfad, keine Platzhalter)")
+    need(0 <= cfg.fit.base_altitude_m <= 5000, "[fit] base_altitude_m muss zwischen 0 und 5000 m liegen")
+    need(cfg.fit.sub_sport in FIT_SUB_SPORTS,
+         f"[fit] sub_sport muss \"treadmill\", \"indoor_running\" oder \"virtual_activity\" sein (gefunden {cfg.fit.sub_sport!r})")
     need(0 < s.time_scale <= 1000, "[simulator] time_scale muss > 0 und höchstens 1000 sein")
 
 

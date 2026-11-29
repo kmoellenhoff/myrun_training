@@ -3,6 +3,7 @@ import { api } from './api.js';
 import { ctx } from './ctx.js';
 import { connectLive } from './ws.js';
 import { sound } from './sound.js';
+import { wake } from './wake.js';
 import { mountObserve } from './observe.js';
 import { h, clear, num, ACTIVE_STATES } from './util.js';
 
@@ -165,25 +166,13 @@ async function route() {
   }
 }
 
-// ------------------------------------------------------------------ Bildschirm anlassen (Wake Lock)
-let wake = null;
-async function wakeSync() {
-  const need = wasActive() && !document.hidden;
-  try {
-    if (need && !wake && 'wakeLock' in navigator) {
-      wake = await navigator.wakeLock.request('screen');
-      wake.addEventListener('release', () => { wake = null; });
-    } else if (!need && wake) { await wake.release(); wake = null; }
-  } catch (e) { wake = null; /* z. B. unsicherer Kontext (http): einfach weglassen */ }
-}
-
 // ------------------------------------------------------------------ Start
 function start() {
   buildHeader();
   buildStop();
   mountObserve($('observe'));
-  ctx.on(() => { renderLimits(); renderBanners(); wakeSync(); });
-  document.addEventListener('visibilitychange', wakeSync);
+  ctx.on(() => { renderLimits(); renderBanners(); wake.sync(); });
+  document.addEventListener('visibilitychange', () => wake.onVisible());
   window.addEventListener('hashchange', route);
   api.info().then((i) => { ctx.info = i; ctx.emit(); }).catch(() => {});
   connectLive({

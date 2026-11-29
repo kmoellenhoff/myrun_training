@@ -232,8 +232,8 @@ async def test_skip_moves_on_and_last_step_ends(er):
     assert sm["outcome"] == "finished" and er.sim.ftms_writes[-1] == STOP
 
 
-async def test_adjust_speed_and_incline_reset_on_step_change_and_limits(er):
-    await er.go(workout(seg("a", dur=60, v0=5, i0=1.0), seg("b", dur=60, v0=6, i0=0.0)))
+async def test_adjust_speed_and_incline_persist_over_step_change_and_limits(er):
+    await er.go(workout(seg("a", dur=60, v0=5, i0=1.0), seg("b", dur=60, v0=6, i0=0.0), seg("c", dur=60, mode="hold")))
     await er.until_step(1)
     await wait_until(lambda: abs(er.sim.speed_set - 5.0) < 1e-9, what="Tempo 5")
     await wait_until(lambda: er.sim.incline_set == 1.0, what="Steigung 1")
@@ -242,15 +242,28 @@ async def test_adjust_speed_and_incline_reset_on_step_change_and_limits(er):
     assert off == pytest.approx(0.2) and er.sim.speed_set == pytest.approx(5.2)
     assert await er.engine.adjust_incline(0.5) == pytest.approx(0.5) and er.sim.incline_set == 1.5
     assert er.engine.snapshot()["manual_offsets"] == {"speed_kmh": 0.2, "incline_pct": 0.5}
-    await er.engine.skip()
+    await er.engine.skip()                       # Versatz bleibt über den Schrittwechsel (auch bei skip)
+    assert er.engine.snapshot()["manual_offsets"] == {"speed_kmh": 0.2, "incline_pct": 0.5}
+    await wait_until(lambda: abs(er.sim.speed_set - 6.2) < 1e-9 and er.sim.incline_set == 0.5, what="Plan + Versatz Schritt 2")
+    await er.engine.skip()                       # hold: Plantempo 6 + Versatz, nicht doppelt
+    await er.until_step(3)
+    assert er.engine.snapshot()["current_step"]["target_speed"]["kmh"] == pytest.approx(6.2)
+    assert abs(er.sim.speed_set - 6.2) < 1e-9
+    # Zurücksetzen (getrennt und gemeinsam) sendet den Plan-Sollwert
+    await er.engine.reset_offsets("speed")
+    assert er.engine.snapshot()["manual_offsets"] == {"speed_kmh": 0.0, "incline_pct": 0.5}
+    await wait_until(lambda: abs(er.sim.speed_set - 6.0) < 1e-9, what="Plantempo nach Reset")
+    await er.engine.reset_offsets("all")
     assert er.engine.snapshot()["manual_offsets"] == {"speed_kmh": 0.0, "incline_pct": 0.0}
-    await wait_until(lambda: abs(er.sim.speed_set - 6.0) < 1e-9 and er.sim.incline_set == 0.0, what="Sollwerte Schritt 2")
+    await wait_until(lambda: er.sim.incline_set == 0.0, what="Plansteigung nach Reset")
     # Begrenzung: Steigung bleibt <= 12 % (globale Grenze), Tempo <= 20 km/h
     await er.engine.adjust_incline(40)
     assert er.sim.incline_set == 12.0
     await er.engine.adjust_speed(100)
     assert er.sim.speed_set == 20.0
     assert all(v <= 20.0 for v in er.speeds())
+    sources = [e["message"] for e in er.engine.recorder.events if e["kind"] == "offset"]
+    assert sources and all("Quelle: App" in m for m in sources)
     er.assert_whitelist()
 
 

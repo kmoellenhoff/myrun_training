@@ -36,8 +36,10 @@ class HistoryError(MyRunError):
 
 
 class HistoryStore:
-    def __init__(self, data_dir: str | Path):
+    def __init__(self, data_dir: str | Path, fit_options: dict | None = None):
+        """fit_options: Schlüssel für build_fit aus der Konfiguration (`base_altitude_m`, `sub_sport`)."""
         self.dir = Path(data_dir) / "history"
+        self.fit_options = dict(fit_options or {})
         self._summary_lock = threading.Lock()
 
     # ------------------------------------------------------------------ Hilfen
@@ -102,7 +104,7 @@ class HistoryStore:
             rows.append({"run_id": d.name, "start": s.get("start"), "workout_id": s.get("workout", {}).get("id"),
                          "workout_name": s.get("workout", {}).get("name"), "outcome": s.get("outcome"),
                          "reason": s.get("reason"), "elapsed_s": t.get("elapsed_s"),
-                         "distance_m": t.get("distance_m"),
+                         "distance_m": t.get("distance_m"), "ascent_m": t.get("ascent_m"),
                          "fit": (s.get("fit") or {}).get("state"),
                          "upload": (s.get("upload") or {}).get("state")})
         return rows
@@ -170,7 +172,8 @@ class HistoryStore:
             with open(d / "samples.csv", newline="", encoding="utf-8") as fh:
                 samples = list(csv.DictReader(fh))
             data = build_fit(summary, samples, serial_number=serial_number or None,
-                             software_version=software_version or str(summary.get("software_version") or ""))
+                             software_version=software_version or str(summary.get("software_version") or ""),
+                             **self.fit_options)
             tmp = d / ".activity.fit.tmp"
             tmp.write_bytes(data)
             os.replace(tmp, d / FIT_NAME)

@@ -12,10 +12,12 @@ import zlib
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
+from ..elevation import relative_altitudes
 from ..errors import MyRunError
 
 SERIAL_MIN, SERIAL_MAX = 1_000_000_000, 4_294_967_295
 RECORD_STATES = ("running",)            # Zustände, in denen die Trainingszeit läuft (Timer an)
+SUB_SPORTS = ("treadmill", "indoor_running", "virtual_activity")
 MIN_STEP_S = 1.0                        # FIT-Zeitstempel haben Sekundenauflösung: streng aufsteigend
 
 
@@ -104,8 +106,15 @@ def _software_version(text: str) -> float | None:
 
 
 def build_fit(summary: dict, samples: list[dict], *, serial_number: int | None = None,
-              software_version: str = "") -> bytes:
-    """Baut die FIT-Datei (Bytes). Wirft FitExportError, wenn keine verwertbaren Daten vorliegen."""
+              software_version: str = "", base_altitude_m: float = 100.0,
+              sub_sport: str = "treadmill") -> bytes:
+    """Baut die FIT-Datei (Bytes). Wirft FitExportError, wenn keine verwertbaren Daten vorliegen.
+
+    Höhe: aus Steigung × Strecke aufsummiert (elevation.py), Startwert `base_altitude_m`; Records tragen
+    `altitude`/`enhanced_altitude`, Runden und Session `total_ascent`/`total_descent` (ganze Meter) und
+    Höhen-Mittel/-Minimum/-Maximum. `sub_sport`: treadmill (Standard) | indoor_running | virtual_activity."""
+    if sub_sport not in SUB_SPORTS:
+        raise FitExportError(f"sub_sport muss einer von {', '.join(SUB_SPORTS)} sein (gefunden {sub_sport!r})")
     try:
         from fit_tool.fit_file_builder import FitFileBuilder
         from fit_tool.profile.messages.activity_message import ActivityMessage
@@ -121,6 +130,8 @@ def build_fit(summary: dict, samples: list[dict], *, serial_number: int | None =
     except ImportError as e:
         raise FitExportError("Paket „fit-tool“ fehlt (pip install fit-tool)") from e
 
+    sub_sport_enum = {"treadmill": SubSport.TREADMILL, "indoor_running": SubSport.INDOOR_RUNNING,
+                      "virtual_activity": SubSport.VIRTUAL_ACTIVITY}[sub_sport]
     time_scale = float(summary.get("time_scale") or 1.0)
     pts = _timeline(samples, time_scale)
     active = [p for p in pts if p.active]
@@ -164,6 +175,22 @@ def build_fit(summary: dict, samples: list[dict], *, serial_number: int | None =
             last_dist = max(last_dist, p.distance_m - dist0)
         dist_of[id(p)] = last_dist
     total_dist = last_dist
+    # ---- Höhe je aktivem Punkt (relativ, dann + Basis) und Anstieg/Abstieg je Punkt
+    rel_alt = relative_altitudes((dist_of[id(p)], p.grade) for p in active)
+    alt_of = {id(p): base_altitude_m + a for p, a in zip(active, rel_alt)}
+    delta_of = {id(p): (rel_alt[i] - rel_alt[i - 1]) if i else 0.0 for i, p in enumerate(active)}
+
+    def climb(points: list[_Point]) -> tuple[int, int]:
+        up = sum(d for d in (delta_of[id(p)] for p in points) if d > 0)
+        down = -sum(d for d in (delta_of[id(p)] for p in points) if d < 0)
+        return int(round(up)), int(round(down))
+
+    def set_altitudes(msg, points: list[_Point]) -> None:
+        alts = [alt_of[id(p)] for p in points]
+        if alts:
+            msg.avg_altitude = msg.enhanced_avg_altitude = round(sum(alts) / len(alts), 1)
+            msg.min_altitude = msg.enhanced_min_altitude = round(min(alts), 1)
+            msg.max_altitude = msg.enhanced_max_altitude = round(max(alts), 1)
     total_dist_summary = (summary.get("totals") or {}).get("distance_m")
     if isinstance(total_dist_summary, (int, float)) and total_dist_summary >= 0 and total_dist <= 0:
         total_dist = float(total_dist_summary)
@@ -211,6 +238,7 @@ def build_fit(summary: dict, samples: list[dict], *, serial_number: int | None =
             hr_values.append(p.hr)
         if p.grade is not None:
             r.grade = round(max(-100.0, min(100.0, p.grade)), 2)
+        r.altitude = r.enhanced_altitude = round(alt_of[id(p)], 1)
         add(p.ts, 1, r)
 
     # ---- Runden: Trainingszeit (elapsed_s) auf Zeitstempel abbilden. Das Rundenende ist das erste aktive
@@ -250,7 +278,7 @@ def build_fit(summary: dict, samples: list[dict], *, serial_number: int | None =
         lm.timestamp = ms(l_end)
         lm.start_time = ms(l_start)
         lm.event, lm.event_type = Event.LAP, EventType.STOP
-        lm.sport, lm.sub_sport = Sport.RUNNING, SubSport.TREADMILL
+        lm.sport, lm.sub_sport = Sport.RUNNING, sub_sport_enum
         lm.total_elapsed_time = round(l_end - l_start, 3)
         dur = _float(lp, "duration_s")
         lm.total_timer_time = round(dur if dur is not None else l_end - l_start, 3)
@@ -268,6 +296,11 @@ def build_fit(summary: dict, samples: list[dict], *, serial_number: int | None =
         in_lap = [p.speed_ms for p in active if l_start - 1e-9 <= p.ts <= l_end + 1e-9 and p.speed_ms is not None]
         if in_lap:
             lm.max_speed = lm.enhanced_max_speed = round(max(in_lap), 3)
+        lap_pts = active if lp.get("_whole") else [p for p in active if s_el - 1e-6 < p.elapsed_s <= e_el + 1e-6]
+        if n == 0 and not lp.get("_whole"):
+            lap_pts = [p for p in active if p.elapsed_s <= e_el + 1e-6]
+        lm.total_ascent, lm.total_descent = climb(lap_pts)
+        set_altitudes(lm, lap_pts)
         step = steps.get(lp.get("index"))
         result = str(lp.get("result") or "")
         if n == len(laps_in) - 1:
@@ -289,7 +322,7 @@ def build_fit(summary: dict, samples: list[dict], *, serial_number: int | None =
     sess.timestamp = ms(last_ts)
     sess.start_time = ms(first_ts)
     sess.event, sess.event_type = Event.SESSION, EventType.STOP
-    sess.sport, sess.sub_sport = Sport.RUNNING, SubSport.TREADMILL
+    sess.sport, sess.sub_sport = Sport.RUNNING, sub_sport_enum
     sess.trigger = SessionTrigger.ACTIVITY_END
     sess.first_lap_index = 0
     sess.num_laps = len(laps_out)
@@ -298,6 +331,8 @@ def build_fit(summary: dict, samples: list[dict], *, serial_number: int | None =
     sess.total_distance = round(total_dist, 2)
     if timer_s > 0:
         sess.avg_speed = sess.enhanced_avg_speed = round(total_dist / timer_s, 3)
+    sess.total_ascent, sess.total_descent = climb(active)
+    set_altitudes(sess, active)
     if max_speed > 0:
         sess.max_speed = sess.enhanced_max_speed = round(max_speed, 3)
     if hr_values:

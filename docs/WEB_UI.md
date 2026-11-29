@@ -14,7 +14,7 @@ Start: `myrun-training serve --host 0.0.0.0 --port 8080` (Simulator: `--sim`), d
 
 | Seite | Inhalt |
 |---|---|
-| **Live** (`#/live`) | „Heute geplant“ vor dem Laden oder nach dem Ende eines Trainings; während des Trainings Tempo (km/h), Pace, Steigung, Restzeit im Intervall, Distanz, Herzfrequenz, Profil mit Positionsmarke, Pause/Fortsetzen, Überspringen, Tempo ±0,2, Steigung ±0,5, Hinweise der Engine |
+| **Live** (`#/live`) | „Heute geplant“ vor dem Laden oder nach dem Ende eines Trainings; während des Trainings Tempo (km/h), Pace, Steigung, Restzeit im Intervall, Distanz, Herzfrequenz, Profil mit Positionsmarke, Pause/Fortsetzen, Überspringen, Tempo ±0,2, Steigung ±0,5 (Versatz bis Trainingsende, zurücksetzbar), ERG-Schalter, Hinweise der Engine |
 | **Training** (`#/training`) | Nutzer und geplanten Lauf unter „Heute geplant“ oder Workout aus der Bibliothek wählen; Vorschau, „Laden und Laufband vorbereiten“, Sicherheitsbestätigung, START |
 | **Kalender** (`#/kalender`) | Woche und Nutzer wählen, geplante Läufe aus Intervals.icu anzeigen, direkt prüfen, laden und starten; optional in die Bibliothek übernehmen |
 | **Bibliothek** | Liste, Import von ZWO, FIT-Workouts und MyRun-JSON mit Warnungen, ZWO-Export, Löschen, Schätzung für einen Nutzer |
@@ -105,8 +105,23 @@ den jeweiligen Termin direkt im Wochenkalender. [Kalender einrichten](BEDIENUNG.
 - **XSS**: Texte aus Dateien und Eingaben (Namen, Workout-Titel, Labels) werden nur als Textknoten eingefügt,
   nirgends als HTML (ein Test prüft, dass kein `innerHTML` vorkommt). Zusätzlich beschränkt eine
   Content-Security-Policy in `index.html` alles auf die eigene Herkunft.
-- **Bildschirm an**: Wake Lock API während eines Trainings, soweit der Browser sie anbietet (auf reinem http
-  meist nicht – dann entfällt sie ohne Fehler; Bildschirmsperre am Gerät ausschalten).
+- **Bildschirm bleibt an** (`wake.js`, NoSleep.js 0.12.0, MIT, lokal unter `static/vendor/nosleep/`): Die
+  Oberfläche wird meist über `http://<IP>:8080` geöffnet – kein sicherer Kontext, dort fehlt
+  `navigator.wakeLock`. NoSleep nutzt die Wake Lock API, wo sie vorhanden ist (https, localhost), sonst ein
+  stummes, verstecktes Endlos-Video (Daten-URI; dafür erlaubt die CSP `media-src 'self' data:`). Aktiviert wird nur
+  aus einer Benutzergeste: START, „Fortsetzen“, „Steuerung übernehmen“, ERG an und die erste Berührung bei
+  aktivem Training (z. B. nach dem Neuladen). Abgeschaltet wird bei Trainingsende bzw. ohne aktives Training; beim
+  Zurückkehren in den Tab wird erneut angefordert (iOS gibt die Sperre sonst frei). Die Live-Seite zeigt
+  „Bildschirm bleibt an“ bzw. „Bildschirm kann ausgehen – einmal tippen“. Grenzen: Der Energiespar-/Akkusparmodus
+  des Telefons kann es trotzdem verhindern; Alternative: Bildschirm-Timeout am Telefon verlängern. Auf iOS < 10
+  nutzt NoSleep einen Seiten-Neuladetrick, der hier nicht unterstützt wird. Die Bibliothek ist unverändert
+  eingebunden (nur ansehen, nicht nachladen).
+- **Live-Bedienung**: Tempo ±0,2 und Steigung ±0,5 sind ein **Versatz bis zum Trainingsende** (Anzeige „Versatz
+  Tempo +0,4 km/h · Steigung +1,0 % (bis Trainingsende)“, Knopf „Versatz zurücksetzen“). Der Schalter
+  **ERG-Modus: an/aus** schaltet das Senden von Tempo/Steigung ab (Abzeichen „ERG aus“); beim Einschalten erscheint
+  zuerst „Tempo wird auf X km/h gesetzt …“ mit Bestätigung. Änderungen an der Konsole erscheinen als Hinweis
+  „Konsole: Tempo … → Versatz … bis Trainingsende“. Die Historie zeigt Höhenmeter (↑/↓) sowie Versatz- und
+  ERG-Wechsel mit Zeit und Quelle.
 
 ## Screenshots (Simulator, Testnutzer)
 

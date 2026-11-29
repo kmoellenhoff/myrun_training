@@ -4,6 +4,9 @@ import { ctx } from '../ctx.js';
 import { calendarRunUrl, dateKey, plannedRun, todayRuns } from '../calendar-runs.js';
 import { profileChart, legend } from '../chart.js';
 import { h, clear, num, dur, km, pace, store, ACTIVE_STATES, UPLOAD_TEXT } from '../util.js';
+import { wake } from '../wake.js';
+
+const sg = (v, d = 1) => (v > 0 ? '+' : '') + num(v, d);   // Zahl mit Vorzeichen (+0,4)
 
 const OUTCOME = { finished: 'Training beendet', aborted: 'Training abgebrochen' };
 const ZONE_TEXT = { 1: 'Zone 1 · unter 60 %', 2: 'Zone 2 · 60–70 %', 3: 'Zone 3 · 70–80 %', 4: 'Zone 4 · 80–90 %', 5: 'Zone 5 · ab 90 %' };
@@ -60,7 +63,18 @@ export function mount(view) {
   R.im = mk('Steigung −0,5', () => api.adjust({ incline_delta_pct: -0.5 }));
   R.ip = mk('Steigung +0,5', () => api.adjust({ incline_delta_pct: 0.5 }));
   R.pause.classList.add('full');
-  R.controls = h('div', { class: 'controls' }, R.pause, R.vm, R.vp, R.im, R.ip, R.skip);
+  R.reset = mk('Versatz zurücksetzen', () => api.resetOffsets('all'));
+  R.erg = h('button', { class: 'btn ergtoggle', type: 'button', 'aria-pressed': 'true', onclick: () => ergClick() }, 'ERG-Modus: an');
+  R.ergconfirm = h('div', { class: 'card ergconfirm hidden', role: 'alertdialog', 'aria-label': 'ERG einschalten' });
+  R.offsetline = h('p', { class: 'offsetline hidden', role: 'status' });
+  R.controls = h('div', { class: 'controls' }, R.pause, R.vm, R.vp, R.im, R.ip, R.skip, R.reset, R.erg);
+  let askErg = false;
+  function ergClick() {
+    const s = ctx.snap;
+    if (!s || busy) return;
+    if (s.erg_enabled === false) { askErg = true; paint(); return; }
+    run(() => api.erg(false));
+  }
 
   async function run(fn) {
     if (busy) return;
@@ -78,7 +92,7 @@ export function mount(view) {
       h('div', null, values),
       h('div', null,
         h('div', { class: 'stepbox' }, R.stepcur, h('div', { class: 'progressbar' }, R.bar), R.stepnext),
-        R.controls, R.end,
+        R.controls, R.ergconfirm, R.offsetline, R.end,
         h('h3', null, 'Verlauf des Workouts'), R.chartBox, legend([['#4cc2ff', 'Tempo km/h'], ['#ffb000', 'Steigung %', true], ['#ffffff', 'aktuelle Position']]),
         R.hints)));
 
@@ -120,6 +134,10 @@ export function mount(view) {
       R.status.append(h('span', { class: 'wname' }, s.workout.name), h('span', { class: 'muted' }, s.user ? s.user.name : ''));
     }
     R.status.append(h('span', { class: `badge ${st}` }, s ? s.state_text : 'keine Daten'));
+    if (s && s.erg_enabled === false && active) R.status.append(h('span', { class: 'badge ergoff' }, 'ERG aus'));
+    if (active) R.status.append(wake.enabled
+      ? h('span', { class: 'wakeinfo on' }, 'Bildschirm bleibt an')
+      : h('span', { class: 'wakeinfo off' }, wake.available ? 'Bildschirm kann ausgehen – einmal tippen' : 'Bildschirm kann ausgehen'));
     if (s && s.step_count && active) R.status.append(h('span', { class: 'muted num' }, `Schritt ${s.step_index}/${s.step_count}`));
 
     // Werte
@@ -130,7 +148,8 @@ export function mount(view) {
     const lim = ctx.limits();
     const tgt = cur && cur.target_speed ? { kmh: cur.target_speed.kmh == null || !lim ? cur.target_speed.kmh : Math.min(cur.target_speed.kmh, lim.max_speed_kmh) } : null;
     if (tgt) tgt.pace = tgt.kmh > 0 ? pace(tgt.kmh) : null;
-    R.speeds.textContent = tgt && tgt.kmh != null ? `Soll ${num(tgt.kmh)} km/h` + (s.manual_offsets && s.manual_offsets.speed_kmh ? ` (Handversatz ${s.manual_offsets.speed_kmh > 0 ? '+' : ''}${num(s.manual_offsets.speed_kmh)})` : '') : (active ? 'Soll: halten' : '');
+    const mo = (s && s.manual_offsets) || {};
+    R.speeds.textContent = tgt && tgt.kmh != null ? `Soll ${num(tgt.kmh)} km/h` + (mo.speed_kmh ? ` (Versatz ${sg(mo.speed_kmh)})` : '') + (s.erg_enabled === false ? ' laut Plan' : '') : (active ? 'Soll: halten' : '');
     R.pace.textContent = pace(shown);
     R.paces.textContent = tgt && tgt.pace ? `Soll ${tgt.pace}` : '';
     const incl = tel.incline_meas_pct != null ? tel.incline_meas_pct : tel.incline_set_pct;
@@ -180,13 +199,36 @@ export function mount(view) {
         s.user && s.run_id ? h('a', { class: 'btn primary', href: `#/historie/${encodeURIComponent(s.user.id)}/${encodeURIComponent(s.run_id)}` }, 'Lauf in der Historie ansehen') : null].filter(Boolean));
     }
 
+    // Versatz und ERG
+    const offs = mo.speed_kmh || mo.incline_pct;
+    R.offsetline.classList.toggle('hidden', !(active && offs));
+    R.offsetline.textContent = offs ? `Versatz Tempo ${sg(mo.speed_kmh || 0)} km/h · Steigung ${sg(mo.incline_pct || 0)} % (bis Trainingsende)` : '';
+    const ergOn = !s || s.erg_enabled !== false;
+    R.erg.textContent = ergOn ? 'ERG-Modus: an' : 'ERG-Modus: aus';
+    R.erg.setAttribute('aria-pressed', String(ergOn));
+    R.erg.classList.toggle('off', !ergOn);
+    if (ergOn || !active) askErg = false;
+    R.ergconfirm.classList.toggle('hidden', !askErg);
+    clear(R.ergconfirm);
+    if (askErg) {
+      const rp = s.erg_resume || {};
+      const kmh = rp.speed && rp.speed.kmh != null ? num(rp.speed.kmh) : '–';
+      R.ergconfirm.append(h('p', null, h('strong', null, `Tempo wird auf ${kmh} km/h gesetzt`), ` und die Steigung auf ${num(rp.incline_pct)} % (Plan + Versatz). Niemand ungesichert auf dem Band?`),
+        h('div', { class: 'row' },
+          h('button', { class: 'btn go', type: 'button', disabled: busy, onclick: () => { askErg = false; run(() => api.erg(true)); } }, 'ERG einschalten'),
+          h('button', { class: 'btn', type: 'button', onclick: () => { askErg = false; paint(); } }, 'Abbrechen')));
+    }
+
     // Bedienung
     const canAdj = st === 'running';
     const waiting = busy || resuming || st === 'resuming' || st === 'starting' || st === 'pausing';
     R.pause.disabled = !(st === 'running' || st === 'paused') || (busy && !resuming) || resuming || st === 'resuming';
     R.pause.textContent = (resuming || st === 'resuming') ? 'Band läuft an …' : st === 'paused' ? 'Fortsetzen' : 'Pause';
     R.pause.classList.toggle('go', st === 'paused' || resuming || st === 'resuming');
-    for (const b of [R.vm, R.vp, R.im, R.ip, R.skip]) b.disabled = !canAdj || waiting || !connected;
+    for (const b of [R.vm, R.vp, R.im, R.ip, R.skip, R.reset]) b.disabled = !canAdj || waiting || !connected;
+    for (const b of [R.vm, R.vp, R.im, R.ip]) if (!ergOn) b.disabled = true;
+    R.reset.disabled = R.reset.disabled || !offs;
+    R.erg.disabled = !(st === 'running' || st === 'paused') || waiting || !connected;
 
     // Diagramm
     const prof = (s && s.profile) || [];

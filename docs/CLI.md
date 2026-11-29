@@ -122,8 +122,10 @@ Eingaben (Zeile + Enter):
 |---|---|
 | `p` | Pause (= STOP) bzw. Fortsetzen (wartet auf Stillstand, dann START, Sollwerte neu) |
 | `n` | nächster Schritt (im letzten Schritt: Ende) |
-| `+` / `-` | Tempo ±0,1 km/h, nur für den aktuellen Schritt |
-| `u` / `d` | Steigung ±0,5 %, nur für den aktuellen Schritt |
+| `+` / `-` | Tempo-Versatz ±0,1 km/h, **bis zum Trainingsende** (auch über Schrittwechsel) |
+| `u` / `d` | Steigungs-Versatz ±0,5 %, bis zum Trainingsende |
+| `r` | Versatz zurücksetzen (Tempo und Steigung) |
+| `e` | ERG-Modus aus (sofort) bzw. an (Rückfrage, `ja` bestätigt; setzt Plan + Versatz). Aus: keine Tempo-/Steigungsbefehle, Steuerung über die Konsole, Aufzeichnung läuft weiter |
 | `c` | Steuerung übernehmen (nur im Zustand „nur beobachten“; Rückfrage, `ja` bestätigt) |
 | `h` | Hilfe |
 | `s`, `stop` oder leere Zeile | **STOP** und Training beenden |

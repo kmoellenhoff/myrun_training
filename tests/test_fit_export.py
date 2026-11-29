@@ -139,3 +139,72 @@ def test_history_export_failure_is_recorded_and_run_stays(tmp_path):
     assert s["fit"]["state"] == "failed" and "Keine Messwerte" in s["fit"]["message"]
     assert hs.get("anna", rid, include_samples=True)["samples"]       # Lauf bleibt gespeichert
     assert not (hs.dir / "anna" / rid / "activity.fit").exists()
+
+
+def climb_run(grade=5.0, secs=1000, kmh=3.6, grade2=None):
+    """1000 s mit 3,6 km/h = 1000 m, erste Hälfte `grade`, zweite `grade2` (sonst gleich)."""
+    from datetime import timedelta
+    samples = []
+    for i in range(secs + 1):
+        g = grade if (grade2 is None or i < secs // 2) else grade2
+        samples.append({"elapsed_s": float(i), "wallclock": (START + timedelta(seconds=i)).isoformat(timespec="seconds"),
+                        "state": "running" if i < secs else "finishing", "step_index": 1, "speed_set_kmh": kmh,
+                        "speed_meas_kmh": kmh, "incline_set_pct": g, "incline_meas_pct": g,
+                        "distance_m": round(i * kmh / 3.6, 1), "hr_bpm": None, "connected": True})
+    summary = {"start": START.isoformat(), "time_scale": 1.0, "user_id": "anna",
+               "steps": [{"index": 1, "duration_s": secs}],
+               "totals": {"elapsed_s": secs, "distance_m": secs * kmh / 3.6},
+               "laps": [{"index": 1, "label": "A", "start_elapsed_s": 0.0, "end_elapsed_s": float(secs // 2),
+                         "duration_s": secs / 2, "result": "fertig"},
+                        {"index": 2, "label": "B", "start_elapsed_s": float(secs // 2), "end_elapsed_s": float(secs),
+                         "duration_s": secs / 2, "result": "fertig"}]}
+    return summary, samples
+
+
+def test_altitude_from_grade_and_distance_both_decoders():
+    summary, samples = climb_run()                       # 1000 m bei 5 % = 50 m Anstieg
+    data = build_fit(summary, samples, base_altitude_m=100.0)
+    messages, errors = sdk.Decoder(sdk.Stream.from_byte_array(bytearray(data))).read()
+    assert errors == []
+    recs = messages["record_mesgs"]
+    assert recs[0]["enhanced_altitude"] == pytest.approx(100.0, abs=0.3)
+    assert recs[-1]["enhanced_altitude"] == pytest.approx(150.0, abs=0.5)
+    assert recs[-1]["altitude"] == pytest.approx(150.0, abs=0.5)
+    sess = messages["session_mesgs"][0]
+    assert sess["total_ascent"] == 50 and sess["total_descent"] == 0
+    assert sess["min_altitude"] == pytest.approx(100.0, abs=0.3) and sess["max_altitude"] == pytest.approx(150.0, abs=0.5)
+    assert [lp["total_ascent"] for lp in messages["lap_mesgs"]] == [25, 25]
+    f = frames(data)
+    assert f["session"][0]["total_ascent"] == 50 and f["record"][-1]["grade"] == 5.0
+    assert [lp["total_ascent"] for lp in f["lap"]] == [25, 25]
+
+
+def test_negative_grade_gives_descent_and_base_altitude_is_configurable():
+    summary, samples = climb_run(grade=5.0, grade2=-2.0)    # +25 m, dann -10 m
+    f = frames(build_fit(summary, samples, base_altitude_m=250.0))
+    s = f["session"][0]
+    assert s["total_ascent"] == 25 and s["total_descent"] == 10
+    assert f["record"][0]["enhanced_altitude"] == pytest.approx(250.0, abs=0.3)
+    assert f["record"][-1]["enhanced_altitude"] == pytest.approx(265.0, abs=0.5)
+    assert f["lap"][1]["total_descent"] == 10 and f["lap"][1]["total_ascent"] == 0
+
+
+def test_sub_sport_option():
+    summary, samples = climb_run(secs=60)
+    for name in ("indoor_running", "virtual_activity", "treadmill"):
+        f = frames(build_fit(summary, samples, sub_sport=name))
+        assert f["session"][0]["sub_sport"] == name and f["lap"][0]["sub_sport"] == name
+    with pytest.raises(FitExportError):
+        build_fit(summary, samples, sub_sport="rowing")
+
+
+def test_history_store_passes_fit_options_and_lists_ascent(tmp_path):
+    hs = HistoryStore(tmp_path, fit_options={"base_altitude_m": 300.0, "sub_sport": "indoor_running"})
+    summary, samples = climb_run(secs=100)
+    summary["totals"]["ascent_m"] = 5
+    rid = hs.save("anna", "test", START, summary, samples)
+    path = hs.export_fit("anna", rid)
+    f = frames(path.read_bytes())
+    assert f["session"][0]["sub_sport"] == "indoor_running"
+    assert f["record"][0]["enhanced_altitude"] == pytest.approx(300.0, abs=0.3)
+    assert hs.list("anna")[0]["ascent_m"] == 5

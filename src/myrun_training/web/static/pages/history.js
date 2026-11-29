@@ -51,7 +51,7 @@ export async function mount(view, { args }) {
     for (const r of runs) {
       list.append(h('a', { class: 'card', href: `#/historie/${encodeURIComponent(userId)}/${encodeURIComponent(r.run_id)}`, style: 'display:block;color:inherit;text-decoration:none' },
         h('strong', null, r.workout_name || r.workout_id || r.run_id), h('span', { class: 'muted' }, `  ${dateTime(r.start)}`), h('br'),
-        h('span', { class: 'num' }, `${dur(r.elapsed_s)} · ${km(r.distance_m)} km · ${OUTCOME[r.outcome] || r.outcome || '–'}`),
+        h('span', { class: 'num' }, `${dur(r.elapsed_s)} · ${km(r.distance_m)} km${r.ascent_m != null ? ` · ↑ ${r.ascent_m} m` : ''} · ${OUTCOME[r.outcome] || r.outcome || '–'}`),
         r.upload ? h('span', { class: `upstate ${r.upload}`, style: 'margin-left:8px' }, `Garmin: ${UPLOAD_TEXT[r.upload] || r.upload}`) : null,
         r.error ? h('span', { class: 'err' }, ` ${r.error}`) : null));
     }
@@ -70,6 +70,7 @@ export async function mount(view, { args }) {
       h('div', { class: 'values' },
         stat('Zeit', dur(t.elapsed_s)), stat('Distanz km', km(t.distance_m)),
         stat('Ø km/h', num(t.avg_speed_kmh)), stat('Pause', dur(t.paused_s)),
+        t.ascent_m != null ? stat('Höhenmeter ↑', String(t.ascent_m)) : null, t.descent_m ? stat('Höhenmeter ↓', String(t.descent_m)) : null,
         t.avg_hr_bpm != null ? stat('Ø HF', num(t.avg_hr_bpm, 0)) : null, t.max_hr_bpm != null ? stat('Max. HF', num(t.max_hr_bpm, 0)) : null),
       h('h2', null, 'Verlauf'), chartBox, legendBox);
     try {
@@ -89,6 +90,9 @@ export async function mount(view, { args }) {
         h('thead', null, h('tr', null, ['#', 'Schritt', 'Zeit', 'm', 'Ø km/h', 'HF Ø / max', 'Ergebnis'].map((c) => h('th', null, c)))),
         h('tbody', null, laps.map(lapRow)))));
     } else view.append(h('p', { class: 'muted' }, 'Keine Runden.'));
+    // Handversatz (App/CLI/Konsole) und ERG-Wechsel mit Zeit und Quelle
+    const changes = (s.events || []).filter((e) => e.kind === 'offset' || e.kind === 'erg');
+    if (changes.length) view.append(h('h2', null, 'Versatz und ERG'), h('ul', null, changes.map((e) => h('li', null, `${dur(e.elapsed_s)} – ${e.message}`))));
     const alarms = s.alarms || [];
     if (alarms.length) view.append(h('h2', null, 'Alarme'), h('ul', null, alarms.map((a) => h('li', { class: a.level === 'critical' ? 'err' : '' }, `${dur(a.t)} – ${a.message}`))));
     // FIT-Datei und Garmin-Upload (Status aus summary.json; während „läuft“ wird nachgefragt)

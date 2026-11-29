@@ -13,7 +13,7 @@ ersetzt nie den physischen Stopp.
 | `idle` | nichts geladen bzw. Laufband nicht bereit | `load`, `prepare`, `stop` (sendet nur ein zusätzliches STOP) |
 | `ready` | Workout und Nutzer geladen, Laufband vorbereitet | `start`, `prepare`, `load`, `stop` |
 | `starting` | START gesendet, Band läuft an (Zeit zählt noch nicht) | `stop` |
-| `running` | Training läuft, Trainingszeit zählt | `pause`, `skip`, `adjust_speed`, `adjust_incline`, `stop` |
+| `running` | Training läuft, Trainingszeit zählt | `pause`, `skip`, `adjust_speed`, `adjust_incline`, `reset_offsets`, `set_erg`, `stop` |
 | `pausing` | STOP für die Pause ist unterwegs | `stop` |
 | `paused` | Band steht, Zeit angehalten | `resume`, `skip`, `stop` |
 | `resuming` | wartet auf Stillstand (`QSWaitForStart*`), sendet START | `stop` |
@@ -39,14 +39,37 @@ wird nur im Zustand `running` angerechnet; `summary.json` weist `elapsed_s` (Tra
 
 - **Zeit-Schritte** enden nach Trainingszeit, **Distanz-Schritte** nach Distanz seit Schrittbeginn.
 - **Tempo:** konstant → einmal setzen; Rampe → höchstens alle `ramp_step_s` (5 s) und erst ab
-  `ramp_min_delta_kmh` (0,1 km/h) Änderung neu setzen; `hold` → nichts senden (das zuletzt gesetzte Tempo
-  bleibt Grundlage).
+  `ramp_min_delta_kmh` (0,1 km/h) Änderung neu setzen; `hold` → nichts senden (das Plantempo des
+  vorherigen Schritts, ohne Handversatz, bleibt Grundlage).
 - **Steigung:** wird erst gesendet, wenn das Band läuft (Zustand `QSRunning*`, Ist-Tempo > 0,2 km/h);
   lehnt die Laufband-Schicht ab (`InclineNotAllowed`), versucht es der nächste Tick erneut. Beim Ende setzt
   `treadmill.stop()` die Steigung zuerst auf 0.
-- **Manuelle Eingriffe** (`adjust_speed` ±0,1 km/h, `adjust_incline` ±0,5 %): Versatz nur für den aktuellen
-  Schritt, läuft durch Guard und Grenzen (Phase-0-Sperre, Nutzer-, globale Grenze); beim Schrittwechsel wieder 0.
-  Wird begrenzt, passt sich der Versatz an die Grenze an (kein „Aufziehen“).
+- **Handversatz** (`adjust_speed` ±0,1/±0,2 km/h, `adjust_incline` ±0,5 %, Quelle App/CLI/Konsole): ein
+  **globaler Versatz bis zum Trainingsende**. Er bleibt über Schrittwechsel und `skip` erhalten; Soll = Plan
+  (durch die Grenzen gekappt) + Versatz, das Ergebnis läuft durch Guard und Grenzen (Mindesttempo 0,8 km/h,
+  Steigung ≥ 0, Phase-0-, Nutzer-, globale Grenze). Wird begrenzt, passt sich der Versatz an die Grenze an (kein
+  „Aufziehen“). `reset_offsets("speed"|"incline"|"all")` setzt ihn zurück und sendet den Plan-Sollwert. Jede
+  Änderung steht mit Quelle als Ereignis `offset` in der Historie. Bei ERG aus sind `adjust_*` gesperrt.
+- **Konsole des Laufbands** (Rückmeldung 29.11.2026): Meldet das Gerät einen neuen Sollwert (Machine Status 0x2ADA
+  `05`/`06` oder Treadmill Data 0x2ACD), der **nicht von uns stammt**, wird er zum Versatz: neuer Versatz =
+  gemeldeter Sollwert − aktuelles (gekapptes) Plan-Soll, ab dann bis zum Trainingsende. Die Erkennung sitzt in
+  `MyRunTreadmill._note_reported` (Ereignis `console_setpoint`); die Engine wertet es nur im Zustand `running`
+  mit ERG an aus. Eigene Befehle sind ausgeschlossen: (1) während eines eigenen Tempo-/Steigungs-/START-/STOP-
+  Befehls und `1,5 s` danach (Quittung, mit time_scale verkürzt) gilt jede Meldung nur als Basis; (2) es zählt nur
+  eine **Änderung** gegenüber der letzten Meldung (die 1-Hz-Wiederholung in 0x2ACD und die doppelte Meldung
+  über beide Wege lösen nichts aus); (3) der Wert muss um ≥ 0,05 km/h bzw. ≥ 0,1 % vom letzten bestätigten
+  eigenen Sollwert abweichen; (4) nach START/STOP und neuer Verbindung gibt es keinen eigenen Sollwert zum
+  Vergleichen. Die Engine kämpft den Wert nicht zurück. Liegt er über der Grenze, wird sofort auf die Grenze
+  gekappt gesendet (Hinweis „über der Grenze … wird begrenzt“). Hinweis in der Oberfläche: „Konsole: Tempo
+  10,40 km/h → Versatz +0,40 km/h bis Trainingsende“. Ob das MyRun im Zustand `QSRunningRC` Konsoleneingaben
+  annimmt und was es meldet, ist am Gerät zu prüfen.
+- **ERG-Modus** (`set_erg`, Snapshot `erg_enabled`): aus = die Engine sendet keine Tempo-/Steigungsbefehle
+  mehr; der Plan läuft weiter (Schritte wechseln nach Zeit/Distanz), die Aufzeichnung läuft, Konsoleneingaben
+  werden nicht zum Versatz. An (nur mit Bestätigung; Snapshot `erg_resume` zeigt vorab die Sollwerte) = aktueller
+  Schritt, Plan + Versatz wird sofort gesendet. Pause/Fortsetzen, STOP, Sicherheitsreaktionen und
+  Verbindungsverlust-Logik gelten unverändert; nach einer Wiederverbindung bleibt ERG aus, wenn es aus war.
+  „Steuerung übernehmen“ (`listen_only`) schaltet ERG an. Zeiträume mit ERG aus stehen als Ereignisse
+  (`erg`) und in `summary.json` unter `erg_off_periods`.
 - **Begrenzung** (z. B. Phase-0-Sperre 3 km/h) meldet das Laufband als Ereignis `limited`; die Engine zeigt
   es als Hinweis im Snapshot, das Training läuft weiter.
 - Lehnt das Gerät drei Tempo-/Steigungsbefehle in Folge ab, bricht die Engine mit STOP ab.

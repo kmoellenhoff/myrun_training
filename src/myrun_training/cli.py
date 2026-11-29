@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import dataclasses
 import getpass
 import logging
 import select
@@ -681,8 +682,10 @@ TRAIN_HELP = """\
 Eingaben (Zeile + Enter):
   p        Pause (STOP) / Fortsetzen
   n        nächster Schritt
-  + / -    Tempo +0,1 / -0,1 km/h (nur dieser Schritt)
-  u / d    Steigung +0,5 / -0,5 % (nur dieser Schritt)
+  + / -    Tempo +0,1 / -0,1 km/h (Versatz bis zum Trainingsende)
+  u / d    Steigung +0,5 / -0,5 % (Versatz bis zum Trainingsende)
+  r        Versatz zurücksetzen (Tempo und Steigung)
+  e        ERG-Modus aus / an (aus: keine Tempo-/Steigungsbefehle, Steuerung über die Konsole; an mit Bestätigung „ja“)
   c        Steuerung übernehmen (nur im Zustand „nur beobachten“, mit Bestätigung „ja“)
   h        diese Hilfe
   s        STOP und Training beenden (leere Zeile ebenfalls)"""
@@ -705,6 +708,11 @@ def _train_line(snap: dict) -> str:
                   f"Soll {soll}", f"Ist {fmt(t['speed_meas_kmh'], 1, 'km/h')}",
                   f"Steigung {fmt(t['incline_set_pct'], 1, '%')}"]
     parts.append(f"Distanz {fmt(snap['distance_m'], 0, 'm')}")
+    mo = snap.get("manual_offsets") or {}
+    if mo.get("speed_kmh") or mo.get("incline_pct"):
+        parts.append(f"Versatz {de(mo.get('speed_kmh') or 0.0, 2)} km/h / {de(mo.get('incline_pct') or 0.0, 1)} %")
+    if snap.get("erg_enabled") is False:
+        parts.append("ERG AUS (e = an)")
     if st == "listen_only":
         tk = snap.get("takeover") or {}
         parts.append(f"NUR BEOBACHTEN (c = Steuerung übernehmen auf {fmt((tk.get('speed') or {}).get('kmh'), 1, 'km/h')}, "
@@ -754,11 +762,14 @@ async def _train_command(engine: TrainingEngine, cmd: str) -> None:
     elif c == "n":
         await engine.skip()
     elif c in ("+", "-"):
-        off = await engine.adjust_speed(0.1 if c == "+" else -0.1)
-        out(f"Tempo-Versatz {de(off, 2)} km/h (nur dieser Schritt)")
+        off = await engine.adjust_speed(0.1 if c == "+" else -0.1, "CLI")
+        out(f"Tempo-Versatz {de(off, 2)} km/h (bis Trainingsende)")
     elif c in ("u", "d"):
-        off = await engine.adjust_incline(0.5 if c == "u" else -0.5)
-        out(f"Steigungs-Versatz {de(off, 1)} % (nur dieser Schritt)")
+        off = await engine.adjust_incline(0.5 if c == "u" else -0.5, "CLI")
+        out(f"Steigungs-Versatz {de(off, 1)} % (bis Trainingsende)")
+    elif c == "r":
+        await engine.reset_offsets("all", "CLI")
+        out("Versatz zurückgesetzt (Tempo und Steigung).")
     elif c in ("h", "help", "?"):
         out(TRAIN_HELP)
     else:
@@ -781,6 +792,26 @@ async def _take_control_command(engine: TrainingEngine, reader: StdinReader | No
         return
     await engine.take_control()
     out("Steuerung übernommen.")
+
+
+async def _erg_command(engine: TrainingEngine, reader: StdinReader | None, s: Session) -> None:
+    """`e`: ERG aus (sofort) bzw. an (nach Bestätigung „ja“, das Band wird dann auf Plan + Versatz gestellt)."""
+    if engine.snapshot().get("erg_enabled", True):
+        await engine.set_erg(False)
+        out("ERG aus: keine Tempo-/Steigungsbefehle mehr; Steuerung über die Konsole des Laufbands. "
+            "Das Training wird weiter aufgezeichnet. 'e' schaltet ERG wieder ein.")
+        return
+    tk = engine.erg_preview() or {}
+    sp = (tk.get("speed") or {}).get("kmh")
+    out(f"ERG einschalten? Das Tempo wird auf {fmt(sp, 1, 'km/h')} und die Steigung auf "
+        f"{fmt(tk.get('incline_pct'), 1, '%')} gesetzt. Niemand ungesichert auf dem Band? "
+        'Zum Einschalten "ja" eingeben (alles andere bricht ab).')
+    kind, line = await _wait_input(reader, s, 30.0)
+    if kind != "line" or (line or "").strip().lower() != "ja":
+        out("Nicht bestätigt - ERG bleibt aus.")
+        return
+    await engine.set_erg(True, confirm=True)
+    out("ERG an.")
 
 
 async def cmd_train(args, cfg: Config) -> int:
@@ -813,7 +844,7 @@ async def cmd_train(args, cfg: Config) -> int:
             await mon.stop()
         await backend.close()
 
-    history = HistoryStore(paths["data"])
+    history = HistoryStore(paths["data"], fit_options=dataclasses.asdict(cfg.fit))
     garmin = GarminService(paths["data"], history, store, software_version=__version__)
     engine = TrainingEngine(s.tm, s.guard, time_scale=s.tm.time_scale,
                             history=history, software_version=__version__,
@@ -967,6 +998,9 @@ async def _train_body(s: Session, engine: TrainingEngine, args, user: UserProfil
                     if cmd == "c":
                         await _take_control_command(engine, reader, s)
                         continue
+                    if cmd == "e":
+                        await _erg_command(engine, reader, s)
+                        continue
                     await _train_command(engine, cmd)
                 except (EngineError, MyRunError) as e:
                     out(f"Nicht ausgeführt: {e}")
@@ -989,7 +1023,7 @@ def _local(iso: str | None) -> str:
 
 
 def cmd_history(args, cfg: Config) -> int:
-    hs = HistoryStore(resolve_paths(cfg)["data"])
+    hs = HistoryStore(resolve_paths(cfg)["data"], fit_options=dataclasses.asdict(cfg.fit))
     if args.action == "list":
         rows = hs.list(args.user)
         if not rows:
@@ -1033,7 +1067,7 @@ def cmd_history(args, cfg: Config) -> int:
 # --------------------------------------------------------------------------- FIT und Garmin
 def _garmin_service(cfg: Config) -> tuple[GarminService, HistoryStore, UserStore]:
     paths = resolve_paths(cfg)
-    hs, us = HistoryStore(paths["data"]), UserStore(paths["data"])
+    hs, us = HistoryStore(paths["data"], fit_options=dataclasses.asdict(cfg.fit)), UserStore(paths["data"])
     return GarminService(paths["data"], hs, us, software_version=__version__), hs, us
 
 

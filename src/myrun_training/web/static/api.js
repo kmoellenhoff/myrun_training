@@ -1,5 +1,7 @@
 // REST-Zugriff. Fehler der API ({"detail": "..."}) werden als ApiError mit deutscher Meldung geworfen.
 
+import { wake } from './wake.js';
+
 export class ApiError extends Error {
   constructor(status, detail) { super(detail); this.status = status; this.detail = detail; }
 }
@@ -34,6 +36,9 @@ async function request(method, path, body, timeoutMs = 30000) {
 }
 
 const q = encodeURIComponent;
+
+// Bildschirm anlassen: nur synchron aus der Benutzergeste (der Aufruf der api-Funktion erfolgt im Klick-Handler)
+const gesture = () => { wake.activate(); };
 
 export const api = {
   info: () => request('GET', '/api/info'),
@@ -91,12 +96,16 @@ export const api = {
   disconnect: () => request('POST', '/api/treadmill/disconnect', {}),
   errorlog: () => request('GET', '/api/treadmill/errorlog', undefined, 15000),
   load: (user, workout) => request('POST', '/api/training/load', { user, workout }, 60000),
-  start: (loadId) => request('POST', '/api/training/start', { confirm: true, load_id: loadId }, 60000),
+  start: (loadId) => (gesture(), request('POST', '/api/training/start', { confirm: true, load_id: loadId }, 60000)),
   pause: () => request('POST', '/api/training/pause', {}, 60000),
-  resume: () => request('POST', '/api/training/resume', {}, 60000),
+  resume: () => (gesture(), request('POST', '/api/training/resume', {}, 60000)),
   skip: () => request('POST', '/api/training/skip', {}),
-  takeControl: () => request('POST', '/api/training/take_control', { confirm: true }, 60000),
+  takeControl: () => (gesture(), request('POST', '/api/training/take_control', { confirm: true }, 60000)),
   adjust: (d) => request('POST', '/api/training/adjust', d),
+  resetOffsets: (which = 'all') => request('POST', '/api/training/adjust', { reset: which }),
+  // ERG an braucht die Bestätigung; aus nicht (keine Befehle mehr, nie gefährlicher als vorher)
+  erg: (enabled) => (enabled ? (gesture(), request('POST', '/api/training/erg', { enabled: true, confirm: true }, 60000))
+    : request('POST', '/api/training/erg', { enabled: false })),
   training: () => request('GET', '/api/training'),
   // Not-STOP: kurze Frist, nie hinter einer Rückfrage
   stop: () => request('POST', '/api/stop', {}, 10000),

@@ -12,8 +12,9 @@ from myrun_training.web.app import STATIC_DIR, create_app
 
 FILES = ["index.html", "app.js", "api.js", "ws.js", "style.css", "util.js", "chart.js", "sound.js", "ctx.js", "observe.js",
          "pages/live.js", "pages/training.js", "pages/calendar.js", "pages/library.js", "pages/editor.js", "pages/history.js",
-         "pages/users.js", "pages/treadmill.js",
-         "vendor/uplot/uPlot.iife.min.js", "vendor/uplot/uPlot.min.css", "vendor/uplot/LICENSE"]
+         "pages/users.js", "pages/treadmill.js", "wake.js",
+         "vendor/uplot/uPlot.iife.min.js", "vendor/uplot/uPlot.min.css", "vendor/uplot/LICENSE",
+         "vendor/nosleep/NoSleep.min.js", "vendor/nosleep/LICENSE"]
 
 
 @pytest.fixture
@@ -59,3 +60,26 @@ def test_stop_and_start_confirmation_wired():
     api_js = (STATIC_DIR / "api.js").read_text(encoding="utf-8")
     assert "/api/stop" in api_js and "confirm(" not in app_js         # STOP nie hinter einem Dialog
     assert "confirm: true" in api_js
+
+
+def test_nosleep_vendored_locally_and_csp_minimal():
+    html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    assert 'src="vendor/nosleep/NoSleep.min.js"' in html
+    assert "media-src 'self' data:" in html and "blob:" not in html
+    assert "default-src 'self'" in html and "script-src 'self'" in html and "unsafe-eval" not in html
+    lib = (STATIC_DIR / "vendor/nosleep/NoSleep.min.js").read_text(encoding="utf-8")
+    assert "NoSleep.min.js v0.12.0" in lib
+    # keine Ladeaufrufe ins Netz: einzige URL im Quelltext ist ein Kommentar-/Hinweistext der Bibliothek
+    assert set(re.findall(r"https?://[^\"' )]+", lib)) <= {"https://github.com/richtr/NoSleep.js/issues/15"}
+    assert "MIT License" in (STATIC_DIR / "vendor/nosleep/LICENSE").read_text(encoding="utf-8")
+    wake = (STATIC_DIR / "wake.js").read_text(encoding="utf-8")
+    assert "navigator.wakeLock" not in (STATIC_DIR / "app.js").read_text(encoding="utf-8")     # nicht doppelt
+    assert "NoSleep" in wake
+
+
+def test_wake_activation_only_from_user_gestures():
+    api_js = (STATIC_DIR / "api.js").read_text(encoding="utf-8")
+    for name in ("start:", "resume:", "takeControl:"):
+        line = next(ln for ln in api_js.splitlines() if ln.strip().startswith(name))
+        assert "gesture()" in line, name
+    assert "gesture()" in next(ln for ln in api_js.splitlines() if ln.strip().startswith("erg:"))

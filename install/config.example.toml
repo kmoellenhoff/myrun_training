@@ -66,6 +66,14 @@ port = 8080
 # (`https://host[:port]`, höchstens 10), keine Platzhalter, kein Pfad.
 # allowed_origins = ["https://meine-demo.example"]
 
+[fit]
+# Das Laufband meldet keine Höhe: sie wird aus Steigung x Strecke aufsummiert und beginnt bei diesem Wert (Meter,
+# 0 bis 5000; 100 verhindert negative Höhen).
+base_altitude_m = 100
+# Sportart in der FIT-Datei: "treadmill" (Standard) | "indoor_running" | "virtual_activity". Ob Garmin Connect bei
+# "treadmill" eine Höhenkurve anzeigt, ist offen - zum Vergleichen umstellen und die FIT-Datei neu erzeugen.
+sub_sport = "treadmill"
+
 [simulator]
 # Zeitraffer des Simulators (1.0 = Echtzeit).
 time_scale = 1.0

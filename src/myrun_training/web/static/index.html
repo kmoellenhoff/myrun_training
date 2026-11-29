@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b0d10">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' ws: wss:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' ws: wss:; img-src 'self' data:; media-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'none'">
 <title>myrun_training</title>
 <link rel="stylesheet" href="vendor/uplot/uPlot.min.css">
 <link rel="stylesheet" href="style.css">
@@ -30,6 +30,7 @@
   <button id="stop" class="stop" type="button"><span class="lbl">STOP</span></button>
 </footer>
 <script src="vendor/uplot/uPlot.iife.min.js"></script>
+<script src="vendor/nosleep/NoSleep.min.js"></script>
 <script type="module" src="app.js"></script>
 </body>
 </html>

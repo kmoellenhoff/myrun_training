@@ -188,6 +188,13 @@ Beim ersten Start werden Beispiel-Workouts in eine leere Bibliothek kopiert.
 | `port` | `8080` | Port der Weboberfläche |
 | `allowed_origins` | `[]` | Zusätzlich erlaubte Herkünfte für schreibende Browser-Anfragen, exakt `"https://host[:port]"` (höchstens 10, keine Platzhalter). Nur nötig hinter einem Reverse-Proxy oder in GitHub Codespaces; auch per `serve --allow-origin URL` |
 
+### `[fit]`
+
+| Schlüssel | Standard | Bedeutung |
+|---|---|---|
+| `base_altitude_m` | `100` | Startwert der aus Steigung × Strecke berechneten Höhe in der FIT-Datei (0 bis 5000 m) |
+| `sub_sport` | `"treadmill"` | Sportart in der FIT-Datei: `"treadmill"`, `"indoor_running"` oder `"virtual_activity"` (siehe [GARMIN.md](GARMIN.md)) |
+
 ### `[simulator]`
 
 | Schlüssel | Standard | Bedeutung |

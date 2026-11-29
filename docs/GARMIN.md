@@ -23,9 +23,19 @@ Training endet ─► Historie speichern (samples.csv, summary.json)
 - **FIT-Export** (`export.py`, Bibliothek `fit-tool`): `file_id` (Typ activity, **manufacturer development 255**,
   product 0, Seriennummer aus dem Profil oder stabil aus der Nutzer-ID abgeleitet), `device_info` (Ersteller,
   Software-Version), `event` (Timer start/stop_all je Laufabschnitt – Pausen sind Timer-Stopps), `record` je
-  Sample (Zeit, Distanz, Tempo als `speed`/`enhanced_speed` in m/s, Herzfrequenz, Steigung als `grade`), `lap`
-  je Runde (`lap_trigger` time/distance/manual, letzte Runde session_end), `session` (sport `running`,
-  sub_sport `treadmill`, Summen, Ø/Max.), `activity` (`num_sessions` 1, `local_timestamp`).
+  Sample (Zeit, Distanz, Tempo als `speed`/`enhanced_speed` in m/s, Herzfrequenz, Steigung als `grade`,
+  **Höhe** als `altitude`/`enhanced_altitude`), `lap` je Runde (`lap_trigger` time/distance/manual, letzte Runde
+  session_end, `total_ascent`/`total_descent`, Höhen-Ø/Min/Max), `session` (sport `running`, sub_sport
+  `treadmill` oder nach Konfiguration, Summen, Ø/Max., `total_ascent`/`total_descent`), `activity`
+  (`num_sessions` 1, `local_timestamp`).
+- **Höhenmeter:** Das Laufband meldet keine Höhe. Sie wird aus Steigung × Strecke aufsummiert (je Sample
+  Δhöhe = Δdistanz × Steigung/100, bevorzugt die gemessene Steigung, sonst der Sollwert; negative Steigung ergibt
+  Abstieg) und beginnt bei `[fit] base_altitude_m` (Standard 100 m, damit sie nie negativ wird). Anstieg/Abstieg
+  stehen in ganzen Metern in Runden und Session sowie in `summary.json` (`totals.ascent_m`, `descent_m`), in der
+  Historie-Liste und -Ansicht. Beispiel: 1000 m bei 5 % ergeben 50 m Anstieg.
+- **`[fit] sub_sport`** (`"treadmill"` Standard | `"indoor_running"` | `"virtual_activity"`): Ob Garmin Connect bei
+  `treadmill` eine Höhenkurve anzeigt, ist offen. Falls nicht, die Option umstellen und die Anzeige vergleichen
+  (FIT neu erzeugen: `myrun-training fit export`).
 - **Zeitbasis:** Startzeit aus `summary.json`; danach läuft die Zeit mit der Trainingszeit (`elapsed_s`), in
   Pausen mit der Wanduhr (im Simulator-Zeitraffer mal `time_scale`). Zeitstempel sind streng aufsteigend
   (FIT kennt nur Sekunden). In Pausen gibt es keine Records.
@@ -148,4 +158,6 @@ HTTP ≥ 400 eine `GarminConnectConnectionError` mit `.response`; ein Duplikat m
 Die Tests mocken `garminconnect` vollständig. Offen bleiben: tatsächlicher Anmelde- und MFA-Ablauf (Cloudflare,
 Änderungen bei Garmin), Lebensdauer des Tokens, die Annahme des umgeschriebenen FIT durch Garmin Connect (Anzeige
 als Laufband-Lauf, Gerät, Trainingseffekt), das Duplikat-Verhalten (409 oder 202-Antwort) und die Antwortzeit
-auf dem Pi (Upload-Timeout der Bibliothek: 15 s je Anfrage).
+auf dem Pi (Upload-Timeout der Bibliothek: 15 s je Anfrage). Ebenfalls offen: ob Garmin Connect für die aus
+Steigung berechnete Höhe (`altitude`, `total_ascent`) bei `sub_sport = treadmill` eine Höhenkurve bzw. Höhenmeter
+anzeigt (sonst `[fit] sub_sport` vergleichen).

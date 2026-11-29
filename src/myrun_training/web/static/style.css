@@ -213,3 +213,13 @@ th { color: var(--muted); font-weight: 600; }
 .obs-vals strong { font-size: 1.2rem; white-space: nowrap; }
 .obs-btns { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
 .obs-btns .btn { min-height: 60px; font-size: 1.1rem; width: 100%; }
+
+/* ERG-Modus, Versatz, Bildschirm */
+.controls .ergtoggle { grid-column: 1 / -1; }
+.controls .ergtoggle.off { background: #4a3a00; border-color: var(--warn); }
+.badge.ergoff { background: #4a3a00; border-color: var(--warn); }
+.offsetline { margin: 4px 0 8px; color: var(--accent); font-weight: 700; }
+.ergconfirm .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.wakeinfo { font-size: .85rem; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--line); }
+.wakeinfo.on { color: var(--ok); border-color: var(--ok); }
+.wakeinfo.off { color: var(--warn); border-color: var(--warn); }

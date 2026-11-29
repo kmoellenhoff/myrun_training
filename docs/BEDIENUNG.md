@@ -118,8 +118,10 @@ Herzfrequenz (mit Zone). Dazu den aktuellen und nächsten Schritt, ein Profil mi
 |---|---|
 | **Pause** | Das Band **wird gestoppt** (STOP). Zeit und Plan stehen still. |
 | **Fortsetzen** | Wartet, bis das Band ganz steht, **startet es neu** (Anlauf mit ca. 1,2 km/h) und setzt Tempo und Steigung des aktuellen Schritts wieder. Das kann bis ca. 20 Sekunden dauern; der Knopf zeigt „Band läuft an …“. |
-| **Tempo −0,2 / +0,2** | Tempo nur für den aktuellen Schritt anpassen (gekappt an der Grenze) |
-| **Steigung −0,5 / +0,5** | Steigung nur für den aktuellen Schritt anpassen |
+| **Tempo −0,2 / +0,2** | Tempo-**Versatz bis zum Trainingsende** (bleibt in allen folgenden Schritten; Soll = Plan + Versatz, gekappt an der Grenze) |
+| **Steigung −0,5 / +0,5** | Steigungs-Versatz bis zum Trainingsende |
+| **Versatz zurücksetzen** | Tempo- und Steigungsversatz auf 0, der Plan-Sollwert wird gesendet |
+| **ERG-Modus an/aus** | Aus: die Software sendet kein Tempo/keine Steigung mehr, du steuerst am Laufband; der Plan läuft weiter und das Training wird aufgezeichnet. Wieder an: nach Rückfrage („Tempo wird auf X km/h gesetzt“) wird Plan + Versatz gesendet. |
 | **Überspringen** | zum nächsten Schritt (im letzten Schritt: Training beenden) |
 | **STOP** (roter Knopf unten) | **Training sofort beenden:** Steigung auf 0 %, STOP, Historie wird gespeichert |
 
@@ -162,8 +164,15 @@ noch nicht freigeschaltet“. Der Schalter „Ton an/aus“ im Kopf wird im Brow
   beobachten“. Erst wenn das Band steht, verschwindet der Alarm und ein Training lässt sich wieder laden.
   „Zustand des Bandes unbekannt“ (Status nicht lesbar) zeigt dasselbe Popup; Band physisch prüfen.
 
-Bildschirm: Am Handy Bildschirmsperre und Energiesparen ausschalten oder die Seite offen halten. Die Seite
-verhindert die Sperre nur, wo der Browser das anbietet (im reinen http meist nicht).
+Bildschirm: Die Seite hält den Bildschirm während des Trainings an (auch über http, mit einem unsichtbaren
+Video als Rückfall); es wird bei START, Fortsetzen usw. aktiviert. Steht oben „Bildschirm kann ausgehen – einmal
+tippen“, genügt ein Tipp auf die Seite. Der Energiesparmodus des Telefons kann das trotzdem verhindern – dann den
+Bildschirm-Timeout am Telefon verlängern.
+
+**Änderungen an der Laufband-Konsole:** Stellst du Tempo oder Steigung am Laufband selbst um, übernimmt die Software
+den Wert als Versatz bis zum Trainingsende (Hinweis „Konsole: Tempo 10,4 km/h → Versatz +0,4 km/h“) und kämpft nicht
+dagegen an. Bei ERG aus wird nichts übernommen. Ob das MyRun solche Eingaben im Training annimmt und meldet, ist
+am Gerät noch zu prüfen.
 
 ## 7. Historie und FIT-Download
 

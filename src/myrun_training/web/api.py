@@ -744,18 +744,41 @@ async def training_skip(request: Request):
 
 @router.post("/training/adjust")
 async def training_adjust(request: Request):
+    """Handversatz bis zum Trainingsende: `speed_delta_kmh` / `incline_delta_pct` (relativ) oder
+    `{"reset": "speed"|"incline"|"all"}`."""
     st = S(request)
     data = await body_json(request)
+    eng = need_engine(st)
+    reset = data.get("reset")
+    if reset is not None:
+        if reset not in ("speed", "incline", "all"):
+            raise err(400, "reset: \"speed\", \"incline\" oder \"all\" erwartet")
+        await eng.reset_offsets(reset, "App")
+        return snap(st)
     dv = finite(data, "speed_delta_kmh", MAX_DELTA_KMH)
     di = finite(data, "incline_delta_pct", MAX_DELTA_PCT)
     if dv is None and di is None:
-        raise err(400, "speed_delta_kmh und/oder incline_delta_pct erforderlich")
-    eng = need_engine(st)
+        raise err(400, "speed_delta_kmh und/oder incline_delta_pct (oder reset) erforderlich")
     # Tempo und Steigung gehen ausschließlich durch die Engine (SafetyGuard, Steigungsregel)
     if dv:
-        await eng.adjust_speed(dv)
+        await eng.adjust_speed(dv, "App")
     if di:
-        await eng.adjust_incline(di)
+        await eng.adjust_incline(di, "App")
+    return snap(st)
+
+
+@router.post("/training/erg")
+async def training_erg(request: Request):
+    """ERG-Modus: `{"enabled": false}` (keine Tempo-/Steigungsbefehle mehr) oder `{"enabled": true, "confirm": true}`
+    (Plan + Versatz wird sofort gesendet)."""
+    st = S(request)
+    data = await body_json(request)
+    enabled = data.get("enabled")
+    if not isinstance(enabled, bool):
+        raise err(400, "enabled (true/false) erforderlich")
+    if enabled and data.get("confirm") is not True:
+        raise err(400, "Bestätigung fehlt: {\"confirm\": true} (das Tempo wird am Band gesetzt)")
+    await need_engine(st).set_erg(enabled, confirm=data.get("confirm") is True)
     return snap(st)
 
 
@@ -813,3 +836,20 @@ async def sim_disconnect(request: Request):
     st.sim_tasks.add(t)
     t.add_done_callback(st.sim_tasks.discard)
     return {"disconnect_s": seconds}
+
+
+@sim_router.post("/console")
+async def sim_console(request: Request):
+    """Nur mit `--sim`: Eingabe an der Konsole des simulierten Laufbands (`speed_kmh` und/oder `incline_pct`)."""
+    st = S(request)
+    data = await body_json(request)
+    v = finite(data, "speed_kmh", 25.0)
+    i = finite(data, "incline_pct", 20.0)
+    if v is None and i is None:
+        raise err(400, "speed_kmh und/oder incline_pct erforderlich")
+    dev = st.sim_device
+    if dev is None:
+        raise err(409, "Kein Simulator aktiv")
+    if (v is not None and not dev.console_set_speed(v)) or (i is not None and not dev.console_set_incline(i)):
+        raise err(409, "Das Band läuft nicht")
+    return {"speed_kmh": dev.speed_set, "incline_pct": dev.incline_set}

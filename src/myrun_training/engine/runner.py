@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING
 
 from ..ble import protocol as P
 from ..ble.treadmill import MyRunTreadmill, PrepareReport, TreadmillEvent
+from ..elevation import ascent_descent, relative_altitudes
 from ..errors import (CommandNotAllowed, CommandRejected, InclineNotAllowed, LimitViolation, MyRunError,
                       NotConnected, StartNotAllowed)
 from ..safety import SafetyGuard, de
@@ -49,6 +50,7 @@ HR_LOSS_NOTICE_S = 10.0         # Trainingszeit ohne HF-Wert, ab der ein Hinweis
 RESUMED_ALARM_S = 15.0          # Trainingszeit, nach der der Hinweis „Training läuft weiter“ verschwindet
 LISTEN_IDLE_TICKS = 3           # so viele Ticks in Folge ohne laufendes Band: aus listen_only wird paused
 CONSOLE_LAP = "Konsole"
+OFFSET_SOURCES = ("App", "CLI", "Konsole")
 
 HR_ZONE_LIMITS = (0.60, 0.70, 0.80, 0.90)      # Obergrenzen der Zonen 1-4 (Anteil von HFmax)
 
@@ -62,6 +64,11 @@ def hr_zone(bpm: int | None, hr_max: int | None) -> int | None:
         if frac < upper:
             return zone
     return 5
+
+
+def _sg(value: float, digits: int = 1) -> str:
+    """Zahl mit Vorzeichen und deutschem Dezimalkomma (+0,4 / -0,2 / 0,0)."""
+    return ("+" if round(value, digits) > 0 else "") + de(value, digits)
 
 
 class EngineError(MyRunError):
@@ -156,9 +163,14 @@ class TrainingEngine:
         self._dist_base = 0.0
         self._dist_integral = 0.0
         self._dev_prev: float | None = None
-        self._off_speed = 0.0
+        self._off_speed = 0.0               # Handversatz bis zum Trainingsende (nicht je Schritt)
         self._off_incline = 0.0
         self._hold_base: float | None = None
+        self._erg = True                    # ERG an: die Engine sendet Tempo/Steigung; aus: nur Konsole, Aufzeichnung läuft
+        self._erg_off_since: float | None = None
+        self._erg_off_periods: list[dict] = []
+        self._force_speed = False           # nächster Tempo-Sollwert wird auch ohne Änderung gesendet (Grenze kappen)
+        self._force_incline = False
         self._last_sent_speed: float | None = None
         self._last_sent_incline: float | None = None
         self._last_speed_cmd_t = 0.0
@@ -448,14 +460,14 @@ class TrainingEngine:
     def _step(self) -> ResolvedStep:
         return self.steps[self._step_idx]
 
-    def _begin_step(self, idx: int, carry_s: float = 0.0) -> None:
+    def _begin_step(self, idx: int, carry_s: float = 0.0, hold_base: float | None = None) -> None:
         self._step_idx = idx
         self._gen += 1
         self._step_elapsed = carry_s
         self._step_dist0 = self._distance
         self._msg_seen = set()
-        self._off_speed = self._off_incline = 0.0
-        self._hold_base = self._last_sent_speed      # hold: aktuelles Tempo beibehalten
+        # Der Handversatz bleibt über Schrittwechsel erhalten. hold: Plantempo des Vorgängers (ohne Versatz)
+        self._hold_base = hold_base
         self._speed_sent_for_step = self._incline_sent_for_step = False
         s = self.steps[idx]
         self.recorder.begin_lap(s.index, s.label, self._elapsed, self._distance)
@@ -467,7 +479,7 @@ class TrainingEngine:
 
     def _advance(self, result: str, carry_s: float = 0.0) -> None:
         self._close_lap(result)
-        self._begin_step(self._step_idx + 1, carry_s)
+        self._begin_step(self._step_idx + 1, carry_s, self._speed_base(self._step()))
 
     def _progress(self, step: ResolvedStep) -> float:
         if step.duration_s is not None:
@@ -554,7 +566,7 @@ class TrainingEngine:
 
     async def _apply_targets(self) -> None:
         async with self._cmd_lock:
-            if self._state != S.running:
+            if self._state != S.running or not self._erg:
                 return
             gen = self._gen
             step = self._step()
@@ -594,7 +606,7 @@ class TrainingEngine:
             send = True
         elif abs(eff - last) < SPEED_EPS:
             send = False
-        elif first:
+        elif first or self._force_speed:
             send = True
         elif ramp:
             due = (self._clock() - self._last_speed_cmd_t) * self.time_scale >= self.ramp_step_s
@@ -602,6 +614,7 @@ class TrainingEngine:
         else:
             send = False
         if send:
+            self._force_speed = False
             g = await self.tm.set_speed(send_v)
             self._last_sent_speed = g.value
             self._last_speed_cmd_t = self._clock()
@@ -622,7 +635,7 @@ class TrainingEngine:
             send = True
         elif abs(eff - last) < INCLINE_EPS:
             send = False
-        elif first:
+        elif first or self._force_incline:
             send = True
         elif ramp:
             due = (self._clock() - self._last_incline_cmd_t) * self.time_scale >= self.ramp_step_s
@@ -630,6 +643,7 @@ class TrainingEngine:
         else:
             send = False
         if send:
+            self._force_incline = False
             g = await self.tm.set_incline(v)
             self._last_sent_incline = g.value
             self._last_incline_cmd_t = self._clock()
@@ -803,6 +817,8 @@ class TrainingEngine:
                 raise EngineError("Das Band steht - Training pausiert; Fortsetzen über START")
             self._set_state(S.running)          # schließt die Runde „Konsole“, setzt die Schritt-Runde fort
             self._last_acct = self._clock()
+            if not self._erg:
+                self._erg_on()                  # „Steuerung übernehmen“ schaltet ERG an
             self._last_sent_speed = None
             self._last_sent_incline = None
             self._speed_sent_for_step = self._incline_sent_for_step = False
@@ -827,9 +843,23 @@ class TrainingEngine:
             else:
                 self._advance("übersprungen")
 
-    async def adjust_speed(self, delta_kmh: float) -> float:
-        """Manueller Tempo-Versatz für den aktuellen Schritt. Liefert den neuen Versatz (km/h)."""
+    def _require_erg(self, what: str) -> None:
+        if not self._erg:
+            raise EngineError(f"{what} bei ERG aus nicht möglich - Steuerung über die Konsole des Laufbands "
+                              "(oder ERG wieder einschalten)")
+
+    def _offset_event(self, text: str, source: str) -> None:
+        self.recorder.event("offset", f"{text} (Quelle: {source})", self._elapsed)
+        self._push_snapshot()
+
+    def _offset_text(self) -> str:
+        return (f"Versatz Tempo {_sg(self._off_speed, 2)} km/h, "
+                f"Steigung {_sg(self._off_incline, 1)} %")
+
+    async def adjust_speed(self, delta_kmh: float, source: str = "App") -> float:
+        """Handversatz Tempo (gilt bis zum Trainingsende, auch über Schrittwechsel). Liefert den neuen Versatz (km/h)."""
         self._require_state("Tempo ändern", S.running)
+        self._require_erg("Tempo ändern")
         async with self._cmd_lock:
             if self._state != S.running:
                 raise EngineError("Tempo ändern nur bei laufendem Training möglich")
@@ -847,14 +877,15 @@ class TrainingEngine:
             self._last_sent_speed = g.value
             self._last_speed_cmd_t = self._clock()
             self._speed_sent_for_step = True
-            self._event(f"Tempo manuell {de(g.value, 2)} km/h (Versatz {de(self._off_speed, 2)})")
+            self._offset_event(f"Tempo manuell {de(g.value, 2)} km/h - {self._offset_text()}", source)
             if g.clamped:
                 self._hint(g.reason or "Tempo begrenzt")
             return self._off_speed
 
-    async def adjust_incline(self, delta_pct: float) -> float:
-        """Manueller Steigungs-Versatz für den aktuellen Schritt. Liefert den neuen Versatz (%)."""
+    async def adjust_incline(self, delta_pct: float, source: str = "App") -> float:
+        """Handversatz Steigung (gilt bis zum Trainingsende). Liefert den neuen Versatz (%)."""
         self._require_state("Steigung ändern", S.running)
+        self._require_erg("Steigung ändern")
         async with self._cmd_lock:
             if self._state != S.running:
                 raise EngineError("Steigung ändern nur bei laufendem Training möglich")
@@ -870,10 +901,113 @@ class TrainingEngine:
             self._last_sent_incline = g.value
             self._last_incline_cmd_t = self._clock()
             self._incline_sent_for_step = True
-            self._event(f"Steigung manuell {de(g.value)} % (Versatz {de(self._off_incline)})")
+            self._offset_event(f"Steigung manuell {de(g.value)} % - {self._offset_text()}", source)
             if g.clamped:
                 self._hint(g.reason or "Steigung begrenzt")
             return self._off_incline
+
+    async def reset_offsets(self, which: str = "all", source: str = "App") -> None:
+        """Versatz zurücksetzen: "speed", "incline" oder "all". Bei ERG an wird der Plan-Sollwert sofort gesendet."""
+        if which not in ("speed", "incline", "all"):
+            raise EngineError("Zurücksetzen: speed, incline oder all erwartet")
+        self._require_state("Versatz zurücksetzen", *ACTIVE)
+        async with self._cmd_lock:
+            if which in ("speed", "all") and self._off_speed:
+                self._off_speed = 0.0
+                self._speed_sent_for_step = False
+                self._force_speed = True
+            if which in ("incline", "all") and self._off_incline:
+                self._off_incline = 0.0
+                self._incline_sent_for_step = False
+                self._force_incline = True
+            self._offset_event(f"Versatz zurückgesetzt ({which}) - {self._offset_text()}", source)
+        if self._state == S.running and self._erg:
+            await self._apply_targets()
+
+    # ------------------------------------------------------------------ ERG an/aus
+    def erg_preview(self) -> dict | None:
+        """Sollwerte, die beim Einschalten von ERG gesendet würden (Plan + Versatz, begrenzt)."""
+        if not self.steps or self._state not in ACTIVE:
+            return None
+        return self._step_targets()
+
+    async def set_erg(self, enabled: bool, *, confirm: bool = False) -> None:
+        """ERG-Modus: aus = keine Tempo-/Steigungsbefehle mehr (Plan läuft weiter, Aufzeichnung läuft, Steuerung über
+        die Konsole). An (nur mit confirm) = Plan + Versatz des aktuellen Schritts wird sofort gesendet."""
+        if self.workout is None or self._state not in (S.ready, S.running, S.paused):
+            raise EngineError(f"ERG-Modus im Zustand „{STATE_TEXT[self._state]}“ nicht umschaltbar")
+        if enabled == self._erg:
+            return
+        if not enabled:
+            self._erg = False
+            self._erg_off_since = self._elapsed
+            self._event("ERG aus: keine Tempo-/Steigungsbefehle mehr, Steuerung über die Konsole")
+            self.recorder.event("erg", "ERG aus", self._elapsed)
+            self._push_snapshot()
+            return
+        if not confirm:
+            raise EngineError("ERG einschalten braucht eine Bestätigung (das Tempo wird am Band gesetzt)")
+        self._erg_on()
+        if self._state == S.running:
+            await self._apply_targets()
+
+    def _erg_on(self) -> None:
+        self._erg = True
+        if self._erg_off_since is not None:
+            self._erg_off_periods.append({"from_s": round(self._erg_off_since, 1), "to_s": round(self._elapsed, 1)})
+            self._erg_off_since = None
+        self._last_sent_speed = None
+        self._last_sent_incline = None
+        self._speed_sent_for_step = self._incline_sent_for_step = False
+        self._event("ERG an")
+        self.recorder.event("erg", "ERG an", self._elapsed)
+        self._push_snapshot()
+
+    # ------------------------------------------------------------------ Konsole des Laufbands
+    def _on_console_setpoint(self, d: dict) -> None:
+        """Sollwert, der nicht von uns stammt (Tasten am Gerät): wird zum Versatz bis zum Trainingsende.
+        Nur im Zustand running mit ERG an; sonst wird nur aufgezeichnet (Samples)."""
+        if self._state != S.running or not self._erg or not self.steps:
+            return
+        step = self._step()
+        what, v = d["what"], float(d["value"])
+        lim = self.guard.limits
+        if what == "speed":
+            base = self._speed_base(step)
+            if base is None or v <= 0.0 or self._last_sent_speed is None:
+                return
+            cap_base = min(base, lim.max_speed_kmh)
+            over = v > lim.max_speed_kmh + 1e-9
+            self._off_speed = round(min(v, lim.max_speed_kmh) - cap_base, 2)
+            self._last_sent_speed = v
+            self._last_speed_cmd_t = self._clock()
+            self._speed_sent_for_step = True
+            text = (f"Konsole: Tempo {de(v, 2)} km/h → Versatz {_sg(self._off_speed, 2)} km/h "
+                    "bis Trainingsende")
+            if over:
+                self._force_speed = True
+                text += f" (über der Grenze {de(lim.max_speed_kmh, 1)} km/h: wird begrenzt)"
+        else:
+            if self._last_sent_incline is None:
+                return
+            base = self._incline_base(step)
+            over = v > lim.max_incline_pct + 1e-9
+            eff = max(lim.min_incline_pct, min(v, lim.max_incline_pct))
+            self._off_incline = round(eff - base, 1)
+            self._last_sent_incline = v
+            self._last_incline_cmd_t = self._clock()
+            self._incline_sent_for_step = True
+            text = (f"Konsole: Steigung {de(v, 1)} % → Versatz {_sg(self._off_incline, 1)} % "
+                    "bis Trainingsende")
+            if over:
+                self._force_incline = True
+                text += f" (über der Grenze {de(lim.max_incline_pct, 1)} %: wird begrenzt)"
+        if text in self.hints:
+            self.hints.remove(text)
+        self._hint(text)
+        self._offset_event(text, "Konsole")
+        if self._force_speed or self._force_incline:
+            self._spawn(self._apply_targets())
 
     async def stop(self) -> bool:
         """Nutzer-STOP, jederzeit. Aktives Training: Ende als „abgebrochen“. Liefert, ob STOP bestätigt wurde."""
@@ -924,6 +1058,8 @@ class TrainingEngine:
                 self._enter_listen_only(0.0, "status_stale")      # kein STOP, keine Befehle mehr
             elif st in (S.running, S.resuming):
                 self._spawn(self._watchdog_stop())
+        elif k == "console_setpoint":
+            self._on_console_setpoint(ev.data)
         elif k == "status_ok":
             self._clear_alarm("status_stale")
             self._push_snapshot()           # „Steuerung übernehmen“ ist wieder möglich
@@ -1042,6 +1178,10 @@ class TrainingEngine:
         wall = self._engine_t() if self._ended_wall is None else \
             (self._ended_wall - self._started_wall).total_seconds() * self.time_scale
         rep = self.prepare_report
+        rows = [r for r in self.recorder.samples if r.get("state") == "running"]
+        up, down = ascent_descent(relative_altitudes(
+            (r.get("distance_m"), r["incline_meas_pct"] if r.get("incline_meas_pct") is not None
+             else r.get("incline_set_pct")) for r in rows))
         return {
             "format": "myrun_training.run", "version": 1,
             "workout": self.workout.to_dict() if self.workout else None,
@@ -1055,7 +1195,8 @@ class TrainingEngine:
                        "distance_m": round(self._distance, 1),
                        "avg_speed_kmh": round(self._distance / self._elapsed * 3.6, 2) if self._elapsed > 0 else None,
                        "avg_hr_bpm": round(self._hr_sum_s / self._hr_time_s, 1) if self._hr_time_s > 0 else None,
-                       "max_hr_bpm": self._hr_max},
+                       "max_hr_bpm": self._hr_max,
+                       "ascent_m": int(round(up)), "descent_m": int(round(down))},
             "laps": [lap.to_dict() for lap in self.recorder.laps],
             "events": list(self.recorder.events), "alarms": list(self.alarms),
             "errorlog_at_start": [list(e) for e in self._errorlog_at_start],
@@ -1067,7 +1208,14 @@ class TrainingEngine:
                        "max_incline_pct": lim.max_incline_pct, "min_incline_pct": lim.min_incline_pct,
                        "speed_limit_source": lim.speed_limit_source},
             "hints": list(self.hints),
+            "erg_off_periods": self._erg_periods_final(),
         }
+
+    def _erg_periods_final(self) -> list[dict]:
+        out = list(self._erg_off_periods)
+        if self._erg_off_since is not None:
+            out.append({"from_s": round(self._erg_off_since, 1), "to_s": round(self._elapsed, 1)})
+        return out
 
     async def _save_history(self) -> None:
         if self.history is None or self.user is None or self.workout is None or self._started_wall is None:
@@ -1192,6 +1340,8 @@ class TrainingEngine:
             "hints": list(self.hints),
             "profile": [list(p) for p in profile_points(self.steps)] if self.steps else [],
             "manual_offsets": {"speed_kmh": self._off_speed, "incline_pct": self._off_incline},
+            "erg_enabled": self._erg,
+            "erg_resume": None if self._erg else self.erg_preview(),
             "outcome": self._outcome, "reason": self._reason, "run_id": self.run_id,
             "reconnect": dict(self._reconnect) if self._reconnect else None,
             "listen_reason": self._listen_reason if self._state == S.listen_only else None,

@@ -32,8 +32,9 @@ Steigung nach Plan, zeichnet das Training auf und kann es als FIT-Datei an Garmi
 - **Tempo als Pace-Prozent:** Du hinterlegst deine Referenz-Paces (z. B. 10 km in 6:00 min/km); Workouts
   rechnen daraus für jede Person das Tempo aus.
 - **Mehrere Nutzer** mit eigenen Paces, Grenzen und Historie.
-- **Training:** Pause und Fortsetzen, Schritt überspringen, Tempo und Steigung von Hand nachregeln, Alarme mit
-  Warnton, Training läuft auf dem Pi weiter, auch wenn der Browser schließt.
+- **Training:** Pause und Fortsetzen, Schritt überspringen, Tempo und Steigung von Hand nachregeln (Versatz bis zum Trainingsende, auch
+  Änderungen an der Laufband-Konsole), ERG-Modus an/aus, Höhenmeter in FIT und Historie, Bildschirm bleibt
+  während des Trainings an (auch über http), Alarme mit Warnton, Training läuft auf dem Pi weiter, auch wenn der Browser schließt.
 - **Herzfrequenz** über einen Bluetooth-Brustgurt (Anzeige, Zonen, Aufzeichnung).
 - **Historie** mit Diagramm, Runden, CSV- und **FIT-Download**.
 - **Garmin Connect:** optionaler Upload der Läufe (inoffizielle Schnittstelle, nur das Anmelde-Token wird

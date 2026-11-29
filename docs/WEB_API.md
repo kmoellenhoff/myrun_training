@@ -27,7 +27,9 @@ Mit `on_service_start_running = "stop"` gilt das alte Verhalten (STOP; Alarme `r
 und WebSocket), dazu `no_connection_on_start` (Verbindungsversuche alle 5 s weiter). Details:
 [INSTALLATION.md](INSTALLATION.md). Für Tests: `serve --sim --sim-running` (Band läuft beim Start). Nur mit `--sim` gibt es zusätzlich
 `POST /api/sim/disconnect {"seconds": n}` (Verbindungsabbruch von n Sekunden Simulationszeit, höchstens 120; im
-echten Betrieb nicht registriert); er dient Tests und Screenshots.
+echten Betrieb nicht registriert); er dient Tests und Screenshots. Ebenfalls nur mit `--sim`:
+`POST /api/sim/console {"speed_kmh"?, "incline_pct"?}` bildet eine Eingabe an der Konsole des Laufbands nach (Sollwert
+ändert sich, das Gerät meldet ihn über 0x2ADA/0x2ACD; nur bei laufendem Band, sonst 409).
 Mit systemd (`$NOTIFY_SOCKET`) sendet der Dienst `READY=1` und alle 10 s `WATCHDOG=1`. Ctrl+C beendet den Server sauber:
 Ein laufendes Training wird mit STOP beendet und in der Historie gespeichert, danach wird getrennt (ohne
 Verbindung: bis zu `reconnect_timeout_s` auf Wiederverbindung warten, dann STOP; sonst Warnung im Log).
@@ -83,7 +85,8 @@ Nutzer/Workout existiert), **413** zu groß, **503** Laufband nicht erreichbar. 
 | `POST /api/training/start` `{"confirm": true, "load_id": "…"}` | START; ohne `confirm: true` → 400. Die `load_id` aus dem Snapshot ist für Kalendereinheiten Pflicht und wird, falls angegeben, auch bei Workouts aus der Bibliothek geprüft. Bei fehlender oder abweichender Pflicht-ID → 409 |
 | `POST /api/training/pause`, `/resume`, `/skip` | Bedienung |
 | `POST /api/training/take_control` `{"confirm": true}` | „Steuerung übernehmen“ aus dem Zustand `listen_only` (nur beobachten); ohne `confirm: true` → 400, in anderen Zuständen oder bei stehendem Band bzw. ohne frischen Status → 409. Antwort: Snapshot |
-| `POST /api/training/adjust` `{speed_delta_kmh?, incline_delta_pct?}` | manuell ± (je Befehl höchstens ±5) |
+| `POST /api/training/adjust` `{speed_delta_kmh?, incline_delta_pct?}` oder `{"reset": "speed"\|"incline"\|"all"}` | Handversatz ± (je Befehl höchstens ±5), gilt **bis zum Trainingsende** (auch über Schrittwechsel); `reset` setzt ihn zurück. Bei ERG aus → 409 |
+| `POST /api/training/erg` `{"enabled": false}` bzw. `{"enabled": true, "confirm": true}` | ERG-Modus aus (keine Tempo-/Steigungsbefehle mehr) / an (Plan + Versatz wird sofort gesendet; ohne `confirm` → 400). Snapshot: `erg_enabled`, bei aus `erg_resume` (Sollwerte, die beim Einschalten gesendet würden), `manual_offsets` |
 | `POST /api/training/stop` | Training beenden (Nutzer-STOP) |
 | `POST /api/stop` | **Not-STOP**, siehe unten |
 | `GET /api/training` | aktueller Snapshot (ohne Training `{"state": "idle", …}`) |
@@ -106,6 +109,8 @@ curl -X POST $B/api/training/load  -H "$J" -d '{"user":"anna","workout":"einlauf
 curl -X POST $B/api/training/start -H "$J" -d '{"confirm": true}'
 curl $B/api/training
 curl -X POST $B/api/training/adjust -H "$J" -d '{"speed_delta_kmh": 0.2}'
+curl -X POST $B/api/training/adjust -H "$J" -d '{"reset": "all"}'
+curl -X POST $B/api/training/erg -H "$J" -d '{"enabled": false}'
 curl -X POST $B/api/stop
 curl -F file=@lauf.zwo $B/api/workouts/import
 curl -o out.zwo "$B/api/workouts/einlaufen-20min/export.zwo?user=anna"
@@ -147,7 +152,7 @@ Server → Client (JSON):
   Die `load_id` bindet den Start an das vorbereitete Training und wird unter der Lebenszyklus-Sperre geprüft.
 - **Grenzen serverseitig:** Tempo und Steigung laufen ausschließlich durch Engine → `MyRunTreadmill` →
   `SafetyGuard` (Minimum aus global/Nutzer/Phase-0-Sperre 3 km/h; Steigung nur bei laufendem Band).
-  Es gibt keinen Endpunkt, der direkt Tempo/Steigung setzt; `adjust` ist ein Versatz zum Schritt-Soll und wird
+  Es gibt keinen Endpunkt, der direkt Tempo/Steigung setzt; `adjust` ist ein Versatz zum Plan-Soll (bis zum Trainingsende) und wird
   begrenzt (Hinweis im Snapshot unter `hints`).
 - **IDs** (Nutzer, Workout, Lauf) werden in den Stores gegen `^[a-z0-9_-]{1,32}$` bzw. das Lauf-Format geprüft;
   Pfadangriffe (`../`) ergeben 400/404.

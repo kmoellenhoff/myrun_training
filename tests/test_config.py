@@ -108,3 +108,19 @@ def test_phase0_max_speed_cannot_hollow_out_lock(tmp_path):
     f.write_text("[limits]\nphase0_max_speed_kmh = 5.0\n", encoding="utf-8")
     with pytest.raises(ConfigError, match="höchstens 3,0"):
         C.load_config(f)
+
+
+def test_fit_section_defaults_and_validation(tmp_path):
+    import pytest
+    from myrun_training.config import ConfigError, load_config
+    assert load_config(None).fit.base_altitude_m == 100.0 and load_config(None).fit.sub_sport == "treadmill"
+    p = tmp_path / "c.toml"
+    p.write_text('[fit]\nbase_altitude_m = 250\nsub_sport = "virtual_activity"\n')
+    c = load_config(p)
+    assert c.fit.base_altitude_m == 250.0 and c.fit.sub_sport == "virtual_activity"
+    p.write_text('[fit]\nsub_sport = "rudern"\n')
+    with pytest.raises(ConfigError):
+        load_config(p)
+    p.write_text('[fit]\nbase_altitude_m = -5\n')
+    with pytest.raises(ConfigError):
+        load_config(p)

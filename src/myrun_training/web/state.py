@@ -7,6 +7,7 @@ Not-STOP (`emergency_stop`) nimmt diese Sperre nie und wartet auf keinen anderen
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import logging
 import time
 from datetime import datetime, timezone
@@ -46,7 +47,7 @@ class AppState:
             config, self.guard, sim=sim, time_scale=time_scale, sim_running=sim_running)
         self.users = UserStore(paths["data"])
         self.library = WorkoutLibrary(paths["workouts"])
-        self.history = HistoryStore(paths["data"])
+        self.history = HistoryStore(paths["data"], fit_options=dataclasses.asdict(config.fit))
         # FIT-Umschreiben, Garmin-Anmeldung und Upload (Hintergrund-Threads, ohne Einfluss auf Laufband/Engine)
         self.garmin = GarminService(paths["data"], self.history, self.users, software_version=__version__)
         self.engine: TrainingEngine | None = None
