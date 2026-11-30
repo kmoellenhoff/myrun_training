@@ -1,0 +1,48 @@
+/* Sprüche und Laufduell (H13): Sprechblase in der 3D-Ansicht, Zeile auf der Live-Seite, Einstellungsmenü */
+.banter-icon { width: 100%; height: 100%; display: block; }
+.banter-iconbox { flex: 0 0 auto; width: 34px; height: 34px; }
+.banter-body { min-width: 0; display: grid; gap: 1px; }
+.banter-who { font-size: .72em; font-weight: 800; letter-spacing: .02em; text-transform: uppercase; opacity: .9; }
+.banter-text { overflow-wrap: anywhere; }
+
+/* 3D: unter dem Geist-Feld, zentriert; nimmt die Mitte zwischen den HUD-Feldern (links/rechts oben) */
+.banter-3d { position: absolute; z-index: 3; top: 50px; left: 50%; transform: translateX(-50%); width: min(25%, 330px);
+  min-width: 190px; pointer-events: none; }
+.banter-3d .banter-bubble { position: relative; display: flex; gap: 8px; align-items: center; padding: 6px 10px; box-sizing: border-box;
+  border-radius: 14px; background: rgba(11, 16, 24, .88); border: 2px solid #ffd166; color: #f4f7fa;
+  font: 600 clamp(.7rem, 1.35vw, .98rem)/1.25 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  opacity: 0; transform: translateY(-6px) scale(.97); transition: opacity .35s ease, transform .35s ease; visibility: hidden; }
+.banter-3d .banter-bubble.show { opacity: 1; transform: none; visibility: visible; }
+.banter-3d .banter-bubble.kapitaen { border-color: #8fd3ff; }
+.banter-3d .banter-bubble .banter-who { color: #ffd166; }
+.banter-3d .banter-bubble.kapitaen .banter-who { color: #8fd3ff; }
+.banter-3d .banter-bubble::before { content: ""; position: absolute; top: -9px; left: 22px; width: 14px; height: 14px; background: inherit;
+  border-left: 2px solid; border-top: 2px solid; border-color: inherit; transform: rotate(45deg); border-radius: 3px 0 0 0; }
+/* kurze Fenster (Handy quer): kleiner und höher, damit Werkzeugleiste und HUD frei bleiben */
+@media (max-height: 520px) {
+  .banter-3d { top: 40px; width: min(28%, 300px); min-width: 160px; }
+  .banter-3d .banter-bubble { gap: 6px; padding: 3px 7px; border-width: 1.5px; border-radius: 10px; font-size: .64rem; line-height: 1.2; }
+  .banter-3d .banter-iconbox { width: 24px; height: 24px; }
+  .banter-3d .banter-who { display: none; }
+  .banter-3d .banter-bubble::before { top: -7px; width: 10px; height: 10px; }
+}
+@media (prefers-reduced-motion: reduce) { .banter-3d .banter-bubble { transition: none; transform: none; } }
+
+/* Live-Seite */
+.banter-line { display: flex; gap: 10px; align-items: center; justify-content: space-between; margin: 8px 0; padding: 6px 10px;
+  border: 1px solid var(--line, #2a3340); border-radius: 12px; background: var(--card, #161c25); font-size: .95rem; }
+.banter-line.empty .banter-linemsg { opacity: .6; }
+.banter-linemsg { display: flex; gap: 8px; align-items: center; min-width: 0; flex: 1 1 auto; }
+.banter-line .banter-who { color: var(--muted, #aab6c3); }
+
+/* Einstellungsmenü (in der 3D-Werkzeugleiste und auf der Live-Seite) */
+.banter-menu { position: relative; }
+.banter-menu > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; }
+.banter-menu > summary::-webkit-details-marker { display: none; }
+.banter-menu .banter-panel { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; display: grid; gap: 8px; width: 250px;
+  padding: 10px 12px; border-radius: 10px; background: #0b1018; border: 1px solid rgba(219, 236, 250, .25); color: #f4f7fa; text-align: left; }
+.banter-menu.up .banter-panel { top: auto; bottom: calc(100% + 6px); }
+.banter-menu .banter-panel label { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 500; color: #f4f7fa; }
+.banter-menu .banter-panel input[type=checkbox] { width: auto; min-height: 0; margin: 0; }
+.banter-menu .banter-panel select { width: auto; min-height: 36px; }
+.banter-menu .banter-note { margin: 0; font-size: .8rem; color: #aab6c3; }

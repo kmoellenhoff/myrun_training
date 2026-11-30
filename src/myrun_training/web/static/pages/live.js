@@ -8,6 +8,7 @@ import { wake } from '../wake.js';
 import { overviewBox } from '../overview.js';
 import { createIslandSwitch } from '../island-mode.js';      // H11b
 import { ghostGap } from '../ghost-ui.js';      // H12
+import { attach as attachBanter, createLine, ensureCss } from '../banter-ui.js';      // H13
 
 const SPEED_STEP_KMH = 0.5;      // Schrittweite der Tempo-Tasten (einheitlich 0,5 km/h)
 const sg = (v, d = 1) => (v > 0 ? '+' : '') + num(v, d);   // Zahl mit Vorzeichen (+0,4)
@@ -96,7 +97,12 @@ export function mount(view) {
     } finally { busy = false; paint(); }
   }
 
-  view.append(h('h1', null, 'Live'), R.status, R.idle, suggestions,
+  // ===== H13 Anfang: Spruchzeile (letzter Spruch von Papagei/Geisterkapitän, Einstellungen); reine Anzeige =====
+  ensureCss();
+  const banterLine = createLine(), detachBanter = attachBanter();
+  // ===== H13 Ende =====
+
+  view.append(h('h1', null, 'Live'), R.status, banterLine.el, R.idle, suggestions,
     h('div', { class: 'livegrid' },
       h('div', null, values),
       h('div', null,
@@ -277,5 +283,6 @@ export function mount(view) {
 
   const off = ctx.on(paint);
   paint();
-  return { destroy() { destroyed = true; off(); if (ovHandle) ovHandle.destroy(); if (chart) chart.destroy(); } };
+  return { destroy() { destroyed = true; off(); detachBanter(); banterLine.dispose();      // H13
+    if (ovHandle) ovHandle.destroy(); if (chart) chart.destroy(); } };
 }

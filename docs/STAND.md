@@ -355,3 +355,8 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Im Wheel sind drei Figuren und fünf Vorschaubilder mit zusammen 564.660 Bytes zusätzlich enthalten.
   973 Tests grün.
   [Figurenwahl](3D.md#läuferfigur-im-nutzerprofil) · [Profilvorschau](img/figuren/profil-vorschau.png)
+- 30.11.2026: H13 fertig (Agent, von Claude geprüft, Sprüche gelesen): Papagei (Start, km, Pause/Weiter, Ziel, Stadion, Gipfel,
+  Geist überholt/Abstand schrumpft) und Geisterkapitän (nur mit Geist: Duell-Auftakt bei Tempoanstieg, gehalten/verpasst bei
+  Mittel ≥ Soll − 0,3 km/h, überholt dich, Abstand wächst, im Ziel); 155 eigene Sprüche in `3d/sprueche.json` (+ `sprueche.js`,
+  Gleichheit per Test). Sprechblase in 3D, Zeile auf der Live-Seite, Menü „Sprüche“ (an/aus, selten/normal/oft, Kapitän).
+  Keine Sprachausgabe (kommt mit H15). 931 Tests grün. Offen: wachsender eigener Vorsprung ohne Spruch.

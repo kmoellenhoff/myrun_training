@@ -224,6 +224,16 @@ Der Geist läuft nur als **Anzeige**: In der 3D-Ansicht als durchscheinende Figu
 „Geist: 12 m hinter dir · 3 s“ (grün = du bist vorn, orange = Geist vorn), auf der Live-Seite als Kachel „Geist“. Er läuft nur, wenn
 du läufst (Pause hält ihn an) und steuert das Laufband nie. In der Historie steht am Ende z. B. „Geist (Pace 6:00 min/km): 120 m voraus“.
 
+### Sprüche und Laufduell
+
+Beim Laufen kommentiert der **Papagei** den Lauf (Start, volle Kilometer, Pause und Weiter, Stadion, Gipfel, Ziel) und – mit Geist –
+den Abstand. Der **Geisterkapitän** (nur mit Geist) fordert dich zu Beginn eines schnelleren Intervalls heraus und sagt am Ende, ob
+du das Tempo gehalten hast; beantwortet wird das Duell durch Laufen, nicht durch Antippen. In der 3D-Ansicht erscheint der Spruch
+etwa 6 Sekunden als Sprechblase oben mittig, auf der **Live-Seite** steht der letzte Spruch in einer Zeile unter der Statuszeile.
+Über das Menü **Sprüche** (3D-Werkzeugleiste und Live-Seite) schaltest du Sprüche aus, wählst die Häufigkeit (selten alle 90 s,
+normal 45 s, oft 20 s) und schaltest den Geisterkapitän ab; die Einstellung gilt je Browser. Es gibt nur Anzeige, keine Sprachausgabe;
+das Laufband wird dadurch nie gesteuert.
+
 ## 7. Historie und FIT-Download
 
 Unter **Historie** erscheinen die Läufe je Nutzer, neueste zuerst, mit Ergebnis (beendet/abgebrochen), Dauer,

@@ -9,6 +9,7 @@ import { createHud } from '../3d/hud.js';
 import { createJunctions } from '../3d/junctions.js';      // H11
 import { createIslandSwitch } from '../island-mode.js';      // H11b
 import { createGhostBadge } from '../3d/ghost.js';      // H12
+import { attach as attachBanter, createBubble, settingsMenu, ensureCss } from '../banter-ui.js';      // H13
 
 const KEY_PHONE = 'myrun3d.phone_active';
 const KEY_QUALITY = 'myrun3d.quality';
@@ -127,6 +128,22 @@ export function mount(view, { query } = {}) {
   }
   // ===== H12 Ende =====
 
+  // ===== H13 Anfang: Sprüche (Papagei, Geisterkapitän): Sprechblase unter dem Geist-Feld, Menü in der Werkzeugleiste (reine Anzeige) =====
+  let bubble = null, bubbleMenu = null, detachBanter = null;
+  function startBanter(host, tools) {
+    ensureCss();
+    bubble = createBubble(host);
+    bubbleMenu = settingsMenu({ up: true });
+    tools.prepend(bubbleMenu.el);
+    detachBanter = attachBanter();
+  }
+  function stopBanter() {
+    if (detachBanter) { detachBanter(); detachBanter = null; }
+    if (bubbleMenu) { bubbleMenu.dispose(); bubbleMenu = null; }
+    if (bubble) { bubble.dispose(); bubble = null; }
+  }
+  // ===== H13 Ende =====
+
   // ===== Vollbild Anfang: 3D-Ansicht ohne Kopfzeile/Menü; die STOP-Leiste bleibt immer sichtbar. Fullscreen-API, wo
   // vorhanden (iPhone-Safari kann es für Seiten nicht: dort nur die Kopfzeile ausblenden) =====
   let fsBtn = null;
@@ -159,6 +176,7 @@ export function mount(view, { query } = {}) {
     sceneVersion += 1;
     stopIslandSwitch();                     // H11b
     stopGhostBadge();                       // H12
+    stopBanter();                           // H13
     stopFullscreen();                       // Vollbild
     stopCourseView();                       // H5/H6
     stopJunctions();                        // H11
@@ -217,6 +235,7 @@ export function mount(view, { query } = {}) {
     startJunctions(box);                                        // H11
     startIslandSwitch(box);                                     // H11b
     startGhostBadge(box);                                       // H12
+    startBanter(box, tools);                                    // H13
     startFullscreen(tools);                                     // Vollbild
     engine.onContextLost(() => {
       teardown();

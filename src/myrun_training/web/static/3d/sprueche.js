@@ -1,0 +1,193 @@
+// Gleicher Inhalt wie sprueche.json (die Datei zur Pflege). Dateien unter 3d/ laden nichts per Netz, deshalb als Modul.
+// Erzeugen: python tests/test_h13.py --write (der Test prüft die Gleichheit).
+export default {
+ "version": 1,
+ "hinweis": "Eigene Texte (H13). Platzhalter: {gap_m} {gap_s} {km} {kmh}. Nach Änderungen 3d/sprueche.js mit tests/test_h13.py --write neu erzeugen.",
+ "categories": {
+  "start": [
+   "Leinen los! Der Papagei hält die Wache.",
+   "Anker lichten, die Reise beginnt!",
+   "Frischer Wind, gute Beine – los geht's!",
+   "Krah! Der Start ist geglückt, jetzt Schritt für Schritt.",
+   "Rein ins Abenteuer, die Insel wartet auf dich!",
+   "Segel gesetzt, Beine locker – auf geht's!",
+   "Ich flattere voraus und sage Bescheid, wenn es spannend wird.",
+   "Erst ruhig einlaufen, die Schätze laufen nicht weg.",
+   "Die Planken sind frei, der Kurs ist klar. Los!",
+   "Ahoi! Heute wird gelaufen, was das Zeug hält.",
+   "Kurs gesetzt, Atem gleichmäßig – ab geht die Fahrt!"
+  ],
+  "km": [
+   "{km} km geschafft! Das war reiner Schatz.",
+   "Krah! Schon {km} km hinter dir.",
+   "Kilometer für Kilometer: {km} sind im Beutel.",
+   "{km} km – die Schatzkiste klingelt vor Freude.",
+   "Wieder ein Kilometer im Logbuch: Nummer {km}.",
+   "Gut gelaufen! {km} km und kein Schnaufen zu viel.",
+   "{km} km! Dafür gibt es später einen Schluck Wasser.",
+   "Die Seekarte füllt sich: {km} km gelaufen.",
+   "Fester Takt, schöner Lauf – {km} km!",
+   "{km} km. Der Papagei klatscht mit den Flügeln.",
+   "Land in Sicht? Noch nicht, aber {km} km sind drin.",
+   "Bravo, {km} km! Weiter mit gleichem Wind."
+  ],
+  "interval_start_hard": [
+   "Jetzt wird's ernst: {kmh} km/h. Zeig, was in dir steckt!",
+   "Neues Tempo, neue Wellen – halte mit, wenn du kannst!",
+   "Ich gebe Vollwind: {kmh} km/h! Komm mit!",
+   "Steh die Wache durch: {kmh} km/h, und zwar im Takt!",
+   "Die Segel sind gesetzt, jetzt zeigt sich, wer durchhält.",
+   "Ein Duell auf dem Wasser: {kmh} km/h! Halte das Tempo!",
+   "Beeil dich, sonst segle ich dir davon!",
+   "Volle Fahrt voraus! Mal sehen, wie lange du dranbleibst.",
+   "Jetzt dreht der Wind: {kmh} km/h, und er bläst für mich.",
+   "Der Geist zieht an. Antworte mit deinen Beinen!",
+   "Kannst du {kmh} km/h halten? Ich wette, nicht lange."
+  ],
+  "interval_held": [
+   "Tempo gehalten. Das nenne ich Standfestigkeit.",
+   "Hm. Das war sauber gelaufen, das muss ich zugeben.",
+   "Du bleibst dran – meine Hochachtung.",
+   "Gehalten! Der Wind hat dich nicht abgeschüttelt.",
+   "Respekt, Läufer. Dieser Durchgang geht an dich.",
+   "Das war nach Plan – sogar ein Kapitän klatscht.",
+   "Du segelst wie ein Profi, das gefällt mir.",
+   "Tempo gehalten, Haltung bewahrt. Weiter so!",
+   "Na gut, diesmal gehört die Beute dir.",
+   "Stark gehalten. Ich merke mir deinen Namen.",
+   "Durchgehalten! Das Meer ist beeindruckt."
+  ],
+  "interval_missed": [
+   "Das Tempo ist dir ein Stück entwischt – beim nächsten Mal!",
+   "Knapp daneben, mein Freund. Die Wellen waren schneller.",
+   "Der Wind hat gedreht, du nicht. Weiter, nächste Chance!",
+   "Zu langsam für diese Strömung. Versuch's gleich noch einmal.",
+   "Die Beute bleibt diesmal bei mir. Revanche?",
+   "Das war nichts, aber eine Seefahrt dauert lang.",
+   "Kein Drama, der nächste Abschnitt wartet schon.",
+   "Etwas mehr Schwung im nächsten Durchgang, ja?",
+   "Ich sehe nur noch dein Kielwasser – oder war's meins?",
+   "Aufgeholt wird später. Atmen, sammeln, neu ansetzen."
+  ],
+  "ghost_overtaken_by_you": [
+   "Krah! Du hast den Geist überholt!",
+   "Vorbei am Geist, jetzt ist er dein Kielwasser.",
+   "Der Geist staunt – du bist vorn!",
+   "Überholmanöver gelungen! Weiter so, nicht umdrehen.",
+   "Jetzt führst du. Der Geist bekommt Gänsehaut.",
+   "Backbord vorbei, und zwar mit Schwung!",
+   "Der Vorsprung gehört dir – halte ihn fest.",
+   "Du bist vorn, der Geist muss jetzt aufholen.",
+   "Hurra, Spitzenposition! Der Papagei flattert vor Stolz.",
+   "Mit Wind in den Segeln am Geist vorbei!"
+  ],
+  "ghost_overtakes_you": [
+   "Hoho, da ziehe ich vorbei! Hol mich ein, wenn du kannst.",
+   "Ich überhole dich – Kielwasser für dich!",
+   "Der Geist übernimmt die Führung. Komm, folge mir!",
+   "Vorbei! Dein Tempo hat einen Moment geschlafen.",
+   "Schau, ich bin vorn. Fass dir ein Herz und lauf!",
+   "Steuerbord vorbei, und tschüss!",
+   "Nicht traurig sein – etwas schneller, und du holst mich zurück.",
+   "Ich bin dir jetzt eine Nasenlänge voraus.",
+   "Hinterher ist auch eine Richtung, aber vorn macht mehr Spaß.",
+   "Die Führung gehört jetzt mir – noch."
+  ],
+  "ghost_gap_grows": [
+   "{gap_m} m vor dir – und es werden mehr!",
+   "Ich entwische dir: schon {gap_m} m Vorsprung.",
+   "Der Abstand wächst: {gap_m} m. Gib Gas, Läufer!",
+   "{gap_m} m Wasser zwischen uns. Schwimmen gilt nicht.",
+   "Mein Kielwasser wird länger: {gap_m} m.",
+   "Da hinten bist du? {gap_m} m trennen uns.",
+   "Der Geist gewinnt Raum – {gap_m} m.",
+   "Noch {gap_m} m aufholen, dann sind wir quitt.",
+   "Der Horizont zwischen uns: {gap_m} m. Beweg dich!",
+   "{gap_m} m Rückstand – das Meer ist groß, aber du schaffst das."
+  ],
+  "ghost_gap_shrinks": [
+   "Du holst auf! Nur noch {gap_m} m bis zum Geist.",
+   "Krah, der Abstand schrumpft: {gap_m} m.",
+   "Der Geist spürt deinen Atem im Nacken. {gap_m} m!",
+   "Noch {gap_m} m – du kommst näher!",
+   "Fast dran! {gap_m} m trennen euch noch.",
+   "Weiter so, der Geist wird schon nervös.",
+   "Aufholjagd! Das Kielwasser ist schon in Sicht.",
+   "{gap_m} m, und der Abstand wird kleiner. Weiter!",
+   "Der Geist schaut sich um – und du kommst näher.",
+   "Gut gemacht! Nur {gap_m} m bis zum Überholen."
+  ],
+  "ghost_finished": [
+   "Der Geist ist im Ziel! Ich warte mit einem Grog auf dich.",
+   "Angekommen! Der Geist legt schon an.",
+   "Ich habe angelegt. Du kommst gleich nach, oder?",
+   "Ziel erreicht – für mich. Du hast noch ein Stück.",
+   "Der Hafen ist erreicht, ich lehne schon an der Reling.",
+   "Mein Anker ist unten. Lauf zu Ende, Läufer!",
+   "Das Ziel gehört dem Geist – das Ende gehört dir!",
+   "Ich bin da, der Geist ist durch. Zeig mir einen schönen Endspurt!",
+   "Der Geist ist längst im Hafen. Lass dir Zeit, aber nicht zu viel.",
+   "Geist im Ziel. Jetzt läufst du nur noch gegen die Uhr."
+  ],
+  "finish": [
+   "Geschafft! Der Papagei fliegt Ehrenrunden.",
+   "Hafen erreicht! Schatz geborgen, Training beendet.",
+   "Das war ein feiner Lauf, Käpt'n!",
+   "Anker geworfen! Das hast du großartig gemacht.",
+   "Krah! Gut gelaufen, jetzt gibt es einen Schluck Wasser.",
+   "Ziel erreicht, Schatz gehoben. Ausruhen!",
+   "Langsam auslaufen und kräftig dehnen, Matrose.",
+   "Das Logbuch ist voll – ein starker Tag.",
+   "Willkommen im Hafen! Du hast es dir verdient.",
+   "Fertig! Trink etwas und gönn dir Ruhe."
+  ],
+  "pause": [
+   "Kurze Rast im Hafen. Atem sammeln!",
+   "Anker kurz geworfen – ich passe auf die Insel auf.",
+   "Pause, Käpt'n. Ein Schluck Wasser schadet nie.",
+   "Krah! Ruh dich aus, die Wellen warten.",
+   "Segel gerefft, kurz durchatmen.",
+   "Die Kombüse ist geöffnet: trink etwas!",
+   "Pause beim Papagei – ich bewache das Gepäck.",
+   "Verschnaufen erlaubt. Der Horizont läuft nicht weg.",
+   "Die Planken stehen still. Kurz erholen!",
+   "Tief durchatmen, der Kurs bleibt gleich."
+  ],
+  "resume": [
+   "Weiter geht's! Segel wieder gesetzt.",
+   "Leinen los, zweite Etappe!",
+   "Und los! Der Papagei flattert voraus.",
+   "Frisch gestärkt, Käpt'n – Kurs wie zuvor.",
+   "Das Band läuft wieder, die Reise geht weiter!",
+   "Krah! Weiter mit Schwung.",
+   "Anker gelichtet, auf zum nächsten Abschnitt!",
+   "Die Pause war schön, der Rest wird schöner.",
+   "Wieder auf Kurs – locker anlaufen!",
+   "Und weiter im Takt, ich zähle mit."
+  ],
+  "stadium": [
+   "Das Stadion! Die Piraten-Fans johlen schon.",
+   "Einlauf ins Stadion – die Tribünen toben!",
+   "Hörst du das? Das Publikum wartet auf dich!",
+   "Die Bahn ruft: Zeig den Fans deine Schritte!",
+   "Krah! Hier läuft der Held des Tages ein.",
+   "Ehrenrunde gefällig? Das Stadion gehört dir.",
+   "Jubel auf den Rängen, Fahnen im Wind!",
+   "Flutlicht an, Beine an – ab auf die Bahn!",
+   "Das Stadion am Salzmuschelkai begrüßt dich.",
+   "Auf der Bahn wird Tempo gemacht, der Papagei fiebert mit."
+  ],
+  "summit": [
+   "Fächerpalmenhöhe! Du bist ganz oben.",
+   "Gipfelglück! Schau, wie weit das Meer reicht.",
+   "Oben angekommen – ab jetzt geht's bergab.",
+   "Krah, die Aussicht! Das war jeden Schritt wert.",
+   "Der höchste Punkt der Insel gehört dir.",
+   "Gipfel geschafft! Der Papagei jubelt in den Wolken.",
+   "Von hier sieht man bis zum Horizont. Gut gekraxelt!",
+   "Spitze der Insel: Atem holen und genießen.",
+   "Die Palmen winken, du hast den Gipfel erreicht.",
+   "Oben ist es am schönsten – jetzt in Ruhe wieder hinunter."
+  ]
+ }
+};
