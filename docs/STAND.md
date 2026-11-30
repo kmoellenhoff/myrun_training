@@ -344,3 +344,7 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Flutlichtmast, Geisterschiff vor dem Salzmuschelkai (nur „mittel“/„hoch“). Insel-Stadion geprüft, `track_400` nicht im Browser.
   914 Tests grün. H17 damit komplett. Offen laut Plan: H13 (Sprüche), H14 (Schatzkarte/Abzeichen, Gummiente finden),
   H15 (Musik/Signale), zuletzt H16. Codex: Figuren.
+- 30.11.2026: Drei CC0-Figuren ausgewählt und zusammen mit Klötzchenfigur sowie Quaternius-Läufer auf
+  Klaus Island verglichen. Die 15 Aufnahmen zeigen dieselbe laufende Simulator-Szene bei aktiver
+  Phase-0-Sperre. 950 Tests grün auf dem verwendeten Ausgangsstand. Die Standardwahl bleibt offen.
+  [Figurenvergleich](3D_FIGUREN.md)
