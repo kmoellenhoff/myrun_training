@@ -93,8 +93,8 @@ Namen/Designs; Totenkopfflagge, Kanonen, Schiffe, Papageien sind frei).
 
 | Nr. | Inhalt |
 |---|---|
-| H17a | Statische Kulisse: Statue + Rasenkarte, Schiff mit Rundensegel, Wassergraben mit Ente, Sandgrube, Wurfanlage, Truhen, Palmen/Hängematte, Kanonen |
-| H17b | Reaktionen: Affenaugen bei jeder vollen 1-km-Marke, Truhen öffnen, Segel, La-Ola, Hängematten-Pirat |
+| H17a (erledigt, siehe [3D.md](3D.md#h17--piraten-sportfest-im-innenraum)) | Statische Kulisse: Statue + Rasenkarte, Schiff mit Rundensegel, Wassergraben mit Ente, Sandgrube, Wurfanlage, Truhen, Palmen/Hängematte, Kanonen |
+| H17b (erledigt) | Reaktionen: Affenaugen bei jeder vollen 1-km-Marke, Truhen öffnen, Segel, La-Ola, Hängematten-Pirat |
 | H17c | Tribünen-Piraten, Papagei, Geisterschiff auf dem Meer (mit H12/H13/H15 verzahnen) |
 
 ## Häppchen (Reihenfolge laut Nutzer: H12–H15 vor H16; H16 ganz zuletzt)

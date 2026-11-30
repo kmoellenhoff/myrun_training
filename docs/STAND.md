@@ -313,3 +313,10 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Klaus Island mit Route | Workout-Strecke mit Häkchen „als Runde von x km“ | keine; Steigung: Workout | Gelände; Darstellung:
   feste Kulisse (Standard) | Weg folgt Band – beide bleiben). 400-m-Bahn wird ein Stadion auf Klaus Island mit Route und
   Abzweig. Auftrag [H11c](auftraege/H11C_STRECKENWAHL_STADION.md), startet nach H17a/b.
+- 30.11.2026: H17a + H17b fertig (Agent, von Claude geprüft): Piraten-Sportfest im Innenraum der 400-m-Bahn – Affenstatue mit fünf
+  Köpfen auf Rasen-Schatzkarte, gestrandetes Piratenschiff mit Rundensegel, Wurfanlage (Kanonenkugeln, Anker, Harpunen),
+  Wassergraben mit Gummiente und Krake, Sandgrube als Ausgrabung, Truhen an den 100-m-Marken, Hängematte mit Pirat, Kanonen.
+  Reaktionen: Augen aller fünf Köpfe leuchten bei jeder vollen 1-km-Marke, Truhen öffnen sich, Kanonen bei Start/Intervall,
+  Ente wechselt je Runde, Pirat wacht bei Tempoanstieg auf. Freistreifen (3 m, ≤ 1,2 m) und Budget (45 Objekte, ~15 200 Dreiecke)
+  per Test geprüft. Als verschiebbare Gruppe gebaut (`buildStadiumInfield`, `createStadiumFun`) für das Insel-Stadion (H11c).
+  881 Tests grün. Screenshots `docs/img/3d_h17_*.png`. Nächstes: H11c, dann H17c. In Arbeit: Inselkarte (Agent), Figuren (Codex).

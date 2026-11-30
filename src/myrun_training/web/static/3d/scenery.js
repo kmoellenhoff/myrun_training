@@ -11,6 +11,10 @@ import {
 } from './terrain.js';
 import { createSignpost } from './signs.js';          // H11: Wegweiser
 import { directions } from './route.js';
+// ===== H17 Anfang: Piraten-Sportfest im Innenraum der 400-m-Bahn
+import { buildStadiumInfield, STADIUM_TYPES } from './stadium_props.js';
+import { createStadiumFun } from './stadium_fun.js';
+// ===== H17 Ende
 
 const STADIUM_Y = 1.52;
 
@@ -228,6 +232,21 @@ export function buildCourse(engine, course, props, opts = {}) {
     objects.push({ type: 'lighthouse', x: -150, y: 205, rot: 0, scale: 1.4 });
   }
 
+  // ===== H17 Anfang: Innenraum-Kulisse (Koordinaten lokal zum Bahnmittelpunkt) und ihre Reaktionen auf den Lauf
+  let infield = null, infieldFun = null;
+  const infieldFocus = new THREE.Vector3();
+  if (stadium) {
+    const mine = new Set(STADIUM_TYPES), items = objects.filter((o) => mine.has(o.type));
+    objects = objects.filter((o) => !mine.has(o.type));
+    if (items.length) {
+      infield = buildStadiumInfield(props, { objects: items, quality: engine.quality });
+      infield.group.position.y = STADIUM_Y - 0.04;       // Rasenhöhe; die Gruppe lässt sich versetzen/drehen
+      root.add(infield.group);
+      infieldFun = createStadiumFun(infield.parts, { quality: engine.quality, courseId: course.id });
+    }
+  }
+  // ===== H17 Ende
+
   // instanziert: Palmen, Felsen, Büsche (nicht auf dem Weg, nicht unter Wasser)
   const inst = { palm: [], rock: [], bush: [] };
   for (const ob of objects) {
@@ -436,6 +455,9 @@ export function buildCourse(engine, course, props, opts = {}) {
     }
     terrain.update(focus.x, focus.z);
     terrain.step(live.dirty ? 2 : 3);
+    // ===== H17 Anfang
+    if (infieldFun) infieldFun.tick(dt, t, infield.group.worldToLocal(infieldFocus.copy(focus)));
+    // ===== H17 Ende
   }
 
   // Beim Aufbau alles Nahe sofort fertigstellen (kein Aufpoppen beim ersten Bild)
@@ -450,7 +472,9 @@ export function buildCourse(engine, course, props, opts = {}) {
     tangentAt(dist, out = new THREE.Vector3()) { const p = model.at(dist, tA); return out.set(p.tx, 0, -p.ty).normalize(); },
     groundAt: groundWorld,
     setLive, update,
+    stadiumFun: infieldFun, infield,          // H17
     dispose() {
+      infield?.dispose();        // H17
       terrain.dispose(); ribbon?.dispose(); branchRibbons.forEach((r) => r.dispose());
       root.traverse((o) => {
         o.geometry?.dispose?.();

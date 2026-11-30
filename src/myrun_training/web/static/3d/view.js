@@ -36,6 +36,9 @@ export function createCourseView(engine, { quality, exag = 3, cameraMode = 'verf
     rig.setMode(mode);
     motion = createMotion({ engine, course, avatar, camera: rig, ghost });
     if (lastSnap) motion.update(lastSnap);
+    // ===== H17 Anfang
+    if (lastSnap && course.stadiumFun) course.stadiumFun.onSnapshot(lastSnap);
+    // ===== H17 Ende
   }
 
   // Der Kurs erscheint sofort mit Ersatzmodellen und wird nach dem Laden einmal neu aufgebaut.
@@ -55,7 +58,12 @@ export function createCourseView(engine, { quality, exag = 3, cameraMode = 'verf
 
   return {
     setCourse,
-    update(snapshot) { lastSnap = snapshot; if (motion) motion.update(snapshot); },
+    update(snapshot) {
+      lastSnap = snapshot; if (motion) motion.update(snapshot);
+      // ===== H17 Anfang: Reaktionen der Innenraum-Kulisse (nur Snapshot-Daten)
+      if (course && course.stadiumFun) course.stadiumFun.onSnapshot(snapshot);
+      // ===== H17 Ende
+    },
     setCameraMode(m) { mode = m; if (rig) rig.setMode(m); },
     get cameraMode() { return rig ? rig.mode : mode; },
     get courseId() { return c3d ? c3d.id : null; },

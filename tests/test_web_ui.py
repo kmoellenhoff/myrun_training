@@ -17,7 +17,7 @@ FILES = ["index.html", "app.js", "api.js", "ws.js", "style.css", "util.js", "cha
          "vendor/nosleep/NoSleep.min.js", "vendor/nosleep/LICENSE",
          "pages/scene3d.js", "3d/engine.js", "3d/device.js",
          "3d/props.js", "3d/terrain.js", "3d/scenery.js", "3d/avatar.js", "3d/camera.js", "3d/motion.js", "3d/view.js", "3d/noise.js",
-         "3d/junctions.js", "3d/junctions.css", "3d/route.js", "3d/signs.js",
+         "3d/junctions.js", "3d/junctions.css", "3d/route.js", "3d/signs.js", "3d/stadium_props.js", "3d/stadium_fun.js",
          "vendor/three/three.module.min.js", "vendor/three/LICENSE"]
 
 
