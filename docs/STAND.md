@@ -377,3 +377,6 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   unverändert mit Vorrang: bei kritischem Alarm/„Ton aus“ sofort alles stumm, Lautstärke gedeckelt unter dem Alarm; Klangmodul
   wird in `app.js` abgesichert nachgeladen (Fehler darin blockieren nie STOP/Alarme). 1007 Tests grün. Klangqualität nur nach
   Gehör prüfbar. Nächstes: H16 (weitere Inseln) – ganz zuletzt laut Nutzer.
+- 30.11.2026: Entscheidungen des Nutzers zu H16: zuerst Fähre + Archipel (H16a), dann Vulkaninsel (H16b). Überfahrt ohne
+  Laufunterbrechung als 20-m-Übergangskante (Speedboot; Brücke später für Nachbarinseln), ohne Wahl auf der Insel bleiben.
+  [Auftrag](auftraege/H16_ARCHIPEL_FAEHRE_VULKAN.md) – noch nicht gestartet (Freigabe des Nutzers abwarten).
