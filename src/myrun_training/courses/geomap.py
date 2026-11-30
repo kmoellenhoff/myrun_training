@@ -1,0 +1,150 @@
+# SPDX-License-Identifier: EUPL-1.2
+"""H10: Abbildung der Lage auf einem 3D-Kurs (lokale Meter) auf reale GPS-Koordinaten für die FIT-Datei.
+
+Alle Positionen liegen auf der Meeresfläche um Klaus Island (westliches Mittelmeer vor Sardinien, Zeitzone
+Europe/Rome), siehe docs/3D.md Abschnitt H10:
+
+- Kurse mit `geo` (Klaus Island fest/folgt Band): `island3d.local_to_geo` mit dem Ursprung des Kurses.
+- Alle anderen (erzeugte Küstenstrecken, 400-m-Bahn): Der Mittelpunkt der Wegausdehnung wird auf den festen
+  Ankerpunkt `ANCHOR` gelegt; reicht die Ausdehnung über die geprüfte Wasserfläche (±`GEO_HALF_M`) hinaus, wird die
+  Strecke gleichmäßig verkleinert (Form bleibt, Streckenlänge im GPS wird kürzer als die gelaufene Distanz; die
+  Distanz der FIT-Records bleibt davon unberührt).
+
+Die Lage wird nach Bogenlänge auf dem Weg abgebildet (`progress_m / length_m` mal Weglänge). Das Modul kennt kein
+Netzwerk und keine Zugangsdaten."""
+
+from __future__ import annotations
+
+import math
+from bisect import bisect_right
+from dataclasses import dataclass, field
+from functools import lru_cache
+
+from ..virtual_course import haversine_m
+from .island3d import geo_to_local, local_to_geo
+from .scene3d import distance_position
+
+# Geprüfte Wasserfläche (tools/check_course_location.py --geo-box): Rechteck um den Ankerpunkt, Halbkantenlänge.
+# Das Land liegt frühestens bei ~12 km (Radius) bzw. in einem Quadrat von ±10 km ist es Wasser; ±7 km lässt
+# 3 km Reserve zum Land (Auflösung der Landmaske rund 1 km).
+GEO_HALF_M = 7000.0
+# Eigene `geo`-Angaben gelten nur, wenn der Ursprung in der geprüften Region liegt (sonst: Anker).
+TRUSTED_RADIUS_M = 20_000.0
+
+
+@lru_cache(maxsize=1)
+def anchor() -> tuple[float, float]:
+    """Ankerpunkt = Mittelpunkt von Klaus Island (Ursprung des Kurses `klaus_island`)."""
+    from .island3d import _base
+    return _base()[0]
+
+
+@dataclass
+class GeoTrack:
+    """Weg eines 3D-Kurses mit Abbildung auf GPS. `path`: lokale Meter (x Ost, y Nord)."""
+    course_id: str
+    length_m: float
+    closed: bool
+    path: list[tuple[float, float]]
+    origin: tuple[float, float]             # GPS-Punkt, auf den (center) abgebildet wird
+    center: tuple[float, float] = (0.0, 0.0)  # lokaler Punkt, der auf `origin` fällt
+    scale: float = 1.0                      # lokal -> GPS (<= 1: verkleinert)
+    uses_course_geo: bool = False
+    cum: list[float] = field(default_factory=list, repr=False)
+
+    def __post_init__(self) -> None:
+        pts = self.path + ([self.path[0]] if self.closed and self.path[0] != self.path[-1] else [])
+        self._pts = pts
+        acc, self.cum = 0.0, [0.0]
+        for a, b in zip(pts, pts[1:]):
+            acc += math.dist(a, b)
+            self.cum.append(acc)
+        if acc <= 0 or self.length_m <= 0:
+            raise ValueError("Weg ohne Länge")
+
+    # ---- Lage -> lokale Meter
+    def local_at(self, progress_m: float) -> tuple[float, float]:
+        total = self.cum[-1]
+        p = distance_position({"length_m": self.length_m, "closed": self.closed}, progress_m)
+        d = p / self.length_m * total
+        i = min(max(bisect_right(self.cum, d) - 1, 0), len(self._pts) - 2)
+        seg = self.cum[i + 1] - self.cum[i]
+        f = (d - self.cum[i]) / seg if seg > 0 else 0.0
+        (x0, y0), (x1, y1) = self._pts[i], self._pts[i + 1]
+        return x0 + (x1 - x0) * f, y0 + (y1 - y0) * f
+
+    def progress_from_distance(self, distance_m: float) -> float:
+        """Lage aus der gelaufenen Distanz (distanzgenau; für Läufe ohne Spalte `course_progress_m`)."""
+        return distance_position({"length_m": self.length_m, "closed": self.closed}, distance_m)
+
+    # ---- lokale Meter <-> GPS
+    def local_to_geo(self, x: float, y: float) -> tuple[float, float]:
+        return local_to_geo((x - self.center[0]) * self.scale, (y - self.center[1]) * self.scale, *self.origin)
+
+    def geo_to_local(self, lat: float, lon: float) -> tuple[float, float]:
+        gx, gy = geo_to_local(lat, lon, *self.origin)
+        return gx / self.scale + self.center[0], gy / self.scale + self.center[1]
+
+    def position_at(self, progress_m: float) -> tuple[float, float]:
+        """(lat, lon) der Lage `progress_m` auf dem Kurs."""
+        return self.local_to_geo(*self.local_at(progress_m))
+
+    def outline(self, max_points: int = 400) -> list[list[float]]:
+        step = max(1, math.ceil(len(self.path) / max_points))
+        pts = self.path[::step]
+        if pts[-1] != self.path[-1]:
+            pts = pts + [self.path[-1]]
+        return [[round(x, 1), round(y, 1)] for x, y in pts]
+
+
+def build_geo_track(course: dict) -> GeoTrack:
+    """GeoTrack aus einem 3D-Kurs (Dict nach Kursformat)."""
+    path = [(float(x), float(y)) for x, y in course["path"]]
+    geo = course.get("geo")
+    if isinstance(geo, dict):
+        origin = (float(geo.get("origin_lat", 0.0)), float(geo.get("origin_lon", 0.0)))
+        if haversine_m(origin, anchor()) <= TRUSTED_RADIUS_M:
+            return GeoTrack(course["id"], float(course["length_m"]), bool(course.get("closed")), path,
+                            origin=origin, uses_course_geo=True)
+    xs, ys = [p[0] for p in path], [p[1] for p in path]
+    center = ((min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2)
+    half = max((max(xs) - min(xs)) / 2, (max(ys) - min(ys)) / 2, 1e-9)
+    return GeoTrack(course["id"], float(course["length_m"]), bool(course.get("closed")), path,
+                    origin=anchor(), center=center, scale=min(1.0, GEO_HALF_M / half))
+
+
+def course_from_choice(choice: dict, total_distance_m: float = 0.0) -> dict:
+    """Baut den Kurs zur gespeicherten Auswahl (`summary["course3d"]`) neu auf.
+
+    Feste Kurse kommen aus dem Katalog. Erzeugte Strecken sind reine Funktionen von (Länge, Seed); ältere
+    Zusammenfassungen ohne `length_m` bzw. `seed` nutzen den Standard-Seed und (workout_generated) die gelaufene
+    Distanz als Länge. Es wird nur der Weg (`path`) rekonstruiert, nicht Höhenprofil oder Kulisse."""
+    from . import catalog
+    from .adapt import _loop_geometry
+    from .generate import DEFAULT_SEED, _coastal_geometry
+    kind = str(choice.get("kind"))
+    seed = choice.get("seed") if type(choice.get("seed")) is int else DEFAULT_SEED
+    if kind in ("island_fixed", "island_follow", "track_400"):
+        cid = str(choice.get("id") or {"island_fixed": "klaus_island", "island_follow": "klaus_island_follow",
+                                        "track_400": "track_400"}[kind])
+        return catalog.get_course(cid)
+    length = choice.get("length_m")
+    if kind == "loop_adapted" and not isinstance(length, (int, float)) and choice.get("loop_km"):
+        length = float(choice["loop_km"]) * 1000.0
+    if not isinstance(length, (int, float)) or isinstance(length, bool) or length <= 0:
+        length = max(float(total_distance_m), 1.0)
+    length = float(length)
+    if kind == "workout_generated":
+        path, _land = _coastal_geometry(length, seed)
+        closed = False
+    elif kind == "loop_adapted":
+        path, _land = _loop_geometry(length, seed)
+        closed = True
+    else:
+        raise ValueError(f"Unbekannte Strecke {kind!r}")
+    return {"id": str(choice.get("id") or kind), "kind": kind, "length_m": length, "closed": closed,
+            "path": path}
+
+
+def geo_track_for_choice(choice: dict, total_distance_m: float = 0.0) -> GeoTrack:
+    return build_geo_track(course_from_choice(choice, total_distance_m))

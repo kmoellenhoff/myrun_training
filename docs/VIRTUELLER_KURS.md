@@ -36,6 +36,9 @@ Historie baut die Datei mit denselben Einstellungen neu.
   Insel ist eine Wasserfläche auf Meereshöhe, das Höhenprofil ist das des Trainings.
 - Ohne die Option bleibt alles unverändert: `sub_sport = treadmill` (bzw. nach Konfiguration), keine Positionen.
 
+> **3D-Strecken:** Wird ein Training mit einer 3D-Strecke gelaufen (Seite „Strecke 3D“), hat diese **Vorrang** vor der Option
+> „Virtueller Kurs“: Die GPS-Spur folgt dann der gezeigten 3D-Position, siehe [3D.md](3D.md#h10--gps-für-3d-strecken).
+
 ## Der Kurs
 
 Datei `src/myrun_training/courses/klaus_island.json` (`id`, `name`, `description`, `notice`, `fictional`, `length_m`,

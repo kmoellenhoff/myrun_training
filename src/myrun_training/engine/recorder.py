@@ -9,7 +9,8 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 
 SAMPLE_COLUMNS = ("elapsed_s", "wallclock", "state", "step_index", "speed_set_kmh", "speed_meas_kmh",
-                  "incline_set_pct", "incline_meas_pct", "distance_m", "hr_bpm", "connected")
+                  "incline_set_pct", "incline_meas_pct", "distance_m", "hr_bpm", "connected",
+                  "course_progress_m")        # letzte Spalte nur mit gewähltem 3D-Kurs (H10); ältere Läufe ohne
 
 
 def utc_now_iso() -> str:

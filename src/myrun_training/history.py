@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import csv
 import json
+import logging
 import os
 import re
 import shutil
@@ -26,6 +27,7 @@ from .users import SLUG_RE
 RUN_ID_RE = re.compile(r"^\d{8}_\d{6}_[a-z0-9_-]{1,32}(_\d{1,3})?$")
 FIT_NAME = "activity.fit"
 GARMIN_FIT_NAME = "activity_garmin.fit"
+log = logging.getLogger(__name__)
 IMAGE_NAMES = {"overview": "overview.png", "charts": "charts.png"}
 
 
@@ -176,7 +178,7 @@ class HistoryStore:
             from .images import render_charts, render_overview      # verzögert: Pillow nur hier nötig
             data = self.overview(user_id, run_id, user_name, hr_max)
             course = track = None
-            if data.get("course"):
+            if data.get("course") and not self._course3d_geo(self.get(user_id, run_id)):
                 try:
                     from .virtual_course import load_course
                     course = load_course(data["course"]["id"])
@@ -243,29 +245,69 @@ class HistoryStore:
             if isinstance(e, MyRunError):
                 raise
             raise FitExportError(msg) from e
-        self.update_summary(user_id, run_id, {"fit": {"state": "ok", "message": "", "t": now_iso(),
+        note = ("3D-Strecke und virtueller Kurs gewählt: Die 3D-Strecke hat Vorrang (GPS aus der 3D-Position)"
+                if self._course3d_geo(summary) and isinstance(summary.get("virtual_course"), dict)
+                and summary["virtual_course"].get("course") else "")
+        if note:
+            log.info("%s (%s)", note, run_id)
+        self.update_summary(user_id, run_id, {"fit": {"state": "ok", "message": note, "t": now_iso(),
                                                       "bytes": len(data)}})
         return d / FIT_NAME
 
     @staticmethod
-    def _course_options(summary: dict) -> dict:
-        """Virtueller Kurs aus der Zusammenfassung des Laufs (vom Nutzerprofil beim Start übernommen)."""
+    def _course3d_geo(summary: dict):
+        """GeoTrack der gewählten 3D-Strecke (H10) oder None (keine Wahl bzw. nicht aufbaubar)."""
+        c3 = summary.get("course3d")
+        if not isinstance(c3, dict) or not c3.get("kind"):
+            return None
+        try:
+            from .courses.geomap import geo_track_for_choice
+            return geo_track_for_choice(c3, float((summary.get("totals") or {}).get("distance_m") or 0.0))
+        except Exception as e:      # noqa: BLE001 - ohne 3D-GPS auf den virtuellen Kurs bzw. ohne Positionen ausweichen
+            log.warning("3D-Strecke %r für GPS nicht aufbaubar: %s", c3.get("kind"), e)
+            return None
+
+    @classmethod
+    def _course_options(cls, summary: dict) -> dict:
+        """GPS-Quelle des Laufs für build_fit. Vorrang: 3D-Strecke (`course3d`), dann virtueller Kurs (Teil A)."""
+        geo = cls._course3d_geo(summary)
+        if geo is not None:
+            return {"course3d": geo}
         vc = summary.get("virtual_course")
         if not isinstance(vc, dict) or not vc.get("course"):
             return {}
         from .virtual_course import load_course
         return {"course": load_course(str(vc["course"])), "course_offset_m": float(vc.get("start_offset_m") or 0.0)}
 
+    @staticmethod
+    def _decimate(dists: list[float], max_points: int) -> list[int]:
+        """Indizes (aufsteigende Distanzen) im Abstand von ca. Gesamtstrecke / max_points; Ende immer dabei."""
+        d0, total = dists[0], dists[-1] - dists[0]
+        step = max(total / max_points, 1.0)
+        keep, nxt = [], 0.0
+        for i, d in enumerate(dists):
+            if d - d0 >= nxt:
+                keep.append(i)
+                nxt = (d - d0) + step
+        if keep[-1] != len(dists) - 1:
+            keep.append(len(dists) - 1)
+        return keep
+
     def track(self, user_id: str, run_id: str, max_points: int = 600) -> dict | None:
-        """Gelaufene Strecke auf dem virtuellen Kurs ({course, start_offset_m, points: [[lat, lon], ...]}) oder
-        None, wenn der Lauf ohne Kurs aufgezeichnet wurde. Aus samples.csv (Zustand running), ausgedünnt."""
+        """Gelaufene Strecke oder None, wenn der Lauf ohne Kurs aufgezeichnet wurde. Aus samples.csv (Zustand
+        running), ausgedünnt.
+
+        Virtueller Kurs: {course, start_offset_m, distance_m, points: [[lat, lon], ...]}.
+        3D-Strecke (Vorrang): {kind: "course3d", coords: "local", course, name, distance_m, outline: [[x, y], ...],
+        points: [[x, y], ...]} in lokalen Metern (x Ost, y Nord) der Strecke, Lage wie in der 3D-Ansicht."""
         summary = self.get(user_id, run_id)
-        opts = self._course_options(summary)
-        if not opts:
+        geo = self._course3d_geo(summary)
+        opts = {} if geo is not None else self._course_options(summary)
+        if geo is None and not opts:
             return None
-        course, offset = opts["course"], opts["course_offset_m"]
+        dists: list[float] = []
+        progs: list[float | None] = []
         with open(self.samples_path(user_id, run_id), newline="", encoding="utf-8") as fh:
-            dists = []
             for row in csv.DictReader(fh):
                 if row.get("state") != "running":
                     continue
@@ -275,20 +317,33 @@ class HistoryStore:
                     continue
                 if d == d and (not dists or d > dists[-1]):
                     dists.append(d)
+                    try:
+                        pr = float(row.get("course_progress_m") or "")
+                    except ValueError:
+                        pr = None
+                    progs.append(pr if pr is not None and pr == pr else None)
+        if geo is not None:
+            c3 = summary["course3d"]
+            has = any(p is not None for p in progs)
+            out = {"kind": "course3d", "coords": "local", "course": geo.course_id,
+                   "name": str(c3.get("name") or (summary.get("workout") or {}).get("name") or geo.course_id),
+                   "start_offset_m": 0.0, "outline": geo.outline(), "points": []}
+            if not dists:
+                return out
+            keep = self._decimate(dists, max_points)
+            out["distance_m"] = round(dists[-1] - dists[0], 1)
+            vals = [progs[i] if has and progs[i] is not None else geo.progress_from_distance(dists[i] - dists[0])
+                    for i in keep]
+            out["points"] = [[round(x, 1), round(y, 1)] for x, y in (geo.local_at(v) for v in vals)]
+            return out
+        course, offset = opts["course"], opts["course_offset_m"]
         if not dists:
             return {"course": course.id, "start_offset_m": offset, "points": []}
         d0 = dists[0]
-        total = dists[-1] - d0
-        step = max(total / max_points, 1.0)
-        keep, nxt = [], 0.0
-        for d in dists:
-            if d - d0 >= nxt:
-                keep.append(d - d0)
-                nxt = (d - d0) + step
-        if keep[-1] < total:
-            keep.append(total)
-        return {"course": course.id, "start_offset_m": offset, "distance_m": round(total, 1),
-                "points": [[round(a, 6), round(b, 6)] for a, b in (course.position_at(x + offset) for x in keep)]}
+        keep = self._decimate(dists, max_points)
+        return {"course": course.id, "start_offset_m": offset, "distance_m": round(dists[-1] - d0, 1),
+                "points": [[round(a, 6), round(b, 6)]
+                           for a, b in (course.position_at(dists[i] - d0 + offset) for i in keep)]}
 
     def samples_path(self, user_id: str, run_id: str) -> Path:
         """Pfad zu samples.csv (prüft ID und Existenz)."""

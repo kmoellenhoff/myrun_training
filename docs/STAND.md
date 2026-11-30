@@ -257,3 +257,8 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   weiche Bewegung aus `scene3d` (H7), zusammen mit Codex' HUD (H2) in `pages/scene3d.js`. Codex: H2, H3c, H9 fertig.
   746 Tests grün. Screenshots `docs/img/3d_h56_*.png`. Offen: H4 (CC0-Modelle), H8 (Leistung; Schatten teuer), H10, H11,
   danach H12–H15, zuletzt H16.
+- 30.11.2026: H10 fertig (Claude): FIT-GPS folgt bei 3D-Strecken der Position der 3D-Ansicht (Spalte `course_progress_m`),
+  Virtual Run; erzeugte Strecken liegen um den Klaus-Island-Anker in einem geprüften Wasserrechteck ±7 km (Europe/Rome);
+  Strecken über ~25 km offen/~37 km Runde werden für GPS verkleinert (Distanz in den Records bleibt echt). Historie zeigt die
+  Spur auf der 3D-Strecke. 773 Tests grün. Hinweis: Strava könnte bei verkleinerten Langstrecken die Distanz aus GPS rechnen –
+  mit echtem Konto prüfen. Kosmetik offen: Skizze offener Strecken zeigt die Schlusslinie des Umrisses.

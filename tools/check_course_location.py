@@ -55,13 +55,62 @@ def land_distance_km(lat: float, lon: float, limit_km: float, step_km: float = 0
     return None
 
 
+def check_geo_box(args) -> int:
+    """H10: Prüft die Wasserfläche für erzeugte 3D-Strecken (courses/geomap.py): Rechteck um den Ankerpunkt
+    (±GEO_HALF_M) sowie die abgebildeten Punkte der größten Strecken (42-km-Workout, 50-km-Runde, Bahn, Insel)."""
+    from myrun_training.courses.geomap import GEO_HALF_M, anchor, build_geo_track, course_from_choice
+    from myrun_training.courses.island3d import local_to_geo
+    a_lat, a_lon = anchor()
+    half = GEO_HALF_M
+    print(f"3D-Wasserfläche: Anker {a_lat:.5f}, {a_lon:.5f}, Rechteck ±{half / 1000:g} km ({2 * half / 1000:g} x {2 * half / 1000:g} km)")
+    ok = True
+    n = int(2 * half / 500)
+    grid = [local_to_geo(-half + 2 * half * i / n, -half + 2 * half * j / n, a_lat, a_lon)
+            for i in range(n + 1) for j in range(n + 1)]
+    land = [p for p in grid if globe.is_land(*p)]
+    print(f"1. Wasser: {len(grid) - len(land)} von {len(grid)} Gitterpunkten (alle 0,5 km) auf Wasser" + ("" if not land else " - FEHLER"))
+    ok &= not land
+    edge = [local_to_geo(x, y, a_lat, a_lon) for x in (-half, 0, half) for y in (-half, 0, half) if (x, y) != (0, 0)]
+    near = [(p, land_distance_km(*p, limit_km=args.min_km)) for p in edge]
+    near = [(p, d) for p, d in near if d is not None]
+    print(f"2. Abstand zum Land >= {args.min_km:g} km an Ecken und Kantenmitten: " + ("bestanden" if not near else f"FEHLER {near[0]}"))
+    ok &= not near
+    tf = TimezoneFinder()
+    zones = {}
+    for p in grid[::5]:
+        z = tf.timezone_at(lat=p[0], lng=p[1])
+        zones[z] = zones.get(z, 0) + 1
+    bad = {z: c for z, c in zones.items() if z != args.zone}
+    print(f"3. Zeitzone im Rechteck: {zones}" + (f" - FEHLER, erwartet {args.zone}" if bad else f" - alle {args.zone}"))
+    ok &= not bad
+    cases = [("workout_generated", 42_000.0), ("workout_generated", 8_000.0), ("loop_adapted", 50_000.0),
+             ("loop_adapted", 5_000.0), ("track_400", 400.0), ("island_fixed", 10_000.0)]
+    for kind, length in cases:
+        c = course_from_choice({"kind": kind, "length_m": length})
+        g = build_geo_track(c)
+        pts = [g.local_to_geo(x, y) for x, y in c["path"]]
+        wet = sum(1 for q in pts if not globe.is_land(*q))
+        inside = all(abs(g.geo_to_local(*q)[0] - g.center[0]) * g.scale <= half + 1 and
+                     abs(g.geo_to_local(*q)[1] - g.center[1]) * g.scale <= half + 1 for q in pts) if not g.uses_course_geo else True
+        zs = {tf.timezone_at(lat=q[0], lng=q[1]) for q in pts[::max(1, len(pts) // 60)]}
+        good = wet == len(pts) and inside and zs <= {args.zone}
+        print(f"4. {kind} {length / 1000:g} km: {wet}/{len(pts)} Punkte Wasser, Maßstab {g.scale:.3f}, "
+              f"im Rechteck: {inside}, Zeitzonen {sorted(zs)}" + ("" if good else " - FEHLER"))
+        ok &= good
+    print("Ergebnis:", "bestanden" if ok else "NICHT bestanden")
+    return 0 if ok else 1
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--geo-box", action="store_true", help="H10: Wasserfläche für erzeugte 3D-Strecken prüfen")
     ap.add_argument("course", nargs="?", default="klaus_island")
     ap.add_argument("--min-km", type=float, default=3.0, help="Mindestabstand zum Land (Standard 3)")
     ap.add_argument("--zone", default="Europe/Rome", help="erwartete Zeitzone (Standard Europe/Rome)")
     ap.add_argument("--search-km", type=float, default=40.0, help="Suchradius für den Küstenabstand (Standard 40)")
     args = ap.parse_args()
+    if args.geo_box:
+        return check_geo_box(args)
     try:
         course = load_course(args.course)
     except CourseError as e:

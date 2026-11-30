@@ -276,7 +276,10 @@ class TrainingEngine:
 
     def set_course3d(self, course: dict, choice: dict) -> None:
         """3D-Kurs zum geladenen Training (reine Anzeige, ohne Wirkung auf die Steuerung). Nach `load()` aufrufen."""
-        self.course3d, self.course3d_choice, self._alt_cache = course, dict(choice), None
+        # Geometrie-Angaben für den späteren FIT-/Historien-Nachbau (H10), ohne den Kurs selbst zu speichern
+        info = {"name": course.get("name"), "length_m": course.get("length_m"), "closed": bool(course.get("closed")),
+                "seed": (course.get("scenery") or {}).get("seed")}
+        self.course3d, self.course3d_choice, self._alt_cache = course, {**choice, **info}, None
 
     def _follow_altitude(self) -> float:
         """Aus der echten Steigung aufsummierte Höhe (wie in summary/FIT, inkl. Ausreißerfilter), je Probenzahl gemerkt."""
@@ -291,18 +294,31 @@ class TrainingEngine:
         self._alt_cache = (len(rows), alt)
         return alt
 
+    def _course_position(self) -> tuple[str, float]:
+        """(Positionierung, Lage in m auf dem 3D-Kurs): intervallgenau bzw. distanzgenau (nur mit gewähltem Kurs)."""
+        c = self.course3d
+        positioning = positioning_for(c["kind"])
+        if positioning == "interval" and len(c.get("steps") or []) == len(self.steps) and self.steps:
+            done = self._state == S.finished and self._outcome == "finished"
+            return positioning, interval_position(c, self._step_idx, self._progress(self._step()), finished=done)
+        return "distance", distance_position(c, self._distance)
+
+    def _course_progress_m(self) -> float | None:
+        """Lage auf dem 3D-Kurs für die Aufzeichnung (Spalte `course_progress_m`); None ohne Kurs."""
+        if self.course3d is None:
+            return None
+        try:
+            return round(self._course_position()[1], 1)
+        except Exception:       # noqa: BLE001 - die Aufzeichnung darf nie an der Anzeige scheitern
+            log.exception("course_progress_m konnte nicht berechnet werden")
+            return None
+
     def _scene3d(self) -> dict | None:
         c = self.course3d
         if c is None:
             return None
         try:
-            positioning = positioning_for(c["kind"])
-            if positioning == "interval" and len(c.get("steps") or []) == len(self.steps) and self.steps:
-                done = self._state == S.finished and self._outcome == "finished"
-                pos = interval_position(c, self._step_idx, self._progress(self._step()), finished=done)
-            else:
-                positioning = "distance"
-                pos = distance_position(c, self._distance)
+            positioning, pos = self._course_position()
             follow = self._follow_altitude() if (c.get("elevation") or {}).get("mode") == "follow_incline" else None
             return scene_state(c, positioning=positioning, progress_m=pos, follow_altitude_m=follow)
         except Exception:       # noqa: BLE001 - die Anzeige darf das Training nie stören
@@ -588,7 +604,8 @@ class TrainingEngine:
             step_index=self._step_idx + 1 if self._state in ACTIVE else None,
             speed_set_kmh=t.speed_set_kmh, speed_meas_kmh=t.speed_meas_kmh,
             incline_set_pct=t.incline_set_pct, incline_meas_pct=t.incline_meas_pct,
-            distance_m=round(self._distance, 1), hr_bpm=self._hr_bpm(), connected=self.tm.connected)
+            distance_m=round(self._distance, 1), hr_bpm=self._hr_bpm(), connected=self.tm.connected,
+            course_progress_m=self._course_progress_m())
 
     # ------------------------------------------------------------------ Sollwerte senden (nur über das Laufband)
     def _effective_speed(self, v: float) -> tuple[float, float]:
@@ -1211,7 +1228,7 @@ class TrainingEngine:
             elapsed_s=round(self._elapsed, 1), state=self._state.value, step_index=self._step_idx + 1,
             speed_set_kmh=t.speed_set_kmh, speed_meas_kmh=t.speed_meas_kmh, incline_set_pct=t.incline_set_pct,
             incline_meas_pct=t.incline_meas_pct, distance_m=round(self._distance, 1), hr_bpm=self._hr_bpm(),
-            connected=self.tm.connected)
+            connected=self.tm.connected, course_progress_m=self._course_progress_m())
 
     def build_summary(self) -> dict:
         lim = self.guard.limits

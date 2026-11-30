@@ -61,6 +61,7 @@ class _Point:
     distance_m: float | None
     hr: int | None
     grade: float | None
+    progress_m: float | None = None      # Lage auf dem 3D-Kurs (Spalte course_progress_m), sonst None
 
 
 def _timeline(samples: list[dict], time_scale: float) -> list[_Point]:
@@ -92,7 +93,7 @@ def _timeline(samples: list[dict], time_scale: float) -> list[_Point]:
                           speed_ms=None if spd is None else max(0.0, spd) / 3.6,
                           distance_m=_float(row, "distance_m"),
                           hr=int(round(hr)) if hr is not None and 20 <= hr <= 250 else None,
-                          grade=inc))
+                          grade=inc, progress_m=_float(row, "course_progress_m")))
         prev_wc = wc if wc is not None else prev_wc
         prev_el = el
     return pts
@@ -109,7 +110,7 @@ def _software_version(text: str) -> float | None:
 def build_fit(summary: dict, samples: list[dict], *, serial_number: int | None = None,
               software_version: str = "", base_altitude_m: float = 100.0,
               sub_sport: str = "treadmill", course: Course | None = None,
-              course_offset_m: float = 0.0) -> bytes:
+              course_offset_m: float = 0.0, course3d=None) -> bytes:
     """Baut die FIT-Datei (Bytes). Wirft FitExportError, wenn keine verwertbaren Daten vorliegen.
 
     Höhe: aus Steigung × Strecke aufsummiert (elevation.py), Startwert `base_altitude_m`; Records tragen
@@ -118,10 +119,16 @@ def build_fit(summary: dict, samples: list[dict], *, serial_number: int | None =
 
     Virtueller Kurs (`course`): Records, Runden und Session erhalten GPS-Positionen; Position = Punkt bei
     (Distanz + `course_offset_m`) mod Kurslänge entlang des Kurses, und `sub_sport` ist dann immer
-    virtual_activity (Strava/Garmin zeigen „Virtual Run“, keine Outdoor-Bestleistungen oder Segmente)."""
+    virtual_activity (Strava/Garmin zeigen „Virtual Run“, keine Outdoor-Bestleistungen oder Segmente).
+
+    3D-Strecke (`course3d`, ein `courses.geomap.GeoTrack`): Die Position folgt der in der 3D-Ansicht gezeigten Lage
+    (Spalte `course_progress_m`, intervall- bzw. distanzgenau); fehlt die Spalte (ältere Läufe), wird sie aus der
+    Distanz berechnet. Vorrang vor `course`. Die Höhe bleibt die aus der Steigung (nicht das Kursprofil)."""
     if sub_sport not in SUB_SPORTS:
         raise FitExportError(f"sub_sport muss einer von {', '.join(SUB_SPORTS)} sein (gefunden {sub_sport!r})")
-    if course is not None:
+    if course3d is not None:
+        course = None                   # 3D-Strecke hat Vorrang vor dem virtuellen Kurs (Teil A)
+    if course is not None or course3d is not None:
         sub_sport = "virtual_activity"
     try:
         from fit_tool.fit_file_builder import FitFileBuilder
@@ -188,16 +195,32 @@ def build_fit(summary: dict, samples: list[dict], *, serial_number: int | None =
     alt_of = {id(p): base_altitude_m + a for p, a in zip(active, rel_alt)}
     delta_of = {id(p): (rel_alt[i] - rel_alt[i - 1]) if i else 0.0 for i, p in enumerate(active)}
 
-    def pos_at(dist_m: float) -> tuple[float, float] | None:
-        return None if course is None else course.position_at(dist_m + course_offset_m)
+    # Lage je aktivem Punkt: Strecke + Versatz (virtueller Kurs) bzw. Lage auf dem 3D-Kurs (course_progress_m)
+    val_of: dict[int, float] = {}
+    has_progress = course3d is not None and any(p.progress_m is not None for p in active)
+    last_val: float | None = None
+    for p in active:
+        if course3d is None:
+            val = dist_of[id(p)]
+        elif has_progress:                  # gezeigte Lage; Lücken: letzte bekannte, am Anfang aus der Distanz
+            last_val = p.progress_m if p.progress_m is not None else last_val
+            val = last_val if last_val is not None else course3d.progress_from_distance(dist_of[id(p)])
+        else:                               # Lauf ohne Spalte: distanzgenau
+            val = course3d.progress_from_distance(dist_of[id(p)])
+        val_of[id(p)] = val
 
-    def dist_at(ts: float) -> float:
-        """Distanz des letzten aktiven Samples bis zum Zeitpunkt `ts` (vor dem ersten: Distanz 0)."""
-        d = 0.0
+    def pos_at(value: float) -> tuple[float, float] | None:
+        if course3d is not None:
+            return course3d.position_at(value)
+        return None if course is None else course.position_at(value + course_offset_m)
+
+    def val_at(ts: float) -> float:
+        """Lage des letzten aktiven Samples bis zum Zeitpunkt `ts` (vor dem ersten: erste Lage)."""
+        d = val_of[id(active[0])]
         for p in active:
             if p.ts > ts + 1e-9:
                 break
-            d = dist_of[id(p)]
+            d = val_of[id(p)]
         return d
 
     def set_positions(msg, start_m: float, end_m: float) -> None:
@@ -265,7 +288,7 @@ def build_fit(summary: dict, samples: list[dict], *, serial_number: int | None =
         if p.grade is not None:
             r.grade = round(max(-100.0, min(100.0, p.grade)), 2)
         r.altitude = r.enhanced_altitude = round(alt_of[id(p)], 1)
-        pos = pos_at(dist_of[id(p)])
+        pos = pos_at(val_of[id(p)])
         if pos is not None:
             r.position_lat, r.position_long = pos
         add(p.ts, 1, r)
@@ -329,7 +352,7 @@ def build_fit(summary: dict, samples: list[dict], *, serial_number: int | None =
         if n == 0 and not lp.get("_whole"):
             lap_pts = [p for p in active if p.elapsed_s <= e_el + 1e-6]
         lm.total_ascent, lm.total_descent = climb(lap_pts)
-        set_positions(lm, dist_at(l_start), dist_at(l_end))
+        set_positions(lm, val_at(l_start), val_at(l_end))
         set_altitudes(lm, lap_pts)
         step = steps.get(lp.get("index"))
         result = str(lp.get("result") or "")
@@ -363,7 +386,7 @@ def build_fit(summary: dict, samples: list[dict], *, serial_number: int | None =
         sess.avg_speed = sess.enhanced_avg_speed = round(total_dist / timer_s, 3)
     sess.total_ascent, sess.total_descent = climb(active)
     set_altitudes(sess, active)
-    set_positions(sess, 0.0, dist_of[id(active[-1])])
+    set_positions(sess, val_of[id(active[0])], val_of[id(active[-1])])
     if max_speed > 0:
         sess.max_speed = sess.enhanced_max_speed = round(max_speed, 3)
     if hr_values:

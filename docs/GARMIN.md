@@ -45,6 +45,9 @@ Davor (immer, unabhängig von Garmin) erzeugt das Training `overview.png` und `c
   (unabhängig von `[fit] sub_sport`): Garmin/Strava zeigen „Virtuelles Laufen“/„Virtual Run“, Outdoor-Bestleistungen
   und Segmente werden nicht verfälscht. Die Höhe kommt weiter aus der Laufbandsteigung. Ob Garmin Connect bei
   `virtual_activity` die Höhenkurve ebenso zeigt wie bei `treadmill`, ist am echten Konto noch nicht geprüft.
+- **3D-Strecke (H10):** Läuft ein Training mit 3D-Strecke, folgen die GPS-Positionen der in der 3D-Ansicht gezeigten Lage (Spalte
+  `course_progress_m`), `sub_sport` ist `virtual_activity`, und die 3D-Strecke hat Vorrang vor dem virtuellen Kurs. Die Höhe bleibt
+  die aus der Steigung. Details: [3D.md](3D.md#h10--gps-für-3d-strecken).
 - **Zeitbasis:** Startzeit aus `summary.json`; danach läuft die Zeit mit der Trainingszeit (`elapsed_s`), in
   Pausen mit der Wanduhr (im Simulator-Zeitraffer mal `time_scale`). Zeitstempel sind streng aufsteigend
   (FIT kennt nur Sekunden). In Pausen gibt es keine Records.

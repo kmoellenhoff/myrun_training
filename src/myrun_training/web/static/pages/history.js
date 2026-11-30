@@ -85,7 +85,18 @@ export async function mount(view, { args }) {
     } catch (e) { chartBox.append(h('p', { class: 'err' }, e.message)); }
 
     // Virtueller Kurs: gelaufene Strecke auf der Inselskizze (nur, wenn der Lauf mit Kurs aufgezeichnet wurde)
-    if (s.virtual_course) {
+    if (s.course3d) {       // 3D-Strecke (H10): gelaufene Spur auf der Strecke in lokalen Koordinaten, hat Vorrang
+      const mapBox = h('div');
+      view.append(h('h2', null, '3D-Strecke'), mapBox);
+      try {
+        const track = await api.runTrack(userId, runId);
+        if (track && track.outline) {
+          const name = track.name || s.course3d.name || '3D-Strecke';
+          mapBox.append(courseSketch({ name, points: track.outline, local: true }, track, `${name}: gelaufene Strecke`),
+            h('p', { class: 'muted' }, `${name}, ${km(track.distance_m)} km gelaufen. Grün: Start, orange: Ziel.`));
+        }
+      } catch (e) { mapBox.append(h('p', { class: 'err' }, e.message)); }
+    } else if (s.virtual_course) {
       const mapBox = h('div');
       view.append(h('h2', null, 'Virtueller Kurs'), mapBox);
       try {

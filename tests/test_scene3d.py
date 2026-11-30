@@ -130,7 +130,8 @@ def test_summary_records_choice(client):
     wait(lambda: training(client)["state"] in ("aborted", "finished"), what="Ende")
     assert load_with(client, {"kind": "track_400"}).status_code == 200
     s = client.app_state.engine.build_summary()
-    assert s["course3d"] == {"kind": "track_400", "id": "track_400", "loop_km": None}
+    assert s["course3d"] == {"kind": "track_400", "id": "track_400", "loop_km": None, "name": "400-m-Bahn",
+                             "length_m": 400.0, "closed": True, "seed": 0}      # H10: Geometrie für GPS-Nachbau
 
 
 # --------------------------------------------------------------------------- Rechenfunktionen
