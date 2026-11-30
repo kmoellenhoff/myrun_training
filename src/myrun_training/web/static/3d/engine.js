@@ -1,30 +1,16 @@
 // 3D-Grundgerüst: Renderer, Kamera, Animationsschleife, Qualitätsstufen, FPS-Messung.
 // Enthält keine Szene und keine Netzkommunikation. Reine Anzeige (siehe docs/3D.md).
 import * as THREE from '../vendor/three/three.module.min.js';
+import { createQualityMonitor, normalizeQuality, QUALITY_SETTINGS } from './quality.js';
 
 export { THREE };
+export { QUALITIES, QUALITY_SETTINGS, normalizeQuality } from './quality.js';
 
-export const QUALITIES = ['niedrig', 'mittel', 'hoch'];
-
-// Einfache Stufen (H1). Automatische Absenkung und weitere Parameter kommen in H8 (3d/quality.js).
-//  pixelCap/pixelScale: Pixelverhältnis = min(devicePixelRatio, pixelCap) * pixelScale
-//  shadowMap: Kantenlänge der Schattenkarte, 0 = keine Schatten
-//  fogNear/fogFar: Nebelbereich in m; far: Sichtweite der Kamera in m
-export const QUALITY_SETTINGS = {
-  niedrig: { pixelCap: 1, pixelScale: 0.75, shadowMap: 0, fogNear: 70, fogFar: 380, far: 600 },
-  mittel: { pixelCap: 1.5, pixelScale: 1, shadowMap: 1024, fogNear: 100, fogFar: 600, far: 900 },
-  hoch: { pixelCap: 2, pixelScale: 1, shadowMap: 2048, fogNear: 140, fogFar: 900, far: 1400 },
-};
-
-export function normalizeQuality(q) {
-  return QUALITIES.includes(q) ? q : 'mittel';
-}
-
-export function createEngine(canvas, { quality = 'mittel' } = {}) {
+export function createEngine(canvas, { quality = 'mittel', autoQuality = false } = {}) {
   quality = normalizeQuality(quality);
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: quality !== 'niedrig', powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: quality === 'hoch' && !autoQuality, powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate = false;
 
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(0xffb875, 100, 600);
@@ -33,35 +19,79 @@ export function createEngine(canvas, { quality = 'mittel' } = {}) {
   const frameCbs = new Set();
   const qualityCbs = new Set();
   const lostCbs = new Set();
+  const qualityMonitor = createQualityMonitor();
   let settings = QUALITY_SETTINGS[quality];
   let raf = 0, running = false, disposed = false;
   let last = 0, time = 0, frames = 0, ready = false;
-  let fpsFrames = 0, fpsStart = 0;
-  const engine = { scene, camera, renderer, fps: 0, canvas };
+  let fpsFrames = 0, fpsStart = null;
+  let shadowDirty = true, lastShadowUpdate = -Infinity;
+  const engine = { scene, camera, renderer, fps: 0, canvas, autoQuality, qualityReduced: false };
 
   function applySize() {
     const box = canvas.parentElement || canvas;
     const w = Math.max(1, Math.floor(box.clientWidth)), hgt = Math.max(1, Math.floor(box.clientHeight));
     const ratio = Math.min(window.devicePixelRatio || 1, settings.pixelCap) * settings.pixelScale;
-    renderer.setPixelRatio(ratio);
-    renderer.setSize(w, hgt, false);
+    if (ratio !== engine.pixelRatio) renderer.setPixelRatio(ratio);
+    if (w !== engine.width || hgt !== engine.height) renderer.setSize(w, hgt, false);
     camera.aspect = w / hgt;
     camera.updateProjectionMatrix();
     engine.width = w; engine.height = hgt; engine.pixelRatio = ratio;
   }
 
+  function invalidateShadows(immediate = false) {
+    shadowDirty = true;
+    if (immediate) lastShadowUpdate = -Infinity;
+  }
+
   function applyQuality() {
     settings = QUALITY_SETTINGS[quality];
-    const wasShadow = renderer.shadowMap.enabled;
-    renderer.shadowMap.enabled = settings.shadowMap > 0;
-    scene.fog.near = settings.fogNear; scene.fog.far = settings.fogFar;
-    camera.far = settings.far;
-    if (wasShadow !== renderer.shadowMap.enabled) {
+    const shadowMap = renderer.shadowMap;
+    const shadowEnabled = settings.shadowMap > 0;
+    const shadowType = quality === 'hoch' ? THREE.PCFSoftShadowMap : THREE.BasicShadowMap;
+    if (shadowMap.enabled !== shadowEnabled || (shadowEnabled && shadowMap.type !== shadowType)) {
       scene.traverse((o) => { const m = o.material; if (m) (Array.isArray(m) ? m : [m]).forEach((x) => { x.needsUpdate = true; }); });
     }
+    shadowMap.enabled = shadowEnabled;
+    shadowMap.type = shadowType;
+    invalidateShadows(true);
+    scene.fog.near = settings.fogNear; scene.fog.far = settings.fogFar;
+    camera.far = settings.far;
     applySize();
     engine.quality = quality; engine.settings = settings;
     for (const cb of qualityCbs) cb(quality, settings);
+  }
+
+  function resetFps() {
+    fpsStart = null;
+    fpsFrames = 0;
+    qualityMonitor.reset();
+  }
+
+  function changeQuality(next) {
+    if (next === quality) return;
+    quality = next;
+    applyQuality();
+  }
+
+  function measureFps(now) {
+    if (fpsStart === null) {
+      fpsStart = now;
+      return;
+    }
+    fpsFrames += 1;
+    const elapsed = now - fpsStart;
+    if (elapsed < 1000) return;
+    const fps = fpsFrames * 1000 / elapsed;
+    engine.fps = Math.round(fps);
+    fpsFrames = 0;
+    fpsStart = now;
+    if (!engine.autoQuality) return;
+    const next = qualityMonitor.sample(fps, quality);
+    if (next) {
+      engine.qualityReduced = true;
+      resetFps();
+      changeQuality(next);
+    }
   }
 
   function frame(now) {
@@ -70,17 +100,20 @@ export function createEngine(canvas, { quality = 'mittel' } = {}) {
     const dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
     last = now; time += dt;
     for (const cb of frameCbs) { try { cb(dt, time); } catch (e) { console.error(e); } }
+    if (shadowDirty && renderer.shadowMap.enabled && now - lastShadowUpdate >= settings.shadowIntervalMs) {
+      renderer.shadowMap.needsUpdate = true;
+      shadowDirty = false;
+      lastShadowUpdate = now;
+    }
     renderer.render(scene, camera);
     frames += 1;
-    if (!fpsStart) fpsStart = now;
-    fpsFrames += 1;
-    if (now - fpsStart >= 1000) { engine.fps = Math.round(fpsFrames * 1000 / (now - fpsStart)); fpsFrames = 0; fpsStart = now; }
+    measureFps(now);
     if (!ready && frames >= 2) { ready = true; window.__ready = true; }     // für Screenshots/Tests
   }
 
   function start() {
     if (running || disposed) return;
-    running = true; last = 0; fpsStart = 0; fpsFrames = 0;
+    running = true; last = 0; resetFps();
     raf = requestAnimationFrame(frame);
   }
   function stop() { running = false; cancelAnimationFrame(raf); }
@@ -97,7 +130,17 @@ export function createEngine(canvas, { quality = 'mittel' } = {}) {
   engine.onFrame = (cb) => { frameCbs.add(cb); return () => frameCbs.delete(cb); };
   engine.onQuality = (cb) => { qualityCbs.add(cb); return () => qualityCbs.delete(cb); };
   engine.onContextLost = (cb) => { lostCbs.add(cb); return () => lostCbs.delete(cb); };
-  engine.setQuality = (q) => { quality = normalizeQuality(q); applyQuality(); };
+  engine.invalidateShadows = invalidateShadows;
+  engine.setAutoQuality = (enabled, initial = quality) => {
+    engine.autoQuality = enabled;
+    engine.qualityReduced = false;
+    resetFps();
+    if (enabled) changeQuality(normalizeQuality(initial));
+  };
+  engine.setQuality = (q) => {
+    engine.setAutoQuality(false);
+    changeQuality(normalizeQuality(q));
+  };
   engine.dispose = () => {
     if (disposed) return;
     disposed = true; stop();

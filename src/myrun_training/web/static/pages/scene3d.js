@@ -1,6 +1,6 @@
 // Seite „Strecke 3D“. Reine Anzeige: sendet nichts an das Laufband.
 // Der globale STOP-Knopf der App bleibt unten sichtbar; die Szene füllt den Bereich darüber.
-// Später andockende Module: H4 assets.js, H5 scenery.js, H6 motion.js, H8 quality.js.
+// Später andockende Module: H4 assets.js, H5 scenery.js, H6 motion.js.
 import { h, clear, store } from '../util.js';
 import { ctx } from '../ctx.js';
 import { api } from '../api.js';        // H5/H6: Kurs vom Server laden (nur lesen)
@@ -11,7 +11,7 @@ import { createIslandSwitch } from '../island-mode.js';      // H11b
 
 const KEY_PHONE = 'myrun3d.phone_active';
 const KEY_QUALITY = 'myrun3d.quality';
-const QUALITY_LABEL = { niedrig: 'niedrig', mittel: 'mittel', hoch: 'hoch' };
+const QUALITY_LABEL = { auto: 'Automatisch', niedrig: 'niedrig', mittel: 'mittel', hoch: 'hoch' };
 const KEY_CAMERA = 'myrun3d.camera';      // H5/H6
 
 // ------------------------------------------------------------------ Seite
@@ -176,20 +176,24 @@ export function mount(view, { query } = {}) {
     const viewMod = await import('../3d/view.js');       // H5/H6
     if (version !== sceneVersion) return;
     const saved = store(KEY_QUALITY);
-    const quality = THREE_.QUALITIES.includes(saved) ? saved : dev.suggestedQuality;
+    const preference = THREE_.QUALITIES.includes(saved) ? saved : 'auto';
+    const autoQuality = preference === 'auto';
+    const quality = autoQuality ? dev.suggestedQuality : preference;
     const canvas = h('canvas', { class: 's3d-canvas', 'aria-label': '3D-Ansicht der Laufstrecke', tabindex: '-1' });
-    label = h('span', { class: 's3d-fps num', role: 'status' }, '');
+    label = h('span');
+    const qualityHint = h('div', { role: 'status' });
+    const qualityStatus = h('div', { class: 's3d-fps num' }, label, qualityHint);
     const select = h('select', { id: 's3d-quality', 'aria-label': 'Qualität' },
-      THREE_.QUALITIES.map((q) => h('option', { value: q, selected: q === quality }, QUALITY_LABEL[q])));
+      ['auto', ...THREE_.QUALITIES].map((q) => h('option', { value: q, selected: q === preference }, QUALITY_LABEL[q])));
     const cameraBtn = h('button', { type: 'button', class: 'btn small', 'aria-label': 'Kameraansicht wechseln' }, 'Kamera: Verfolger');    // H5/H6
-    const tools = h('div', { class: 's3d-tools' }, label, cameraBtn, h('label', { for: 's3d-quality' }, 'Qualität'), select,
+    const tools = h('div', { class: 's3d-tools' }, qualityStatus, cameraBtn, h('label', { for: 's3d-quality' }, 'Qualität'), select,
       dev.kind === 'phone' ? h('button', { type: 'button', class: 'btn small', onclick: () => { store(KEY_PHONE, null); refresh(true); } }, '3D aus') : null);
     box = h('div', { class: 's3d-box' }, canvas, tools);
     clear(R.root);
     const styles = h('link', { rel: 'stylesheet', href: new URL('../3d/hud.css', import.meta.url) });
     R.root.append(styles, box);
     fit();
-    engine = THREE_.createEngine(canvas, { quality });
+    engine = THREE_.createEngine(canvas, { quality, autoQuality });
     startCourseView(engine, quality, viewMod, cameraBtn);       // H5/H6
     startJunctions(box);                                        // H11
     startIslandSwitch(box);                                     // H11b
@@ -202,8 +206,19 @@ export function mount(view, { query } = {}) {
     const paintHud = () => hud.update({ ...ctx.snap, link_status: ctx.link });
     unsubHud = ctx.on(paintHud);
     paintHud();
-    select.addEventListener('change', () => { store(KEY_QUALITY, select.value); engine.setQuality(select.value); paint(); });
-    const paint = () => { if (label && engine) label.textContent = `${engine.fps || '–'} FPS · ${QUALITY_LABEL[engine.quality]}`; };
+    const paint = () => {
+      if (!label || !engine) return;
+      label.textContent = `${engine.fps || '–'} FPS · ${QUALITY_LABEL[engine.quality]}`;
+      const hint = engine.qualityReduced ? 'Automatisch gesenkt' : '';
+      if (qualityHint.textContent !== hint) qualityHint.textContent = hint;
+    };
+    select.addEventListener('change', () => {
+      store(KEY_QUALITY, select.value);
+      if (select.value === 'auto') engine.setAutoQuality(true, dev.suggestedQuality);
+      else engine.setQuality(select.value);
+      paint();
+    });
+    unsubQ = engine.onQuality(paint);
     fitTimer = setInterval(() => { fit(); paint(); }, 500);
     paint();
   }

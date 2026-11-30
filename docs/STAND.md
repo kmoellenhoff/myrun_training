@@ -40,6 +40,9 @@ Plan und Architektur: [PLAN.md](PLAN.md). Entscheidungen des Nutzers: PLAN.md Ab
   bleibt für H5/H6 zu klären. [Angepasste Runde](3D.md#h3c--an-das-workout-angepasste-runde)
 - H9 umgesetzt. Paletten, Ortsnamen und Regeln für Wahrzeichen und Kilometermarken stehen für die
   Einbindung in die Szene bereit. [Gestaltungsleitfaden](3D_GESTALTUNG.md)
+- H8 umgesetzt. Die Qualitätsautomatik senkt die Stufe bei anhaltend niedriger Bildrate, eine feste
+  Wahl sperrt die Automatik. Die mittlere Stufe erreicht im SwiftShader-Vergleich 10,36 statt 4,29 FPS.
+  Messung auf einem Mittelklasse-Tablet offen. [Leistung und Geräte](3D.md#h8--leistung-und-geräte)
 - Das gebaute Wheel enthält alle drei JSON-Beispiele. Der aktuelle 3D-Plan enthält Konzeptbilder
   für Insel, Workout-Strecke und Stadion sowie einen Entwurf für ein Wegenetz mit Abzweigungen (H11).
 
@@ -286,3 +289,6 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
 - 30.11.2026: Entscheidungen des Nutzers: Tempo-Schrittweite einheitlich **0,5 km/h** (Web und CLI); übrige offene Punkte
   „wie geplant“ (u. a. Abbruch nach 3 abgelehnten Befehlen bleibt). H12 beauftragt ([Auftrag](auftraege/H12_GEISTER_TEMPOMACHER.md)):
   Geister-Läufer aus bestem/letztem Lauf auf demselben Kurs **oder mit fester Pace**, reine Anzeige. Codex: H8, H4.
+- 30.11.2026: H8 fertig. Stufen steuern Schattenkarte, Nebel, Sichtweite, Pixelverhältnis und Vegetation. Playwright prüfte
+  die automatische Absenkung, die gespeicherte Stufenwahl und den STOP. 865 Tests grün. Die FPS je Stufe stehen im Vergleich.
+  [Leistung und Geräte](3D.md#h8--leistung-und-geräte) · [Screenshot](img/3d_h8_automatik.png)

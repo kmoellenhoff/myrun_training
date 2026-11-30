@@ -131,7 +131,7 @@ export function buildCourse(engine, course, props, opts = {}) {
   const sky = makeSky(sunDir, th); sky.scale.setScalar(S.far * 0.9);
   const clouds = makeClouds(sunDir, rng(9));
   const sun = new THREE.DirectionalLight(0xffb36e, 3.4);
-  const shadowExt = quality === 'hoch' ? 70 : 55;
+  const shadowExt = S.shadowExtent;
   sun.castShadow = S.shadowMap > 0;
   if (sun.castShadow) {
     sun.shadow.mapSize.set(S.shadowMap, S.shadowMap);
@@ -218,7 +218,7 @@ export function buildCourse(engine, course, props, opts = {}) {
   } else {
     // Stadioninsel: Palmen, Büsche und Felsen im Gelände um die Bahn
     const dsq = (x, z) => Math.hypot(Math.max(Math.abs(x) - 42.2, 0), z);
-    for (let tries = 0, n = 0; n < (quality === 'niedrig' ? 60 : 120) && tries < 3000; tries++) {
+    for (let tries = 0, n = 0; n < 120 && tries < 3000; tries++) {
       const th = rand() * 6.283, rr = 20 + rand() * 175, x = Math.cos(th) * rr * 1.1, z = Math.sin(th) * rr, d = dsq(x, z);
       if (d < 70 || d > 150 || groundWorld(x, z) < waterY + 0.9 || Math.hypot(x, z) > 160) continue;
       objects.push({ type: 'palm', x, y: -z, rot: rand() * 6, scale: 0.85 + rand() * 0.55 }); n++;
@@ -229,12 +229,9 @@ export function buildCourse(engine, course, props, opts = {}) {
   }
 
   // instanziert: Palmen, Felsen, Büsche (nicht auf dem Weg, nicht unter Wasser)
-  const thin = quality === 'niedrig' ? 2 : 1;
   const inst = { palm: [], rock: [], bush: [] };
-  let counter = 0;
   for (const ob of objects) {
     if (!inst[ob.type]) continue;
-    if (thin > 1 && (counter++ % thin) === 1 && ob.type !== 'rock') continue;
     const x = ob.x, z = -ob.y;
     if (!stadium && onPath(ob.x, ob.y, ob.type === 'rock' ? 2.6 : 3.4)) continue;
     const g = groundWorld(x, z);
@@ -244,8 +241,11 @@ export function buildCourse(engine, course, props, opts = {}) {
     else if (ob.type === 'rock') inst.rock.push({ x, z, y: g + 0.05, rot: ob.rot || 0, scale: s, sx: 0.9 + r() * 0.5, sy: 0.6 + r() * 0.4, sz: 0.9 + r() * 0.5, shade: 0.85 + r() * 0.3 });
     else inst.bush.push({ x, z, y: g, rot: ob.rot || 0, scale: s, shade: 0.9 + r() * 0.2 });
   }
-  const instGroups = [];
-  for (const t of Object.keys(inst)) if (inst[t].length) { const gi = props.instanced(t, inst[t]); root.add(gi); instGroups.push(gi); }
+  const vegetationRand = rng(12);
+  for (const [type, transforms] of Object.entries(inst)) {
+    const instances = type === 'rock' ? transforms : transforms.filter(() => vegetationRand() < S.vegetationDensity);
+    if (instances.length) root.add(props.instanced(type, instances));
+  }
 
   // benannte Objekte
   const barYaw = (cx, cy) => { const n = nearestPath(cx, cy); return n ? yawFacing(n.x - cx, -(n.y - cy)) : 0; };
@@ -411,10 +411,15 @@ export function buildCourse(engine, course, props, opts = {}) {
   // ---- Bild für Bild: Licht und Schatten folgen der Figur, Gelände nachladen, Wellen
   let waveAcc = 0;
   const snapStep = 2;
+  const shadowFocus = new THREE.Vector3();
   function update(dt, t, focus, camPos) {
     sky.position.copy(camPos); clouds.position.copy(camPos);
     sun.target.position.set(Math.round(focus.x / snapStep) * snapStep, focus.y, Math.round(focus.z / snapStep) * snapStep);
     sun.position.copy(sun.target.position).addScaledVector(sunDir, 140);
+    if (sun.castShadow && shadowFocus.distanceToSquared(focus) >= 0.25) {
+      shadowFocus.copy(focus);
+      engine.invalidateShadows();
+    }
     back.target.position.copy(focus);
     back.position.set(focus.x - sunDir.x * 60, focus.y + 40, focus.z - sunDir.z * 60);
     deep.position.x = focus.x; deep.position.z = focus.z;
@@ -436,6 +441,7 @@ export function buildCourse(engine, course, props, opts = {}) {
   // Beim Aufbau alles Nahe sofort fertigstellen (kein Aufpoppen beim ersten Bild)
   terrain.update(start.x, -start.y);
   terrain.flush();
+  if (sun.castShadow) engine.invalidateShadows(true);
 
   const api = {
     curve, model, kind, closed, length: L, stadium, gates, network: net,
