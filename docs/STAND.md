@@ -309,3 +309,7 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   H17a (Kulisse), H17b (Reaktionen, Affenaugen bei jeder vollen 1-km-Marke), H17c (Publikum, Papagei, Geisterschiff).
   Codex arbeitet parallel an auswählbaren Läuferfiguren (Vergleichsbilder, Profilfeld, 360°-Vorschau) – dessen Dateien
   (`avatar.js`, `ghost.js`, `motion.js`, `assets*`, `users.py`, Nutzer-Seite) sind für H17 tabu.
+- 30.11.2026: Kreuzungsauswahl in 3D durchscheinend. Entscheidungen des Nutzers zur Streckenauswahl: drei Fragen (Strecke:
+  Klaus Island mit Route | Workout-Strecke mit Häkchen „als Runde von x km“ | keine; Steigung: Workout | Gelände; Darstellung:
+  feste Kulisse (Standard) | Weg folgt Band – beide bleiben). 400-m-Bahn wird ein Stadion auf Klaus Island mit Route und
+  Abzweig. Auftrag [H11c](auftraege/H11C_STRECKENWAHL_STADION.md), startet nach H17a/b.
