@@ -1,0 +1,48 @@
+/* Inselkarte (pages/karte.js, 3d/islandmap.js) */
+.karte-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.karte-head h1 { margin-right: auto; }
+.karte-tabs { display: flex; gap: 6px; }
+.karte-tabs .btn[aria-pressed="true"], .chip-route[aria-pressed="true"] { background: var(--accent-bg); border-color: var(--accent); }
+.karte-course { width: auto; min-height: 40px; }
+.karte-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.chip-route { min-height: 40px; padding: 0 12px; border-radius: 20px; border: 2px solid var(--line); background: var(--panel2); color: var(--text); font: inherit; font-size: .9rem; display: inline-flex; align-items: center; gap: 6px; }
+.karte-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid #111; flex: none; }
+.karte-box { position: relative; width: 100%; height: clamp(360px, 68vh, 900px); min-height: 320px; overflow: hidden; border-radius: 12px; border: 1px solid var(--line); background: #1c6f8a; }
+.karte-wrap, .karte-svg, .karte-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.karte-wrap { touch-action: none; cursor: grab; }
+.karte-canvas { touch-action: none; }
+.karte-msg { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; padding: 16px; text-align: center; }
+.karte-hit { cursor: pointer; }
+.karte-t { font: 700 calc(13 * 1px) system-ui, sans-serif; fill: #fff; paint-order: stroke; stroke: rgba(10, 20, 30, .9); stroke-width: 3.6px; stroke-linejoin: round; pointer-events: none; }
+.karte-place { font-size: 15px; fill: #fff4b8; }
+.karte-obj { fill: #ffe7e7; }
+.karte-start { fill: #ffd0cc; }
+.karte-km { font: 700 9px system-ui, sans-serif; fill: #fff; pointer-events: none; }
+.karte-sym { pointer-events: none; }
+.karte-north { position: absolute; top: 10px; right: 12px; width: 34px; height: 44px; display: grid; place-items: end center; color: #fff; font-weight: 800; background: linear-gradient(#fff, #fff) center 3px / 2px 24px no-repeat; text-shadow: 0 0 3px #000; pointer-events: none; }
+.karte-north::before { content: ''; position: absolute; top: -2px; left: 50%; transform: translateX(-50%); border: 7px solid transparent; border-bottom: 14px solid #fff; border-top: 0; }
+.karte-scale { position: absolute; left: 12px; bottom: 12px; display: flex; align-items: center; gap: 8px; color: #fff; font-weight: 700; font-size: .85rem; text-shadow: 0 0 3px #000; pointer-events: none; }
+.karte-bar { height: 8px; border: 2px solid #fff; border-top: 0; box-shadow: 0 1px 2px #000; }
+.karte-zoom { position: absolute; right: 10px; bottom: 10px; display: flex; flex-direction: column; gap: 6px; }
+.karte-zoom .btn { min-width: 44px; min-height: 44px; font-size: 1.2rem; }
+.karte-hint { position: absolute; left: 10px; top: 8px; right: 60px; color: #fff; font-size: .8rem; text-shadow: 0 0 3px #000; pointer-events: none; }
+.karte-info { margin: 8px 0; min-height: 1.6em; font-weight: 600; }
+.karte-tablewrap { overflow-x: auto; }
+.karte-table { width: 100%; border-collapse: collapse; font-size: .95rem; }
+.karte-table th, .karte-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.karte-table tbody tr { cursor: pointer; }
+.karte-table tr.sel { background: var(--accent-bg); }
+.karte-tag { display: inline-flex; align-items: center; gap: 4px; margin-right: 10px; white-space: nowrap; }
+.karte-symbols { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px 14px; }
+.karte-symbols li { display: flex; align-items: center; gap: 8px; }
+.karte-junction { display: inline-block; width: 14px; height: 14px; border-radius: 50%; background: #222; border: 2px solid #fff; box-shadow: 0 0 0 1px #888; }
+.karte-ramp { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.karte-rampbar { width: 160px; height: 12px; border-radius: 6px; background: linear-gradient(90deg, rgb(88,148,84), rgb(150,176,92) 35%, rgb(205,170,96) 65%, rgb(160,110,74) 85%, rgb(240,236,228)); border: 1px solid var(--line); }
+.karte-foot { margin-top: 14px; }
+.karte3d-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.karte3d-label { position: absolute; left: 0; top: 0; white-space: nowrap; padding: 2px 7px; border-radius: 10px; background: rgba(12, 18, 28, .72); color: #fff; font: 700 13px system-ui, sans-serif; border: 1px solid rgba(255, 255, 255, .35); will-change: transform; }
+.karte3d-label.k-place { background: rgba(255, 244, 184, .92); color: #2a2200; font-size: 15px; }
+.karte3d-label.k-object { background: rgba(255, 231, 231, .9); color: #3a0d0d; }
+.karte3d-label.k-junction { font-weight: 600; font-size: 12px; }
+@media (max-width: 600px) { .karte-box { height: max(340px, calc(100dvh - 340px)); } .karte-chips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; } .chip-route { flex: none; } .karte-head h1 { font-size: 1.25rem; } .karte-t { font-size: 12px; } }
+@media (max-width: 600px) { .karte3d-label { font-size: 11px; padding: 1px 5px; } .karte3d-label.k-place { font-size: 12px; } .karte3d-label.k-junction { font-size: 10px; } }

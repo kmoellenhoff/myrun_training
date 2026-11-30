@@ -320,3 +320,8 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Ente wechselt je Runde, Pirat wacht bei Tempoanstieg auf. Freistreifen (3 m, ≤ 1,2 m) und Budget (45 Objekte, ~15 200 Dreiecke)
   per Test geprüft. Als verschiebbare Gruppe gebaut (`buildStadiumInfield`, `createStadiumFun`) für das Insel-Stadion (H11c).
   881 Tests grün. Screenshots `docs/img/3d_h17_*.png`. Nächstes: H11c, dann H17c. In Arbeit: Inselkarte (Agent), Figuren (Codex).
+- 30.11.2026: Inselkarte fertig (Agent, von Claude geprüft): neue Seite „Inselkarte“ (`#/karte`) mit 2D-Karte (SVG, zoombar, Routen
+  hervorheben, Kreuzungen/Wege antippen) und drehbarer 3D-Ansicht; Daten zur Laufzeit aus `/api/courses3d` – neue Routen/Orte
+  erscheinen automatisch. Gummiente bewusst nicht eingezeichnet (Easter Egg). Doku-Bilder und Routentabelle in
+  [KLAUS_ISLAND_KARTE.md](KLAUS_ISLAND_KARTE.md), Erzeugung `tools/make_island_map.py` und `tools/island_map_3d/render.mjs`.
+  885 Tests grün. Bekannt (aus `scenery.js`): Wasserfläche quadratisch begrenzt, Gelände außerhalb des Fokus grob. In Arbeit: H11c.
