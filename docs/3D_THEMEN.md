@@ -70,8 +70,10 @@ Namen/Designs; Totenkopfflagge, Kanonen, Schiffe, Papageien sind frei).
 
 ### Was auf den Lauf reagiert (nur Anzeige, aus dem Snapshot, keine Befehle)
 
-- **Fünf Köpfe = fünf Runden:** pro Runde leuchten die Augen eines weiteren Kopfes; nach 5 Runden (2 km) leuchten alle,
-  dann beginnt es von vorn. Die Köpfe drehen sich langsam zur Läuferfigur.
+- **Affenaugen bei jedem Kilometer (Entscheidung des Nutzers 30.11.2026):** genau beim Erreichen jeder vollen
+  1-km-Marke (gelaufene Distanz, unabhängig von der Lage in der 400-m-Runde, also z. B. bei 2,5 Runden) leuchten die
+  Augen **aller fünf Köpfe** auf (einige Sekunden, dann wieder aus). Keine Zählung je Runde. Die Köpfe drehen sich
+  langsam zur Läuferfigur.
 - **Truhen öffnen sich** beim Vorbeilaufen (Goldglanz); eine **goldene Truhe** bei persönlicher Bestrunde (mit H14).
 - **Segel zeigt die Runde**, Kanone feuert beim Rundenstart von Intervallen, La-Ola bei jedem Kilometer.
 - **Gummiente** taucht in jeder Runde an einer anderen Stelle des Wassergrabens auf; einmal antippen = „gefunden“ (H14).
@@ -92,7 +94,7 @@ Namen/Designs; Totenkopfflagge, Kanonen, Schiffe, Papageien sind frei).
 | Nr. | Inhalt |
 |---|---|
 | H17a | Statische Kulisse: Statue + Rasenkarte, Schiff mit Rundensegel, Wassergraben mit Ente, Sandgrube, Wurfanlage, Truhen, Palmen/Hängematte, Kanonen |
-| H17b | Reaktionen: Köpfe/Runden, Truhen öffnen, Segel, La-Ola, Hängematten-Pirat |
+| H17b | Reaktionen: Affenaugen bei jeder vollen 1-km-Marke, Truhen öffnen, Segel, La-Ola, Hängematten-Pirat |
 | H17c | Tribünen-Piraten, Papagei, Geisterschiff auf dem Meer (mit H12/H13/H15 verzahnen) |
 
 ## Häppchen (Reihenfolge laut Nutzer: H12–H15 vor H16; H16 ganz zuletzt)
