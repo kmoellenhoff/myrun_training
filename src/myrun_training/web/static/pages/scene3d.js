@@ -10,6 +10,7 @@ import { createJunctions } from '../3d/junctions.js';      // H11
 import { createIslandSwitch } from '../island-mode.js';      // H11b
 import { createGhostBadge } from '../3d/ghost.js';      // H12
 import { attach as attachBanter, createBubble, settingsMenu, ensureCss } from '../banter-ui.js';      // H13
+import { klangMenu, setView3d } from '../klang-ui.js';      // H15
 import { duckSpot, createDuckWatcher, hasGolden } from '../3d/treasure.js';      // H14
 import { loadTreasure, duckToast, goldenChestEffect } from '../treasure-ui.js';      // H14
 
@@ -146,6 +147,19 @@ export function mount(view, { query } = {}) {
   }
   // ===== H13 Ende =====
 
+  // ===== H15 Anfang: Menü „Klang“ in der Werkzeugleiste; Jubel im Stadion nur, solange die 3D-Ansicht offen ist (reine Ausgabe) =====
+  let klangUi = null;
+  function startKlang(tools) {
+    klangUi = klangMenu({ up: true });
+    tools.prepend(klangUi.el);
+    setView3d(true);
+  }
+  function stopKlang() {
+    setView3d(false);
+    if (klangUi) { klangUi.dispose(); klangUi = null; }
+  }
+  // ===== H15 Ende =====
+
   // ===== H14 Anfang: Einblendung „Gummiente gefunden!“ beim Passieren (nur Anzeige; die verbindliche Auswertung macht der Server
   // beim Speichern) und Truhen-Effekt „Goldene Truhe“, wenn der gespeicherte Lauf als Bestleistung gewertet wurde =====
   let trState = null, offTreasure = null;
@@ -227,6 +241,7 @@ export function mount(view, { query } = {}) {
     stopIslandSwitch();                     // H11b
     stopGhostBadge();                       // H12
     stopBanter();                           // H13
+    stopKlang();                            // H15
     stopTreasure();                         // H14
     stopFullscreen();                       // Vollbild
     stopCourseView();                       // H5/H6
@@ -287,6 +302,7 @@ export function mount(view, { query } = {}) {
     startIslandSwitch(box);                                     // H11b
     startGhostBadge(box);                                       // H12
     startBanter(box, tools);                                    // H13
+    startKlang(tools);                                          // H15
     startTreasure(box);                                         // H14
     startFullscreen(tools);                                     // Vollbild
     engine.onContextLost(() => {

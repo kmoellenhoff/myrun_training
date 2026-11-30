@@ -9,6 +9,7 @@ import { overviewBox } from '../overview.js';
 import { createIslandSwitch } from '../island-mode.js';      // H11b
 import { ghostGap } from '../ghost-ui.js';      // H12
 import { attach as attachBanter, createLine, ensureCss } from '../banter-ui.js';      // H13
+import { klangMenu } from '../klang-ui.js';      // H15
 import { ensureCss as ensureTreasureCss, loadTreasure, newBadgesBox } from '../treasure-ui.js';      // H14
 
 const SPEED_STEP_KMH = 0.5;      // Schrittweite der Tempo-Tasten (einheitlich 0,5 km/h)
@@ -102,6 +103,11 @@ export function mount(view) {
   ensureCss();
   const banterLine = createLine(), detachBanter = attachBanter();
   // ===== H13 Ende =====
+
+  // ===== H15 Anfang: Menü „Klang“ neben den Sprüchen (Lautstärke, Musik, Signale, Vorlesen); reine Ausgabe =====
+  const klangUi = klangMenu();
+  banterLine.el.append(klangUi.el);
+  // ===== H15 Ende =====
 
   // ===== H14 Anfang: „Neue Abzeichen“ am Trainingsende (der Server wertet beim Speichern aus; hier nur Anzeige) =====
   R.newBadges = h('div', { class: 'hidden' });
@@ -302,6 +308,6 @@ export function mount(view) {
 
   const off = ctx.on(paint);
   paint();
-  return { destroy() { destroyed = true; off(); detachBanter(); banterLine.dispose();      // H13
+  return { destroy() { destroyed = true; off(); detachBanter(); banterLine.dispose(); klangUi.dispose();      // H13, H15
     if (ovHandle) ovHandle.destroy(); if (chart) chart.destroy(); } };
 }

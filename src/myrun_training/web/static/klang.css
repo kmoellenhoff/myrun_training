@@ -1,0 +1,8 @@
+/* H15: Menü „Klang“ (nutzt die Menüstile von 3d/banter.css; nur Ergänzungen) */
+.klang-panel { width: 280px; }
+.klang-panel .klang-volrow { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
+.klang-panel input[type=range] { flex: 1 1 0; min-width: 0; width: 0; min-height: 24px; margin: 0; accent-color: #4cc2ff; }
+.klang-panel .klang-vol { min-width: 3.2em; text-align: right; font-variant-numeric: tabular-nums; }
+.klang-panel .btn { justify-self: start; }
+.klang-panel .klang-status { color: #ffd166; }
+.klang-panel .klang-status[hidden] { display: none; }

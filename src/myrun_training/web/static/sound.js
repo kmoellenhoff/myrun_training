@@ -11,6 +11,9 @@ const noticed = new Set();
 export const sound = {
   get muted() { return muted; },
   get unlocked() { return !!ac && ac.state === 'running'; },
+  // H15 (nur lesend): Alarm aktiv? und der freigeschaltete AudioContext. Die Alarmlogik bleibt unverändert.
+  get alarmActive() { return wantAlarm; },
+  get audioContext() { return ac; },
   setMuted(v) { muted = v; store('myrun.mute', v ? '1' : '0'); if (v) stopLoop(); else if (wantAlarm) startLoop(); },
   unlock() {
     try {

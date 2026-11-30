@@ -370,3 +370,10 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   „Goldene Truhe!“ in 3D. 987 Tests grün. Offen: Übersichtsbild ohne Abzeichen; gelöschte Läufe erst nach Neuberechnung raus.
 - 30.11.2026: H15 (Klang: Kanone, Schiffsglocke, km-Glasen, Fanfare, Stadion-Jubel, adaptive Musik, Sprüche vorlesen) beauftragt
   ([Auftrag](auftraege/H15_KLANG.md)); alles im Browser synthetisiert, Alarmton aus `sound.js` hat Vorrang (alles andere stumm).
+- 30.11.2026: H15 fertig (Agent, von Claude geprüft): alle Klänge im Browser synthetisiert (keine Dateien) – Kanone zum Start
+  (optional bei Intervallwechsel), Schiffsglocke beim Intervallwechsel (2/3 Schläge), Glasen je km, Fanfare im Ziel, Jubel im
+  Stadion, Papageien-Krächzen; generative Musik (eigene Seemannsstimmung, ruhig/treibend nach Soll-Tempo, aus bei Pause);
+  Sprüche vorlesen per Browser-Sprachausgabe. Menü „Klang“ (Standard: Signale an, Musik aus, Vorlesen aus, 50 %). Alarmton
+  unverändert mit Vorrang: bei kritischem Alarm/„Ton aus“ sofort alles stumm, Lautstärke gedeckelt unter dem Alarm; Klangmodul
+  wird in `app.js` abgesichert nachgeladen (Fehler darin blockieren nie STOP/Alarme). 1007 Tests grün. Klangqualität nur nach
+  Gehör prüfbar. Nächstes: H16 (weitere Inseln) – ganz zuletzt laut Nutzer.

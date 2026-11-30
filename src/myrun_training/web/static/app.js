@@ -174,6 +174,9 @@ function start() {
   buildStop();
   mountObserve($('observe'));
   ctx.on(() => { renderLimits(); renderBanners(); wake.sync(); });
+  // H15: Klang (Signale, Musik, Vorlesen) – nachgeladen und abgesichert: ein Fehler im Klangmodul darf die Oberfläche
+  // (STOP, Alarme) nie verhindern. Registriert sich NACH renderBanners, damit der Alarmstatus aktuell ist.
+  import('./klang-ui.js').then((m) => m.initKlang()).catch((e) => console.warn('Klang nicht verfügbar', e));
   document.addEventListener('visibilitychange', () => wake.onVisible());
   window.addEventListener('hashchange', route);
   api.info().then((i) => { ctx.info = i; ctx.emit(); }).catch(() => {});

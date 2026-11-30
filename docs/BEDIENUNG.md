@@ -231,8 +231,19 @@ den Abstand. Der **Geisterkapitän** (nur mit Geist) fordert dich zu Beginn eine
 du das Tempo gehalten hast; beantwortet wird das Duell durch Laufen, nicht durch Antippen. In der 3D-Ansicht erscheint der Spruch
 etwa 6 Sekunden als Sprechblase oben mittig, auf der **Live-Seite** steht der letzte Spruch in einer Zeile unter der Statuszeile.
 Über das Menü **Sprüche** (3D-Werkzeugleiste und Live-Seite) schaltest du Sprüche aus, wählst die Häufigkeit (selten alle 90 s,
-normal 45 s, oft 20 s) und schaltest den Geisterkapitän ab; die Einstellung gilt je Browser. Es gibt nur Anzeige, keine Sprachausgabe;
-das Laufband wird dadurch nie gesteuert.
+normal 45 s, oft 20 s) und schaltest den Geisterkapitän ab; die Einstellung gilt je Browser. Das Laufband wird dadurch nie gesteuert. Vorlesen und Klänge
+stehen im Menü **Klang** (nächster Abschnitt).
+
+### Klang: Signale, Musik, Vorlesen
+
+Über das Menü **Klang** (3D-Werkzeugleiste und Live-Seite, neben „Sprüche“) stellst du die Lautstärke ein (Standard 50 %) und schaltest
+**Signale** (Standard an: Kanonenschuss zum Start, Schiffsglocke beim Intervallwechsel, Glasen bei jedem Kilometer, Fanfare im Ziel, im Stadion
+Jubel bei der La-Ola), **Musik** (Standard aus: eigene Seemanns-Stimmung, ruhig beim Einlaufen/in der Erholung, treibend bei schnelleren
+Abschnitten, aus bei Pause), **Sprüche vorlesen** (Standard aus, braucht eine deutsche Stimme im Browser) und **Kanone auch beim Intervallwechsel**
+ein oder aus. **Probe hören** spielt zum Prüfen kurz Glasen und Glocke. Der Ton wird erst nach der ersten Berührung des Bildschirms frei.
+Der **Alarmton hat immer Vorrang**: Solange ein kritischer Alarm (z. B. Verbindungsverlust) aktiv ist oder „Ton aus“ oben gewählt ist, sind
+Musik, Signale und Vorlesen sofort stumm; der Klang ist immer leiser als der Alarmton. Alle Klänge entstehen im Browser, es werden keine
+Dateien geladen. Die Einstellung gilt je Browser. Auch hier gilt: Der Not-Stopp-Schlüssel ist die eigentliche Sicherung.
 
 ### Schatzkarte und Abzeichen
 
