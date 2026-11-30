@@ -34,6 +34,9 @@ def raw_slope_pct(tracker: RouteTracker, distance_m: float, window_m: float = TE
     """Geländesteigung in % als Höhendifferenz über das Fenster `window_m` voraus (negativ bergab)."""
     d = max(0.0, float(distance_m))
     edges = tracker.edges_ahead(d, window_m)
+    for (eid, start), nxt in zip(edges, [*edges[1:], (None, math.inf)]):     # H16a: Steg und Überfahrt sind immer flach (0 %)
+        if tracker.net.edges[eid].get("flat") and start < d + window_m and nxt[1] > d:
+            return 0.0
     return (route_height(tracker, edges, d + window_m) - route_height(tracker, edges, d)) / window_m * 100.0
 
 

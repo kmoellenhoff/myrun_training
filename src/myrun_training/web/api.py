@@ -18,6 +18,7 @@ from fastapi import APIRouter, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 
 from .. import __version__
+from ..courses import archipelago as archipelago_mod
 from ..courses import catalog as catalog3d
 from ..courses.course3d import Course3DError
 from ..courses.network import RouteChoiceError
@@ -204,9 +205,11 @@ ISLAND_MODE_COURSE_IDS = {"scenery": "klaus_island", "follow": "klaus_island_fol
 KIND_ISLAND_MODES = {"island_fixed": "scenery", "island_follow": "follow", "island_terrain": "terrain"}
 
 
-def island_course_id(kind: str, island: str | None = None) -> str:
-    """Kurs-ID zu Insel (Vorgabe Klaus Island) und Art `island_fixed|island_follow|island_terrain`."""
-    return catalog3d.ISLANDS[island or catalog3d.DEFAULT_ISLAND][KIND_ISLAND_MODES[kind]]
+def island_course_id(kind: str, island: str | None = None, archipelago: bool = False) -> str:
+    """Kurs-ID zu Insel (Vorgabe Klaus Island) und Art `island_fixed|island_follow|island_terrain`. H16a: mit `archipelago` der
+    erweiterte Kurs mit Fähre (`<id>_archipel`)."""
+    cid = catalog3d.ISLANDS[island or catalog3d.DEFAULT_ISLAND][KIND_ISLAND_MODES[kind]]
+    return archipelago_mod.extended_id(cid) if archipelago else cid
 LOOP_KM_MIN, LOOP_KM_MAX = 1.0, 50.0
 
 
@@ -230,7 +233,13 @@ async def courses3d_list():
     except Exception as e:      # noqa: BLE001
         log.exception("3D-Kurskatalog nicht verfügbar")
         raise err(500, f"3D-Kurse nicht verfügbar: {type(e).__name__}") from e
-    return {"courses": courses, "generators": generators_available()}
+    try:        # H16a: Archipel (Startinseln mit Inselrouten und Archipel-Routen)
+        archipelagos = [{"id": archipelago_mod.ARCHIPELAGO_ID, "name": archipelago_mod.ARCHIPELAGO_NAME,
+                         "islands": await asyncio.to_thread(archipelago_mod.route_options, catalog3d.get_course)}]
+    except Exception:       # noqa: BLE001 - ohne Archipel bleibt die Kursliste nutzbar
+        log.exception("Archipel nicht verfügbar")
+        archipelagos = []
+    return {"courses": courses, "generators": generators_available(), "archipelagos": archipelagos}
 
 
 @router.get("/courses3d/{course_id}")
@@ -285,6 +294,14 @@ def parse_course3d_choice(data: dict) -> dict | None:
     if kind not in COURSE3D_KINDS:
         raise err(400, "course3d.kind: " + ", ".join(COURSE3D_KINDS) + " erwartet")
     route_id, strength, island = raw.get("route_id"), raw.get("terrain_strength_pct"), raw.get("island")
+    archipelago = raw.get("archipelago")        # H16a: Archipel-ID (Fähre zwischen den Inseln), nur bei Inselstrecken
+    if archipelago is not None:
+        if kind not in ISLAND_KINDS:
+            raise err(400, "course3d.archipelago: nur bei Inselstrecken möglich")
+        if archipelago != archipelago_mod.ARCHIPELAGO_ID:
+            raise err(400, f"course3d.archipelago: {archipelago_mod.ARCHIPELAGO_ID} erwartet")
+        if island is not None and island not in archipelago_mod.ISLANDS:
+            raise err(400, "course3d.island: " + ", ".join(archipelago_mod.ISLANDS) + " erwartet")
     if island is not None:
         if kind not in ISLAND_KINDS:
             raise err(400, "course3d.island: nur bei Inselstrecken möglich")
@@ -306,6 +323,8 @@ def parse_course3d_choice(data: dict) -> dict | None:
         out = {"kind": kind, "loop_km": None, "route_id": route_id}
         if island is not None and island != catalog3d.DEFAULT_ISLAND:
             out["island"] = island          # Klaus Island bleibt ohne Angabe (wie vor H16b)
+        if archipelago is not None:
+            out["archipelago"] = archipelago
         if kind == "island_terrain":
             out["terrain_strength_pct"] = 100.0 if strength is None else float(strength)
         return out
@@ -387,10 +406,18 @@ def build_course3d(choice: dict, user: UserProfile, workout: Workout) -> dict:
     kind = choice["kind"]
     try:
         if kind in KIND_COURSE_IDS:
-            course = catalog3d.get_course(island_course_id(kind, choice.get("island")) if kind in ISLAND_KINDS
+            arch = bool(choice.get("archipelago"))
+            if arch:        # H16a: Kurse beider Inseln vorab erzeugen (die Engine liest sie später nur noch aus dem Zwischenspeicher)
+                archipelago_mod.warm(catalog3d.get_course, {"island_follow": "follow"}.get(kind, "scenery"))
+            course = catalog3d.get_course(island_course_id(kind, choice.get("island"), arch) if kind in ISLAND_KINDS
                                           else KIND_COURSE_IDS[kind])
             route_id = choice.get("route_id")
-            if route_id is not None and route_id not in {r["id"] for r in (course.get("network") or {}).get("routes", [])}:
+            allowed = {r["id"] for r in (course.get("network") or {}).get("routes", [])}
+            if arch:
+                allowed |= {r["id"] for r in archipelago_mod.archipelago_routes(
+                    {i: catalog3d.get_course(archipelago_mod.extended_id(catalog3d.ISLANDS[i]["scenery"]))["network"]
+                     for i in archipelago_mod.ISLANDS}) if r["start"] == course["archipelago"]["island"]}
+            if route_id is not None and route_id not in allowed:
                 raise err(400, "course3d.route_id: unbekannte Route")
             if kind == "island_terrain" and not course.get("network"):
                 raise err(400, "course3d: der Modus „Insel steuert Steigung“ braucht ein Wegenetz")
@@ -1046,6 +1073,10 @@ async def prepare_workout(st: AppState, user: UserProfile, workout: Workout, *, 
         eng._hint(ghost_note)
     if course is not None:
         info = {"kind": course3d["kind"], "id": course["id"], "loop_km": course3d["loop_km"]}
+        if course3d.get("archipelago"):
+            info["archipelago"] = course3d["archipelago"]
+            if course3d.get("island"):
+                info["island"] = course3d["island"]
         if course3d.get("route_id") is not None:
             info["route_id"] = course3d["route_id"]
         if course3d["kind"] == "island_terrain":
@@ -1174,9 +1205,13 @@ async def training_island_mode(request: Request):
         raise err(400, "confirm: true oder false erwartet")
     eng = need_engine(st)
     chosen = getattr(eng, "course3d_choice", None) or {}
-    island = catalog3d.island_of(chosen.get("id")) or catalog3d.DEFAULT_ISLAND      # H16b: der Wechsel bleibt auf derselben Insel
+    island = catalog3d.island_of(archipelago_mod.split_course_id(chosen.get("id"))[0]) or catalog3d.DEFAULT_ISLAND      # H16b: der Wechsel bleibt auf derselben Insel
+    arch = getattr(eng, "_arch", None)
+    if arch is not None:        # H16a: auf dem Archipel gilt die Insel unter der Figur
+        island = arch.tracker.island_at(eng._distance)
     try:
-        course = await asyncio.to_thread(catalog3d.get_course, catalog3d.ISLANDS[island][mode])
+        cid = catalog3d.ISLANDS[island][mode]
+        course = await asyncio.to_thread(catalog3d.get_course, archipelago_mod.extended_id(cid) if arch is not None else cid)
     except Course3DError as e:
         raise err(500, "Insel-Kurs nicht verfügbar") from e
     try:

@@ -96,5 +96,9 @@ NODE_PATH=$(npm root -g) node tools/island_map_3d/render.mjs --url http://127.0.
 (SwiftShader), setzt die Qualität „hoch“ und speichert den Ausschnitt mit Routen-Auswahl und Karte
 (`klaus_island_karte_3d.png` aus Südwesten, `…_3d_no.png` aus Nordosten). Test: `tests/test_island_map.py`.
 
+**Fähranleger (H16a):** Im Archipel-Kurs (`klaus_island_archipel`) liegt 170 m nach dem Start am Salzmuschelkai die Kreuzung **Weggabel Fähre**
+(*Weiter auf der Küste*, Vorgabe, oder *Fähre zur Vulkaninsel* über den Steg zum Fähranleger); siehe [3D.md](3D.md#h16a--archipel-und-fähre). Die
+Inselkarte zeigt die Insel allein oder als Teil der Archipel-Übersicht mit Fährlinie.
+
 *Fiktive Insel, GPS-Lage im Mittelmeer vor Sardinien (nur für Virtual Run).
 Workout-Strecken liegen nicht auf der Insel.*

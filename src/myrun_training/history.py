@@ -433,6 +433,8 @@ class HistoryStore:
             out = {"kind": "course3d", "coords": "local", "course": geo.course_id,
                    "name": str(c3.get("name") or (summary.get("workout") or {}).get("name") or geo.course_id),
                    "start_offset_m": 0.0, "outline": geo.outline(), "points": []}
+            if getattr(geo, "outlines", None) is not None:        # H16a: Archipel, alle Inseln der Skizze
+                out["outlines"] = geo.outlines()
             if not dists:
                 return out
             keep = self._decimate(dists, max_points)

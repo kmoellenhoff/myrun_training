@@ -405,3 +405,10 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
 - 01.12.2026: H16a nach Limit fortgesetzt (Agent). Neue Wünsche des Nutzers festgehalten
   ([NAECHSTE_WUENSCHE_0112.md](auftraege/NAECHSTE_WUENSCHE_0112.md)): Lagunen-Atoll + Nebelinsel mit Chillout-Elektro-Musik,
   automatische Fotos für die Aktivität, Modus „Strecke ablaufen“ (Vorschlag, Bestätigung offen). Rückfall-Erinnerung 4:42 Uhr.
+- 01.12.2026: H16a fertig (Agent, von Claude geprüft): Klaus-Archipel mit Fähre. Fähr-Kreuzung auf beiden Inseln (Vorgabe: auf
+  der Insel bleiben), Steg, 20-m-Übergang (Speedboot, Überblendung), Ankunft am anderen Anleger; Engine tauscht den Kurs in der
+  Mitte der Überfahrt, nächste Insel wird 300 m vorher vorgeladen, alte freigegeben (Speicher gemessen gleichbleibend).
+  Auswahl „Klaus-Archipel“ (API `course3d.archipelago`, rückwärtskompatibel), Routen Inselhüpfer u. a.; Gelände-Modus auf
+  Steg/Überfahrt 0 %; Geist folgt; Abzeichen „Erste Überfahrt“, „Alle Inseln betreten“; Inselkarte mit Archipel-Übersicht.
+  1068 Tests grün. Offen: FIT-GPS springt bei der Überfahrt ~17 km in 20 m (Entscheidung des Nutzers nötig); Boot in der
+  Überfahrt klein im Bild; `check_course_location.py --ferry` ohne optionale Pakete ungetestet.

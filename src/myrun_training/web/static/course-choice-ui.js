@@ -3,9 +3,9 @@ import { api } from './api.js';
 import { h, store } from './util.js';
 import { savedStrength, strengthKey } from './island-mode.js';      // H11b
 import {
-  DEFAULT_STATE, DEFAULT_ROUTE, LOOP_KM_DEFAULT, ISLANDS, isIsland, defaultRouteOf, showInclineQuestion, showViewQuestion,
+  DEFAULT_STATE, DEFAULT_ROUTE, LOOP_KM_DEFAULT, ISLANDS, isIsland, hasNetwork, isArchipelago, islandKeyOf, defaultRouteOf, showInclineQuestion, showViewQuestion,
   stateToChoice, restoreState, serializeState,
-} from './course-choice.js';      // H11c, H16b
+} from './course-choice.js';      // H11c, H16b, H16a
 
 const ROUTE_NOTES = {
   kuestenrunde: 'Einmal rund um die Insel, die Standardstrecke.',
@@ -16,6 +16,11 @@ const ROUTE_NOTES = {
   serpentinen: 'Serpentinen zum Kraterrand (bis ca. 10 %), kurz am Krater entlang, auf der anderen Seite hinunter.',
   kraterrunde: 'Wie die Serpentinen, aber einmal ganz um den Krater herum (Grog-Brauerei).',
   grosse_vulkanrunde: 'Lavafeld und Kraterrunde: alles, was die Vulkaninsel hat.',
+  // H16a: Archipel-Routen
+  faehre_vulkaninsel: 'Kurz an der Küste, dann mit dem Speedboot zur Vulkaninsel; dort geht es auf der Insel weiter.',
+  inselhuepfer: 'Klaus Island, mit der Fähre zur Vulkaninsel, einmal rund um die Vulkaninsel und mit der Fähre zurück.',
+  faehre_klaus_island: 'Kurz an der Aschenküste, dann mit dem Speedboot nach Klaus Island; dort geht es auf der Insel weiter.',
+  inselhuepfer_vulkan: 'Vulkaninsel, mit der Fähre nach Klaus Island, einmal rund um Klaus Island und mit der Fähre zurück.',
 };
 
 // Name mit Länge: „Dorfrunde – 10,0 km“, „Stadion (400-m-Bahn) – 400 m“ (Namen mit Längenangabe bleiben, wie sie sind)
@@ -33,7 +38,10 @@ export function createCourseChooser(getUser, onCatalog) {
   let catalogState = 'pending'; // pending | ready | error
   let generators = null;       // null: noch unbekannt oder nicht erreichbar
   let routesByIsland = null;   // Routen der Wegenetze je Insel (Schlüssel wie `course`: island | vulkaninsel)
-  const routesOf = (course) => routesByIsland?.[course] || [];
+  let archRoutes = {};         // H16a: Archipel-Routen je Startinsel (Schlüssel island | vulkaninsel)
+  // Routen der Wahl: Inselrouten, beim Archipel zusätzlich die Archipel-Routen der Startinsel
+  const routesOf = (course, start = 'island') => (isArchipelago(course)
+    ? [...(routesByIsland?.[start] || []), ...(archRoutes[start] || [])] : routesByIsland?.[course] || []);
   const supportsLoop = () => generators?.includes('loop_adapted') === true;
   const key = () => `myrun.course3d.${getUser()}`;
   const routeKey = () => `myrun.course3d_route.${getUser()}`;
@@ -47,7 +55,7 @@ export function createCourseChooser(getUser, onCatalog) {
     cards.push({ input, label, group, value });
     input.addEventListener('change', () => {
       st = { ...st, [group]: value };
-      if (group === 'course') { if (isIsland(value)) st.route = defaultRouteOf(value); fillRoutes(); }
+      if (group === 'course') { if (hasNetwork(value)) st.route = defaultRouteOf(value, st.start); fillRoutes(); }
       sync(); save();
     });
     return { label, input, extra };
@@ -57,6 +65,9 @@ export function createCourseChooser(getUser, onCatalog) {
   // 1. Strecke
   const routeSelect = h('select', { id: 'course3d-route' }, h('option', { value: DEFAULT_ROUTE }, 'Küstenrunde 10 km'));
   const routeNote = h('p', { class: 'muted choice-note' });
+  // H16a: Startinsel beim Klaus-Archipel
+  const startSelect = h('select', { id: 'course3d-start' }, h('option', { value: 'island' }, 'Klaus Island'), h('option', { value: 'vulkaninsel' }, 'Vulkaninsel'));
+  const startRow = h('div', { class: 'choice-sub' }, h('label', { for: 'course3d-start' }, 'Startinsel'), startSelect);
   const routeRow = h('div', { class: 'choice-sub' }, h('label', { for: 'course3d-route' }, 'Route'), routeSelect, routeNote);
   const loopBox = h('input', { type: 'checkbox', id: 'course3d-loop' });
   const loopKm = h('input', { id: 'course3d-km', type: 'number', min: '1', max: '50', step: '0.5', value: String(LOOP_KM_DEFAULT), class: 'num' });
@@ -66,9 +77,10 @@ export function createCourseChooser(getUser, onCatalog) {
   const cIsland = card('course', 'island', 'Klaus Island', 'Die Insel mit Küste, Dorf, Leuchtturm und Stadion; du wählst eine Route.');
   const cVolcano = card('course', 'vulkaninsel', 'Vulkaninsel', 'Serpentinen zum Kraterrand, Lavafeld und Grog-Brauerei: steile Anstiege für Bergintervalle.');
   const cWorkout = card('course', 'workout', 'Workout-Strecke', 'Die Hügel folgen dem Workout; die Strecke entsteht aus dem Training.');
+  const cArch = card('course', 'archipel', 'Klaus-Archipel', 'Klaus Island und Vulkaninsel mit Fähre: an der Fähr-Kreuzung abbiegen, mit dem Speedboot übersetzen und auf der anderen Insel weiterlaufen.');
   const cNone = card('course', 'none', 'Keine 3D-Strecke', 'Nur die Live-Seite, ohne Streckenansicht.');
   const q1 = h('fieldset', { class: 'choice-q' }, h('legend', null, '1  Strecke'),
-    group('Strecke', cIsland.label, cVolcano.label, cWorkout.label, cNone.label), routeRow, loopRow);
+    group('Strecke', cIsland.label, cVolcano.label, cArch.label, cWorkout.label, cNone.label), startRow, routeRow, loopRow);
 
   // 2. Steigung (nur Inseln)
   const strengthInput = h('input', { id: 'course3d-strength', type: 'range', min: '0', max: '100', step: '5', value: '100' });
@@ -100,12 +112,14 @@ export function createCourseChooser(getUser, onCatalog) {
     loopKm.hidden = !loopBox.checked;
     loopKm.disabled = !loopBox.checked;
     loopKm.value = String(st.loop_km);
-    routeRow.hidden = !isIsland(st.course);
+    routeRow.hidden = !hasNetwork(st.course);
+    startRow.hidden = !isArchipelago(st.course);
+    startSelect.value = isIsland(st.start) ? st.start : 'island';
     loopRow.hidden = st.course !== 'workout';
     q2.hidden = !showInclineQuestion(st);
     q3.hidden = !showViewQuestion(st);
     strengthRow.hidden = st.incline !== 'terrain';
-    const routes = routesOf(st.course), r = routes.find((x) => x.id === st.route);
+    const routes = routesOf(st.course, st.start), r = routes.find((x) => x.id === st.route);
     routeNote.textContent = ROUTE_NOTES[st.route] || (r ? `${routeLabel(r)}.` : '');
     routeSelect.value = st.route;
   }
@@ -113,8 +127,8 @@ export function createCourseChooser(getUser, onCatalog) {
     vulkaninsel: [{ id: ISLANDS.vulkaninsel.route, name: 'Aschenküste 7 km', length_m: 7000 }] };
   // Routenliste der gewählten Insel einsetzen; eine Route der anderen Insel wird zur Standardroute dieser Insel
   function fillRoutes() {
-    if (!isIsland(st.course)) return;
-    const routes = routesOf(st.course), list = routes.length ? routes : FALLBACK_ROUTES[st.course];
+    if (!hasNetwork(st.course)) return;
+    const routes = routesOf(st.course, st.start), list = routes.length ? routes : FALLBACK_ROUTES[islandKeyOf(st)];
     const options = list.map((r) => h('option', { value: r.id }, routeLabel(r)));
     if (!list.some((r) => r.id === st.route)) {
       options.push(h('option', { value: st.route }, `${st.route} (gespeichert)`));
@@ -131,6 +145,7 @@ export function createCourseChooser(getUser, onCatalog) {
     strengthOut.textContent = `${strengthInput.value} %`;
     sync();
   }
+  startSelect.addEventListener('change', () => { st = { ...st, start: startSelect.value, route: defaultRouteOf(st.course, startSelect.value) }; fillRoutes(); sync(); save(); });      // H16a
   routeSelect.addEventListener('change', () => { st = { ...st, route: routeSelect.value }; sync(); save(); });
   loopBox.addEventListener('change', () => { st = { ...st, loop: loopBox.checked }; sync(); save(); });
   loopKm.addEventListener('change', () => { const v = Number(loopKm.value); if (Number.isFinite(v) && v > 0) st = { ...st, loop_km: v }; sync(); save(); });
@@ -143,6 +158,7 @@ export function createCourseChooser(getUser, onCatalog) {
     for (const [key, island] of Object.entries(ISLANDS)) {
       routesByIsland[key] = ((res.courses || []).find((c) => c.id === island.id) || {}).routes || [];
     }
+    for (const a of res.archipelagos || []) for (const i of a.islands || []) archRoutes[i.island === 'vulkaninsel' ? 'vulkaninsel' : 'island'] = i.archipelago_routes || [];      // H16a
     fillRoutes();
     sync();
     onCatalog();
@@ -151,10 +167,10 @@ export function createCourseChooser(getUser, onCatalog) {
   return {
     box, restore,
     unavailableReason() {
-      if (isIsland(st.course) && st.route !== defaultRouteOf(st.course)) {
+      if (hasNetwork(st.course) && st.route !== defaultRouteOf(st.course, st.start)) {
         if (catalogState === 'pending') return 'Streckenkatalog wird geladen …';
         if (catalogState === 'error') return 'Streckenkatalog nicht erreichbar. Bitte Seite erneut laden oder die Standardroute wählen.';
-        if (!routesOf(st.course).some((route) => route.id === st.route)) return 'Die gespeicherte Route ist nicht verfügbar. Bitte eine andere Route wählen.';
+        if (!routesOf(st.course, st.start).some((route) => route.id === st.route)) return 'Die gespeicherte Route ist nicht verfügbar. Bitte eine andere Route wählen.';
       }
       if (st.course === 'workout' && st.loop && !supportsLoop()) {
         return catalogState === 'pending' ? 'Streckenkatalog wird geladen …' : 'Die gespeicherte Runde ist nicht verfügbar. Bitte die Runde abwählen oder eine andere Strecke wählen.';

@@ -27,8 +27,8 @@ Alle Höhen sind echte Höhen aus den Kantenprofilen (Darstellung auf dem Bildsc
 Küstenknoten gegen den Uhrzeigersinn: **Aschenkai** (Start/Ziel, Bar „Zum Laufenden Fass“, Hafensteg) · Weggabel Serpentinen (1,10 km) ·
 Schlackenhang-Fuß (2,70 km) · Weggabel Lavafeld (3,50 km) · Lavafeld-Ausgang (5,10 km) · Rußbucht (5,90 km). Orte abseits der Küste:
 **Kraterrand** (Grog-Brauerei am Krater; hier die Wahl „Kraterrunde ganz herum“ oder „Kurz zur Abstiegsgabel“), **Abstiegsgabel am
-Krater**, **Lavafeld Schwarzfurt**. Der **Fähranleger Aschenkai** (`n_anleger`) am Ende des Hafenstegs ist ein Knoten ohne Kanten; die
-Fähre ([H16a](auftraege/H16_ARCHIPEL_FAEHRE_VULKAN.md)) schließt ihn später an.
+Krater**, **Lavafeld Schwarzfurt**. Der **Fähranleger Aschenkai** (`n_anleger`) am Ende des Hafenstegs ist ein Knoten; die
+Fähre ([H16a](3D.md#h16a--archipel-und-fähre)) schließt ihn an: im Archipel-Kurs (`vulkaninsel_archipel`) liegt 30 m nach dem Start die Kreuzung **Weggabel Fähre** (Vorgabe: auf der Insel bleiben), der Steg führt zum Anleger, das Speedboot setzt nach Klaus Island über.
 
 | Kante | Name | Länge | Höhe |
 |---|---|---|---|

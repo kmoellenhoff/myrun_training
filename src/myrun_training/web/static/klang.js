@@ -77,7 +77,7 @@ function baseMood(snap) {
 }
 
 // ------------------------------------------------------------------ Auslöser aus Snapshot-Folgen
-// Rückgabe je Snapshot: Liste { type: 'cannon' | 'bell' | 'km' | 'finish', n? }. Der erste Snapshot (Neuladen, Seitenwechsel,
+// Rückgabe je Snapshot: Liste { type: 'cannon' | 'bell' | 'km' | 'finish' | 'ferry', n? }. Der erste Snapshot (Neuladen, Seitenwechsel,
 // Wiederverbindung nach `rebase()`) setzt nur den Stand: es wird nie nachgeholt.
 export function createTriggers() {
   let prev = null, sawActive = false;
@@ -90,12 +90,14 @@ export function createTriggers() {
         step: Number.isFinite(snap.step_index) ? snap.step_index : 0,
         count: Number.isFinite(snap.step_count) ? snap.step_count : 0,
         dist: Number.isFinite(snap.distance_m) ? snap.distance_m : null,
+        ferry: !!(snap.scene3d && snap.scene3d.transfer),      // H16a: Überfahrt läuft
       };
       const out = [];
       if (prev) {
         const live = ACTIVE_RUN.includes(cur.state) && ACTIVE_RUN.includes(prev.state);
         if (ACTIVE_RUN.includes(cur.state) && prev.step === 0 && cur.step === 1) out.push({ type: 'cannon' });
         else if (live && prev.step > 0 && cur.step > prev.step) out.push({ type: 'bell', n: cur.step >= cur.count && cur.count > 1 ? 3 : 2 });
+        if (cur.ferry && !prev.ferry && ACTIVE_RUN.includes(cur.state)) out.push({ type: 'ferry' });      // H16a: Leinen los
         if (cur.state === 'running' && prev.state === 'running' && kmCrossed(prev.dist, cur.dist)) out.push({ type: 'km' });
         if (sawActive && cur.state === 'finished' && snap.outcome === 'finished') { out.push({ type: 'finish' }); sawActive = false; }
       }
@@ -256,6 +258,13 @@ export function createKlang({ audio, muted = () => false, alarm = () => false, s
     return t + 0.6;
   }
 
+  // H16a: Überfahrt – Schiffsglocke und aufheulender Außenborder (gefiltertes Rauschen)
+  function ferryAt(b, t) {
+    bellAt(b, t, 700, 0.4, 1.2);
+    noiseHit(b, b.sig, t + 0.5, 2.2, 0.28, { f0: 220, f1: 900, q: 0.8 });
+    return t + 3.0;
+  }
+
   // Signal abspielen. force: Probe (ignoriert nur den Schalter „Signale“, nie die Stummschaltung)
   function signal(type, { n = 1, force = false } = {}) {
     if (!force && !cfg.signals) return false;
@@ -270,6 +279,7 @@ export function createKlang({ audio, muted = () => false, alarm = () => false, s
     else if (type === 'finish') end = fanfareAt(b, t0);
     else if (type === 'cheer') end = cheerAt(b, t0);
     else if (type === 'squawk') end = squawkAt(b, t0);
+    else if (type === 'ferry') end = ferryAt(b, t0);      // H16a
     else return false;
     busyUntil = Math.max(busyUntil, end);
     record(type, { n });
@@ -423,6 +433,7 @@ export function createKlang({ audio, muted = () => false, alarm = () => false, s
           signal('km');
           if (view3d && isStadium(snap)) signal('cheer');
         } else if (e.type === 'finish') signal('finish');
+        else if (e.type === 'ferry') signal('ferry');      // H16a
       }
       refreshMood();
       return evs;

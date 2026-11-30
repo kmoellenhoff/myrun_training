@@ -49,13 +49,17 @@ MIN_DUEL_INTERVALS = 2              # „alle schnelleren Intervalle“: mindest
 STADIUM_LAPS_BADGE = 10
 SECRET_DUCK = "gummiente"
 GOLDEN = "goldene_truhe"
+FIRST_CROSSING = "erste_ueberfahrt"       # H16a
+ALL_ISLANDS = "alle_inseln"
 
-GROUPS = ("Inselrunden", "Orte", "Distanz", "Geist und Duell", "Bestleistung", "Geheimnis")
+GROUPS = ("Inselrunden", "Archipel", "Orte", "Distanz", "Geist und Duell", "Bestleistung", "Geheimnis")
 
 # Statische Abzeichen: (id, Gruppe, Symbol, Name, Beschreibung)
 _STATIC = (
     ("alle_routen", "Inselrunden", "kompass", "Routenmeister", "Jede Route der Insel einmal vollständig gelaufen."),
     ("alle_wege", "Inselrunden", "karte", "Alle Wege", "Jeden Weg des Wegenetzes mindestens einmal gelaufen (100 % der Karte)."),
+    (FIRST_CROSSING, "Archipel", "faehre", "Erste Überfahrt", "Zum ersten Mal mit der Fähre (Speedboot) auf eine andere Insel gefahren."),
+    (ALL_ISLANDS, "Archipel", "karte", "Alle Inseln betreten", "Jede Insel des Klaus-Archipels mindestens einmal betreten."),
     ("ort_gipfel", "Orte", "gipfel", "Gipfelstürmer", "Die Fächerpalmenhöhe, den Inselgipfel, erreicht."),
     ("ort_kap", "Orte", "leuchtturm", "Lichtwärter", "Das Kap der Windlaternen mit dem Leuchtturm erreicht."),
     ("ort_dorf", "Orte", "dorf", "Seildorf-Besucher", "Das Windseildorf erreicht."),
@@ -106,7 +110,10 @@ class BadgeError(MyRunError):
 
 # ------------------------------------------------------------------ Kurse mit Wegenetz
 def canonical_course_id(course_id: str) -> str:
-    """„Weg folgt Band“ (`<id>_follow`) hat dasselbe Wegenetz wie die feste Insel: eine gemeinsame Schatzkarte."""
+    """„Weg folgt Band“ (`<id>_follow`) und der erweiterte Archipel-Kurs (`<id>_archipel`, H16a) haben dasselbe Wegenetz wie die feste
+    Insel: eine gemeinsame Schatzkarte."""
+    if isinstance(course_id, str) and course_id.endswith("_archipel"):
+        course_id = course_id[:-len("_archipel")]
     return course_id[:-len("_follow")] if isinstance(course_id, str) and course_id.endswith("_follow") else course_id
 
 
@@ -295,21 +302,113 @@ def evaluate_run(summary: dict, samples: list[dict]) -> dict:
     course = _course_of(summary)
     if course is None:
         return facts
+    if isinstance(course.get("archipelago"), dict):
+        return _evaluate_archipelago(summary, course, d_end, facts)
     net = course["network"]
     by_id = {e["id"]: e for e in net["edges"]}
     facts["course_id"] = canonical_course_id(course["id"])
+    facts["islands"] = [facts["course_id"]]
     seq = _route_edges(summary, course, d_end)
+    facts.update(_part_facts(facts["course_id"], net, [(e, s, float(by_id[e]["length_m"])) for e, s in seq], d_end))
+    return facts
+
+
+def _part_facts(course_id: str, net: dict, seq: list[tuple[str, float, float]], d_end: float, routes_seq: list[list[str]] | None = None) -> dict:
+    """Fakten einer Insel: Passagen je Kante (nur vollständige Kanten), erreichte Knoten, vollständig gelaufene Routen, Ente.
+    `seq`: (Kante, Startdistanz, gelaufene Länge der Kante); `routes_seq`: zusammenhängende Besuche (Standard: eine Folge)."""
+    by_id = {e["id"]: e for e in net["edges"]}
+    out: dict = {"edge_counts": {}, "nodes": [], "routes": [], "duck": False}
     done: list[str] = []
-    for edge_id, start in seq:
-        e = by_id[edge_id]
-        if d_end >= start + float(e["length_m"]) - EDGE_TOLERANCE_M:
+    for edge_id, start, length in seq:
+        if length >= float(by_id[edge_id]["length_m"]) - EDGE_TOLERANCE_M and d_end >= start + length - EDGE_TOLERANCE_M:
             done.append(edge_id)
-            facts["edge_counts"][edge_id] = facts["edge_counts"].get(edge_id, 0) + 1
-    facts["nodes"] = sorted({by_id[i]["to"] for i in done})
-    facts["routes"] = [r["id"] for r in net.get("routes") or [] if _contains_run(done, list(r["edges"]))]
-    spot = duck_spot(facts["course_id"])
+            out["edge_counts"][edge_id] = out["edge_counts"].get(edge_id, 0) + 1
+    out["nodes"] = sorted({by_id[i]["to"] for i in done})
+    visits = routes_seq if routes_seq is not None else [done]
+    out["routes"] = [r["id"] for r in net.get("routes") or [] if any(_contains_run(v, list(r["edges"])) for v in visits)]
+    spot = duck_spot(course_id)
     if spot is not None:
-        facts["duck"] = any(eid == spot[0] and d_end >= start + spot[1] - DUCK_RADIUS_M for eid, start in seq)
+        out["duck"] = any(eid == spot[0] and d_end >= start + spot[1] - DUCK_RADIUS_M for eid, start, _l in seq)
+    return out
+
+
+def _unsplit(island: str, ext_net: dict, base_net: dict, entries: list[tuple[str, float, float]]) -> list[tuple[str, float, float]]:
+    """Erweiterte Kanten einer Insel (H16a) auf die Kanten des Basisnetzes zurückführen: Stege entfallen, die durch die Fährkreuzung
+    geteilten Küstenkanten zählen erst, wenn beide Hälften gelaufen sind (auch nacheinander vor und nach einer Überfahrt)."""
+    from .courses import archipelago
+    first = archipelago.FERRY_SITES[island]["split_edge"]
+    second = next(n for n in ext_net["nodes"] if n["id"] == "n_faehre")["default_edge"]
+    out: list[tuple[str, float, float] | None] = []
+    pending: dict[str, tuple[float, float]] = {}
+    slot: int | None = None             # Platz der zuerst gelaufenen Hälfte (die Kante steht dort in der Folge)
+    for edge_id, start, length in entries:
+        if edge_id in ("steg_ab", "steg_an", "ueberfahrt_ab", "ueberfahrt_an"):
+            continue
+        if edge_id in (first, second):
+            if not pending:
+                slot = len(out)
+                out.append(None)
+            pending[edge_id] = (start, length)
+            if first in pending and second in pending:
+                end = max(s + ln for s, ln in pending.values())
+                size = pending[first][1] + pending[second][1]
+                out[slot] = (first, end - size, size)
+                pending.clear()
+                slot = None
+            continue
+        out.append((edge_id, start, length))
+    return [e for e in out if e is not None]
+
+
+def _evaluate_archipelago(summary: dict, course: dict, d_end: float, facts: dict) -> dict:
+    """Archipel-Lauf (H16a): Kanten je Insel zählen (Schatzkarte je Insel), Überfahrten und betretene Inseln."""
+    from .courses import archipelago
+    route = (summary.get("course3d") or {}).get("route") or {}
+    stored = [e for e in route.get("edges") or [] if isinstance(e, dict) and "edge_id" in e]
+    visits: list[tuple[str | None, list[tuple[str, float, float]]]] = []
+    crossings = 0
+    for e in stored:
+        island, start, length = e.get("island"), float(e["start_m"]), float(e["length_m"])
+        if island is None:       # Überfahrt: gilt als vollzogen, wenn die Distanz ihr Ende erreicht hat
+            if d_end >= start + length - EDGE_TOLERANCE_M:
+                crossings += 1
+            visits.append((None, []))
+            continue
+        if not visits or visits[-1][0] != island:
+            visits.append((island, []))
+        seg_len = min(length, max(0.0, d_end - start)) if d_end < start + length else length
+        visits[-1][1].append((str(e["edge_id"]), start, seg_len))
+    facts["transfers"] = crossings
+    facts["islands"] = []
+    parts: dict[str, dict] = {}
+    for island, entries in visits:
+        if island is None or not entries:
+            continue
+        cid = island
+        ext = catalog.get_course(archipelago.extended_id(catalog.ISLANDS[island]["scenery"]))
+        base = catalog.get_course(catalog.ISLANDS[island]["scenery"])
+        seq = _unsplit(island, ext["network"], base["network"], entries)
+        if island not in facts["islands"]:
+            facts["islands"].append(island)
+        full = {x["id"]: float(x["length_m"]) for x in base["network"]["edges"]}
+        part = _part_facts(cid, base["network"], seq, d_end,
+                           routes_seq=[[e for e, _s, ln in seq if ln >= full[e] - EDGE_TOLERANCE_M]])
+        acc = parts.setdefault(cid, {"edge_counts": {}, "nodes": set(), "routes": set(), "duck": False})
+        for k, n in part["edge_counts"].items():
+            acc["edge_counts"][k] = acc["edge_counts"].get(k, 0) + n
+        acc["nodes"] |= set(part["nodes"])
+        acc["routes"] |= set(part["routes"])
+        acc["duck"] = acc["duck"] or part["duck"]
+    start_island = course["archipelago"]["island"]
+    main = parts.pop(start_island, {"edge_counts": {}, "nodes": set(), "routes": set(), "duck": False})
+    facts["course_id"] = start_island
+    for key in ("edge_counts", "duck"):
+        facts[key] = main[key]
+    facts["nodes"], facts["routes"] = sorted(main["nodes"]), sorted(main["routes"])
+    facts["others"] = [{"course_id": cid, "edge_counts": p["edge_counts"], "nodes": sorted(p["nodes"]), "routes": sorted(p["routes"]),
+                        "duck": p["duck"]} for cid, p in parts.items()]
+    if start_island not in facts["islands"]:
+        facts["islands"].insert(0, start_island)
     return facts
 
 
@@ -352,10 +451,12 @@ def apply_facts(state: dict, facts: dict) -> list[str]:
             if always_report:
                 earned.append(bid)
 
-    cid = facts.get("course_id")
-    if cid:
+    for part in [facts, *(facts.get("others") or [])]:
+        cid = part.get("course_id")
+        if not cid:
+            continue
         c = state["courses"].setdefault(cid, {"edges": {}})
-        for edge_id, n in facts["edge_counts"].items():
+        for edge_id, n in part["edge_counts"].items():
             rec = c["edges"].get(edge_id)
             if rec is None:
                 c["edges"][edge_id] = {"count": n, "first": when}
@@ -364,21 +465,30 @@ def apply_facts(state: dict, facts: dict) -> list[str]:
         course = network_courses().get(cid)
         net = course["network"] if course else {"routes": [], "edges": []}
         for r in net.get("routes") or []:
-            if r["id"] in facts["routes"]:
+            if r["id"] in part["routes"]:
                 award(route_badge_id(net, r))
         if net["routes"] and all(route_badge_id(net, r) in badges for r in net["routes"]):
             if "alle_routen" not in badges:
                 award("alle_routen")
-        for node in facts["nodes"]:
+        for node in part["nodes"]:
             if node in PLACE_BADGES:
                 award(PLACE_BADGES[node])
         loop = ((course or {}).get("scenery") or {}).get("stadium", {}).get("loop_edge")
-        if loop and facts["edge_counts"].get(loop, 0) >= STADIUM_LAPS_BADGE:
+        if loop and part["edge_counts"].get(loop, 0) >= STADIUM_LAPS_BADGE:
             award("stadion_10")
         if course and coverage(state, cid)["coverage_pct"] >= 100.0 and "alle_wege" not in badges:
             award("alle_wege")
-        if facts.get("duck"):
+        if part.get("duck"):
             award(SECRET_DUCK)
+    visited = state.setdefault("visited", [])            # H16a: betretene Inseln (Start oder Überfahrt)
+    for island in facts.get("islands") or []:
+        if island not in visited:
+            visited.append(island)
+    if (facts.get("transfers") or 0) >= 1:
+        award(FIRST_CROSSING)
+    from .courses import archipelago
+    if set(archipelago.ISLANDS) <= set(visited):
+        award(ALL_ISLANDS) if ALL_ISLANDS not in badges else None
     d = facts.get("distance_m") or 0.0
     for bid, limit in (("dist_1k", 1000.0), ("dist_5k", 5000.0), ("dist_10k", 10000.0), ("dist_hm", HALF_MARATHON_M)):
         if d >= limit:

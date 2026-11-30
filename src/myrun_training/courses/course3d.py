@@ -283,7 +283,10 @@ def _validate_network(value: object, course: dict, length: float, closed: bool) 
                 raise Course3DError(f"{where}.{field}: unbekannter Knoten")
         edge_length = _positive(edge.get("length_m"), f"{where}.length_m")
         real = _validate_edge_path(edge.get("path"), where, nodes[edge["from"]], nodes[edge["to"]])
-        if abs(real - edge_length) > EDGE_LENGTH_TOLERANCE_M:
+        scale = 1.0       # H16a: Überfahrtstücke der Fähre zeigen den Weg im Zeitraffer (Pfad = `display_scale` × gelaufene Länge)
+        if "display_scale" in edge:
+            scale = _positive(edge["display_scale"], f"{where}.display_scale")
+        if abs(real - edge_length * scale) > EDGE_LENGTH_TOLERANCE_M * max(1.0, scale):
             raise Course3DError(f"{where}.length_m: weicht von der Länge des Pfads ({real:.2f} m) ab")
         h0, h1 = _validate_edge_elevation(edge.get("elevation"), where, edge_length)
         node_heights.setdefault(edge["from"], []).append(h0)

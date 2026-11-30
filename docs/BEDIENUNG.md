@@ -198,6 +198,13 @@ Küste“; ohne Wahl geht es zurück zur Küste. Mit der Route **Stadion (400-m-
 du abbiegst. Zufahrt und Bahn sind flach, im Geländemodus bleibt die Steigung dort bei 0 %. Die frühere Auswahl „400-m-Bahn“ gibt es nicht
 mehr; gemerkte Werte werden zu Klaus Island mit der Route Stadion, alte Läufe bleiben in der Historie lesbar.
 
+**Klaus-Archipel und Fähre (H16a):** Als Strecke gibt es auch das *Klaus-Archipel*: Du wählst die **Startinsel** und eine **Route** (Inselroute oder
+Archipel-Route: *Fähre zur Vulkaninsel*, *Inselhüpfer* usw.). Am Salzmuschelkai (Klaus Island, etwa 170 m nach dem Start) und am Aschenkai (Vulkaninsel,
+30 m nach dem Start) steht die Kreuzung **Weggabel Fähre**: *Weiter auf der Küste* (Vorgabe, ohne Wahl bleibst du auf der Insel) oder die Fähre zur anderen Insel. Wer
+abbiegt, läuft über den Steg aufs Speedboot; die Überfahrt ist eine **20-m-Strecke ohne Unterbrechung des Laufens** (die Figur steht an Bord, kurze Überblendung), danach
+läufst du auf der anderen Insel weiter, dort wieder mit der Kreuzung für die Rückfahrt. Steg und Überfahrt sind flach (im Gelände-Modus 0 %). Insel-Modus, Geist und
+Abzeichen („Erste Überfahrt“) funktionieren wie auf den Inseln; die Inselkarte hat den Eintrag *Klaus-Archipel (Übersicht)*. Die Routen jeder Insel sind weiter direkt wählbar.
+
 Die Vulkaninsel hat Serpentinen bis etwa 10 %; im Modus „aus dem Gelände der Insel“ gelten wie immer die Grenzen (Nutzer-/Gerätelimit, Rampe, bergab 0 %). Der Insel-Modus lässt sich im Lauf umschalten, die Insel bleibt gleich.
 
 | Insel-Modus | Steigung am Band |

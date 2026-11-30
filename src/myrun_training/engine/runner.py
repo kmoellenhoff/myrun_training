@@ -209,6 +209,7 @@ class TrainingEngine:
         self.course3d: dict | None = None   # gewählter 3D-Kurs (nur Anzeige) und Auswahl {kind, id, loop_km}
         self.course3d_choice: dict | None = None
         self._route: RouteTracker | None = None     # Wegenetz (H11): gewählte Kantenfolge, nur Anzeige
+        self._arch = None                           # H16a: ArchipelagoRun (Tracker über mehrere Inseln), nur Anzeige
         self._alt_cache: tuple[int, float] | None = None
         self._reset_run()
         self.tm.add_listener(self._on_tm_event)
@@ -347,7 +348,7 @@ class TrainingEngine:
             raise EngineError("Das Workout enthält keine Schritte")
         self.guard.set_user_limits(user.max_speed_kmh, user.max_incline_pct)
         self._reset_run()
-        self.course3d = self.course3d_choice = self._alt_cache = self._route = None
+        self.course3d = self.course3d_choice = self._alt_cache = self._route = self._arch = None
         self.workout, self.user, self.steps = workout, user, steps
         for s in steps:
             for n in s.notes:
@@ -366,8 +367,16 @@ class TrainingEngine:
         # Geometrie-Angaben für den späteren FIT-/Historien-Nachbau (H10), ohne den Kurs selbst zu speichern
         info = self._info_of(course)
         self.course3d, self.course3d_choice, self._alt_cache = course, {**choice, **info}, None
-        self._route = None
-        if isinstance(course.get("network"), dict):
+        self._route = self._arch = None
+        if isinstance(course.get("archipelago"), dict):       # H16a: Archipel (Inseln über Fähren verbunden)
+            from ..courses import archipelago, catalog
+            try:
+                mode = "terrain" if incline_source == "terrain" else archipelago.mode_of_course(course)
+                self._arch = archipelago.build_run(course, choice.get("route_id"), mode, catalog.get_course)
+                self._route = self._arch.tracker
+            except Exception:       # noqa: BLE001
+                log.exception("Archipel-Netz nicht nutzbar")
+        elif isinstance(course.get("network"), dict):
             try:
                 self._route = RouteTracker(Network(course["network"]), choice.get("route_id"))
             except Exception:       # noqa: BLE001 - ohne gültiges Wegenetz bleibt die Strecke eine einfache Runde
@@ -402,6 +411,7 @@ class TrainingEngine:
 
     def _course_progress_m(self) -> float | None:
         """Lage auf dem 3D-Kurs für die Aufzeichnung (Spalte `course_progress_m`); None ohne Kurs."""
+        self._sync_island()
         if self.course3d is None:
             return None
         try:
@@ -410,7 +420,20 @@ class TrainingEngine:
             log.exception("course_progress_m konnte nicht berechnet werden")
             return None
 
+    def _sync_island(self) -> None:
+        """H16a: Auf dem Archipel gehört `course3d` zur Insel unter der Figur (Wechsel in der Mitte der Überfahrt)."""
+        arch = self._arch
+        if arch is None or self.course3d is None:
+            return
+        try:
+            island = arch.tracker.island_at(self._distance)
+            if island != (self.course3d.get("archipelago") or {}).get("island"):
+                self.course3d, self._alt_cache = arch.course(island), None
+        except Exception:       # noqa: BLE001 - die Anzeige darf das Training nie stören
+            log.exception("Inselwechsel konnte nicht berechnet werden")
+
     def _scene3d(self) -> dict | None:
+        self._sync_island()
         c = self.course3d
         if c is None:
             return None
@@ -428,9 +451,20 @@ class TrainingEngine:
         rt = self._route
         if rt is not None:
             try:        # Wegenetz (H11): Fehler lassen nur diese Felder weg
-                edge_id, offset = rt.position(self._distance)
+                if self._arch is not None:      # H16a: Insel, Überfahrt (Fortschritt 0-1) und nächste Überfahrt zum Vorladen
+                    loc = rt.locate(self._distance)
+                    edge_id, offset = loc["edge_id"], loc["offset"]
+                    out.update(island=loc["island"], transfer=loc["transfer"],
+                               archipelago=c["archipelago"]["id"])
+                    nxt = rt.next_transfer(self._distance)
+                    if nxt is not None:
+                        out["next_island"] = {**nxt, "course_id": self._arch.course_id(nxt["to"])}
+                else:
+                    edge_id, offset = rt.position(self._distance)
                 out.update(edge_id=edge_id, edge_offset_m=round(offset, 1), route_distance_m=round(self._distance, 1))
                 junction = rt.next_junction(self._distance)
+                if self._arch is not None and (out.get("transfer") or edge_id in ("steg_ab", "ueberfahrt_ab")):
+                    junction = None             # H16a: auf dem Steg und während der Überfahrt keine Kreuzungswahl einblenden
                 if junction is not None:
                     out["next_junction"] = junction
             except Exception:       # noqa: BLE001
@@ -564,7 +598,11 @@ class TrainingEngine:
         want_course_kind = "island_follow" if mode == "follow" else "island_fixed"
         if course.get("kind") != want_course_kind or not isinstance(course.get("network"), dict):
             raise EngineError("Der Kurs passt nicht zum Insel-Modus")
-        if set(Network(course["network"]).edges) != set(self._route.net.edges):
+        if self._arch is not None:      # H16a: der Kurs ist der erweiterte Kurs der aktuellen Insel im neuen Modus
+            island = self._arch.tracker.island_at(self._distance)
+            if course.get("id") != self._arch.course_id(island, mode):
+                raise EngineError("Der Kurs passt nicht zur Insel unter der Figur")
+        elif set(Network(course["network"]).edges) != set(self._route.net.edges):
             raise EngineError("Das Wegenetz des neuen Kurses passt nicht zum laufenden Training")
         preview = self.island_mode_preview(mode, new_strength)
         if not confirm and self._erg and self._state == S.running and preview["changes"]:
@@ -572,8 +610,13 @@ class TrainingEngine:
                                   preview)
         async with self._cmd_lock:
             self.course3d, self._alt_cache = course, None
-            self.course3d_choice = {**self.course3d_choice, "kind": want_kind, "id": course["id"],
-                                    **self._info_of(course)}
+            if self._arch is not None:      # Startkurs der Auswahl im neuen Modus (stabile Kurs-ID für Geist und Historie)
+                self._arch.mode = mode
+                start = self._arch.course(self._arch.start_island, mode)
+                self.course3d_choice = {**self.course3d_choice, "kind": want_kind, "id": start["id"], **self._info_of(start)}
+            else:
+                self.course3d_choice = {**self.course3d_choice, "kind": want_kind, "id": course["id"],
+                                        **self._info_of(course)}
             if self._incline_source == "terrain":
                 self._set_incline_source("plan")        # schließt den Zeitraum mit der bisherigen Stärke ab
             if mode == "terrain":

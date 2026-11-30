@@ -104,7 +104,7 @@ export async function mount(view, { args }) {
         const track = await api.runTrack(userId, runId);
         if (track && track.outline) {
           const name = track.name || s.course3d.name || '3D-Strecke';
-          mapBox.append(courseSketch({ name, points: track.outline, local: true }, track, `${name}: gelaufene Strecke`),
+          mapBox.append(courseSketch({ name, points: track.outline, local: true, ...(track.outlines ? { outlines: track.outlines } : {}) }, track, `${name}: gelaufene Strecke`),
             h('p', { class: 'muted' }, `${name}, ${km(track.distance_m)} km gelaufen. Grün: Start, orange: Ziel.`));
         }
       } catch (e) { mapBox.append(h('p', { class: 'err' }, e.message)); }

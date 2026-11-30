@@ -81,8 +81,12 @@ export function createMotion({ engine, course, avatar, camera, ghost = null }) {
       if (Math.abs(err) > JUMP_M) v = Math.sign(err) * Math.min(CATCHUP_MS, Math.abs(err) * 1.5);
       else { v = (moving && fresh ? vProg : 0) + err * 1.5; if (moving && fresh) v = Math.max(0, v); }
       p = clampP(p + v * dt);
-      avatar.setSpeed(speedKmh, moving && fresh); avatar.update(dt);
+      // ===== H16a Anfang: auf dem Boot der Fähre steht die Figur (kein Laufen), das Boot fährt mit ihr
+      const onBoat = !!(course.ferry && useNet && course.ferry.isBoat((net.edgeAt(p) || {}).edge_id));
+      avatar.setSpeed(onBoat ? 0 : speedKmh, !onBoat && moving && fresh); avatar.update(dt);
+      // ===== H16a Ende
       placeFigure(dt, p);
+      if (course.ferry) course.ferry.follow(figure, dirV, useNet ? (net.edgeAt(p) || {}).edge_id : null);      // H16a
       posAt(p - camera.backM, backP); posAt(p + camera.aheadM, aheadP);
       camera.follow(dt, { figure, back: backP, ahead: aheadP, dir: dirV });
       focus.copy(figure);

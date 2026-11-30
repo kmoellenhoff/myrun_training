@@ -159,16 +159,45 @@ def check_island(args) -> int:
     return 0 if ok else 1
 
 
+def check_ferry(args) -> int:
+    """H16a: Überfahrtlinien des Klaus-Archipels (gerade Linie zwischen den GPS-Lagen der Anleger) über Wasser, mit Abstand zum Land."""
+    import numpy as np
+    from myrun_training.courses import archipelago, catalog
+    from myrun_training.courses.geomap import build_geo_track
+    from myrun_training.virtual_course import haversine_m
+    docks = {}
+    for island in archipelago.ISLANDS:
+        course = catalog.get_course(archipelago.extended_id(catalog.ISLANDS[island]["scenery"]))
+        node = next(n for n in course["network"]["nodes"] if n["id"] == "n_anleger")
+        docks[island] = build_geo_track(course).local_to_geo(float(node["x"]), float(node["y"]))
+    ok = True
+    for t in archipelago.TRANSFERS:
+        a, b = docks[t["from_course"]], docks[t["to_course"]]
+        n = max(2, int(haversine_m(a, b) / 100))
+        lat = np.linspace(a[0], b[0], n)
+        lon = np.linspace(a[1], b[1], n)
+        wet = int(np.count_nonzero(~globe.is_land(lat, lon)))
+        near = [(float(la), float(lo)) for la, lo in zip(lat[::5], lon[::5]) if land_distance_km(float(la), float(lo), limit_km=args.min_km) is not None]
+        print(f"{t['id']}: {haversine_m(a, b) / 1000:.1f} km, Wasser {wet} von {n} Punkten" + ("" if wet == n else " - FEHLER")
+              + ("; Land im Umkreis bei " + str(near[0]) + " - FEHLER" if near else f"; kein Land im {args.min_km:g}-km-Umkreis"))
+        ok &= wet == n and not near
+    print("Ergebnis:", "bestanden" if ok else "NICHT bestanden")
+    return 0 if ok else 1
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--island", help="H16b: 3D-Insel aus dem Katalog prüfen (z. B. vulkaninsel)")
     ap.add_argument("--min-gap-km", type=float, default=5.0, help="Mindestabstand zu Klaus Island bei --island (Standard 5)")
+    ap.add_argument("--ferry", action="store_true", help="H16a: Fährlinien des Archipels (Anleger zu Anleger) auf Wasser prüfen")
     ap.add_argument("--geo-box", action="store_true", help="H10: Wasserfläche für erzeugte 3D-Strecken prüfen")
     ap.add_argument("course", nargs="?", default="klaus_island")
     ap.add_argument("--min-km", type=float, default=3.0, help="Mindestabstand zum Land (Standard 3)")
     ap.add_argument("--zone", default="Europe/Rome", help="erwartete Zeitzone (Standard Europe/Rome)")
     ap.add_argument("--search-km", type=float, default=40.0, help="Suchradius für den Küstenabstand (Standard 40)")
     args = ap.parse_args()
+    if args.ferry:
+        return check_ferry(args)
     if args.geo_box:
         return check_geo_box(args)
     if args.island:

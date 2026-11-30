@@ -152,6 +152,65 @@ def course_from_choice(choice: dict, total_distance_m: float = 0.0) -> dict:
             "path": path}
 
 
+class ArchipelagoRoute:
+    """H16a: Weg einer Kantenfolge über mehrere Inseln. `local_at(distance)` liefert lokale Meter im Bezugssystem des GeoTrack der
+    Startinsel (x Ost, y Nord um dessen GPS-Ursprung); die Überfahrt ist die gerade Linie zwischen den GPS-Lagen der Anleger, die
+    Distanz bleibt die gelaufene Distanz."""
+
+    def __init__(self, edges: list[dict], origin: tuple[float, float]) -> None:
+        from . import archipelago as A
+        from . import catalog
+        self.origin = origin
+        self.length_m = 0.0
+        self._segs: list[tuple] = []        # (Start, Länge, Insel|None, RouteGeometry|None, (geoA, geoB)|None)
+        self._courses: dict[str, tuple[dict, GeoTrack]] = {}
+
+        def island(name: str):
+            if name not in self._courses:
+                c = catalog.get_course(A.extended_id(catalog.ISLANDS[name]["scenery"]))
+                self._courses[name] = (c, build_geo_track(c))
+            return self._courses[name]
+
+        def node_geo(name: str, node_id: str) -> tuple[float, float]:
+            c, t = island(name)
+            n = next(n for n in c["network"]["nodes"] if n["id"] == node_id)
+            return t.local_to_geo(float(n["x"]), float(n["y"]))
+
+        for e in edges:
+            start, length = float(e["start_m"]), float(e["length_m"])
+            tid = e.get("edge_id")
+            if e.get("island") is None and tid in A.TRANSFER_BY_ID:
+                t = A.TRANSFER_BY_ID[tid]
+                geo = (node_geo(t["from_course"], t["from_node"]), node_geo(t["to_course"], t["to_node"]))
+                self._segs.append((start, length, None, None, geo))
+            else:
+                c, _t = island(e["island"])
+                rg = RouteGeometry(c["network"], [(str(tid), 0.0)])
+                self._segs.append((start, length, e["island"], rg, None))
+            self.length_m = max(self.length_m, start + length)
+        self._starts = [s[0] for s in self._segs]
+
+    def island_outlines(self) -> list[list[list[float]]]:
+        out = []
+        for name, (c, t) in self._courses.items():
+            pts = c["path"][::max(1, len(c["path"]) // 200)]
+            out.append([[round(x, 1), round(y, 1)] for x, y in
+                        (geo_to_local(*t.local_to_geo(float(px), float(py)), *self.origin) for px, py in pts)])
+        return out
+
+    def geo_at(self, distance_m: float) -> tuple[float, float]:
+        d = max(0.0, float(distance_m))
+        start, length, name, rg, geo = self._segs[max(0, bisect_right(self._starts, d) - 1)]
+        if geo is not None:
+            f = max(0.0, min(1.0, (d - start) / length)) if length > 0 else 0.0
+            return (geo[0][0] + (geo[1][0] - geo[0][0]) * f, geo[0][1] + (geo[1][1] - geo[0][1]) * f)
+        x, y = rg.local_at(max(0.0, d - start))
+        return self._courses[name][1].local_to_geo(x, y)
+
+    def local_at(self, distance_m: float) -> tuple[float, float]:
+        return geo_to_local(*self.geo_at(distance_m), *self.origin)
+
+
 def _legacy_edges(network: dict, edges: list[tuple[str, float]]) -> list[tuple[str, float]]:
     """H11c: Läufe aus der Zeit vor der Weggabel Stadion kennen die erste Küstenkante nur ungeteilt (`kueste_1`, 248 m).
     Die Kante hat jetzt nur noch 100 m (bis zur Weggabel), die Fortsetzung heißt `kueste_1b`: fehlt sie in der gespeicherten
@@ -171,6 +230,11 @@ def geo_track_for_choice(choice: dict, total_distance_m: float = 0.0) -> GeoTrac
     course = course_from_choice(choice, total_distance_m)
     track = build_geo_track(course)
     route = choice.get("route")
+    if (isinstance(route, dict) and route.get("edges") and course.get("archipelago")
+            and any(isinstance(e, dict) and "island" in e for e in route["edges"])):      # H16a: Archipel (mehrere Inseln)
+        track.route = ArchipelagoRoute([e for e in route["edges"] if isinstance(e, dict)], track.origin)
+        track.outlines = lambda: track.route.island_outlines()
+        return track
     if (isinstance(route, dict) and route.get("edges") and course.get("network")
             and (route.get("deviates") or route.get("route_id") or choice.get("route_id"))):
         # H11/H11b: gewählte Kantenfolge statt der Standardrunde (ohne Abweichung und ohne vorab gewählte Route bleibt es

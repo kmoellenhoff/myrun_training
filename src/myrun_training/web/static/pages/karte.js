@@ -8,6 +8,7 @@ import { buildModel, heightGrid, rampColor, rampCss, fmtLen, COAST_COLOR } from 
 import { ensureCss as ensureTreasureCss, loadTreasure, badgeOverview, iconShapes } from '../treasure-ui.js';      // H14
 import { edgeStyle, coverageText, earnedCount } from '../3d/treasure.js';      // H14
 
+const ARCH = '__archipel';      // H16a: Archipel-Übersicht in der Inselwahl
 const KEY_QUALITY = 'myrun3d.quality';
 const KEY_USER = 'myrun.user';                 // H14: gemeinsame Nutzerwahl
 const KEY_EXAG = 'myrun3d.karte.exag';          // Überhöhung der Inselkarte (je Browser gemerkt)
@@ -97,13 +98,21 @@ export async function mount(view, { query } = {}) {
     const my = ++seq;
     message('Karte wird geladen …');
     try {
-      const list = (await api.courses3d()).courses || [];
+      const res0 = await api.courses3d(), list = res0.courses || [];
       const withNet = list.filter((c) => c.routes && c.routes.length);
       if (!withNet.length) { message('Es gibt noch keine Insel mit Wegenetz.'); return; }
-      if (!courseId || !withNet.some((c) => c.id === courseId)) courseId = (withNet.find((c) => c.id === 'klaus_island') || withNet[0]).id;
+      if (!courseId || (courseId !== ARCH && !withNet.some((c) => c.id === courseId))) courseId = (withNet.find((c) => c.id === 'klaus_island') || withNet[0]).id;
       clear(courseSel);
       for (const c of withNet) courseSel.append(h('option', { value: c.id, selected: c.id === courseId }, c.name));
       courseSel.classList.toggle('hidden', withNet.length < 2);
+      // ===== H16a Anfang: Archipel-Übersicht (2D, beide Inseln mit Fährlinie) als Eintrag der Inselwahl
+      const hasArch = (res0.archipelagos || []).length > 0;
+      if (hasArch) {
+        courseSel.append(h('option', { value: ARCH, selected: courseId === ARCH }, 'Klaus-Archipel (Übersicht)'));
+        courseSel.classList.remove('hidden');
+      }
+      if (courseId === ARCH && hasArch) { await showArchipelago(my); return; }
+      // ===== H16a Ende
       const c = await api.course3dById(courseId);
       if (destroyed || my !== seq) return;
       course = c; model = buildModel(c);
@@ -114,6 +123,26 @@ export async function mount(view, { query } = {}) {
       await show();
     } catch (e) { console.error(e); if (!destroyed) message(`Karte konnte nicht geladen werden: ${e.message}`); }
   }
+  // ===== H16a Anfang: Archipel-Übersicht (nur 2D): beide Inseln an ihrer GPS-Lage, Fährlinie, Routen mit Fähre
+  async function showArchipelago(my) {
+    stopViews(); clear(box); clear(chips); clear(legend);
+    model = null; course = null; tab3d.disabled = true; mode = '2d';
+    tab2d.setAttribute('aria-pressed', 'true'); tab3d.setAttribute('aria-pressed', 'false');
+    const [k, v] = await Promise.all([api.course3dById('klaus_island_archipel'), api.course3dById('vulkaninsel_archipel')]);
+    if (destroyed || my !== seq) return;
+    const mod = await import('../3d/archipelago_map.js');
+    const map = mod.buildArchipelagoMap([k, v]);
+    box.append(h('div', { class: 'karte-wrap' }, map.svg));
+    const f = map.ferries[0];
+    info.textContent = `Klaus-Archipel: ${map.islands.map((i) => i.name).join(' und ')}, ${f ? `${String(f.km.toFixed(1)).replace('.', ',')} km auseinander` : ''}. Die Überfahrt mit dem Speedboot ist 20 m lang und unterbricht das Laufen nicht.`;
+    const res = await api.courses3d();
+    const routes = ((res.archipelagos || [])[0] || {}).islands || [];
+    const rows = routes.flatMap((i) => (i.archipelago_routes || []).map((r) => h('tr', null, h('td', null, i.name), h('td', null, r.name), h('td', { class: 'num' }, fmtLen(r.length_m)))));
+    const table = h('table', { class: 'karte-table' }, h('thead', null, h('tr', null, h('th', null, 'Start auf'), h('th', null, 'Route'), h('th', null, 'Länge'))), h('tbody', null, rows));
+    legend.append(h('h2', null, 'Archipel-Routen'), h('div', { class: 'karte-tablewrap' }, table),
+      h('p', { class: 'muted' }, 'An der Weggabel „Fähre“ (am Salzmuschelkai bzw. Aschenkai) abbiegen; ohne Wahl bleibt es auf der Insel. Die Routen jeder Insel sind weiter direkt wählbar.'));
+  }
+  // ===== H16a Ende
   courseSel.addEventListener('change', () => { courseId = courseSel.value; selected = null; stopViews(); loadCourse(); });
 
   // ===== H14 Anfang =====

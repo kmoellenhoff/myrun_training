@@ -35,6 +35,7 @@ export const ICONS = Object.freeze({
   geist: [P('M6 28 V13 Q6 3 16 3 Q26 3 26 13 V28 L22 24.5 L19 28 L16 24.5 L13 28 L10 24.5 Z', '#f4f8ff', '#5a6a8a'), C(12.2, 13, 2, INK, INK, 0.2), C(19.8, 13, 2, INK, INK, 0.2), P('M13.5 19 Q16 21 18.5 19', 'none', INK, 1.4)],
   duell: [P('M5 5 L21 21', 'none', '#cfd6dd', 3.2), P('M27 5 L11 21', 'none', '#cfd6dd', 3.2), P('M5 5 L21 21', 'none', INK, 0.8), P('M27 5 L11 21', 'none', INK, 0.8), P('M20 19 L25 24 M12 19 L7 24', 'none', WOOD, 3.2), C(26.5, 25.5, 2, GOLD), C(5.5, 25.5, 2, GOLD)],
   kompass: [C(16, 16, 12, '#f6ead0'), C(16, 16, 12, 'none', INK, 1.6), P('M16 6 L19.5 16 L16 26 L12.5 16 Z', '#e5201b'), P('M16 6 L19.5 16 L16 16 Z', '#fff'), C(16, 16, 1.6, INK, INK, 0.2)],
+  faehre: [P('M3 20 L29 20 L25 27 L7 27 Z', '#f2efe6', INK, 1.4), P('M3 20 L29 20 L28 22 L4 22 Z', '#c4372c'), P('M10 20 V12 L18 8 L22 20 Z', '#8fc3d9', INK, 1.2), P('M3 29 Q9 27 15 29 T29 29', 'none', '#2f7fa8', 1.6)],
   karte: [P('M3 8 L11 5 L21 9 L29 6 V24 L21 27 L11 23 L3 26 Z', '#f0dcae'), P('M11 5 V23 M21 9 V27', 'none', '#b08457', 1), P('M7 18 Q12 12 17 17 T25 13', 'none', '#e5201b', 1.6), P('M22 20 L26 24 M26 20 L22 24', 'none', '#e5201b', 2)],
 });
 export const ICON_NAMES = Object.freeze(Object.keys(ICONS));

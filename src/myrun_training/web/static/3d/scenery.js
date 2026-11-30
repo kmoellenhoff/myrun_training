@@ -18,6 +18,7 @@ import { createStadiumFun, findSeaSpot } from './stadium_fun.js';
 // ===== H16b Anfang: Vulkaninsel (Theme „volcano“): Gelände, Lava, Rauch, Brauerei
 import { createVolcanoProvider, createVolcanoFeatures } from './volcano.js';
 import { createVolcanoProps } from './volcano_props.js';
+import { createFerry } from './ferry.js';      // H16a
 // ===== H16b Ende
 
 const STADIUM_Y = 1.52;
@@ -122,7 +123,7 @@ export function buildCourse(engine, course, props, opts = {}) {
       const m = createEdgeModel(e, model);
       edges.set(e.id, { id: e.id, from: e.from, to: e.to, len: e.length_m, model: m, data: e, flat: flatIds.has(e.id) });
       out.get(e.from).push(e.id);
-      if (defIds.has(e.id)) { if (!defAt.has(e.from)) defAt.set(e.from, e.id); } else branchModels.push(m);
+      if (defIds.has(e.id)) { if (!defAt.has(e.from)) defAt.set(e.from, e.id); } else if (!e.ferry) branchModels.push(m);      // H16a: Stege und Überfahrt ohne Wegband (der Steg liegt als Modell im Wasser)
     }
     const prev = (id) => {
       const from = edges.get(id).from;
@@ -341,6 +342,10 @@ export function buildCourse(engine, course, props, opts = {}) {
   }
 
   // ===== H16b Anfang: Vulkaninsel – eigene Modelle, kahle Bäume/Aschesträucher/Basalt, Lava, Rauch, Glutlicht
+  // ===== H16a Anfang: Speedboot der Fähre (nur Inselkurse mit Fähr-Anzeigekanten, siehe courses/archipelago.py)
+  const ferryData = !stadium && scn.ferry && net && scn.ferry.edges && net.edges.has(scn.ferry.edges.out) ? scn.ferry : null;
+  const ferryFx = ferryData ? createFerry({ root, net, ferry: ferryData, waterY, quality }) : null;
+  // ===== H16a Ende
   let vprops = null, volcanoFx = null;
   if (volcanoData) {
     vprops = createVolcanoProps(engine.quality);
@@ -388,7 +393,7 @@ export function buildCourse(engine, course, props, opts = {}) {
     const defIds = new Set(net.data.default_route), order = { links: 0, geradeaus: 1, rechts: 2 };
     for (const node of net.data.nodes) {
       const outIds = net.out.get(node.id) || [];
-      if (!outIds.length) continue;
+      if (!outIds.length || ['n_anleger', 'n_anleger_an'].includes(node.id) && net.data.edges.some((e) => e.display_only)) continue;      // H16a: am Anleger kein Wegweiser
       const inc = net.data.default_route.map((id) => net.edges.get(id)).find((e) => e.to === node.id) || [...net.edges.values()].find((e) => e.to === node.id);
       const outEdges = outIds.map((id) => net.edges.get(id).data), dirs = directions(inc ? inc.data : null, outEdges);
       const rows = outEdges.map((e) => ({ direction: dirs.get(e.id), name: e.name, length_m: e.length_m })).sort((a, b) => order[a.direction] - order[b.direction]);
@@ -553,6 +558,7 @@ export function buildCourse(engine, course, props, opts = {}) {
     terrain.update(focus.x, focus.z);
     terrain.step(live.dirty ? 2 : 3);
     if (volcanoFx) volcanoFx.update(dt, t, focus);      // H16b
+    if (ferryFx) ferryFx.update(dt, t);      // H16a
     // ===== H17 Anfang
     if (infieldFun) infieldFun.tick(dt, t, infield.group.worldToLocal(infieldFocus.copy(focus)));
     // ===== H17 Ende
@@ -570,9 +576,11 @@ export function buildCourse(engine, course, props, opts = {}) {
     tangentAt(dist, out = new THREE.Vector3()) { const p = model.at(dist, tA); return out.set(p.tx, 0, -p.ty).normalize(); },
     groundAt: groundWorld,
     setLive, update,
+    ferry: ferryFx,          // H16a
     stadiumFun: infieldFun, infield, stadiumSite,          // H17, H11c
     dispose() {
       volcanoFx?.dispose(); vprops?.dispose();        // H16b
+      ferryFx?.dispose();        // H16a
       infield?.dispose();        // H17
       h17cDispose.forEach((f) => f());        // H17c
       terrain.dispose(); ribbon?.dispose(); branchRibbons.forEach((r) => r.dispose());

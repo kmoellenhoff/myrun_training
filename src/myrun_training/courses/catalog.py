@@ -91,6 +91,14 @@ def get_course(course_id: str) -> dict:
     if hit is not None:
         return hit
     builders = _builders()
+    if course_id.endswith("_archipel"):       # H16a: Inselkurs mit Fähre (nicht in der Kursliste)
+        from .archipelago import extend_course
+        base = course_id[:-len("_archipel")]
+        if island_of(base) is None:
+            raise Course3DError("Unbekannter 3D-Kurs")
+        course = extend_course(get_course(base))
+        with _lock:
+            return _cache.setdefault(course_id, course)
     if course_id in builders:
         course = builders[course_id]()
     elif course_id in _example_ids():

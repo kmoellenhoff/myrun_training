@@ -45,7 +45,8 @@ export function mount(view, { query } = {}) {
     courseKey = want.key;
     const seq = ++loadSeq;
     try {
-      const course = want.training ? await api.course3d() : await api.course3dById(FALLBACK_COURSE);
+      const pre = want.training ? takePreloaded() : null;      // H16a: vorgeladene Zielinsel
+      const course = pre || (want.training ? await api.course3d() : await api.course3dById(FALLBACK_COURSE));
       if (seq !== loadSeq || !courseView) return;
       courseView.setCourse(course);
     } catch (e) { console.error(e); courseKey = ''; retryAfter = Date.now() + 5000; }
@@ -74,6 +75,49 @@ export function mount(view, { query } = {}) {
     delete window.__s3d;
   }
   // ===== H5/H6 Ende =====
+
+  // ===== H16a Anfang: Klaus-Archipel – Zielinsel beim Annähern an den Anleger vorladen (nur die Kursdaten, die 3D-Szene bleibt die
+  // einer einzigen Insel), Überblendung bei der Überfahrt (Ausblenden kurz vor der Ankunft, Einblenden an der Zielinsel). Der Server
+  // wechselt die Insel in der Mitte der Überfahrt (scene3d.course_id), loadCourse() baut dann die neue Szene, setCourse() gibt die alte
+  // frei. Reine Anzeige; die Daten kommen über api.course3dById(scene3d.next_island.course_id).
+  let preload = null, preloadBusy = '', fadeEl = null, fadeText = null, offArch = null;
+  function takePreloaded() {
+    const sc = ctx.snap && ctx.snap.scene3d;
+    if (!preload || !sc || preload.id !== sc.course_id) return null;
+    const c = preload.course; preload = null; return c;
+  }
+  function archTick(snap) {
+    const sc = snap && snap.scene3d;
+    if (!fadeEl) return;
+    const next = sc && sc.next_island;
+    if (next && next.course_id && (!preload || preload.id !== next.course_id) && preloadBusy !== next.course_id) {
+      const id = next.course_id; preloadBusy = id;
+      api.course3dById(id).then((c) => { if (preloadBusy === id) preload = { id, course: c }; }).catch(() => {}).finally(() => { if (preloadBusy === id) preloadBusy = ''; });
+    }
+    if (preload && sc && sc.course_id === preload.id && !sc.next_island) { /* wird in loadCourse verbraucht */ }
+    if (!next && preload && (!sc || (sc.course_id !== preload.id && !sc.transfer))) preload = null;      // nicht mehr unterwegs dorthin: Daten verwerfen
+    const tr = sc && sc.transfer;
+    const swapped = !courseView || !sc || courseView.courseId === sc.course_id;
+    const dark = !!tr && ((tr.half === 'out' && tr.progress >= 0.6) || !swapped);
+    fadeEl.style.opacity = dark ? '1' : '0';
+    if (tr) fadeText.textContent = `Überfahrt ${tr.to === 'vulkaninsel' ? 'zur Vulkaninsel' : 'nach Klaus Island'} …`;
+  }
+  function startArchipelago(host) {
+    fadeText = h('div', { class: 's3d-fade-text' });
+    fadeEl = h('div', { class: 's3d-fade', 'aria-hidden': 'true' }, fadeText);
+    fadeEl.style.cssText = 'position:absolute;inset:0;z-index:0;display:flex;align-items:center;justify-content:center;pointer-events:none;'
+      + 'background:radial-gradient(circle at 50% 55%,#20516b,#0b1b2a 75%);opacity:0;transition:opacity .55s ease;';
+    fadeText.style.cssText = 'color:#e8f3f8;font-size:1.3rem;letter-spacing:.04em;text-shadow:0 1px 6px #000a;';
+    host.append(fadeEl);
+    offArch = ctx.on((c) => archTick(c.snap));
+    archTick(ctx.snap);
+  }
+  function stopArchipelago() {
+    if (offArch) { offArch(); offArch = null; }
+    if (fadeEl) { fadeEl.remove(); fadeEl = null; fadeText = null; }
+    preload = null; preloadBusy = '';
+  }
+  // ===== H16a Ende
 
   // ===== H11 Anfang: Kreuzungsauswahl (3d/junctions.js); die Wahl geht an den Server (nur Anzeige, kein Befehl ans Band) =====
   let junctions = null, offJunctions = null;
@@ -238,6 +282,7 @@ export function mount(view, { query } = {}) {
 
   function teardown() {
     sceneVersion += 1;
+    stopArchipelago();                      // H16a
     stopIslandSwitch();                     // H11b
     stopGhostBadge();                       // H12
     stopBanter();                           // H13
@@ -300,6 +345,7 @@ export function mount(view, { query } = {}) {
     startCourseView(engine, quality, viewMod, cameraBtn);       // H5/H6
     startJunctions(box);                                        // H11
     startIslandSwitch(box);                                     // H11b
+    startArchipelago(box);                                      // H16a
     startGhostBadge(box);                                       // H12
     startBanter(box, tools);                                    // H13
     startKlang(tools);                                          // H15
