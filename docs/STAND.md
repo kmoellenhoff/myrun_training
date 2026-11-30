@@ -38,6 +38,8 @@ Plan und Architektur: [PLAN.md](PLAN.md). Entscheidungen des Nutzers: PLAN.md Ab
 - H3c umgesetzt. H7 bietet im Training angepasste Runden von 1 bis 50 km an. Die Kursabschnitte
   füllen die Runde proportional zu den geschätzten Schrittlängen. Ein Höhenversatz am Ringschluss
   bleibt für H5/H6 zu klären. [Angepasste Runde](3D.md#h3c--an-das-workout-angepasste-runde)
+- H9 umgesetzt. Paletten, Ortsnamen und Regeln für Wahrzeichen und Kilometermarken stehen für die
+  Einbindung in die Szene bereit. [Gestaltungsleitfaden](3D_GESTALTUNG.md)
 - Das gebaute Wheel enthält alle drei JSON-Beispiele. Der aktuelle 3D-Plan enthält Konzeptbilder
   für Insel, Workout-Strecke und Stadion sowie einen Entwurf für ein Wegenetz mit Abzweigungen (H11).
 
@@ -247,3 +249,6 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Steigungen auf proportional verteilte Kursabschnitte. Offen bleibt die Darstellung eines möglichen
   Höhenversatzes am Ringschluss (H5/H6). 737 Tests grün.
   [Angepasste Runde](3D.md#h3c--an-das-workout-angepasste-runde)
+- 30.11.2026: H9 fertig. `3d/theme.js` enthält Farben für Insel und Stadion, Ortsnamen und das Aussehen
+  der Kilometertruhen. Der Gestaltungsleitfaden hält die Motiv- und Platzierungsregeln fest. 737 Tests grün.
+  [Gestaltung](3D.md#h9--gestaltung)
