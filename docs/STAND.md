@@ -35,6 +35,9 @@ Plan und Architektur: [PLAN.md](PLAN.md). Entscheidungen des Nutzers: PLAN.md Ab
 - H2 umgesetzt. Die 3D-Ansicht zeigt Live-Werte und Trainingsintervalle sowie auf der 400-m-Bahn
   die aktuelle Runde. Offen bleibt die Bereitstellung der Profilpunkte bei laufendem Training.
   [Einblendung](3D.md#h2--einblendung) · [Screenshot aus dem Simulator](img/3d_h2_hud.png)
+- H3c umgesetzt. H7 bietet im Training angepasste Runden von 1 bis 50 km an. Die Kursabschnitte
+  füllen die Runde proportional zu den geschätzten Schrittlängen. Ein Höhenversatz am Ringschluss
+  bleibt für H5/H6 zu klären. [Angepasste Runde](3D.md#h3c--an-das-workout-angepasste-runde)
 - Das gebaute Wheel enthält alle drei JSON-Beispiele. Der aktuelle 3D-Plan enthält Konzeptbilder
   für Insel, Workout-Strecke und Stadion sowie einen Entwurf für ein Wegenetz mit Abzweigungen (H11).
 
@@ -240,3 +243,7 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Node-Playwright prüfte die Anzeige im Simulator mit laufendem Training und die globale STOP-Leiste.
   718 Tests grün. Die gemeinsame Einbindung mit `createCourseView` ist zu prüfen, sobald H5/H6 auf `main` liegt.
   [Einblendung](3D.md#h2--einblendung) · [Screenshot](img/3d_h2_hud.png)
+- 30.11.2026: H3c fertig. Der Rundengenerator ist über H7 verfügbar und übernimmt die geplanten
+  Steigungen auf proportional verteilte Kursabschnitte. Offen bleibt die Darstellung eines möglichen
+  Höhenversatzes am Ringschluss (H5/H6). 737 Tests grün.
+  [Angepasste Runde](3D.md#h3c--an-das-workout-angepasste-runde)
