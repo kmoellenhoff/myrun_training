@@ -305,3 +305,7 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Befehle. Tempo-Tasten 0,5 km/h (Web und CLI). Kreuzungsfenster in der 3D-Ansicht höher gesetzt (verdeckte die Werkzeugleiste).
   868 Tests grün. Offen: Kalender-Pfad lädt ohne 3D-Kurs/Geist; Geistfigur in großer Entfernung klein (Schild skaliert).
   Nächstes laut Plan: H13 (Sprüche), H14, H15, H17a–c, zuletzt H16. Codex: H8 und H4 fertig (Geist nutzt das neue Läufermodell aus H4).
+- 30.11.2026: H17 (Piraten-Sportfest im Stadion-Innenraum) beauftragt ([Auftrag](auftraege/H17_STADION_SPORTFEST.md)), Häppchen
+  H17a (Kulisse), H17b (Reaktionen, Affenaugen bei jeder vollen 1-km-Marke), H17c (Publikum, Papagei, Geisterschiff).
+  Codex arbeitet parallel an auswählbaren Läuferfiguren (Vergleichsbilder, Profilfeld, 360°-Vorschau) – dessen Dateien
+  (`avatar.js`, `ghost.js`, `motion.js`, `assets*`, `users.py`, Nutzer-Seite) sind für H17 tabu.
