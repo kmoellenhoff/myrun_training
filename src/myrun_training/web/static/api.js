@@ -107,6 +107,8 @@ export const api = {
   load: (user, workout, course3d = null) => request('POST', '/api/training/load',
     course3d ? { user, workout, course3d } : { user, workout }, 60000),
   courses3d: () => request('GET', '/api/courses3d'),
+  course3d: () => request('GET', '/api/training/course3d', undefined, 30000),          // H5/H6: Kurs des geladenen Trainings
+  course3dById: (id) => request('GET', `/api/courses3d/${q(id)}`, undefined, 30000),
   start: (loadId) => (gesture(), request('POST', '/api/training/start', { confirm: true, load_id: loadId }, 60000)),
   pause: () => request('POST', '/api/training/pause', {}, 60000),
   resume: () => (gesture(), request('POST', '/api/training/resume', {}, 60000)),

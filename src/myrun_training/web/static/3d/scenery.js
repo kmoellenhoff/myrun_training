@@ -1,0 +1,368 @@
+// Szenenaufbau aus einem course3d: Himmel, Licht, Meer, Gelände mit Weg-Band, Vegetation (instanziert), Marken, Tore,
+// Wahrzeichen (Bar „Zum Laufenden Fass“ an jeder Strecke), Stadion für track_400.
+// buildCourse(engine, course3d, props, opts) → { curve, heightAt, positionAt, tangentAt, groundAt, setLive, update, dispose }
+// Reine Anzeige. Kurs-Koordinaten (x Ost, y Nord) werden zu Welt (x, Höhe, z = −y).
+import { THREE } from './engine.js';
+import { rng, clamp, smooth } from './noise.js';
+import { THEMES } from './theme.js';
+import {
+  SEA_DEPTH, createPathModel, createIslandProvider, createStadiumProvider, createTerrain, createRibbon, applyBumps,
+} from './terrain.js';
+
+const STADIUM_Y = 1.52;
+
+function makeSky(sunDir, th) {
+  const C = (hex) => new THREE.Vector3(parseInt(hex.slice(1, 3), 16) / 255, parseInt(hex.slice(3, 5), 16) / 255, parseInt(hex.slice(5, 7), 16) / 255);   // roher sRGB-Wert (Shader ohne Farbraumwandlung)
+  const cH = C(th.skyHorizon), cS = C(th.skySunset), cZ = C(th.skyZenith);
+  const mat = new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, fog: false,
+    uniforms: { sun: { value: sunDir.clone().normalize() }, c0: { value: cH }, c1: { value: cH.clone().lerp(cS, 0.5) }, c2: { value: cS }, c3: { value: cS.clone().lerp(cZ, 0.6) }, c4: { value: cZ } },
+    vertexShader: 'varying vec3 vD; void main(){ vD=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+    fragmentShader: `varying vec3 vD; uniform vec3 sun; uniform vec3 c0; uniform vec3 c1; uniform vec3 c2; uniform vec3 c3; uniform vec3 c4;
+      void main(){ float h=vD.y;
+        vec3 col=c0;
+        col=mix(col,c1,smoothstep(0.0,0.10,h)); col=mix(col,c2,smoothstep(0.08,0.28,h)); col=mix(col,c3,smoothstep(0.26,0.55,h)); col=mix(col,c4,smoothstep(0.5,1.0,h));
+        float d=max(dot(normalize(vD),sun),0.);
+        col+=vec3(1.0,0.55,0.25)*pow(d,5.)*0.35; col+=vec3(1.0,0.75,0.4)*pow(d,40.)*0.55;
+        col=mix(col,vec3(1.0,0.97,0.86),smoothstep(0.9990,0.9994,d));
+        if(h<0.) col=c0;
+        gl_FragColor=vec4(col,1.); }`,
+  });
+  const m = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 20), mat);
+  m.frustumCulled = false; m.renderOrder = -10;
+  return m;
+}
+
+// Wolkenbänder (unbeleuchtet), hängen an der Kamera
+function makeClouds(sunDir, rand) {
+  const g = new THREE.Group(), list = [[-55, 11, 1.4], [20, 17, 1.2], [60, 9, 1.0], [-20, 27, 1.5], [95, 20, 1.2], [-100, 14, 1.2]];
+  const base = Math.atan2(-sunDir.x, -sunDir.z), pos = [], col = [];
+  const lo = new THREE.Color(0xb85a92), hi = new THREE.Color(0xffcfa0), c = new THREE.Color();
+  for (const [az, el, sc] of list) {
+    const n = 4 + Math.floor(rand() * 3), a = base + az * Math.PI / 180, e = el * Math.PI / 180, R = 520;
+    const cx = Math.sin(a) * Math.cos(e) * R, cy = Math.sin(e) * R, cz = -Math.cos(a) * Math.cos(e) * R;
+    for (let i = 0; i < n; i++) {
+      const ico = new THREE.IcosahedronGeometry(1, 1), p = ico.attributes.position;
+      const m = new THREE.Matrix4().compose(
+        new THREE.Vector3(cx + Math.cos(a) * (i - n / 2) * 19 * sc, cy + rand() * 3, cz + Math.sin(a) * (i - n / 2) * 19 * sc),
+        new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -a),
+        new THREE.Vector3(24 * (0.5 + rand() * 0.6) * sc, 24 * (0.18 + rand() * 0.1) * sc, 7 * sc));
+      for (let k = 0; k < p.count; k += 3) {
+        const ny = (p.getY(k) + p.getY(k + 1) + p.getY(k + 2)) / 3;
+        c.copy(lo).lerp(hi, smooth(-0.6, 0.7, ny));
+        for (let q = 0; q < 3; q++) { const v = new THREE.Vector3(p.getX(k + q), p.getY(k + q), p.getZ(k + q)).applyMatrix4(m); pos.push(v.x, v.y, v.z); col.push(c.r, c.g, c.b); }
+      }
+      ico.dispose();
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }));
+  mesh.frustumCulled = false; g.add(mesh);
+  return g;
+}
+
+function makeWater(waterY, color) {
+  const size = 2600, seg = 64, cell = size / seg;
+  const g = new THREE.PlaneGeometry(size, size, seg, seg); g.rotateX(-Math.PI / 2);
+  const mat = new THREE.MeshPhongMaterial({ color, flatShading: true, shininess: 70, specular: 0xffd9a8, transparent: true, opacity: 0.8, depthWrite: false });
+  const mesh = new THREE.Mesh(g, mat); mesh.renderOrder = 2; mesh.position.y = waterY;
+  const pos = g.attributes.position, bx = new Float32Array(pos.count), bz = new Float32Array(pos.count);
+  for (let i = 0; i < pos.count; i++) { bx[i] = pos.getX(i); bz[i] = pos.getZ(i); }
+  mesh.userData.update = (t, fx, fz) => {
+    const ox = Math.round(fx / cell) * cell, oz = Math.round(fz / cell) * cell;
+    mesh.position.x = ox; mesh.position.z = oz;
+    for (let i = 0; i < pos.count; i++) {
+      const x = bx[i] + ox, z = bz[i] + oz;
+      pos.setY(i, Math.sin(x * 0.045 + t * 0.7) * 0.22 + Math.sin(z * 0.06 - t * 0.55) * 0.2 + Math.sin((x + z) * 0.11 + t * 1.1) * 0.08);
+    }
+    pos.needsUpdate = true;
+  };
+  return mesh;
+}
+
+const fmtNum = (v) => String(Math.round(v * 10) / 10).replace('.', ',');
+const fmtTime = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+const fmtDist = (m) => (m >= 1000 ? `${fmtNum(m / 1000)} km` : `${Math.round(m)} m`);
+
+export function buildCourse(engine, course, props, opts = {}) {
+  const { scene } = engine, S = engine.settings, quality = engine.quality;
+  const root = new THREE.Group(); scene.add(root);
+  const scn = course.scenery || {}, waterY = scn.water_level_m ?? 0, rand = rng((scn.seed | 0) || 1);
+  const stadium = course.kind === 'track_400' || scn.theme === 'stadium';
+  const th = THEMES[stadium ? 'stadium' : (scn.theme in THEMES ? scn.theme : 'tropical')];    // Farben aus theme.js (H9)
+  const model = createPathModel(course, { exag: opts.exag ?? 3, waterY });
+  if (stadium) { model.hs.fill(STADIUM_Y); model.meanY = model.maxY = model.minDispY = STADIUM_Y; }
+  const L = course.length_m, closed = !!course.closed;
+  const tA = {}, tB = {};
+  const tmpC = {};
+
+  // ---- Himmel, Licht (Sonne links vorn zur Startrichtung, Gegenlicht-Ausgleich von hinten)
+  scene.background = new THREE.Color(th.fog); scene.fog.color.set(th.fog);
+  const start = model.at(0, {}), headingA = Math.atan2(start.tx, -start.ty);        // Welt: (tx, −ty)
+  const az = headingA - 0.2, el = stadium ? 0.2 : 0.17;
+  const sunDir = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).normalize();
+  const sky = makeSky(sunDir, th); sky.scale.setScalar(S.far * 0.9);
+  const clouds = makeClouds(sunDir, rng(9));
+  const sun = new THREE.DirectionalLight(0xffb36e, 3.4);
+  const shadowExt = quality === 'hoch' ? 70 : 55;
+  sun.castShadow = S.shadowMap > 0;
+  if (sun.castShadow) {
+    sun.shadow.mapSize.set(S.shadowMap, S.shadowMap);
+    Object.assign(sun.shadow.camera, { left: -shadowExt, right: shadowExt, top: shadowExt, bottom: -shadowExt, near: 10, far: 320 });
+    sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.06;
+  }
+  const hemi = new THREE.HemisphereLight(0xffd7bd, 0x8a6f78, 1.6);
+  const back = new THREE.DirectionalLight(0xffe0cc, 1.25);
+  root.add(sky, clouds, sun, sun.target, hemi, back, back.target);
+  const water = makeWater(waterY, th.water);
+  const deep = new THREE.Mesh(new THREE.PlaneGeometry(7000, 7000).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x16709f }));
+  deep.position.y = waterY - SEA_DEPTH - 0.06;
+  root.add(water, deep);
+
+  // ---- Gelände-Anbieter und Grenzen
+  const bumps = [];
+  for (const ob of scn.objects || []) if (ob.type === 'lighthouse') bumps.push({ x: ob.x, z: -ob.y, top: waterY + 6.5, sig: 14 });
+  let provider, bounds;
+  const bb = model.bbox, pad = 230;
+  if (stadium) {
+    bumps.push({ x: -150, z: -205, top: waterY + 6.5, sig: 16 });
+    provider = applyBumps(createStadiumProvider(waterY), bumps);
+    bounds = { x0: -300, x1: 300, z0: -300, z1: 300 };
+  } else {
+    provider = applyBumps(createIslandProvider(model, course), bumps);
+    let x0 = bb.x0, x1 = bb.x1, y0 = bb.y0, y1 = bb.y1;
+    for (const [x, y] of scn.land || []) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    bounds = { x0: x0 - pad, x1: x1 + pad, z0: -(y1 + pad), z1: -(y0 - pad) };
+  }
+  const gOut = {};
+  const groundWorld = (x, z) => { provider.eval(x, z, gOut); return gOut.h; };
+  const ground = (cx, cy) => groundWorld(cx, -cy);
+
+  const terrain = createTerrain(provider, bounds, { quality, parent: root });
+  const ribbon = stadium ? null : createRibbon(model, root, { colA: th.walkway, colB: th.walkwayEdge });
+
+  // ---- Platzierungshilfen
+  const lateral = (dist, lat) => {                    // lat > 0: landeinwärts
+    const p = model.at(dist, tA);
+    return [p.x - p.ty * model.landSign * lat, p.y + p.tx * model.landSign * lat];
+  };
+  const place = (obj, cx, cy, { dy = 0, yaw = null, h = null } = {}) => {
+    obj.position.set(cx, (h ?? ground(cx, cy)) + dy, -cy);
+    if (yaw != null) obj.rotation.y = yaw;
+    root.add(obj);
+    return obj;
+  };
+  const yawFacing = (dx, dz) => Math.atan2(dx, dz);   // lokale +z-Achse zeigt in Richtung (dx, dz)
+  const nearestPath = (cx, cy) => { const n = model.nearest(cx, cy, tmpC); return n ? { x: model.xs[n.i] + (model.xs[(n.i + 1) % model.count] - model.xs[n.i]) * n.t, y: model.ys[n.i] + (model.ys[(n.i + 1) % model.count] - model.ys[n.i]) * n.t, ph: n.ph, d: n.d } : null; };
+  const onPath = (cx, cy, minD) => { const n = model.nearest(cx, cy, tmpC); return !!n && n.d < minD; };
+
+  // ---- Objekte
+  let objects = (scn.objects || []).slice();
+  const has = (t) => objects.some((o) => o.type === t);
+  if (!stadium) {
+    if (!has('palm')) {
+      const nP = Math.round(clamp(L / 25, 40, 400)), nR = Math.round(clamp(L / 90, 12, 90));
+      for (let i = 0; i < nP; i++) {
+        const lat = rand() < 0.2 ? -(4 + rand() * 3.5) : 4.5 + Math.pow(rand(), 1.5) * 45, [x, y] = lateral(rand() * L, lat);
+        objects.push({ type: 'palm', x, y, rot: rand() * 6.28, scale: 0.85 + rand() * 0.4 });
+      }
+      for (let i = 0; i < nR; i++) {
+        const lat = rand() < 0.5 ? -(3.2 + rand() * 14) : 4 + rand() * 30, [x, y] = lateral(rand() * L, lat);
+        objects.push({ type: 'rock', x, y, rot: rand() * 6.28, scale: 0.5 + Math.pow(rand(), 2) * 2.4 });
+      }
+    }
+    // zusätzliche Palmen nahe am Weg (Kulisse), auch wenn der Kurs eigene Objekte liefert
+    const nX = Math.round(clamp(L / 30, 20, 260));
+    for (let i = 0; i < nX; i++) {
+      const lat = rand() < 0.25 ? -(4 + rand() * 3.5) : 5 + Math.pow(rand(), 1.6) * 38, [x, y] = lateral(rand() * L, lat);
+      objects.push({ type: 'palm', x, y, rot: rand() * 6.28, scale: 0.85 + rand() * 0.4 });
+    }
+    // Büsche immer aus dem Seed (landeinwärts, nicht am Start)
+    const nB = Math.round(clamp(L / 60, 30, 150));
+    for (let i = 0; i < nB; i++) { const d = rand() * L, [x, y] = lateral(d, 4 + rand() * 28); if (d > 25 || !closed) objects.push({ type: 'bush', x, y, rot: rand() * 6.28, scale: 0.8 + rand() * 1.1 }); }
+  } else {
+    // Stadioninsel: Palmen, Büsche und Felsen im Gelände um die Bahn
+    const dsq = (x, z) => Math.hypot(Math.max(Math.abs(x) - 42.2, 0), z);
+    for (let tries = 0, n = 0; n < (quality === 'niedrig' ? 60 : 120) && tries < 3000; tries++) {
+      const th = rand() * 6.283, rr = 20 + rand() * 175, x = Math.cos(th) * rr * 1.1, z = Math.sin(th) * rr, d = dsq(x, z);
+      if (d < 70 || d > 150 || groundWorld(x, z) < waterY + 0.9 || Math.hypot(x, z) > 160) continue;
+      objects.push({ type: 'palm', x, y: -z, rot: rand() * 6, scale: 0.85 + rand() * 0.55 }); n++;
+    }
+    for (let i = 0; i < 70; i++) { const th = rand() * 6.283, rr = 70 + rand() * 130, x = Math.cos(th) * rr, z = Math.sin(th) * rr; if (dsq(x, z) < 66 || groundWorld(x, z) < waterY + 1) continue; objects.push({ type: 'bush', x, y: -z, rot: rand() * 6, scale: 0.9 + rand() }); }
+    for (let i = 0; i < 40; i++) { const th = rand() * 6.283, rr = 120 + rand() * 90, x = Math.cos(th) * rr, z = Math.sin(th) * rr; if (groundWorld(x, z) < waterY - 0.2 || dsq(x, z) < 66) continue; objects.push({ type: 'rock', x, y: -z, rot: rand() * 6, scale: 0.8 + rand() * 2.2 }); }
+    objects.push({ type: 'lighthouse', x: -150, y: 205, rot: 0, scale: 1.4 });
+  }
+
+  // instanziert: Palmen, Felsen, Büsche (nicht auf dem Weg, nicht unter Wasser)
+  const thin = quality === 'niedrig' ? 2 : 1;
+  const inst = { palm: [], rock: [], bush: [] };
+  let counter = 0;
+  for (const ob of objects) {
+    if (!inst[ob.type]) continue;
+    if (thin > 1 && (counter++ % thin) === 1 && ob.type !== 'rock') continue;
+    const x = ob.x, z = -ob.y;
+    if (!stadium && onPath(ob.x, ob.y, ob.type === 'rock' ? 2.6 : 3.4)) continue;
+    const g = groundWorld(x, z);
+    if (g < waterY + (ob.type === 'rock' ? -0.3 : 0.6)) continue;
+    const s = ob.scale || 1, r = rand;
+    if (ob.type === 'palm') inst.palm.push({ x, z, y: g - 0.15, rot: ob.rot || 0, scale: s, shade: 0.9 + r() * 0.2 });
+    else if (ob.type === 'rock') inst.rock.push({ x, z, y: g + 0.05, rot: ob.rot || 0, scale: s, sx: 0.9 + r() * 0.5, sy: 0.6 + r() * 0.4, sz: 0.9 + r() * 0.5, shade: 0.85 + r() * 0.3 });
+    else inst.bush.push({ x, z, y: g, rot: ob.rot || 0, scale: s, shade: 0.9 + r() * 0.2 });
+  }
+  const instGroups = [];
+  for (const t of Object.keys(inst)) if (inst[t].length) { const gi = props.instanced(t, inst[t]); root.add(gi); instGroups.push(gi); }
+
+  // benannte Objekte
+  const barYaw = (cx, cy) => { const n = nearestPath(cx, cy); return n ? yawFacing(n.x - cx, -(n.y - cy)) : 0; };
+  for (const ob of objects) {
+    const type = ob.type;
+    if (type === 'palm' || type === 'rock' || type === 'bush') continue;
+    const s = ob.scale || 1;
+    if (type === 'lighthouse') place(props.make('lighthouse', { scale: s }), ob.x, ob.y, { dy: 0 });
+    else if (type === 'bar') place(props.make('bar', { scale: s }), ob.x, ob.y, { dy: -0.15, yaw: barYaw(ob.x, ob.y) });
+    else if (type === 'monkey_statue_5') place(props.make('monkey_statue_5', { scale: s }), ob.x, ob.y, { dy: -0.2, yaw: ob.rot || 0 });
+    else if (type === 'duck') place(props.make('duck', { scale: s }), ob.x, ob.y, { dy: 0.0, yaw: ob.rot || 0 });
+    else if (type === 'chest') place(props.make('chest', { label: ob.label || '' }), ob.x, ob.y, { dy: 0.0, yaw: barYaw(ob.x, ob.y) + 1.2 });
+    else if (type === 'wreck') place(props.make('wreck', { scale: s }), ob.x, ob.y, { h: Math.max(groundWorld(ob.x, -ob.y), waterY - 1.0), dy: 0.55, yaw: ob.rot || 0 });
+    else if (type === 'pier') {
+      const n = nearestPath(ob.x, ob.y);
+      if (n) {
+        const i = tmpC.i, sx = model.ty[i] * model.landSign, sy = -model.tx[i] * model.landSign;      // seewärts (Kurs-Koordinaten)
+        const o = props.make('pier', { length: 34, width: 2.4 });
+        o.rotation.y = Math.atan2(-sx, sy);                    // lokale −z-Achse = Welt (sx, −sy)
+        o.position.set(n.x + sx * 2, n.ph - 0.25, -(n.y + sy * 2));
+        root.add(o);
+      }
+    }
+  }
+
+  // Boote im Meer als Kulisse
+  if (!stadium) {
+    for (let k = 0, n = 0; k < 40 && n < 3; k++) {
+      const [x, y] = lateral(rand() * L, -(90 + rand() * 170));
+      if (groundWorld(x, -y) > waterY - 3) continue;
+      const b = props.make('boat', { scale: 1.3 + rand() * 0.9 }); b.rotation.y = rand() * 6; place(b, x, y, { h: waterY + 0.1 }); n++;
+    }
+  } else {
+    for (const [x, z, sc, r] of [[130, -250, 1.8, 0.7], [-40, -330, 2.4, -0.5]]) { const b = props.make('boat', { scale: sc }); b.rotation.y = r; b.position.set(x, waterY + 0.1, z); root.add(b); }
+  }
+
+  // km-Truhen aus den Marken (nur wenn der Kurs keine eigenen Truhen liefert); Ziel-Tor
+  const chestObjs = objects.some((o) => o.type === 'chest');
+  for (const m of course.markers || []) {
+    if (m.type === 'km' && !chestObjs && !stadium) {
+      const [x, y] = lateral(m.dist_m, 4.6), p = model.at(m.dist_m, tB);
+      place(props.make('chest', { label: m.label || '' }), x, y, { yaw: Math.atan2(-p.tx, p.ty) + 1.2 });
+    }
+  }
+  const gates = [];
+  const gatePlace = (dist, lines, width = 14) => {
+    const p = model.at(dist, tB), g = props.make('gate', { lines, width, scale: 1.8 });
+    gates.push({ dist, lines, x: p.x, y: p.y, h: p.h });
+    g.position.set(p.x, p.h - 0.1, -p.y);
+    g.rotation.y = Math.atan2(-p.tx, p.ty);                 // Brettfront zur Figur (entgegen der Laufrichtung)
+    root.add(g);
+  };
+  const kind = course.kind;
+  if (!stadium && !closed) {
+    const fin = (course.markers || []).find((m) => m.type === 'finish');
+    if (fin) gatePlace(fin.dist_m, ['Ziel'], 12);
+  }
+  // Intervall-Tore für Workout-Strecken (Anfang jedes Schritts)
+  if ((kind === 'workout_generated' || kind === 'loop_adapted') && course.steps?.length) {
+    const steps = course.steps, m = steps.length, prof = course.elevation?.profile || [];
+    const profAt = (d) => { if (!prof.length) return 0; let lo = 0; while (lo < prof.length - 2 && prof[lo + 1][0] < d) lo++; const [a, ha] = prof[lo], [b, hb] = prof[Math.min(lo + 1, prof.length - 1)]; return b === a ? hb : ha + (hb - ha) * clamp((d - a) / (b - a), 0, 1); };
+    const every = Math.max(1, Math.ceil(m / 40));
+    steps.forEach((st, i) => {
+      if (i % every !== 0 || st.end_m - st.start_m < 20) return;
+      const grade = (profAt(st.end_m) - profAt(st.start_m)) / (st.end_m - st.start_m) * 100;
+      const what = st.duration_s != null ? fmtTime(st.duration_s) : fmtDist(st.distance_m ?? (st.end_m - st.start_m));
+      gatePlace(Math.max(st.start_m, 16), [`Intervall ${i + 1}/${m}`, `${fmtNum(grade)} % · ${what}`]);
+    });
+  }
+  // Bar „Zum Laufenden Fass“ an jeder Strecke: Workout-Strecken am Start, Stadion an der Zielgeraden
+  if (stadium) {
+    const st = props.make('stadium', { y: STADIUM_Y, theme: th });
+    root.add(st);
+    const bar = props.make('bar'); bar.position.set(46.5, STADIUM_Y - 0.05, 53.4); bar.rotation.y = Math.PI; root.add(bar);
+  } else if (!has('bar')) {
+    const [x, y] = lateral(14, 13);
+    place(props.make('bar'), x, y, { dy: -0.15, yaw: barYaw(x, y) });
+  }
+
+  // ---- Linie (für Kamerafahrten); höchstens 300 Stützpunkte
+  const curvePts = [], stepN = Math.max(1, Math.ceil(model.count / 300));
+  for (let i = 0; i < model.count; i += stepN) curvePts.push(new THREE.Vector3(model.xs[i], model.hs[i], -model.ys[i]));
+  const curve = new THREE.CatmullRomCurve3(curvePts, closed, 'catmullrom', 0.5);
+
+  // ---- follow_incline: Höhe live aus dem Verlauf der Steigung
+  const live = { lastFrac: null, lastH: 0, slope: 0, dirty: false, lastRebuild: -9, i0: 0, i1: 0, dist: 0 };
+  function setLive({ dist, alt, incline }) {
+    if (!model.follow || !Number.isFinite(dist) || !Number.isFinite(alt)) return;
+    const n = model.count, ds = model.ds, hs = model.hs, wrap = (i) => (closed ? ((i % n) + n) % n : clamp(i, 0, n - 1));
+    const hNow = model.heightOfAlt(alt), f = model.fracOf(dist);
+    live.slope = live.lastFrac == null ? (incline || 0) : live.slope + ((incline || 0) - live.slope) * 0.5;
+    let lo = Math.floor(f);
+    if (live.lastFrac != null) {
+      let adv = f - live.lastFrac; if (closed && adv < -n / 2) adv += n;
+      if (adv > 0 && adv < 200 / ds) {
+        const a = Math.floor(live.lastFrac) + 1;
+        for (let i = a; i <= Math.floor(f); i++) hs[wrap(i)] = live.lastH + (hNow - live.lastH) * ((i - live.lastFrac) / adv);
+      }
+    } else hs[wrap(lo)] = hNow;
+    live.lastFrac = f; live.lastH = hNow;
+    const ahead = Math.ceil(150 / ds), blend = Math.ceil(300 / ds), perM = (live.slope / 100) * model.factor * ds;
+    let hEnd = hNow;
+    for (let k = 1; k <= ahead; k++) { hEnd = Math.max(model.minY, hNow + (Math.floor(f) + k - f) * perM); hs[wrap(Math.floor(f) + k)] = hEnd; }
+    for (let k = 1; k <= blend; k++) { const i = wrap(Math.floor(f) + ahead + k), w = k / blend; hs[i] = hEnd + (hs[i] - hEnd) * w; }
+    hs[wrap(lo)] = hs[wrap(lo)] || hNow;
+    live.i0 = Math.floor(f) - Math.ceil(60 / ds); live.i1 = Math.floor(f) + ahead + blend; live.dirty = true; live.dist = dist;
+  }
+
+  // ---- Bild für Bild: Licht und Schatten folgen der Figur, Gelände nachladen, Wellen
+  let waveAcc = 0;
+  const snapStep = 2;
+  function update(dt, t, focus, camPos) {
+    sky.position.copy(camPos); clouds.position.copy(camPos);
+    sun.target.position.set(Math.round(focus.x / snapStep) * snapStep, focus.y, Math.round(focus.z / snapStep) * snapStep);
+    sun.position.copy(sun.target.position).addScaledVector(sunDir, 140);
+    back.target.position.copy(focus);
+    back.position.set(focus.x - sunDir.x * 60, focus.y + 40, focus.z - sunDir.z * 60);
+    deep.position.x = focus.x; deep.position.z = focus.z;
+    waveAcc += dt;
+    if (waveAcc > 0.05) { waveAcc = 0; water.userData.update(t, focus.x, focus.z); }
+    if (live.dirty && t - live.lastRebuild > 1.2) {
+      live.dirty = false; live.lastRebuild = t;
+      ribbon?.rebuild(live.i0, live.i1);
+      terrain.invalidate(focus.x, focus.z, 200);
+    }
+    terrain.update(focus.x, focus.z);
+    terrain.step(live.dirty ? 2 : 3);
+  }
+
+  // Beim Aufbau alles Nahe sofort fertigstellen (kein Aufpoppen beim ersten Bild)
+  terrain.update(start.x, -start.y);
+  terrain.flush();
+
+  const api = {
+    curve, model, kind, closed, length: L, stadium, gates,
+    heightAt(dist) { return model.at(dist, tA).h; },
+    positionAt(dist, out = new THREE.Vector3()) { const p = model.at(dist, tA); return out.set(p.x, p.h, -p.y); },
+    tangentAt(dist, out = new THREE.Vector3()) { const p = model.at(dist, tA); return out.set(p.tx, 0, -p.ty).normalize(); },
+    groundAt: groundWorld,
+    setLive, update,
+    dispose() {
+      terrain.dispose(); ribbon?.dispose();
+      root.traverse((o) => {
+        o.geometry?.dispose?.();
+        const m = o.material;
+        if (m) for (const x of Array.isArray(m) ? m : [m]) { x.map?.dispose?.(); x.dispose?.(); }
+        o.shadow?.map?.dispose?.();
+      });
+      scene.remove(root);
+    },
+  };
+  return api;
+}

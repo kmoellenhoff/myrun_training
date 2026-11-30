@@ -1,0 +1,95 @@
+// Bewegung der Figur und der Kamera entlang des Kurses.
+// Position = snapshot.scene3d.course_progress_m (der Server rechnet intervall- bzw. distanzgenau, siehe docs/3D.md H7);
+// zwischen den ~1-Hz-Snapshots wird mit dem Ist-Tempo weich extrapoliert, Sprünge werden schnell, aber nicht ruckartig
+// nachgezogen. Ohne scene3d (kein Training/kein Kurs) fliegt die Kamera langsam im Leerlauf entlang des Wegs.
+import { THREE } from './engine.js';
+import { clamp } from './noise.js';
+
+const STALE_S = 3.5;           // so lange gilt ein Snapshot als frisch (danach keine Extrapolation)
+const JUMP_M = 30;             // ab hier schnelles Nachziehen
+const CATCHUP_MS = 25;         // höchstes Nachzieh-Tempo (m/s)
+const IDLE_SPEED = 9;          // Leerlauf-Rundflug (m/s)
+
+export function createMotion({ engine, course, avatar, camera }) {
+  const L = course.length, closed = course.closed;
+  const figure = new THREE.Vector3(), dirV = new THREE.Vector3(), backP = new THREE.Vector3(), aheadP = new THREE.Vector3(), tmp = new THREE.Vector3();
+  const focus = new THREE.Vector3();
+  let p = 0, have = false, tgt = 0, tgtT = 0, prevTgt = null, prevT = 0, vProg = 0, moving = false, speedKmh = 0, mode = 'idle', yaw = 0, yawInit = false;
+  let idleD = 0, y = 0, yInit = false, lastSnapT = 0;
+  const now = () => performance.now() / 1000;
+  const wrapSigned = (d) => (closed ? ((((d + L / 2) % L) + L) % L) - L / 2 : d);
+  const clampP = (v) => (closed ? ((v % L) + L) % L : clamp(v, 0, L));
+
+  function update(snapshot) {
+    const sc = snapshot && snapshot.scene3d;
+    if (!sc || sc.course_id !== course.id || !Number.isFinite(sc.course_progress_m)) {
+      if (mode !== 'idle') { mode = 'idle'; camera.snap(); }
+      return;
+    }
+    const t = now(), tel = snapshot.telemetry || {};
+    speedKmh = Number.isFinite(tel.speed_meas_kmh) ? tel.speed_meas_kmh : (Number.isFinite(tel.speed_set_kmh) ? tel.speed_set_kmh : 0);
+    moving = snapshot.state === 'running' && speedKmh > 0.3;
+    const g = sc.course_progress_m;
+    if (mode === 'idle' || !have) { p = g; have = true; if (mode === 'idle') camera.snap(); mode = 'run'; }
+    if (prevTgt != null && t - prevT > 0.25) {
+      const dv = wrapSigned(g - prevTgt) / (t - prevT);
+      vProg = moving ? vProg + (clamp(dv, 0, 40) - vProg) * 0.6 : 0;
+      prevTgt = g; prevT = t;
+    } else if (prevTgt == null) { prevTgt = g; prevT = t; vProg = moving ? speedKmh / 3.6 : 0; }
+    if (!moving) vProg = 0;
+    tgt = g; tgtT = t; lastSnapT = t;
+    if (course.setLive) course.setLive({ dist: g, alt: sc.altitude_rel_m, incline: Number.isFinite(tel.incline_meas_pct) ? tel.incline_meas_pct : (tel.incline_set_pct ?? 0) });
+  }
+
+  function placeFigure(dt, d) {
+    course.positionAt(d, figure);
+    if (!yInit) { y = figure.y; yInit = true; }
+    y += (figure.y - y) * Math.min(1, dt / 0.15 || 1);
+    figure.y = Math.abs(figure.y - y) > 4 ? figure.y : y;
+    course.tangentAt(d, dirV); course.tangentAt(d + 5, tmp); dirV.add(tmp).normalize();
+    const ty = Math.atan2(dirV.x, dirV.z);
+    if (!yawInit) { yaw = ty; yawInit = true; }
+    let dy = ty - yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+    yaw += dy * Math.min(1, dt / 0.12 || 1);
+    avatar.group.position.copy(figure); avatar.group.rotation.y = yaw;
+  }
+
+  let lastTick = 0;
+  function tick() {
+    const t = now();
+    const dt = lastTick ? Math.min(0.5, t - lastTick) : 0;      // echte Zeit (bei niedrigen FPS nicht zu langsam)
+    lastTick = t;
+    if (mode === 'run') {
+      const fresh = t - lastSnapT < STALE_S;
+      const pred = moving && fresh ? tgt + vProg * Math.min(t - tgtT, 2.5) : tgt;
+      const err = wrapSigned(pred - p);
+      let v;
+      if (Math.abs(err) > JUMP_M) v = Math.sign(err) * Math.min(CATCHUP_MS, Math.abs(err) * 1.5);
+      else { v = (moving && fresh ? vProg : 0) + err * 1.5; if (moving && fresh) v = Math.max(0, v); }
+      p = clampP(p + v * dt);
+      avatar.setSpeed(speedKmh, moving && fresh); avatar.update(dt);
+      placeFigure(dt, p);
+      course.positionAt(p - camera.backM, backP); course.positionAt(p + camera.aheadM, aheadP);
+      camera.follow(dt, { figure, back: backP, ahead: aheadP, dir: dirV });
+      focus.copy(figure);
+    } else {
+      // Leerlauf: langsamer Rundflug entlang des Wegs, Figur steht am Start
+      idleD += IDLE_SPEED * dt;
+      if (!closed && idleD > L) { idleD = 0; camera.snap(); }
+      avatar.setSpeed(0, false); avatar.update(dt);
+      placeFigure(dt, 0);
+      course.positionAt(idleD, backP); backP.y += 22;
+      course.positionAt(idleD + 60, aheadP); aheadP.y += 2;
+      camera.place(backP, aheadP);
+      focus.copy(backP); focus.y = course.groundAt(backP.x, backP.z);
+    }
+  }
+
+  return {
+    update, tick,
+    setCameraMode(m) { camera.setMode(m); },
+    get focus() { return focus; },
+    debug() { return { mode, progress: p, target: tgt, vProg, moving, speedKmh, x: figure.x, y: figure.y, z: figure.z }; },
+    dispose() { /* nichts freizugeben: Figur und Kamera gehören view.js */ },
+  };
+}

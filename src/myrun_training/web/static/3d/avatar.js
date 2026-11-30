@@ -1,0 +1,79 @@
+// Läuferfigur: prozedurales Low-Poly-Modell mit Laufanimation (Schrittfrequenz aus dem Tempo); steht bei Tempo 0/Pause.
+// Blickrichtung der Figur = +z des Objekts. Reine Anzeige.
+import { THREE } from './engine.js';
+import { clamp, mix } from './noise.js';
+
+export function createAvatar() {
+  const group = new THREE.Group();
+  const root = new THREE.Group(); group.add(root);
+  const lam = (c) => new THREE.MeshLambertMaterial({ color: c, flatShading: true });
+  const M = { shirt: lam(0x2f9de6), shirt2: lam(0xdff3ff), shorts: lam(0x1b2740), skin: lam(0xe9b48b), hair: lam(0x3b2a20), shoe: lam(0xf4f4f4), sole: lam(0xff7a3d), band: lam(0xff4d4d) };
+  const geos = [];
+  const box = (w, h, d, mat, x, y, z, parent) => {
+    const g = new THREE.BoxGeometry(w, h, d); geos.push(g);
+    const m = new THREE.Mesh(g, mat); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m;
+  };
+  const hips = new THREE.Group(); hips.position.y = 0.93; root.add(hips);
+  box(0.37, 0.2, 0.25, M.shorts, 0, 0, 0, hips);
+  const torso = new THREE.Group(); torso.position.y = 0.08; torso.rotation.x = 0.17; hips.add(torso);
+  box(0.43, 0.58, 0.26, M.shirt, 0, 0.3, 0, torso); box(0.44, 0.08, 0.27, M.shirt2, 0, 0.18, 0, torso);
+  box(0.1, 0.1, 0.1, M.skin, 0, 0.64, 0, torso);
+  const head = new THREE.Group(); head.position.set(0, 0.8, 0.02); head.rotation.x = -0.12; torso.add(head);
+  const hg = new THREE.IcosahedronGeometry(0.135, 1); geos.push(hg);
+  const hm = new THREE.Mesh(hg, M.skin); hm.castShadow = true; head.add(hm);
+  const hairG = new THREE.SphereGeometry(0.145, 8, 5, 0, Math.PI * 2, 0, Math.PI * 0.55); geos.push(hairG);
+  const hair = new THREE.Mesh(hairG, M.hair); hair.position.set(0, 0.01, -0.02); hair.rotation.x = -0.35; hair.castShadow = true; head.add(hair);
+  const bandG = new THREE.CylinderGeometry(0.142, 0.142, 0.04, 9); geos.push(bandG);
+  const band = new THREE.Mesh(bandG, M.band); band.position.y = 0.045; head.add(band);
+
+  const arm = (sx) => {
+    const sh = new THREE.Group(); sh.position.set(sx * 0.255, 0.54, 0); torso.add(sh);
+    box(0.1, 0.3, 0.1, M.shirt, 0, -0.14, 0, sh);
+    const el = new THREE.Group(); el.position.y = -0.29; sh.add(el);
+    box(0.085, 0.27, 0.085, M.skin, 0, -0.13, 0, el); box(0.09, 0.09, 0.09, M.skin, 0, -0.3, 0, el);
+    return { sh, el };
+  };
+  const leg = (sx) => {
+    const hp = new THREE.Group(); hp.position.set(sx * 0.1, -0.08, 0); hips.add(hp);
+    box(0.16, 0.46, 0.16, M.skin, 0, -0.22, 0, hp); box(0.175, 0.2, 0.175, M.shorts, 0, -0.1, 0, hp);
+    const kn = new THREE.Group(); kn.position.y = -0.45; hp.add(kn);
+    box(0.125, 0.44, 0.125, M.skin, 0, -0.22, 0, kn);
+    const ft = new THREE.Group(); ft.position.y = -0.44; kn.add(ft);
+    box(0.125, 0.07, 0.29, M.shoe, 0, -0.04, 0.07, ft); box(0.13, 0.035, 0.3, M.sole, 0, -0.085, 0.07, ft);
+    return { hp, kn, ft };
+  };
+  const A = [arm(1), arm(-1)], Lg = [leg(1), leg(-1)];
+
+  // weicher Bodenfleck (auch ohne Schatten sichtbar)
+  const blobG = new THREE.CircleGeometry(0.6, 16); blobG.rotateX(-Math.PI / 2); geos.push(blobG);
+  const blobM = new THREE.MeshBasicMaterial({ color: 0x1a1020, transparent: true, opacity: 0.22, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+  const blob = new THREE.Mesh(blobG, blobM); blob.position.y = 0.04; group.add(blob);
+
+  let phase = 0, moving = 0, speedKmh = 0;
+  const api = {
+    group,
+    // Tempo in km/h; run = Figur läuft (sonst Stand)
+    setSpeed(kmh, run) { speedKmh = run ? Math.max(0, kmh || 0) : 0; },
+    get moving() { return moving; },
+    update(dt) {
+      const target = speedKmh > 0.4 ? 1 : 0;
+      moving += (target - moving) * Math.min(1, dt * 6);
+      const cadence = clamp(140 + speedKmh * 3.2, 140, 200);        // Schritte je Minute
+      phase += dt * (cadence / 120) * Math.PI * 2 * (moving > 0.05 ? 1 : 0);
+      const amp = clamp(0.45 + speedKmh * 0.045, 0.45, 1.05) * moving;
+      for (let k = 0; k < 2; k++) {
+        const ph = phase + k * Math.PI, L = Lg[k], Ar = A[k], s = Math.sin(ph), c = Math.cos(ph);
+        L.hp.rotation.x = mix(0.0, 0.1 + 0.62 * s * amp, moving);
+        L.kn.rotation.x = mix(0.04, (0.55 + 0.75 * (0.5 - 0.5 * c)) * amp + 0.12, moving);
+        L.ft.rotation.x = mix(0, 0.25 - 0.3 * s * amp, moving);
+        Ar.sh.rotation.x = mix(0.05, -0.85 * s * amp * 0.9 + 0.1, moving);
+        Ar.el.rotation.x = mix(-0.15, -1.25, moving);
+      }
+      hips.position.y = 0.93 - 0.035 * moving + 0.03 * moving * Math.abs(Math.sin(phase)) * amp;
+      torso.rotation.x = mix(0.03, 0.17 + 0.03 * amp, moving);
+      root.position.y = -0.04;
+    },
+    dispose() { for (const g of geos) g.dispose(); for (const m of Object.values(M)) m.dispose(); blobM.dispose(); },
+  };
+  return api;
+}

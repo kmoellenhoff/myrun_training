@@ -35,6 +35,9 @@ def test_hud_module_has_no_renderer_or_control_dependency():
 
     for asset in ("3d/hud.js", "pages/scene3d.js"):
         script = (STATIC_DIR / asset).read_text(encoding="utf-8")
+        if asset == "pages/scene3d.js":     # H5/H6: die Seite darf nur den Kurs lesen (siehe test_web_ui)
+            for allowed in ("'../api.js'", "api.course3dById(", "api.course3d("):
+                script = script.replace(allowed, "")
         for entry in ("api.", "/api/", "fetch(", "XMLHttpRequest", "WebSocket", "sendBeacon", "navigator.bluetooth"):
             assert entry not in script, asset
     assert "../vendor/three/" not in source and "engine.js" not in source

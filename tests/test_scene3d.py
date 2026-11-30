@@ -230,3 +230,15 @@ async def test_broken_course_does_not_disturb_snapshot(er):
     assert "scene3d" not in snap and snap["state"] == "idle"
     er.engine.set_course3d({"id": "x", "kind": "workout_generated", "length_m": 100.0, "steps": []}, choice("workout_generated", "x"))
     assert er.engine.snapshot()["scene3d"]["positioning"] == "distance"
+
+
+def test_real_loop_generator_signature_and_load(client):
+    """adapt.generate_adapted_course (H3c) wird von loop_generator() gefunden und beim Laden benutzt (kein 409)."""
+    gen = web_api.loop_generator()
+    assert gen is not None
+    r = load_with(client, {"kind": "loop_adapted", "loop_km": 5})
+    assert r.status_code == 200, r.text
+    course = client.get("/api/training/course3d").json()
+    validate_course3d(course)
+    assert course["kind"] == "loop_adapted" and course["closed"] is True
+    assert r.json()["snapshot"]["scene3d"]["kind"] == "loop_adapted"

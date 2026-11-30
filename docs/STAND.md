@@ -252,3 +252,8 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
 - 30.11.2026: H9 fertig. `3d/theme.js` enthält Farben für Insel und Stadion, Ortsnamen und das Aussehen
   der Kilometertruhen. Der Gestaltungsleitfaden hält die Motiv- und Platzierungsregeln fest. 737 Tests grün.
   [Gestaltung](3D.md#h9--gestaltung)
+- 30.11.2026: H5 + H6 fertig (Claude): Szene aus dem `course3d` (Gelände, Weg, Meer, Palmen, Leuchtturm, Wrack, Truhen, Bar
+  „Zum Laufenden Fass“ an jeder Strecke, Gummiente, Affenstatue, Intervall-Tore, Stadion), Läuferfigur, Kamera (Verfolger/Ego),
+  weiche Bewegung aus `scene3d` (H7), zusammen mit Codex' HUD (H2) in `pages/scene3d.js`. Codex: H2, H3c, H9 fertig.
+  746 Tests grün. Screenshots `docs/img/3d_h56_*.png`. Offen: H4 (CC0-Modelle), H8 (Leistung; Schatten teuer), H10, H11,
+  danach H12–H15, zuletzt H16.

@@ -15,7 +15,9 @@ FILES = ["index.html", "app.js", "api.js", "ws.js", "style.css", "util.js", "cha
          "pages/users.js", "pages/treadmill.js", "wake.js",
          "vendor/uplot/uPlot.iife.min.js", "vendor/uplot/uPlot.min.css", "vendor/uplot/LICENSE",
          "vendor/nosleep/NoSleep.min.js", "vendor/nosleep/LICENSE",
-         "pages/scene3d.js", "3d/engine.js", "3d/device.js", "vendor/three/three.module.min.js", "vendor/three/LICENSE"]
+         "pages/scene3d.js", "3d/engine.js", "3d/device.js",
+         "3d/props.js", "3d/terrain.js", "3d/scenery.js", "3d/avatar.js", "3d/camera.js", "3d/motion.js", "3d/view.js", "3d/noise.js",
+         "vendor/three/three.module.min.js", "vendor/three/LICENSE"]
 
 
 @pytest.fixture
@@ -98,7 +100,27 @@ def test_three_vendored_locally_and_3d_page_wired():
     assert "../vendor/three/three.module.min.js" in engine and "dispose" in engine and "__ready" in engine
     page = (STATIC_DIR / "pages/scene3d.js").read_text(encoding="utf-8")
     assert "quer halten" in page and "hoher Akkuverbrauch" in page and "engine.dispose()" in page
-    # reine Anzeige: die 3D-Seite sendet keine Befehle
-    for name in ("pages/scene3d.js", "3d/engine.js", "3d/device.js"):
-        txt = (STATIC_DIR / name).read_text(encoding="utf-8")
-        assert "api." not in txt and "fetch(" not in txt and "WebSocket" not in txt, name
+    # reine Anzeige: alle Module unter 3d/ greifen nicht auf Netz oder API zu
+    for path in sorted(STATIC_DIR.glob("3d/*.js")):
+        txt = path.read_text(encoding="utf-8")
+        assert "api." not in txt and "fetch(" not in txt and "WebSocket" not in txt, path.name
+    # die Seite darf nur den Kurs lesen (H5/H6), nie Befehle senden
+    txt = page
+    assert set(re.findall(r"\bapi\.(?!js)(\w+)", txt)) <= {"course3d", "course3dById"}
+    assert "fetch(" not in txt and "WebSocket" not in txt
+    assert "createCourseView" in txt and "H5/H6" in txt and "stopCourseView" in txt
+
+
+def test_h56_modules_wired_and_free_of_external_urls():
+    view = (STATIC_DIR / "3d/view.js").read_text(encoding="utf-8")
+    for mod in ("props.js", "scenery.js", "avatar.js", "camera.js", "motion.js"):
+        assert f"./{mod}" in view
+    assert "createCourseView" in view and "dispose" in view
+    props = (STATIC_DIR / "3d/props.js").read_text(encoding="utf-8")
+    for t in ("palm", "rock", "lighthouse", "pier", "wreck", "chest", "bar", "duck", "monkey_statue_5", "gate", "Zum Laufenden Fass"):
+        assert t in props, t
+    assert "createProps" in props and "instanced" in props and "InstancedMesh" in props
+    scenery = (STATIC_DIR / "3d/scenery.js").read_text(encoding="utf-8")
+    assert "buildCourse" in scenery and "theme.js" in scenery and "Intervall" in scenery
+    motion = (STATIC_DIR / "3d/motion.js").read_text(encoding="utf-8")
+    assert "course_progress_m" in motion and "createMotion" in motion
