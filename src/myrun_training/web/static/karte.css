@@ -39,6 +39,11 @@
 .karte-ramp { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
 .karte-rampbar { width: 160px; height: 12px; border-radius: 6px; background: linear-gradient(90deg, rgb(88,148,84), rgb(150,176,92) 35%, rgb(205,170,96) 65%, rgb(160,110,74) 85%, rgb(240,236,228)); border: 1px solid var(--line); }
 .karte-foot { margin-top: 14px; }
+.karte-exag { margin: 0; position: absolute; left: 10px; bottom: 10px; z-index: 3; display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 10px; background: rgba(12, 18, 28, .72); color: #fff; font-size: .85rem; font-weight: 700; }
+.karte-exag input { width: 150px; min-height: 28px; accent-color: #ffd60a; }
+.karte-exag-val { min-width: 2.2em; text-align: right; }
+/* Handy: Karte ist höher als der Bildschirm – Regler oben unter dem Bedienhinweis, nicht unter der STOP-Leiste */
+@media (max-width: 600px) { .karte-exag { top: 64px; bottom: auto; } .karte-exag input { width: 110px; } }
 .karte3d-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .karte3d-label { position: absolute; left: 0; top: 0; white-space: nowrap; padding: 2px 7px; border-radius: 10px; background: rgba(12, 18, 28, .72); color: #fff; font: 700 13px system-ui, sans-serif; border: 1px solid rgba(255, 255, 255, .35); will-change: transform; }
 .karte3d-label.k-place { background: rgba(255, 244, 184, .92); color: #2a2200; font-size: 15px; }

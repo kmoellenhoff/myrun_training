@@ -70,10 +70,10 @@ function makeClouds(sunDir, rand) {
   return g;
 }
 
-function makeWater(waterY, color) {
-  const size = 2600, seg = 64, cell = size / seg;
+function makeWater(waterY, color, size = 2600, calm = false) {
+  const seg = Math.min(110, Math.max(64, Math.round(size / 40))), cell = size / seg;
   const g = new THREE.PlaneGeometry(size, size, seg, seg); g.rotateX(-Math.PI / 2);
-  const mat = new THREE.MeshPhongMaterial({ color, flatShading: true, shininess: 70, specular: 0xffd9a8, transparent: true, opacity: 0.8, depthWrite: false });
+  const mat = new THREE.MeshPhongMaterial({ color, flatShading: true, shininess: calm ? 12 : 70, specular: calm ? 0x1a1410 : 0xffd9a8, transparent: true, opacity: 0.8, depthWrite: false });      // calm (Karte): kein Sonnenglanz über dem weiten Meer
   const mesh = new THREE.Mesh(g, mat); mesh.renderOrder = 2; mesh.position.y = waterY;
   const pos = g.attributes.position, bx = new Float32Array(pos.count), bz = new Float32Array(pos.count);
   for (let i = 0; i < pos.count; i++) { bx[i] = pos.getX(i); bz[i] = pos.getZ(i); }
@@ -99,7 +99,7 @@ export function buildCourse(engine, course, props, opts = {}) {
   const scn = course.scenery || {}, waterY = scn.water_level_m ?? 0, rand = rng((scn.seed | 0) || 1);
   const stadium = course.kind === 'track_400' || scn.theme === 'stadium';
   const th = THEMES[stadium ? 'stadium' : (scn.theme in THEMES ? scn.theme : 'tropical')];    // Farben aus theme.js (H9)
-  const model = createPathModel(course, { exag: opts.exag ?? 3, waterY });
+  const model = createPathModel(course, { exag: opts.exag ?? 3, waterY, ...(opts.maxDisplayRange != null ? { maxDisplayRange: opts.maxDisplayRange } : {}) });
   if (stadium) { model.hs.fill(STADIUM_Y); model.meanY = model.maxY = model.minDispY = STADIUM_Y; }
   const L = course.length_m, closed = !!course.closed;
   // ---- H11 Anfang: Wegenetz (Kantenmodelle, Index der Abzweige); nur bei festen Inselstrecken mit `network`
@@ -123,7 +123,7 @@ export function buildCourse(engine, course, props, opts = {}) {
       return cands.find((c) => defIds.has(c)) || cands[0] || null;
     };
     net = { edges, out, defaultOut: (node) => defAt.get(node) || nodeDef.get(node) || (out.get(node) || [])[0] || null, prevEdge: prev, data: netData };
-    if (branchModels.length) branchIndex = createBranchIndex(branchModels);
+    if (branchModels.length) branchIndex = createBranchIndex(branchModels, opts.fineCell ? 110 : 40);
   }
   // ---- H11 Ende
   const tA = {}, tB = {};
@@ -147,7 +147,7 @@ export function buildCourse(engine, course, props, opts = {}) {
   const hemi = new THREE.HemisphereLight(0xffd7bd, 0x8a6f78, 1.6);
   const back = new THREE.DirectionalLight(0xffe0cc, 1.25);
   root.add(sky, clouds, sun, sun.target, hemi, back, back.target);
-  const water = makeWater(waterY, th.water);
+  const water = makeWater(waterY, th.water, opts.waterSize || 2600, !!opts.fineCell);      // opts.waterSize: Inselkarte (Wasser über alle Kacheln)
   const deep = new THREE.Mesh(new THREE.PlaneGeometry(7000, 7000).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x16709f }));
   deep.position.y = waterY - SEA_DEPTH - 0.06;
   root.add(water, deep);
@@ -162,7 +162,7 @@ export function buildCourse(engine, course, props, opts = {}) {
     provider = applyBumps(createStadiumProvider(waterY), bumps);
     bounds = { x0: -300, x1: 300, z0: -300, z1: 300 };
   } else {
-    provider = createIslandProvider(model, course, branchIndex);
+    provider = createIslandProvider(model, course, branchIndex, opts.fineCell ? Math.max(1, (model.maxY - waterY) / 90) : 1);      // Karte: Fels erst ab dem Vielfachen der Höhengrenzen
     if (stadiumData && net && net.edges.has(stadiumData.loop_edge)) {          // H11c: Fläche für das Stadion einebnen
       plateauLevel = net.edges.get(stadiumData.loop_edge).model.hs[0];
       plateau = createStadiumSite(stadiumData);
@@ -177,7 +177,7 @@ export function buildCourse(engine, course, props, opts = {}) {
   const groundWorld = (x, z) => { provider.eval(x, z, gOut); return gOut.h; };
   const ground = (cx, cy) => groundWorld(cx, -cy);
 
-  const terrain = createTerrain(provider, bounds, { quality, parent: root });
+  const terrain = createTerrain(provider, bounds, { quality, parent: root, fineCell: opts.fineCell || 0 });
   const ribbon = stadium ? null : createRibbon(model, root, { colA: th.walkway, colB: th.walkwayEdge });
   // H11: Abzweige als etwas schmalere Wege (die Standardroute liegt im Haupt-Band)
   // (die Rundkante des Stadions bekommt kein Band: dort liegt die Kunststoffbahn des Stadions)
@@ -502,7 +502,7 @@ export function buildCourse(engine, course, props, opts = {}) {
   }
 
   // Beim Aufbau alles Nahe sofort fertigstellen (kein Aufpoppen beim ersten Bild)
-  terrain.update(start.x, -start.y);
+  terrain.update(opts.fineCell ? (bounds.x0 + bounds.x1) / 2 : start.x, opts.fineCell ? (bounds.z0 + bounds.z1) / 2 : -start.y);
   terrain.flush();
   if (sun.castShadow) engine.invalidateShadows(true);
 

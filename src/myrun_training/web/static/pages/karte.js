@@ -7,6 +7,7 @@ import { detectDevice } from '../3d/device.js';
 import { buildModel, heightGrid, rampColor, fmtLen, COAST_COLOR } from '../karte-model.js';
 
 const KEY_QUALITY = 'myrun3d.quality';
+const KEY_EXAG = 'myrun3d.karte.exag';          // Überhöhung der Inselkarte (je Browser gemerkt)
 const SVGNS = ['http:', '', 'www.w3.org', '2000', 'svg'].join('/');      // XML-Namensraum (kein Netzzugriff; so steht keine URL im Quelltext)
 const FOOTNOTE = 'Fiktive Insel, GPS-Lage im Mittelmeer vor Sardinien (nur für Virtual Run). Workout-Strecken liegen nicht auf der Insel.';
 
@@ -104,13 +105,25 @@ export async function mount(view, { query } = {}) {
     const labels = [];
     for (const n of model.junctions) if (n.name) labels.push({ text: n.name, x: n.x, y: n.y, kind: n.coast ? 'junction' : 'place', priority: n.coast ? 2 : 6 });
     for (const o of model.objects) if (o.label && !SKIP_TYPES.has(o.type)) labels.push({ text: o.label, x: o.x, y: o.y, kind: 'object', priority: 4 });
+    const savedExag = Number(store(KEY_EXAG));
+    const exag0 = Number.isFinite(savedExag) && savedExag >= 1 && savedExag <= 10 && store(KEY_EXAG) != null ? Math.round(savedExag) : 6;
+    const exagOut = h('output', { class: 'karte-exag-val' }, `${exag0}×`);
+    const exagIn = h('input', { type: 'range', min: '1', max: '10', step: '1', value: String(exag0), 'aria-label': 'Überhöhung 1× bis 10×' });
+    box.append(h('label', { class: 'karte-exag' }, h('span', null, 'Überhöhung'), exagIn, exagOut));
     const num = (k, d) => (query && query.get(k) != null && Number.isFinite(Number(query.get(k))) ? Number(query.get(k)) : d);
     try {
       const mod = await import('../3d/islandmap.js');
       if (destroyed || my !== seq || mode !== '3d') return;
-      const m = await mod.createIslandMap3d(canvas, course, { quality, edges: model.edges.map((e) => ({ id: e.id, path: e.path, color: e.color })), labels, az: num('az', 225), tilt: num('tilt', 38), dist: query && query.get('dist') ? num('dist', undefined) : undefined });
+      const m = await mod.createIslandMap3d(canvas, course, { quality, exag: exag0, edges: model.edges.map((e) => ({ id: e.id, path: e.path, color: e.color })), labels, az: num('az', 225), tilt: num('tilt', 38), dist: query && query.get('dist') ? num('dist', undefined) : undefined });
       if (destroyed || my !== seq || mode !== '3d') { m.dispose(); return; }
       map3d = m;
+      let exagTimer = 0;
+      exagIn.addEventListener('input', () => {
+        const v = Number(exagIn.value); exagOut.textContent = `${v}×`;
+        store(KEY_EXAG, String(v));
+        clearTimeout(exagTimer);
+        exagTimer = setTimeout(() => { if (map3d === m) m.setExag(v); }, 250);         // Neuaufbau erst, wenn der Regler ruht
+      });
       m.engine.onContextLost(() => { stopViews(); message('3D-Ansicht angehalten (Grafikspeicher). Seite neu laden.'); });
       if (debug) window.__karte3d = m;
       applySelection();

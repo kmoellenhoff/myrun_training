@@ -8,23 +8,35 @@ import { buildCourse } from './scenery.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-// opts: {quality, edges: [{id, path, color}], labels: [{text, x, y, kind, priority}], az, tilt}
-// → Promise<{setHighlight(ids|null), setView({az,tilt,dist}), view(), dispose(), engine}>
+// Überhöhung der Karte: Standard 6×, einstellbar 1×–10× (setExag). Nur Gelände, Wege und Stadionfläche werden höher
+// (der Deckel MAX_DISPLAY_RANGE_M der Laufansicht gilt hier nicht); Objekte behalten ihre Proportionen.
+// Gelände: überall fein in großen Kacheln, Zellgröße je Qualitätsstufe (Leistung).
+export const EXAG_MIN = 1, EXAG_MAX = 10, EXAG_DEFAULT = 6;
+const FINE_CELL = { niedrig: 18, mittel: 11, hoch: 7 };
+
+// opts: {quality, exag, edges: [{id, path, color}], labels: [{text, x, y, kind, priority}], az, tilt}
+// → Promise<{setHighlight(ids|null), setExag(v), exag(), setView({az,tilt,dist}), view(), dispose(), engine}>
 export async function createIslandMap3d(canvas, course, opts = {}) {
   const host = canvas.parentElement;
   const engine = createEngine(canvas, { quality: opts.quality || 'mittel', autoQuality: false });
   let assets = {};
   try { assets = await loadAssets(engine.quality); } catch { assets = {}; }
   const props = createProps(engine.quality, assets);
-  const scene = buildCourse(engine, course, props, { exag: 4 });
   const T = THREE;
+  let exag = clamp(Number(opts.exag) || EXAG_DEFAULT, EXAG_MIN, EXAG_MAX);
+  let scene = null;
+  let waterSize = 6000;
+  const buildScene = () => buildCourse(engine, course, props, { exag, maxDisplayRange: Infinity, fineCell: FINE_CELL[engine.quality] || FINE_CELL.mittel, waterSize });
 
   // ---- Ausdehnung und Blickziel
   const land = (course.scenery && course.scenery.land) || course.path;
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   for (const [x, y] of land) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
   const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, radius = Math.hypot(x1 - x0, y1 - y0) / 2;
-  const target = new T.Vector3(cx, 8, -cy);
+  waterSize = Math.max(6000, radius * 5);
+  scene = buildScene();
+  const targetY = () => 6 + 0.28 * Math.max(0, scene.model.maxY - (scene.model.waterY || 0));
+  const target = new T.Vector3(cx, targetY(), -cy);
   const view = { az: opts.az ?? 225, tilt: opts.tilt ?? 42, dist: opts.dist ?? radius * 2.65 * Math.max(1, 1.3 / ((engine.width || 1200) / (engine.height || 800))) ** 0.8 };
   const home = { ...view };
 
@@ -51,6 +63,10 @@ export async function createIslandMap3d(canvas, course, opts = {}) {
     return g;
   }
   const baseOpacity = new Map();
+  let highlighted = null;
+  function buildEdges() {
+    for (const parts of edgeMeshes.values()) for (const m of parts) { lines.remove(m); m.geometry.dispose(); m.material.dispose(); }
+    edgeMeshes.clear(); baseOpacity.clear();
   for (const e of opts.edges || []) {
     const parts = [[34, 3.0, 0x10151c, 0.65, 5], [22, 3.4, e.color, 1, 6]].map(([w, lf, col, op, ro]) => {
       const m = new T.Mesh(strip(e.path, w, lf), new T.MeshBasicMaterial({ color: col, transparent: true, opacity: op, side: T.DoubleSide, fog: false, depthWrite: false }));
@@ -59,7 +75,10 @@ export async function createIslandMap3d(canvas, course, opts = {}) {
     });
     edgeMeshes.set(e.id, parts);
   }
+  }
+  buildEdges();
   function setHighlight(ids) {
+    highlighted = ids;
     const set = ids ? new Set(ids) : null;
     for (const [id, parts] of edgeMeshes) for (const m of parts) {
       const on = !set || set.has(id);
@@ -75,9 +94,10 @@ export async function createIslandMap3d(canvas, course, opts = {}) {
     const el = document.createElement('div');
     el.className = `karte3d-label k-${l.kind || 'place'}`; el.textContent = l.text;
     layer.append(el);
-    const gy = Math.max(scene.groundAt(l.x, -l.y), water) + (l.kind === 'object' ? 14 : 22);
-    return { ...l, el, world: new T.Vector3(l.x, gy, -l.y), w: 0, h: 0 };
+    return { ...l, el, world: new T.Vector3(l.x, 0, -l.y), w: 0, h: 0 };
   }).sort((a, b) => (b.priority || 0) - (a.priority || 0));
+  const placeLabelHeights = () => { for (const l of labels) l.world.y = Math.max(scene.groundAt(l.x, -l.y), water) + (l.kind === 'object' ? 14 : 22); };
+  placeLabelHeights();
   function placeLabels() {
     const W = engine.width, H = engine.height, taken = [], v = new T.Vector3();
     for (const l of labels) {
@@ -132,8 +152,19 @@ export async function createIslandMap3d(canvas, course, opts = {}) {
   canvas.addEventListener('wheel', wheel, { passive: false }); canvas.addEventListener('dblclick', dbl);
 
   applyCamera();
+  // Überhöhung ändern: Szene neu aufbauen (Gelände, Wege, Stadionfläche), Wegbänder und Beschriftungen folgen
+  function setExag(v) {
+    const e = clamp(Math.round(Number(v) || EXAG_DEFAULT), EXAG_MIN, EXAG_MAX);
+    if (e === exag) return exag;
+    exag = e;
+    scene.dispose(); scene = buildScene();
+    target.y = targetY();
+    buildEdges(); if (highlighted) setHighlight(highlighted);
+    placeLabelHeights();
+    return exag;
+  }
   return {
-    engine, setHighlight,
+    engine, setHighlight, setExag, exag: () => exag,
     view: () => ({ ...view }),
     setView(v) { Object.assign(view, v); },
     reset: dbl,

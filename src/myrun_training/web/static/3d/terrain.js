@@ -9,7 +9,9 @@ const MAX_DISPLAY_RANGE_M = 90;     // größter dargestellter Höhenunterschied
 const FOLLOW_LIFT_M = 3;            // Ausgangshöhe über dem Wasser bei follow_incline
 
 // ------------------------------------------------------------------ Wegmodell
-export function createPathModel(course, { exag = 3, minAbove = 1.5, waterY = 0 } = {}) {
+// maxDisplayRange: größter dargestellter Höhenunterschied in m (Standard MAX_DISPLAY_RANGE_M; die Inselkarte hebt den
+// Deckel auf, die Laufansicht gibt nichts an und bleibt unverändert)
+export function createPathModel(course, { exag = 3, minAbove = 1.5, waterY = 0, maxDisplayRange = MAX_DISPLAY_RANGE_M } = {}) {
   const closed = !!course.closed, P = course.path, L = course.length_m;
   const poly = closed ? P.concat([P[0]]) : P;
   const cum = [0];
@@ -77,7 +79,7 @@ export function createPathModel(course, { exag = 3, minAbove = 1.5, waterY = 0 }
   if (prof.length) { pmin = Math.min(...prof.map((p) => p[1])); pmax = Math.max(...prof.map((p) => p[1])); }
   const range = pmax - pmin;
   model.pmin = pmin;
-  model.factor = range * exag > MAX_DISPLAY_RANGE_M ? Math.max(1, MAX_DISPLAY_RANGE_M / range) : exag;
+  model.factor = range * exag > maxDisplayRange ? Math.max(1, maxDisplayRange / range) : exag;
   model.baseY = waterY + (model.follow ? FOLLOW_LIFT_M : minAbove);
   model.minY = waterY + 0.8;
   model.heightOfAlt = (alt) => Math.max(model.minY, model.baseY + alt * model.factor);
@@ -194,8 +196,8 @@ export function createEdgeModel(edge, main) {
 }
 
 // Räumlicher Index über die Abzweige (alle Kanten außer der Standardroute): nächster Wegpunkt mit Abstand und Höhe
-export function createBranchIndex(models) {
-  const CELL = 40, grid = new Map(), key = (cx, cy) => (cx + 8192) * 16384 + (cy + 8192);
+export function createBranchIndex(models, CELL = 40) {
+  const grid = new Map(), key = (cx, cy) => (cx + 8192) * 16384 + (cy + 8192);
   for (const m of models) for (let i = 0; i < m.count; i++) {
     const k = key(Math.floor(m.xs[i] / CELL), Math.floor(m.ys[i] / CELL));
     const l = grid.get(k); if (l) l.push(m, i); else grid.set(k, [m, i]);
@@ -256,7 +258,7 @@ const COL = {
 };
 
 // ------------------------------------------------------------------ Höhenfunktion der Insel (Weg, Strand, Hügel, Meer)
-export function createIslandProvider(model, course, branches = null) {
+export function createIslandProvider(model, course, branches = null, rockScale = 1) {
   const waterY = model.waterY, SEA = waterY - SEA_DEPTH, sdf = createLandSdf(course.scenery?.land);
   const range = model.maxY - model.minDispY;
   const hillAmp = clamp(7 + course.length_m / 1500, 7, 16);
@@ -285,7 +287,8 @@ export function createIslandProvider(model, course, branches = null) {
         if (l < 0 && n.d > 500) h = SEA;
         if (branches && l > 0) {          // Abzweig (H11): Gelände schmiegt sich an die Wegehöhe, seitlich flach
           const b = branches.nearest(cx, cy);
-          if (b && b.d < 46) h = mix(h, b.h - 0.15, 1 - smooth(5, 46, b.d));
+          const bw = rockScale > 1 ? Math.min(105, 46 * (1 + 0.7 * (rockScale - 1))) : 46;      // Karte: bei starker Überhöhung breiterer Übergang (keine Steilwand)
+          if (b && b.d < bw) h = mix(h, b.h - 0.15, 1 - smooth(5, bw, b.d));
         }
         h = Math.max(h, SEA);
       }
@@ -298,12 +301,15 @@ export function createIslandProvider(model, course, branches = null) {
         if (cy > -0.45) out.lerp(COL.foam, 0.65);
       } else if (o.cape > 0.12 && l < -6) out.copy(cy < 0.9 ? COL.rockA : cy < 6.2 ? COL.rockB : COL.cliff);
       else if (cy < 0.5) out.copy(COL.wet);
-      else if (l < 0 && l > -999) out.copy(COL.sand);
+      else if (l < 0 && l > -999) {
+        out.copy(COL.sand);
+        if (rockScale > 1 && cy > 3) out.copy(COL.grassA).lerp(COL.grassB, 0.4).lerp(COL.rockB, 0.7 * smooth(25 * rockScale, 80 * rockScale, cy));      // Karte: hohe Steilküste nicht als breite Sandfläche
+      }
       else if ((l >= 0 && l < 3.6) || cy < 1.0) out.copy(COL.sand2);
       else {
-        out.copy(COL.grassA).lerp(COL.grassB, smooth(0, 26, o.h - ph)).lerp(COL.grassC, (fbm(x * 0.05, z * 0.05) - 0.4) * 0.7);
-        if (o.h - ph > 12 && fbm(x * 0.1 + 9, z * 0.1) > 0.62) out.copy(COL.rockB);
-        if (cy > 70) out.lerp(COL.rockB, smooth(70, 110, cy));
+        out.copy(COL.grassA).lerp(COL.grassB, smooth(0, 26 * rockScale, o.h - ph)).lerp(COL.grassC, (fbm(x * 0.05, z * 0.05) - 0.4) * 0.7);
+        if (o.h - ph > 12 * rockScale * (rockScale > 1 ? 2.5 : 1) && fbm(x * 0.1 + 9, z * 0.1) > 0.62) out.copy(COL.rockB);
+        if (cy > 70 * rockScale) out.lerp(COL.rockB, smooth(70 * rockScale, 110 * rockScale, cy));
       }
     },
   };
@@ -328,7 +334,7 @@ export function applyBumps(provider, bumps) {
 // Das Gelände wird um die Bahn auf die Höhe `level` eingeebnet (Kapsel um die Mittelachse der Geraden: Kern `core`, danach
 // weicher Übergang über `blend` m in das Inselgelände); unter der Bahn und den Tribünen liegt Schotter. `site`: Mittelpunkt
 // (x Ost, y Nord), Drehung rot (Radiant, Kurskoordinaten). Gibt die Funktion `dist(x, z)` (Welt) zurück.
-export function createStadiumSite(site, { half = 42.195, core = 92, gravel = 74, blend = 36 } = {}) {
+export function createStadiumSite(site, { half = 42.195, core = 92, gravel = 56, blend = 36 } = {}) {
   const cx = site.x, cz = -site.y, c = Math.cos(site.rot), s = Math.sin(site.rot);
   // Welt (x, z = −y) → lokal (x längs der Bahn, z = −y_lokal): Gruppendrehung um die Hochachse um +rot (siehe scenery.js)
   const local = (x, z, o) => { const dx = x - cx, dz = z - cz; o.x = dx * c - dz * s; o.z = dx * s + dz * c; return o; };
@@ -338,7 +344,7 @@ export function createStadiumSite(site, { half = 42.195, core = 92, gravel = 74,
 }
 
 export function applyPlateau(provider, plateau, level) {
-  const base = provider.eval, baseColor = provider.color, G = new THREE.Color(0xd9cfae);
+  const base = provider.eval, baseColor = provider.color, G = new THREE.Color(0xb9bd8a);      // dezent: grünlich-beiger Schotter (von weitem nicht auffällig)
   const { dist, core, blend, gravel } = plateau, floor = level - 0.1;
   provider.eval = (x, z, o) => {
     base(x, z, o);
@@ -351,7 +357,7 @@ export function applyPlateau(provider, plateau, level) {
   provider.color = (o, x, z, out) => {
     baseColor(o, x, z, out);
     const d = dist(x, z);
-    if (d < gravel + 18) out.lerp(G, 1 - smooth(gravel - 8, gravel + 18, d));
+    if (d < gravel + 14) out.lerp(G, 0.7 * (1 - smooth(gravel - 12, gravel + 14, d)));
   };
   return provider;
 }
@@ -387,7 +393,9 @@ const LODS = {
   hoch: { r0: 2, c0: 3, r1: 4, c1: 8 },
 };
 
-export function createTerrain(provider, bounds, { quality = 'mittel', parent }) {
+// fineCell (nur Inselkarte): überall gleich feines Gelände in großen Kacheln mit dieser Zellgröße (m), ohne Detailstufen
+// um die Figur; ohne Angabe bleibt alles wie in der Laufansicht.
+export function createTerrain(provider, bounds, { quality = 'mittel', parent, fineCell = 0 }) {
   const cfg = LODS[quality] || LODS.mittel;
   const group = new THREE.Group(); parent.add(group);
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
@@ -457,7 +465,7 @@ export function createTerrain(provider, bounds, { quality = 'mittel', parent }) 
     const key = `${fi},${fj}`, rec = farMap.get(key) || {};
     drop(rec);
     const hole = (x, z) => nearBuilt(Math.floor(x / NEAR), Math.floor(z / NEAR));
-    rec.mesh = build(fi * FAR, fj * FAR, FAR, FAR_CELL, 5, hole);
+    rec.mesh = build(fi * FAR, fj * FAR, FAR, fineCell || FAR_CELL, 5, fineCell ? null : hole);
     if (rec.mesh) group.add(rec.mesh);
     rec.queued = false; rec.built = true;
     farMap.set(key, rec);
@@ -473,6 +481,14 @@ export function createTerrain(provider, bounds, { quality = 'mittel', parent }) 
     const k = `${ci},${cj}`;
     if (k === lastKey) return;
     lastKey = k; cx0 = fx; cz0 = fz;
+    if (fineCell) {          // Karte: nur große, überall gleich feine Kacheln, die Mitte zuerst
+      for (let fj = Math.floor(bounds.z0 / FAR); fj <= Math.floor(bounds.z1 / FAR); fj++) for (let fi = Math.floor(bounds.x0 / FAR); fi <= Math.floor(bounds.x1 / FAR); fi++) {
+        const key2 = `${fi},${fj}`;
+        if (!farMap.has(key2)) { farMap.set(key2, { queued: true }); queue.push({ far: true, fi, fj, pr: Math.hypot((fi + 0.5) * FAR - fx, (fj + 0.5) * FAR - fz) }); }
+      }
+      queue.sort((a, b) => a.pr - b.pr);
+      return;
+    }
     const want = new Map();
     for (let dj = -cfg.r1; dj <= cfg.r1; dj++) for (let di = -cfg.r1; di <= cfg.r1; di++) {
       const i = ci + di, j = cj + dj;

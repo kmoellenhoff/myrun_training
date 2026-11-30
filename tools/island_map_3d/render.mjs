@@ -16,7 +16,7 @@ mkdirSync(outDir, { recursive: true });
 const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-dev-shm-usage'] });
 let bad = 0;
 for (const [name, az, tilt] of views) {
-  const ctx = await browser.newContext({ viewport: { width: 1300, height: 1100 }, deviceScaleFactor: 2 });
+  const ctx = await browser.newContext({ viewport: { width: 1300, height: 1300 }, deviceScaleFactor: 2 });
   await ctx.addInitScript(() => { try { localStorage.setItem('myrun3d.quality', 'hoch'); } catch { /* egal */ } });
   const page = await ctx.newPage();
   const errs = [];

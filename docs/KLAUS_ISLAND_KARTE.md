@@ -58,6 +58,20 @@ zwei Kanten (hin zum Ort und zurück zur Küste), siehe [3D.md](3D.md#klaus-isla
 |---|---|
 | ![2D Handy](img/karte_web_2d_handy.png) | ![3D Handy](img/karte_web_3d_handy.png) |
 
+## Überhöhung und Regler (3D-Ansicht)
+
+Die 3D-Karte zeigt das Gelände **stark überhöht**: Standard **6×**, einstellbar mit dem Regler „Überhöhung“ (1× bis 10×,
+unten links in der Karte; der Wert wird je Browser gemerkt). Beim Verschieben des Reglers wird die Szene nach kurzer Ruhe
+neu aufgebaut (ca. 1–2 s). Nur Gelände, Wege (Wegbänder, Stadionfläche) und Beschriftungen werden höher; Palmen,
+Gebäude und Statuen behalten ihre Proportionen und stehen auf dem höheren Gelände. Das Stadion bleibt eben, Kanten des
+Wegenetzes und Stadionfläche benutzen denselben Faktor wie der Hauptweg (keine schwebenden oder versunkenen Wege).
+
+Technik: `buildCourse(…, {exag, maxDisplayRange: Infinity, fineCell, waterSize})` in `3d/islandmap.js`. Ohne diese Optionen
+(Laufansicht `#/3d`) bleibt alles wie bisher: Überhöhung 3 bzw. 4 und Deckel `MAX_DISPLAY_RANGE_M = 90` m für den
+dargestellten Höhenunterschied (auf Klaus Island wirkt 4× dort nur als ca. 1,9×). `fineCell` baut das Gelände überall gleich fein
+in großen Kacheln (Zellgröße je Qualitätsstufe: niedrig 18 m, mittel 11 m, hoch 7 m), `waterSize` lässt die Wasserfläche alle
+Kacheln bedecken (kein quadratischer Rand, kein heller Geländeblock mehr). Test: `tests/test_karte_ueberhoehung.py`.
+
 ## Neu erzeugen
 
 ```bash

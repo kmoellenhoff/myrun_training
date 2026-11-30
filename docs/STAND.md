@@ -335,3 +335,7 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   (400-m-Bahn)“. `track_400` bleibt für alte Läufe/API, wird nicht mehr angeboten. Übersichtskarte zeigt das Stadion
   (Layout passt sich der Routenzahl an). 905 Tests grün. Offen: bei „Weg folgt Band“ kann am Stadionknoten ein Höhensprung
   entstehen; Schotterfläche um die Tribünen von weitem hell. Nächstes: Inselkarte 3D-Überhöhung, dann H17c.
+- 30.11.2026: Inselkarte 3D stark überhöht (Standard 6×, Regler 1×–10×, je Browser gemerkt; auf dem Handy oben in der Karte),
+  feines Gelände über die ganze Insel, Wasserrand und Geländeblock behoben, Schotter ums Insel-Stadion dezenter. Neue Optionen
+  `maxDisplayRange`/`fineCell`/`waterSize` nur aus `3d/islandmap.js`; Laufansicht unverändert gedeckelt
+  (`test_run_view_keeps_cap_and_factor_without_options`). 910 Tests grün. Nächstes: H17c. Codex: Figuren.
