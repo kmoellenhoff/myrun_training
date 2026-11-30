@@ -7,7 +7,7 @@ import { rng, clamp, smooth } from './noise.js';
 import { THEMES } from './theme.js';
 import {
   SEA_DEPTH, createPathModel, createIslandProvider, createStadiumProvider, createTerrain, createRibbon, applyBumps,
-  createEdgeModel, createBranchIndex,
+  createEdgeModel, createBranchIndex, createStadiumSite, applyPlateau,
 } from './terrain.js';
 import { createSignpost } from './signs.js';          // H11: Wegweiser
 import { directions } from './route.js';
@@ -103,15 +103,17 @@ export function buildCourse(engine, course, props, opts = {}) {
   if (stadium) { model.hs.fill(STADIUM_Y); model.meanY = model.maxY = model.minDispY = STADIUM_Y; }
   const L = course.length_m, closed = !!course.closed;
   // ---- H11 Anfang: Wegenetz (Kantenmodelle, Index der Abzweige); nur bei festen Inselstrecken mit `network`
+  const stadiumData = !stadium && scn.stadium && course.network ? scn.stadium : null;      // H11c: Stadion auf Klaus Island
   const netData = !stadium && course.network && (course.network.edges || []).length ? course.network : null;
   let net = null, branchIndex = null;
   const branchModels = [];
   if (netData) {
-    const defIds = new Set(netData.default_route), edges = new Map(), out = new Map(), defAt = new Map();
-    for (const n of netData.nodes) out.set(n.id, []);
+    const defIds = new Set(netData.default_route), edges = new Map(), out = new Map(), defAt = new Map(), nodeDef = new Map();
+    const flatIds = new Set(stadiumData ? stadiumData.edges : []);           // H11c: Zufahrt, Rundkante und Rückweg des Stadions
+    for (const n of netData.nodes) { out.set(n.id, []); if (n.default_edge) nodeDef.set(n.id, n.default_edge); }
     for (const e of netData.edges) {
       const m = createEdgeModel(e, model);
-      edges.set(e.id, { id: e.id, from: e.from, to: e.to, len: e.length_m, model: m, data: e });
+      edges.set(e.id, { id: e.id, from: e.from, to: e.to, len: e.length_m, model: m, data: e, flat: flatIds.has(e.id) });
       out.get(e.from).push(e.id);
       if (defIds.has(e.id)) { if (!defAt.has(e.from)) defAt.set(e.from, e.id); } else branchModels.push(m);
     }
@@ -120,7 +122,7 @@ export function buildCourse(engine, course, props, opts = {}) {
       const cands = netData.edges.filter((e) => e.to === from).map((e) => e.id);
       return cands.find((c) => defIds.has(c)) || cands[0] || null;
     };
-    net = { edges, out, defaultOut: (node) => defAt.get(node) || (out.get(node) || [])[0] || null, prevEdge: prev, data: netData };
+    net = { edges, out, defaultOut: (node) => defAt.get(node) || nodeDef.get(node) || (out.get(node) || [])[0] || null, prevEdge: prev, data: netData };
     if (branchModels.length) branchIndex = createBranchIndex(branchModels);
   }
   // ---- H11 Ende
@@ -153,14 +155,20 @@ export function buildCourse(engine, course, props, opts = {}) {
   // ---- Gelände-Anbieter und Grenzen
   const bumps = [];
   for (const ob of scn.objects || []) if (ob.type === 'lighthouse') bumps.push({ x: ob.x, z: -ob.y, top: waterY + 6.5, sig: 14 });
-  let provider, bounds;
+  let provider, bounds, plateau = null, plateauLevel = 0;
   const bb = model.bbox, pad = 230;
   if (stadium) {
     bumps.push({ x: -150, z: -205, top: waterY + 6.5, sig: 16 });
     provider = applyBumps(createStadiumProvider(waterY), bumps);
     bounds = { x0: -300, x1: 300, z0: -300, z1: 300 };
   } else {
-    provider = applyBumps(createIslandProvider(model, course, branchIndex), bumps);
+    provider = createIslandProvider(model, course, branchIndex);
+    if (stadiumData && net && net.edges.has(stadiumData.loop_edge)) {          // H11c: Fläche für das Stadion einebnen
+      plateauLevel = net.edges.get(stadiumData.loop_edge).model.hs[0];
+      plateau = createStadiumSite(stadiumData);
+      applyPlateau(provider, plateau, plateauLevel);
+    }
+    provider = applyBumps(provider, bumps);
     let x0 = bb.x0, x1 = bb.x1, y0 = bb.y0, y1 = bb.y1;
     for (const [x, y] of scn.land || []) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
     bounds = { x0: x0 - pad, x1: x1 + pad, z0: -(y1 + pad), z1: -(y0 - pad) };
@@ -172,8 +180,10 @@ export function buildCourse(engine, course, props, opts = {}) {
   const terrain = createTerrain(provider, bounds, { quality, parent: root });
   const ribbon = stadium ? null : createRibbon(model, root, { colA: th.walkway, colB: th.walkwayEdge });
   // H11: Abzweige als etwas schmalere Wege (die Standardroute liegt im Haupt-Band)
-  const branchRibbons = branchModels.map((m) => createRibbon(m, root, { width: 2.5, colA: th.walkway, colB: th.walkwayEdge, lift: 0.05 }));
-  const ribbonOf = new Map(branchModels.map((m, i) => [m, branchRibbons[i]]));
+  // (die Rundkante des Stadions bekommt kein Band: dort liegt die Kunststoffbahn des Stadions)
+  const ribbonModels = branchModels.filter((m) => !(stadiumData && m.id === stadiumData.loop_edge));
+  const branchRibbons = ribbonModels.map((m) => createRibbon(m, root, { width: 2.5, colA: th.walkway, colB: th.walkwayEdge, lift: 0.05 }));
+  const ribbonOf = new Map(ribbonModels.map((m, i) => [m, branchRibbons[i]]));
 
   // ---- Platzierungshilfen
   const lateral = (dist, lat) => {                    // lat > 0: landeinwärts
@@ -247,12 +257,42 @@ export function buildCourse(engine, course, props, opts = {}) {
   }
   // ===== H17 Ende
 
+  // ===== H11c Anfang: Stadion auf der Insel (Bahn, Tribünen, Bar und Innenraum aus H17 an Lage und Drehung der Fläche)
+  let stadiumSite = null;
+  if (plateau) {
+    const sg = new THREE.Group();
+    sg.position.set(plateau.cx, 0, plateau.cz); sg.rotation.y = plateau.rot;      // Gruppendrehung = Drehung der Bahn (Kurskoordinaten, gegen den Uhrzeigersinn)
+    root.add(sg);
+    sg.add(props.make('stadium', { y: plateauLevel, theme: THEMES.stadium, gate: true }));
+    const bar = props.make('bar'); bar.position.set(46.5, plateauLevel - 0.05, 53.4); bar.rotation.y = Math.PI; sg.add(bar);
+    const items = (stadiumData.objects || []).filter((o) => STADIUM_TYPES.includes(o.type));
+    if (items.length) {
+      infield = buildStadiumInfield(props, { objects: items, quality: engine.quality });
+      infield.group.position.y = plateauLevel - 0.04;         // Rasenhöhe
+      sg.add(infield.group);
+      // Runde und Weg in der Runde: die Rundenzählung folgt der Distanz auf der Stadionrunde (Kante `loop_edge`), nicht dem Gesamtweg
+      const lap = { last: null, count: 0 };
+      const lapDistance = (snap) => {
+        const sc = snap && snap.scene3d;
+        if (!sc || sc.edge_id !== stadiumData.loop_edge || !Number.isFinite(sc.route_distance_m) || !Number.isFinite(sc.edge_offset_m)) return null;
+        const u0 = sc.route_distance_m - sc.edge_offset_m;
+        if (lap.last != null && u0 > lap.last + 1) lap.count += 1;       // die nächste Rundkante (nach genau einer Runde) beginnt weiter vorn
+        lap.last = u0;
+        return lap.count * stadiumData.lap_m + sc.edge_offset_m;
+      };
+      infieldFun = createStadiumFun(infield.parts, { quality: engine.quality, lapLength: stadiumData.lap_m, lapDistance });
+    }
+    stadiumSite = { group: sg, level: plateauLevel, plateau };
+  }
+  // ===== H11c Ende
+
   // instanziert: Palmen, Felsen, Büsche (nicht auf dem Weg, nicht unter Wasser)
   const inst = { palm: [], rock: [], bush: [] };
   for (const ob of objects) {
     if (!inst[ob.type]) continue;
     const x = ob.x, z = -ob.y;
     if (!stadium && onPath(ob.x, ob.y, ob.type === 'rock' ? 2.6 : 3.4)) continue;
+    if (plateau && plateau.dist(x, z) < plateau.core + 4) continue;           // H11c: nichts auf dem Stadiongelände
     const g = groundWorld(x, z);
     if (g < waterY + (ob.type === 'rock' ? -0.3 : 0.6)) continue;
     const s = ob.scale || 1, r = rand;
@@ -381,6 +421,7 @@ export function buildCourse(engine, course, props, opts = {}) {
       for (const sg of segs) {
         if (sg.u1 < u0 || sg.u0 > u1) continue;
         const e = net.edges.get(sg.id), m = e.model, k = e.len / m.polyLen * m.ds;      // m Kante je Stützpunkt
+        if (e.flat) continue;                                                           // H11c: das Stadion bleibt eben
         const iA = Math.max(0, Math.ceil((u0 - sg.u0) / k)), iB = Math.min(m.count - 1, Math.floor((u1 - sg.u0) / k));
         if (iB < iA) continue;
         for (let i = iA; i <= iB; i++) {
@@ -472,7 +513,7 @@ export function buildCourse(engine, course, props, opts = {}) {
     tangentAt(dist, out = new THREE.Vector3()) { const p = model.at(dist, tA); return out.set(p.tx, 0, -p.ty).normalize(); },
     groundAt: groundWorld,
     setLive, update,
-    stadiumFun: infieldFun, infield,          // H17
+    stadiumFun: infieldFun, infield, stadiumSite,          // H17, H11c
     dispose() {
       infield?.dispose();        // H17
       terrain.dispose(); ribbon?.dispose(); branchRibbons.forEach((r) => r.dispose());

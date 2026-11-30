@@ -11,6 +11,7 @@ from pathlib import Path
 
 from ..virtual_course import EARTH_R
 from .course3d import FORMAT, VERSION, Course3DError, validate_course3d
+from .island_network import STADIUM_CLEAR_M, stadium_distance, stadium_scenery, stadium_site
 
 MODES = ("island_fixed", "island_follow")
 LENGTH_M = 10_000.0
@@ -152,14 +153,16 @@ def _land(frame: _Frame) -> list[list[float]]:
 
 
 def _scatter(frame: _Frame, rng: random.Random, kind: str, count: int, lateral: tuple[float, float],
-             scale: tuple[float, float]) -> list[dict]:
-    """Streut Objekte seitlich des Wegs; zu nah am Weg liegende Kandidaten werden verworfen."""
+             scale: tuple[float, float], site: dict | None = None) -> list[dict]:
+    """Streut Objekte seitlich des Wegs; zu nah am Weg (oder im Stadionbereich, H11c) liegende Kandidaten werden verworfen."""
     items: list[dict] = []
     while len(items) < count:
         distance = rng.uniform(0, LENGTH_M)
         x, y = frame.offset(distance, rng.uniform(*lateral))
         rot = rng.uniform(0, 2 * math.pi)
         size = round(rng.uniform(*scale), 2)
+        if site is not None and stadium_distance(site, (x, y)) < STADIUM_CLEAR_M:
+            continue
         if _distance_to_path((x, y), frame.path) >= _MIN_OBJECT_DISTANCE_M:
             items.append(_object(kind, x, y, rot, size))
     return items
@@ -205,8 +208,9 @@ def klaus_island_course3d(mode: str = "island_fixed") -> dict:
     frame = _Frame(path)
     rng = random.Random(SEED)
     objects = _landmarks(frame)
-    objects += _scatter(frame, rng, "palm", _PALM_COUNT, (4.0, 28.0), (0.8, 1.3))
-    objects += _scatter(frame, rng, "rock", _ROCK_COUNT, (-12.0, 20.0), (0.5, 1.6))
+    site = stadium_site(frame)      # H11c: Stadion am Salzmuschelkai (Palmen und Felsen halten Abstand)
+    objects += _scatter(frame, rng, "palm", _PALM_COUNT, (4.0, 28.0), (0.8, 1.3), site)
+    objects += _scatter(frame, rng, "rock", _ROCK_COUNT, (-12.0, 20.0), (0.5, 1.6), site)
     fixed = mode == "island_fixed"
     markers = [{"dist_m": 0.0, "label": "Start", "type": "start"}]
     markers += [{"dist_m": km * 1000.0, "label": f"{km} km", "type": "km"} for km in range(1, 10)]
@@ -224,7 +228,8 @@ def klaus_island_course3d(mode: str = "island_fixed") -> dict:
         else {"mode": "follow_incline", "profile": []},
         "geo": {"origin_lat": origin[0], "origin_lon": origin[1]},
         "scenery": {"theme": "tropical", "seed": SEED, "water_level_m": 0.0,
-                    "land": _land(frame), "objects": objects},
+                    "land": _land(frame), "objects": objects,
+                    "stadium": stadium_scenery(site)},
         "markers": markers,
     }
     # Wegenetz (H11/H11b) auch bei `island_follow`: die statischen Kantenprofile sind dieselben (Gelände für den Modus

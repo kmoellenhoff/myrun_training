@@ -67,6 +67,9 @@ def start_of(island, route_id, edge_id):
 # ------------------------------------------------------------------ Teil A: RouteTracker mit Route
 def test_all_routes_start_with_the_first_default_edge(island):
     for r in island["network"]["routes"]:
+        if r["id"] == "stadion":                       # H11c: Start auf der Bahn an der Ziellinie
+            assert r["edges"] == ["stadion_runde"]
+            continue
         assert r["edges"][0] == island["network"]["default_route"][0], r["id"]
 
 
@@ -90,25 +93,27 @@ def test_default_edge_at_every_junction_is_the_route_edge(island, net):
     nodes = {"n_dorf_ab": "dorf_a", "n_kap_ab": "kap_a", "n_gipfel_ab": "gipfel_a", "n_riff_ab": "riff_a"}
     for node, edge in nodes.items():
         assert t.default_edge(node) == edge
+    assert t.default_edge("n_stadion_ab") == "kueste_1b"                 # H11c: ohne Stadionroute am Stadion vorbei
     d = 0.0
     seen = set()
     for _ in range(40):
         j = t.next_junction(d, 10_000)
         assert j is not None
         seen.add(j["node_id"])
-        assert j["default_edge_id"] == nodes[j["node_id"]]
+        expect = {**nodes, "n_stadion_ab": "kueste_1b"}
+        assert j["default_edge_id"] == expect[j["node_id"]]
         d += j["distance_m"] + 5.0
-        if len(seen) == len(nodes):
+        if len(seen) == len(nodes) + 1:
             break
-    assert seen == set(nodes) and route["length_m"] > 10_000
+    assert seen == set(nodes) | {"n_stadion_ab"} and route["length_m"] > 10_000
     assert RouteTracker(net).default_edge("n_dorf_ab") == "kueste_2"         # ohne Route: Standardweg
 
 
 def test_deviation_and_return_to_route_at_next_junction(island, net):
     t = RouteTracker(net, "gipfelrunde")
-    up = t.upcoming(0.0)
+    up = t.upcoming(110.0)
     assert up[0] == "n_dorf_ab"
-    t.choose(0.0, "n_dorf_ab", "dorf_a")                                   # Abweichung von der Route
+    t.choose(110.0, "n_dorf_ab", "dorf_a")                                   # Abweichung von der Route
     t.advance(start_of(island, "grosse_inselrunde", "kap_a") + 100.0)
     edges = [s.edge_id for s in t.segments]
     assert "dorf_a" in edges and "dorf_b" in edges and "kap_a" not in edges
@@ -121,7 +126,7 @@ def test_deviation_and_return_to_route_at_next_junction(island, net):
 
 def test_choice_equal_to_route_is_no_deviation(net):
     t = RouteTracker(net, "dorfrunde")
-    t.choose(0.0, "n_dorf_ab", "dorf_a")
+    t.choose(110.0, "n_dorf_ab", "dorf_a")
     t.advance(1000.0)
     assert t.deviates is False and t.taken == []
     assert t.summary(1000.0)["route_id"] == "dorfrunde"
@@ -134,10 +139,10 @@ def test_unknown_route_is_an_error(net):
 
 def test_edges_ahead_does_not_consume_choices(net):
     t = RouteTracker(net)
-    t.choose(0.0, "n_dorf_ab", "dorf_a")
-    ahead = t.edges_ahead(100.0, 400.0)
-    assert [e for e, _ in ahead][:2] == ["kueste_1", "dorf_a"]
-    assert t.pending == {"n_dorf_ab": "dorf_a"} and len(t.segments) == 1
+    t.choose(110.0, "n_dorf_ab", "dorf_a")
+    ahead = t.edges_ahead(110.0, 400.0)
+    assert [e for e, _ in ahead][:2] == ["kueste_1b", "dorf_a"]
+    assert t.pending == {"n_dorf_ab": "dorf_a"} and len(t.segments) == 2
 
 
 # ------------------------------------------------------------------ Teil C: Geländesteigung
@@ -400,7 +405,7 @@ async def test_follow_island_has_network_and_junction_choice(er, follow):
     er.engine.set_course3d(follow, island_choice("island_follow", "dorfrunde"))
     sc = er.engine.snapshot()["scene3d"]
     assert sc["edge_id"] == "kueste_1"
-    er.engine._distance = 100.0
+    er.engine._distance = 150.0
     nj = er.engine.snapshot()["scene3d"]["next_junction"]
     assert nj["default_edge_id"] == "dorf_a"                                    # Routenvorgabe
     er.engine.route_choice("n_dorf_ab", "kueste_2")
@@ -512,6 +517,7 @@ def test_frontend_wiring_h11b():
     assert "islandMode:" in read("api.js") and "/api/training/island_mode" in read("api.js")
     scene = read("pages/scene3d.js")
     assert "// ===== H11b Anfang" in scene and "// ===== H11b Ende" in scene
-    assert "route_id" in read("pages/training.js") and "island_terrain" in read("pages/training.js")
+    assert "course-choice.js" in read("pages/training.js")                  # H11c: Abbildung der Auswahl auf die API
+    assert "route_id" in read("course-choice.js") and "island_terrain" in read("course-choice.js")
     assert "createIslandSwitch" in read("pages/live.js")
     assert "setLiveNet" in read("3d/scenery.js") and "net.track = self" in read("3d/route.js")

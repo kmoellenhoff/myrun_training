@@ -71,7 +71,9 @@ export function createRouteTrack(net) {
     sync(sc) {
       if (!sc || !net.edges.has(sc.edge_id) || !Number.isFinite(sc.route_distance_m) || !Number.isFinite(sc.edge_offset_m)) return false;
       const e = net.edges.get(sc.edge_id), u0 = sc.route_distance_m - sc.edge_offset_m, nj = sc.next_junction;
-      chosen = nj && nj.chosen_edge_id ? new Map([[nj.node_id, nj.chosen_edge_id]]) : new Map();
+      // gewählte Kante, sonst die Vorgabe des Servers (gewählte Route, H11c: z. B. Rundkante des Stadions)
+      const pick = nj && (nj.chosen_edge_id || nj.default_edge_id);
+      chosen = pick ? new Map([[nj.node_id, pick]]) : new Map();
       const i = segs.findIndex((s) => s.id === sc.edge_id && Math.abs(s.u0 - u0) < 3);
       if (i >= 0) { segs.length = i + 1; segs[i].u0 = u0; segs[i].u1 = u0 + e.len; }
       else { segs = segs.filter((s) => s.u1 <= u0 + 1); segs.push({ id: sc.edge_id, u0, u1: u0 + e.len }); }

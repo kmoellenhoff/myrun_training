@@ -102,7 +102,7 @@ def test_validator_default_route_must_match_course_length(island):
 # ------------------------------------------------------------------ Klaus Island
 def test_island_network_shape(island):
     n = island["network"]
-    assert len(n["nodes"]) == 14 and len(n["edges"]) == 18
+    assert len(n["nodes"]) == 16 and len(n["edges"]) == 22      # H11c: Weggabel Stadion + Stadionknoten, geteilte erste Küstenkante, 3 Stadionkanten
     names = {x["name"] for x in n["nodes"]}
     assert PLACES <= names
     text = " ".join([x["name"] for x in n["nodes"]] + [e["name"] for e in n["edges"]]
@@ -190,7 +190,7 @@ def test_tracker_default_route_repeats_the_loop(net):
 
 def test_tracker_position_is_monotone_across_nodes_and_on_the_geometry(net, island):
     t = RouteTracker(net)
-    t.choose(0.0, "n_dorf_ab", "dorf_a")
+    t.choose(110.0, "n_dorf_ab", "dorf_a")             # H11c: die erste Kreuzung (Weggabel Stadion) liegt bei 100 m
     geom_last = None
     steps = [i * 5.0 for i in range(0, 700)]
     for d in steps:
@@ -213,8 +213,8 @@ def test_tracker_position_is_monotone_across_nodes_and_on_the_geometry(net, isla
 
 def test_tracker_choice_applies_at_next_junction_and_rejoins(net):
     t = RouteTracker(net)
-    t.choose(10.0, "n_dorf_ab", "dorf_a")
-    assert t.position(240.0)[0] == "kueste_1"
+    t.choose(110.0, "n_dorf_ab", "dorf_a")
+    assert t.position(240.0)[0] == "kueste_1b"
     assert t.position(260.0)[0] == "dorf_a"
     assert t.position(260.0 + 574.1 + 5)[0] == "dorf_b"
     assert t.position(1400.0)[0] in ("kueste_3", "dorf_b")              # danach wieder die Küstenrunde
@@ -226,7 +226,7 @@ def test_tracker_choice_applies_at_next_junction_and_rejoins(net):
 
 def test_tracker_choosing_default_edge_is_no_deviation(net):
     t = RouteTracker(net)
-    t.choose(0.0, "n_dorf_ab", "kueste_2")
+    t.choose(110.0, "n_dorf_ab", "kueste_2")
     assert t.position(500.0)[0] == "kueste_2" and not t.deviates and t.taken == []
 
 
@@ -249,15 +249,19 @@ def test_tracker_late_and_invalid_choices(net):
 
 def test_tracker_next_junction_only_within_200_m(net):
     t = RouteTracker(net)
-    assert t.next_junction(0.0) is None and t.next_junction(47.0) is None
-    j = t.next_junction(60.0)
-    assert j["node_id"] == "n_dorf_ab" and j["distance_m"] == pytest.approx(188.0, abs=0.2)
+    assert t.next_junction(0.0)["node_id"] == "n_stadion_ab" and t.next_junction(0.0)["distance_m"] == pytest.approx(100.0, abs=0.2)
+    assert RouteTracker(net, "stadion").next_junction(0.0) is None                            # H11c: Rundkante, Kreuzung bei 400 m
+    sj = RouteTracker(net, "stadion").next_junction(250.0)
+    assert sj["node_id"] == "n_stadion" and sj["distance_m"] == pytest.approx(150.0, abs=0.2)
+    assert sj["default_edge_id"] == "stadion_runde"
+    j = t.next_junction(110.0)
+    assert j["node_id"] == "n_dorf_ab" and j["distance_m"] == pytest.approx(138.0, abs=0.2)
     assert {o["edge_id"] for o in j["options"]} == {"kueste_2", "dorf_a"}
     assert sorted(o["direction"] for o in j["options"]) == ["geradeaus", "links"]
     assert j["default_edge_id"] == "kueste_2" and "chosen_edge_id" not in j
     assert all(o["length_m"] > 0 and o["name"] for o in j["options"])
-    t.choose(60.0, "n_dorf_ab", "dorf_a")
-    assert t.next_junction(60.0)["chosen_edge_id"] == "dorf_a"
+    t.choose(110.0, "n_dorf_ab", "dorf_a")
+    assert t.next_junction(110.0)["chosen_edge_id"] == "dorf_a"
     assert t.next_junction(300.0) is None                  # danach bis zur nächsten Kreuzung nichts
 
 
@@ -286,12 +290,16 @@ def load_island(er):
 async def test_snapshot_network_fields_and_unchanged_progress(er):
     eng = load_island(er)
     sc = eng.snapshot()["scene3d"]
-    assert sc["edge_id"] == "kueste_1" and sc["edge_offset_m"] == 0.0 and "next_junction" not in sc
+    assert sc["edge_id"] == "kueste_1" and sc["edge_offset_m"] == 0.0
+    assert sc["next_junction"]["node_id"] == "n_stadion_ab"            # H11c: Weggabel Stadion bei 100 m
     eng._distance = 100.0
     sc = eng.snapshot()["scene3d"]
-    assert sc["course_progress_m"] == 100.0 and sc["edge_offset_m"] == 100.0 and sc["route_distance_m"] == 100.0
+    assert sc["course_progress_m"] == 100.0 and sc["route_distance_m"] == 100.0
+    eng._distance = 150.0
+    sc = eng.snapshot()["scene3d"]
+    assert sc["course_progress_m"] == 150.0 and sc["edge_id"] == "kueste_1b" and sc["edge_offset_m"] == pytest.approx(50.0, abs=0.1)
     nj = sc["next_junction"]
-    assert nj["node_id"] == "n_dorf_ab" and nj["distance_m"] == pytest.approx(148.0, abs=0.2)
+    assert nj["node_id"] == "n_dorf_ab" and nj["distance_m"] == pytest.approx(98.0, abs=0.2)
     eng._distance = 10_000.0 + 6600.0                       # wie bisher (H7): Lage modulo Länge
     sc = eng.snapshot()["scene3d"]
     assert sc["course_progress_m"] == 6600.0 and sc["edge_id"] == "kueste_8"
@@ -299,8 +307,8 @@ async def test_snapshot_network_fields_and_unchanged_progress(er):
 
 async def test_route_choice_engine_and_summary_and_sample_column(er):
     eng = load_island(er)
-    eng._distance = 100.0
-    assert eng.route_choice("n_dorf_ab", "dorf_a")["distance_m"] == pytest.approx(148.0, abs=0.2)
+    eng._distance = 150.0
+    assert eng.route_choice("n_dorf_ab", "dorf_a")["distance_m"] == pytest.approx(98.0, abs=0.2)
     assert eng.snapshot()["scene3d"]["next_junction"]["chosen_edge_id"] == "dorf_a"
     for d in (200.0, 250.0, 400.0, 700.0):
         eng._distance = d
@@ -309,8 +317,8 @@ async def test_route_choice_engine_and_summary_and_sample_column(er):
     assert eng._course_edge_id() == "dorf_a"
     route = eng.build_summary()["course3d"]["route"]
     assert route["deviates"] is True and route["choices"][0]["edge_id"] == "dorf_a"
-    assert [e["edge_id"] for e in route["edges"]] == ["kueste_1", "dorf_a"]
-    assert route["edges"][1]["start_m"] == pytest.approx(248.0, abs=0.2)
+    assert [e["edge_id"] for e in route["edges"]] == ["kueste_1", "kueste_1b", "dorf_a"]
+    assert route["edges"][2]["start_m"] == pytest.approx(248.0, abs=0.2)
     assert "course_edge_id" in SAMPLE_COLUMNS
     eng.recorder.add_sample(state="running", course_edge_id=eng._course_edge_id())
     assert eng.recorder.samples[-1]["course_edge_id"] == "dorf_a"
@@ -342,7 +350,7 @@ async def test_broken_network_does_not_disturb_snapshot(er):
 
 async def test_load_resets_route(er):
     eng = load_island(er)
-    eng._distance = 100.0
+    eng._distance = 150.0
     eng.route_choice("n_dorf_ab", "dorf_a")
     er.engine.load(workout(seg(dur=600, v0=8.0)), USER)
     assert er.engine._route is None and "scene3d" not in er.engine.snapshot()
@@ -358,11 +366,16 @@ def test_route_choice_api(client):
     assert r.status_code == 409 and "Wegenetz" in r.json()["detail"]    # Kurs ohne Netz
     r = load_with(client, {"kind": "island_follow"})
     assert r.status_code == 200                                         # H11b: auch „Weg folgt Band“ hat das Netz
+    client.app_state.engine._distance = 150.0                           # H11c: hinter der Weggabel Stadion (100 m)
     assert client.post("/api/training/route_choice", json={"node_id": "n_dorf_ab", "edge_id": "dorf_a"}).status_code == 200
     r = load_with(client, {"kind": "island_fixed"})
     assert r.status_code == 200, r.text
     sc = training(client)["scene3d"]
     assert sc["edge_id"] == "kueste_1"
+    stadium = client.post("/api/training/route_choice", json={"node_id": "n_stadion_ab", "edge_id": "stadion_zufahrt"})
+    assert stadium.status_code == 200 and stadium.json()["choice"]["edge_id"] == "stadion_zufahrt"
+    assert load_with(client, {"kind": "island_fixed"}).status_code == 200
+    client.app_state.engine._distance = 150.0
     post = client.post
     for bad in ({}, {"node_id": "n_dorf_ab"}, {"node_id": 5, "edge_id": "dorf_a"}, {"node_id": "", "edge_id": "x"},
                 {"node_id": "n_dorf_ab", "edge_id": "x" * 100},
@@ -391,7 +404,8 @@ def scaled_run(factor=30.0):
     return summary, samples
 
 
-ROUTE = {"edges": [{"edge_id": "kueste_1", "start_m": 0.0, "length_m": 248.0},
+ROUTE = {"edges": [{"edge_id": "kueste_1", "start_m": 0.0, "length_m": 100.0},
+                   {"edge_id": "kueste_1b", "start_m": 100.0, "length_m": 148.0},
                    {"edge_id": "dorf_a", "start_m": 248.0, "length_m": 574.1},
                    {"edge_id": "dorf_b", "start_m": 822.1, "length_m": 444.4}],
          "choices": [{"node_id": "n_dorf_ab", "edge_id": "dorf_a", "at_m": 248.0}], "deviates": True}

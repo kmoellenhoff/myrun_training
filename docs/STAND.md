@@ -327,3 +327,11 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   885 Tests grün. Bekannt (aus `scenery.js`): Wasserfläche quadratisch begrenzt, Gelände außerhalb des Fokus grob. In Arbeit: H11c.
 - 30.11.2026: Entscheidung des Nutzers: Inselkarte 3D stark überhöht (Standard 6×, Regler 1×–10×), Laufansicht bleibt gedeckelt.
   [Auftrag](auftraege/KARTE_UEBERHOEHUNG.md), startet nach H11c (gleiche Szenendateien).
+- 30.11.2026: H11c fertig (Agent, von Claude geprüft): neue Streckenauswahl im Training in drei Schritten (Strecke: Klaus Island
+  mit Route | Workout-Strecke mit „als Runde von x km“ | keine; Steigung: Workout | Gelände; Darstellung: feste Kulisse |
+  Weg folgt Band), Standard Klaus Island/Küstenrunde/Workout/feste Kulisse; alte gemerkte Werte werden übernommen.
+  Stadion am Salzmuschelkai als Ort auf der Insel (215 m landeinwärts, eingeebnet, Tribünen, Bar, H17-Innenraum), Abzweig
+  100 m nach dem Start („Weggabel Stadion“), Schleifenkante „Noch eine Runde“ (400 m), Rückweg zur Küste; Route „Stadion
+  (400-m-Bahn)“. `track_400` bleibt für alte Läufe/API, wird nicht mehr angeboten. Übersichtskarte zeigt das Stadion
+  (Layout passt sich der Routenzahl an). 922 Tests grün. Offen: bei „Weg folgt Band“ kann am Stadionknoten ein Höhensprung
+  entstehen; Schotterfläche um die Tribünen von weitem hell. Nächstes: Inselkarte 3D-Überhöhung, dann H17c.

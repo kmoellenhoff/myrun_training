@@ -9,6 +9,8 @@ und münden wieder in die Küstenrunde:
 - Kap der Windlaternen (am Leuchtturm)
 - Fächerpalmenhöhe (Inselgipfel; der Abstieg endet an der Affenstatue mit fünf Köpfen)
 - Treibholzriff (Wrackstrand)
+- H11c: Stadion am Salzmuschelkai (400-m-Bahn im Inselinneren, Zufahrt von der Küste kurz hinter dem Hafen; auf der Bahn
+  eine Rundkante, danach zurück zur Küste)
 
 Ortsnamen: docs/3D_GESTALTUNG.md bzw. 3d/theme.js (`PLACE_NAMES`)."""
 
@@ -18,6 +20,7 @@ import math
 import random
 
 from .network import polyline_length
+from .track400 import interior_objects, lap_path
 
 SEED = 42
 STEP_M = 4.0                    # Punktabstand der Abzweige (Kursformat: höchstens 5 m)
@@ -28,6 +31,7 @@ MAX_BRANCH_GRADE = 0.10         # größte Steigung der Abzweige (10 %)
 # Knoten der Küstenrunde: (id, Index im 4-m-Pfad, Name). Die Indizes liegen bei etwa 0, 250, 1250, … m.
 COAST_NODES = (
     ("n_hafen", 0, "Salzmuschelkai"),
+    ("n_stadion_ab", 25, "Weggabel Stadion"),
     ("n_dorf_ab", 62, "Weggabel Windseildorf"),
     ("n_dorf_an", 312, "Dorfausgang"),
     ("n_kap_ab", 375, "Weggabel Kap der Windlaternen"),
@@ -38,6 +42,24 @@ COAST_NODES = (
     ("n_riff_ab", 1925, "Weggabel Treibholzriff"),
     ("n_riff_an", 2175, "Riffausgang"),
 )
+
+# Kanten-IDs der Küstenkanten: kueste_1 … kueste_10 wie bisher; die durch die Stadion-Weggabel (H11c) geteilte erste
+# Kante heißt kueste_1 (Hafen bis Weggabel) und kueste_1b (Weggabel bis Weggabel Windseildorf).
+COAST_EDGE_FROM_STADIUM_NODE = "kueste_1b"
+
+# H11c: Stadion am Salzmuschelkai. Lage relativ zur Küste an der Weggabel (Meter); die Längsachse der Bahn läuft parallel
+# zur Küste, die Zielgerade und das Tor zeigen zur Küste.
+STADIUM_NODE_COAST_NODE = "n_stadion_ab"
+STADIUM_INLAND_M = 215.0           # Abstand des Bahnmittelpunkts von der Küste an der Weggabel (landeinwärts)
+STADIUM_ALONG_M = -56.0            # Versatz des Mittelpunkts entlang der Küste (negativ: gegen die Laufrichtung)
+STADIUM_CLEAR_M = 125.0            # um die Bahn (Abstand zur Mittelachse der Geraden) ohne Palmen, Felsen und Büsche
+STADIUM_LAP_M = 400.0
+# Zufahrt und Rückweg in lokalen Bahnkoordinaten (Mittelpunkt (0, 0), Zielgerade bei y < 0); der Küstenpunkt kommt aus der
+# Lage, der Ortsknoten ist der Start/Ziel-Punkt der Bahn
+STADIUM_ACCESS_CTRL = ((46.0, -165.0), (30.0, -118.0), (16.0, -84.0), (10.0, -68.0), (12.0, -55.0), (20.0, -46.0),
+                       (30.0, -41.0), (38.0, -38.4))
+STADIUM_RETURN_CTRL = ((52.0, -44.0), (61.0, -60.0), (68.0, -90.0), (100.0, -128.0), (136.0, -176.0), (166.0, -203.0),
+                       (190.0, -211.0))
 
 # Abzweige: (id, Start, Ziel, Name zum Ort, Name zurück, Ortsname, Ortshöhe m, Kontrollpunkte [(Küstenmeter, landeinwärts m)],
 #            Index des Ortsknotens in den Kontrollpunkten)
@@ -57,6 +79,8 @@ BRANCHES = (
      "name_a": "Treibholzriff", "name_b": "Riffpfad zur Küste", "height": 3.5, "place_ctrl": 3,
      "controls": [(7800, 60), (7950, 95), (8080, 85), (8200, 60), (8350, 95), (8520, 100), (8620, 50)]},
 )
+
+STADIUM_ROUTE = ("stadion", "Stadion (400-m-Bahn)")
 
 ROUTES = (
     ("kuestenrunde", "Küstenrunde 10 km", ()),
@@ -135,6 +159,77 @@ def _height_at(profile: list[list[float]], dist: float) -> float:
     return y0 + (y1 - y0) * (dist - x0) / (x1 - x0)
 
 
+def stadium_site(frame) -> dict:
+    """H11c: Lage des Stadions (deterministisch aus der Küste an der Weggabel): Mittelpunkt (x, y), Drehwinkel `rot`
+    (Radiant, Längsachse der Bahn in Kurskoordinaten), Einheitsvektoren der Küste (`t`, entlang) und landeinwärts (`n`)."""
+    index = {n[0]: n[1] for n in COAST_NODES}[STADIUM_NODE_COAST_NODE]
+    x, y, nx, ny = frame.at(index * frame.step)
+    t = (ny * frame.inland, -nx * frame.inland)       # Laufrichtung der Küste (Normale zeigt landeinwärts)
+    cx = x + nx * STADIUM_INLAND_M + t[0] * STADIUM_ALONG_M
+    cy = y + ny * STADIUM_INLAND_M + t[1] * STADIUM_ALONG_M
+    return {"x": _r(cx), "y": _r(cy), "rot": round(math.atan2(t[1], t[0]), 6), "t": t, "n": (nx, ny)}
+
+
+def stadium_to_world(site: dict, local: tuple[float, float]) -> tuple[float, float]:
+    rot = site["rot"]
+    c, s = math.cos(rot), math.sin(rot)
+    return (site["x"] + local[0] * c - local[1] * s, site["y"] + local[0] * s + local[1] * c)
+
+
+def stadium_to_local(site: dict, point: tuple[float, float]) -> tuple[float, float]:
+    rot = site["rot"]
+    c, s = math.cos(rot), math.sin(rot)
+    dx, dy = point[0] - site["x"], point[1] - site["y"]
+    return (dx * c + dy * s, -dx * s + dy * c)
+
+
+def stadium_distance(site: dict, point: tuple[float, float]) -> float:
+    """Abstand eines Punkts (Kurskoordinaten) zur Mittelachse der Bahn (Strecke zwischen den Kurvenmittelpunkten)."""
+    lx, ly = stadium_to_local(site, point)
+    half = 84.39 / 2
+    return math.hypot(max(abs(lx) - half, 0.0), ly)
+
+
+def stadium_scenery(site: dict) -> dict:
+    """Eintrag `scenery.stadium` des Kurses: Lage, Innenraum-Objekte in lokalen Bahnkoordinaten und Kennungen."""
+    return {"x": site["x"], "y": site["y"], "rot": site["rot"], "name": "Stadion am Salzmuschelkai",
+            "lap_m": STADIUM_LAP_M, "loop_edge": "stadion_runde", "edges": ["stadion_zufahrt", "stadion_runde", "stadion_zurueck"],
+            "clear_m": STADIUM_CLEAR_M, "objects": interior_objects()}
+
+
+def _stadium_edges(site: dict, node_pts: dict, node_h: dict) -> tuple[list[dict], list[dict]]:
+    """Knoten und Kanten des Stadions (H11c): Zufahrt, Rundkante, Rückweg. Alles flach auf der Höhe der Weggabel
+    (der Rückweg fällt sanft zur Küste ab)."""
+    lap = [stadium_to_world(site, (p[0], p[1])) for p in lap_path()]
+    start = (_r(lap[0][0]), _r(lap[0][1]))
+    h_node = round(node_h[STADIUM_NODE_COAST_NODE], 3)
+    nodes = [{"id": "n_stadion", "x": start[0], "y": start[1], "name": "Stadion am Salzmuschelkai"}]
+    coast_a = node_pts[STADIUM_NODE_COAST_NODE]
+    coast_b = node_pts["n_dorf_ab"]
+    edges: list[dict] = []
+
+    def road(name: str, edge_id: str, nid_from: str, nid_to: str, p_from, p_to, ctrl_local, h0: float, h1: float) -> dict:
+        full = [p_from, *[stadium_to_world(site, c) for c in ctrl_local], p_to]
+        pts = [(_r(x), _r(y)) for x, y in _resample(_catmull(full))]
+        pts[0], pts[-1] = p_from, p_to
+        length = _r(polyline_length(pts))
+        elevation = [[0.0, h0], [length, h1]] if h0 == h1 else _profile(length, h0, h1)
+        return {"id": edge_id, "from": nid_from, "to": nid_to, "name": name, "length_m": length,
+                "path": [list(p) for p in pts], "elevation": elevation}
+
+    access = road("Stadionzufahrt", "stadion_zufahrt", STADIUM_NODE_COAST_NODE, "n_stadion", coast_a, start,
+                  STADIUM_ACCESS_CTRL, h_node, h_node)
+    loop_pts = [(_r(x), _r(y)) for x, y in lap] + [start]
+    loop_pts[0] = start
+    loop = {"id": "stadion_runde", "from": "n_stadion", "to": "n_stadion", "name": "Noch eine Runde",
+            "length_m": STADIUM_LAP_M, "path": [list(p) for p in loop_pts],
+            "elevation": [[0.0, h_node], [STADIUM_LAP_M, h_node]]}
+    back = road("Zurück zur Küste", "stadion_zurueck", "n_stadion", "n_dorf_ab", start, coast_b, STADIUM_RETURN_CTRL,
+                h_node, node_h["n_dorf_ab"])
+    edges += [access, loop, back]
+    return nodes, edges
+
+
 def build_network(path: list[tuple[float, float]], profile: list[list[float]], frame) -> dict:
     """Wegenetz zur Küstenrunde `path` (4-m-Punkte, ohne Wiederholung des Starts), Höhenprofil `profile` und
     `frame` (island3d._Frame, für Punkte seitlich der Küste)."""
@@ -161,7 +256,7 @@ def build_network(path: list[tuple[float, float]], profile: list[list[float]], f
         dist = sorted({round(min(length, i * PROFILE_STEP_M), 3) for i in range(int(length // PROFILE_STEP_M) + 1)}
                       | {length})
         elev = [[d, round(_height_at(profile, d0 + d * (cum[i1] - cum[i0]) / length), 3)] for d in dist]
-        edge_id = f"kueste_{k + 1}"
+        edge_id = COAST_EDGE_FROM_STADIUM_NODE if nid == STADIUM_NODE_COAST_NODE else f"kueste_{k if k >= 2 else 1}"
         edges.append({"id": edge_id, "from": nid, "to": nxt, "name": "Küstenweg", "length_m": length,
                       "path": [list(p) for p in pts], "elevation": elev})
         default_ids.append(edge_id)
@@ -197,6 +292,13 @@ def build_network(path: list[tuple[float, float]], profile: list[list[float]], f
                           "path": [list(p) for p in pts], "elevation": _profile(length, h_from, h_to)})
             branch_edges.setdefault(br["key"], []).append(edge_id)
 
+    # H11c: Stadion (Knoten an der Ziellinie, Zufahrt, Rundkante, Rückweg); Vorgabe am Stadionknoten: zurück zur Küste
+    site = stadium_site(frame)
+    stadium_nodes, stadium_edges = _stadium_edges(site, point, node_h)
+    nodes += stadium_nodes
+    nodes[-1]["default_edge"] = "stadion_zurueck"
+    edges += stadium_edges
+
     by_id = {e["id"]: e for e in edges}
     routes = []
     for rid, name, keys in ROUTES:
@@ -216,4 +318,7 @@ def build_network(path: list[tuple[float, float]], profile: list[list[float]], f
             seq.append(edge_id)
         routes.append({"id": rid, "name": name, "edges": seq,
                        "length_m": _r(sum(by_id[e]["length_m"] for e in seq))})
+    loop = by_id["stadion_runde"]
+    routes.append({"id": STADIUM_ROUTE[0], "name": STADIUM_ROUTE[1], "edges": ["stadion_runde"],
+                   "length_m": _r(loop["length_m"])})
     return {"nodes": nodes, "edges": edges, "default_route": default_ids, "routes": routes}

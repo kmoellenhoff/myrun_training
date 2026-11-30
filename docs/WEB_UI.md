@@ -71,9 +71,13 @@ Querformat werden unterstützt, es gibt keine horizontale Scrollleiste.
 1. Auf **Training** ein Workout aus der Bibliothek wählen oder unter **Heute geplant** bzw. im **Kalender**
    einen geplanten Lauf mit **Training prüfen** öffnen. Schritte, Profil, Tempogrenzen und FIT-Hinweise stehen
    in der Vorschau. Dann **Laden und Laufband vorbereiten** wählen (verbindet bei Bedarf, liest Status).
-   Über dem Knopf wählt **3D-Strecke** die Kulisse für die Seite „Strecke 3D“: keine (Standard), Klaus Island fest
-   oder mit Weg nach Bandsteigung, Strecke pro Workout, Runde an das Workout angepasst (mit Länge in km; nur wählbar,
-   wenn der Server den Generator hat) oder 400-m-Bahn. Die Wahl gilt je Nutzer und bleibt im Browser gespeichert.
+   Über dem Knopf wählt **3D-Strecke** die Kulisse für die Seite „Strecke 3D“ in drei Fragen (Karten mit je einer Erklärzeile):
+   **Strecke** (Klaus Island mit Route – Küstenrunde als Standard, Dorf-, Leuchtturm-, Gipfel-, Wrackstrand-, Große Inselrunde,
+   Stadion (400-m-Bahn) –, Workout-Strecke mit Häkchen „als Runde von x km“ (nur wählbar, wenn der Server den Generator hat) oder keine
+   3D-Strecke), **Steigung** (nur Klaus Island: aus dem Workout oder aus dem Gelände der Insel mit Regler) und **Darstellung** (feste
+   Kulisse oder Weg folgt Band, nur bei Steigung aus dem Workout). Die Wahl gilt je Nutzer und bleibt im Browser gespeichert; die
+   Abbildung auf die API steht in [3D.md](3D.md#h11c--klare-streckenauswahl-stadion-als-ort-auf-klaus-island)
+   ([Desktop](img/3d_h11c_auswahl_desktop.png), [Handy](img/3d_h11c_auswahl_handy.png)).
    Es ist nur eine Anzeige; die Steuerung des Laufbands ändert sich nicht.
 2. Erst wenn der Zustand „bereit“ ist, erscheint der Startbereich. **START bleibt gesperrt**, bis das Kästchen
    „Band frei, niemand steht darauf, Not-Stopp-Schlüssel befestigt“ angehakt ist. Die Oberfläche sendet

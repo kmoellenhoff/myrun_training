@@ -324,6 +324,38 @@ export function applyBumps(provider, bumps) {
   return provider;
 }
 
+// ------------------------------------------------------------------ Stadion auf der Insel (H11c): eingeebnete Fläche
+// Das Gelände wird um die Bahn auf die Höhe `level` eingeebnet (Kapsel um die Mittelachse der Geraden: Kern `core`, danach
+// weicher Übergang über `blend` m in das Inselgelände); unter der Bahn und den Tribünen liegt Schotter. `site`: Mittelpunkt
+// (x Ost, y Nord), Drehung rot (Radiant, Kurskoordinaten). Gibt die Funktion `dist(x, z)` (Welt) zurück.
+export function createStadiumSite(site, { half = 42.195, core = 92, gravel = 74, blend = 36 } = {}) {
+  const cx = site.x, cz = -site.y, c = Math.cos(site.rot), s = Math.sin(site.rot);
+  // Welt (x, z = −y) → lokal (x längs der Bahn, z = −y_lokal): Gruppendrehung um die Hochachse um +rot (siehe scenery.js)
+  const local = (x, z, o) => { const dx = x - cx, dz = z - cz; o.x = dx * c - dz * s; o.z = dx * s + dz * c; return o; };
+  const tmp = {};
+  const dist = (x, z) => { local(x, z, tmp); return Math.hypot(Math.max(Math.abs(tmp.x) - half, 0), tmp.z); };
+  return { cx, cz, rot: site.rot, half, core, gravel, blend, dist, local, outer: core + blend };
+}
+
+export function applyPlateau(provider, plateau, level) {
+  const base = provider.eval, baseColor = provider.color, G = new THREE.Color(0xd9cfae);
+  const { dist, core, blend, gravel } = plateau, floor = level - 0.1;
+  provider.eval = (x, z, o) => {
+    base(x, z, o);
+    const d = dist(x, z);
+    if (d >= core + blend) return;
+    const w = 1 - smooth(core, core + blend, d);
+    o.h = Math.max(mix(o.h, floor, w), provider.sea);
+    o.plat = w;
+  };
+  provider.color = (o, x, z, out) => {
+    baseColor(o, x, z, out);
+    const d = dist(x, z);
+    if (d < gravel + 18) out.lerp(G, 1 - smooth(gravel - 8, gravel + 18, d));
+  };
+  return provider;
+}
+
 // ------------------------------------------------------------------ Stadioninsel (flach, Strand, Meer)
 export function createStadiumProvider(waterY, L = 84.39) {
   const SEA = waterY - SEA_DEPTH, ds = (x, z) => Math.hypot(Math.max(Math.abs(x) - L / 2, 0), z);

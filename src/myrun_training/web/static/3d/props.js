@@ -483,18 +483,22 @@ export function createProps(quality = 'mittel', assets = {}) {
     return sb;
   }
 
-  function grandstands(L, R, y) {
+  // gate (H11c, Stadion auf Klaus Island): lässt auf der Zielgeradenseite (Süd) zwei Lücken für die Straße frei – das Tribünenmodul
+  // bei x ≈ L/8 (Zufahrt) und das erste Kurvenmodul an Kurve 1 (Rückweg zur Küste)
+  function grandstands(L, R, y, gate = false) {
     const placements = [], radius = R + 26.39;
     // Geraden: Front nach innen. Die Tribünen an der Zielgeraden sind am höchsten.
     const straightCount = Math.max(1, Math.floor(L / 20));
     for (const side of [-1, 1]) {
       for (let i = 0; i < straightCount; i++) {
         const x = ((i + 0.5) / straightCount - 0.5) * L;
+        if (gate && side > 0 && x > 0 && x < L / 4) continue;
         placements.push([x, radius * side, side > 0 ? Math.PI : 0, side > 0 ? 1.12 : 0.65]);
       }
       // Kurven: je ein Bogen von Modulen, Front zum Kurvenmittelpunkt.
       const curveCount = Math.max(1, Math.floor(Math.PI * radius / 24));
       for (let i = 0; i < curveCount; i++) {
+        if (gate && side > 0 && i === 0) continue;
         const a = Math.PI * (i + 0.5) / curveCount;
         const dx = side * Math.sin(a), dz = Math.cos(a);
         placements.push([side * L / 2 + dx * radius, dz * radius, Math.atan2(-dx, -dz), 0.75]);
@@ -516,7 +520,7 @@ export function createProps(quality = 'mittel', assets = {}) {
   }
 
   // --- Stadion-Bauteile (Koordinaten wie die Bahn: x Ost, z = -y; Bahn gegen den Uhrzeigersinn)
-  function stadium({ L = 84.39, R = 36.5, lanes = 8, laneW = 1.22, y = 1.52, theme = null } = {}) {
+  function stadium({ L = 84.39, R = 36.5, lanes = 8, laneW = 1.22, y = 1.52, theme = null, gate = false } = {}) {
     const belag = new THREE.Color(theme?.walkway ?? 0xc94d34), lineC = theme?.laneLine ?? 0xffffff, edgeC = theme?.walkwayEdge ?? 0xd8cfb4;
     const g = new THREE.Group();
     const W8 = lanes * laneW;
@@ -568,7 +572,7 @@ export function createProps(quality = 'mittel', assets = {}) {
     }));
     const turfMesh = new THREE.Mesh(track(ig), track(new THREE.MeshLambertMaterial({ map: turf, side: THREE.DoubleSide }))); turfMesh.receiveShadow = true; g.add(turfMesh);
     // Der Tribünenring beginnt hinter dem Freiraum für die Bar an der Zielgeraden.
-    if (assets.grandstand) g.add(grandstands(L, R, y));
+    if (assets.grandstand) g.add(grandstands(L, R, y, gate));
     const sb = assets.grandstand ? new Builder() : stadiumFallback(g, L, R, y, theme, loop);
     for (const [x, z] of [[-86, -70], [88, -68], [-90, 72], [90, 74]]) {
       sb.cyl(0.35, 0.55, 32, 6, x, y + 14, z, 0x8a8f99);

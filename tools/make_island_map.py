@@ -31,8 +31,8 @@ FONT_DIR = Path(myrun_training.__file__).resolve().parent / "fonts"
 PALETTE = ["#ff5a5f", "#ffd23f", "#3ddc97", "#b388ff", "#ff9f1c", "#00c2ff", "#f06292", "#9ccc65", "#ffffff", "#a1887f"]
 COAST = (244, 227, 193)
 SEA = (28, 111, 138)
-FOOTNOTE = ("Fiktive Insel, GPS-Lage im Mittelmeer vor Sardinien (nur für Virtual Run). Stadion (400-m-Bahn) als Ort auf der "
-            "Insel ist geplant (H11c). Workout-Strecken liegen nicht auf der Insel.")
+FOOTNOTE = ("Fiktive Insel, GPS-Lage im Mittelmeer vor Sardinien (nur für Virtual Run). "
+            "Workout-Strecken liegen nicht auf der Insel.")
 SKIP_TYPES = {"palm", "rock", "bush", "tree", "chest", "duck"}  # Gummiente bleibt versteckt (Easter Egg)
 OBJECT_NAMES = {"lighthouse": "Leuchtturm", "bar": "Bar „Zum Laufenden Fass“", "wreck": "Wrack", "pier": "Steg",
                 "duck": "Gummiente", "monkey_statue_5": "Affenstatue mit fünf Köpfen", "chest": "Schatztruhe (km-Marke)"}
@@ -391,7 +391,13 @@ def render(out, width=2400):
 
     # ---- Titel
     p.text((30, 50), "Klaus Island – Übersichtskarte", 54, (255, 255, 255), True, anchor="lm")
-    p.text((2380, 50), "Küstenrunde 10 km mit Abzweigen und 6 Routen", 30, (200, 214, 226), anchor="rm")
+    p.text((2380, 50), f"Küstenrunde 10 km mit Abzweigen und {len(m['routes'])} Routen", 30, (200, 214, 226), anchor="rm")
+
+    def fit(text, size, maxw, bold=False, smallest=14):
+        """Schriftgröße so weit verkleinern, dass der Text in maxw (Vorlagen-Pixel) passt."""
+        while size > smallest and p.text_size(text, size, bold)[0] > maxw:
+            size -= 1
+        return size
 
     # ---- Rechte Spalte: Routentabelle
     RX, RW = 1630, 750
@@ -404,7 +410,7 @@ def render(out, width=2400):
     for i, r in enumerate(m["routes"]):
         rh = max(60, 16 + 30 * len(r["branches"]))
         p.rect([RX, y, RX + RW, y + rh], (22, 32, 44) if i % 2 == 0 else (28, 40, 54))
-        p.text((RX + 10, y + rh / 2), r["name"], 23, (255, 255, 255), True, anchor="lm")
+        p.text((RX + 10, y + rh / 2), r["name"], fit(r["name"], 23, 275, True), (255, 255, 255), True, anchor="lm")
         p.text((RX + 295, y + rh / 2), fmt_len(r["length"]), 23, anchor="lm")
         p.text((RX + 410, y + rh / 2), f"{round(r['ascent'])} m", 23, anchor="lm")
         if not r["branches"]:
@@ -412,15 +418,16 @@ def render(out, width=2400):
         for k, b in enumerate(r["branches"]):
             yy = y + rh / 2 + (k - (len(r["branches"]) - 1) / 2) * 30
             p.circle((RX + 530, yy), 8, hexrgb(b["color"]), (10, 10, 10), 2)
-            p.text((RX + 545, yy), b["name"], 19, anchor="lm")
+            p.text((RX + 545, yy), b["name"], fit(b["name"], 19, RW - 555), anchor="lm")
         y += rh
     # ---- Mini-Karten
     y += 26
     p.text((RX, y + 10), "Routen im Überblick", 34, (255, 255, 255), True, anchor="lm")
     y += 44
-    cols = 3
+    cols = 3 if len(m["routes"]) <= 6 else 4           # mehr Routen: kleinere Mini-Karten, Legende bleibt im Bild
     cw = RW / cols
-    chh = 250
+    chh = 250 if cols == 3 else 200
+    rows = -(-len(m["routes"]) // cols)
     for i, r in enumerate(m["routes"]):
         col, row = i % cols, i // cols
         bx0, by0 = RX + col * cw, y + row * (chh + 8)
@@ -439,9 +446,9 @@ def render(out, width=2400):
                 pts = [Tm(*q) for q in e["path"]]
                 p.line(pts, (15, 15, 15), 8)
                 p.line(pts, e["_color"], 5.5)
-        p.text((bx0 + cw / 2, by0 + chh - 40), r["name"], 19, (255, 255, 255), True, anchor="mm")
+        p.text((bx0 + cw / 2, by0 + chh - 40), r["name"], fit(r["name"], 19, cw - 16, True), (255, 255, 255), True, anchor="mm")
         p.text((bx0 + cw / 2, by0 + chh - 17), fmt_len(r["length"]), 18, (200, 214, 226), anchor="mm")
-    y += 2 * (chh + 8) + 24
+    y += rows * (chh + 8) + 24
 
     # ---- Legende
     p.text((RX, y + 8), "Legende", 34, (255, 255, 255), True, anchor="lm")

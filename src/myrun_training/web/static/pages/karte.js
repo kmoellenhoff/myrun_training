@@ -8,7 +8,7 @@ import { buildModel, heightGrid, rampColor, fmtLen, COAST_COLOR } from '../karte
 
 const KEY_QUALITY = 'myrun3d.quality';
 const SVGNS = ['http:', '', 'www.w3.org', '2000', 'svg'].join('/');      // XML-Namensraum (kein Netzzugriff; so steht keine URL im Quelltext)
-const FOOTNOTE = 'Fiktive Insel, GPS-Lage im Mittelmeer vor Sardinien (nur für Virtual Run). Stadion (400-m-Bahn) als Ort auf der Insel ist geplant (H11c). Workout-Strecken liegen nicht auf der Insel.';
+const FOOTNOTE = 'Fiktive Insel, GPS-Lage im Mittelmeer vor Sardinien (nur für Virtual Run). Workout-Strecken liegen nicht auf der Insel.';
 
 function s(tag, attrs, ...kids) {
   const el = document.createElementNS(SVGNS, tag);

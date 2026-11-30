@@ -73,5 +73,5 @@ NODE_PATH=$(npm root -g) node tools/island_map_3d/render.mjs --url http://127.0.
 (SwiftShader), setzt die Qualität „hoch“ und speichert den Ausschnitt mit Routen-Auswahl und Karte
 (`klaus_island_karte_3d.png` aus Südwesten, `…_3d_no.png` aus Nordosten). Test: `tests/test_island_map.py`.
 
-*Fiktive Insel, GPS-Lage im Mittelmeer vor Sardinien (nur für Virtual Run). Stadion (400-m-Bahn) als Ort auf der Insel ist
-geplant (H11c). Workout-Strecken liegen nicht auf der Insel.*
+*Fiktive Insel, GPS-Lage im Mittelmeer vor Sardinien (nur für Virtual Run).
+Workout-Strecken liegen nicht auf der Insel.*

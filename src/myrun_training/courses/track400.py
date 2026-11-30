@@ -111,13 +111,10 @@ def _interior_objects() -> list[dict]:
     return objs
 
 
-def generate_track400() -> dict:
-    """Liefert einen flachen 3D-Kurs für Bahn 1 gegen den Uhrzeigersinn.
-
-    Start und Ziel liegen am Ostende der südlichen Geraden. Die Maße ergeben
-    analytisch rund 400,001 m. Die Sehnen der diskretisierten Kurven sind etwas
-    kürzer. Die offizielle Rundendistanz im Kursformat beträgt 400,0 m.
-    """
+def lap_path() -> list[list[float]]:
+    """Messlinie von Bahn 1 in lokalen Bahnkoordinaten (Mittelpunkt (0, 0), Längsachse x): Start/Ziel am Ostende der
+    südlichen Geraden, gegen den Uhrzeigersinn, Punktabstand ca. 1 m, ohne Wiederholung des Starts. Geteilt mit dem
+    Stadion auf Klaus Island (H11c, courses/island_network.py)."""
     half_straight = _STRAIGHT_LENGTH_M / 2
     bend_segments = math.ceil(math.pi * _RUNNING_RADIUS_M / _SAMPLE_SPACING_M)
     straight_segments = math.ceil(_STRAIGHT_LENGTH_M / _SAMPLE_SPACING_M)
@@ -133,7 +130,22 @@ def generate_track400() -> dict:
     for i in range(straight_segments):
         x = half_straight - _STRAIGHT_LENGTH_M * i / straight_segments
         half_lap.append([x, _RUNNING_RADIUS_M])
-    path = half_lap + [[-x, -y] for x, y in half_lap]
+    return half_lap + [[-x, -y] for x, y in half_lap]
+
+
+def interior_objects() -> list[dict]:
+    """Objekte des Piraten-Sportfests in lokalen Bahnkoordinaten (öffentliche Fassung von `_interior_objects`)."""
+    return _interior_objects()
+
+
+def generate_track400() -> dict:
+    """Liefert einen flachen 3D-Kurs für Bahn 1 gegen den Uhrzeigersinn.
+
+    Start und Ziel liegen am Ostende der südlichen Geraden. Die Maße ergeben
+    analytisch rund 400,001 m. Die Sehnen der diskretisierten Kurven sind etwas
+    kürzer. Die offizielle Rundendistanz im Kursformat beträgt 400,0 m.
+    """
+    path = lap_path()
 
     return {
         "format": FORMAT,

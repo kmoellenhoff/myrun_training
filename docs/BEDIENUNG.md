@@ -176,10 +176,22 @@ am Gerät noch zu prüfen.
 
 ### Klaus Island: Route, Insel-Modus und Gelände (3D-Strecke)
 
-Beim Laden eines Trainings (Seite **Training**) wählst du die **3D-Strecke**. Bei den Klaus-Island-Arten erscheint zusätzlich das
-Feld **Route** (z. B. Küstenrunde, Dorfrunde, Gipfelrunde, Große Inselrunde, mit Länge); die Wahl wird je Nutzer gemerkt. An jeder
-Kreuzung ist der Weg der gewählten Route vorausgewählt („Vorgabe“); du kannst im 3D-Overlay trotzdem abbiegen, an der nächsten
-Kreuzung gilt wieder die Route. Auch „Weg folgt Band“ hat jetzt Kreuzungen und Routen.
+Beim Laden eines Trainings (Seite **Training**) wählst du die **3D-Strecke** in drei Schritten (anklickbare Karten, je Nutzer gemerkt):
+
+1. **Strecke:** *Klaus Island* (Standard) mit der **Route** (Küstenrunde 10 km, Dorfrunde, Leuchtturmschleife, Gipfelrunde,
+   Wrackstrand-Runde, Große Inselrunde oder **Stadion (400-m-Bahn)**, jeweils mit Länge) | *Workout-Strecke* (die Hügel folgen dem
+   Workout; Häkchen „als Runde von x km“ macht daraus eine Runde) | *Keine 3D-Strecke*.
+2. **Steigung** (nur Klaus Island): *aus dem Workout* (Standard) oder *aus dem Gelände der Insel* (mit Regler 0–100 %, siehe unten).
+3. **Darstellung** (nur bei Steigung aus dem Workout): *feste Kulisse* (Standard) oder *Weg folgt Band*.
+
+An jeder Kreuzung ist der Weg der gewählten Route vorausgewählt („Vorgabe“); du kannst im 3D-Overlay trotzdem abbiegen, an der nächsten
+Kreuzung gilt wieder die Route. Auch „Weg folgt Band“ hat Kreuzungen und Routen.
+
+**Stadion:** Kurz hinter dem Start am Hafen zweigt die „Stadionzufahrt“ ab (Weggabel Stadion). Im Stadion am Salzmuschelkai (400-m-Bahn
+mit Tribünen, Bar und dem Piraten-Sportfest im Innenraum) fragt die Kreuzung an der Ziellinie „Noch eine Runde“ oder „Zurück zur
+Küste“; ohne Wahl geht es zurück zur Küste. Mit der Route **Stadion (400-m-Bahn)** startest du direkt auf der Bahn und läufst Runden, bis
+du abbiegst. Zufahrt und Bahn sind flach, im Geländemodus bleibt die Steigung dort bei 0 %. Die frühere Auswahl „400-m-Bahn“ gibt es nicht
+mehr; gemerkte Werte werden zu Klaus Island mit der Route Stadion, alte Läufe bleiben in der Historie lesbar.
 
 | Insel-Modus | Steigung am Band |
 |---|---|

@@ -277,3 +277,21 @@ body.s3d-full .s3d-box { border-radius: 0; border: 0; }
 
 .course3d-choice { margin: 12px 0; }
 .course3d-choice select, .course3d-choice input { margin: 4px 0 8px; }
+
+/* H11c: Auswahl der 3D-Strecke in drei Fragen (anklickbare Karten) */
+.course3d-choice h3 { margin-top: 0; }
+.choice-q { border: 0; margin: 10px 0 4px; padding: 0; min-width: 0; }
+.choice-q legend { padding: 0; font-weight: 700; margin-bottom: 6px; }
+.choice-q[hidden], .choice-sub[hidden], .choice-q .choice-sub[hidden] { display: none; }
+.choice-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; }
+.choice-card { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 2px solid var(--line); border-radius: 10px;
+  background: var(--panel2); cursor: pointer; min-height: 56px; font-weight: 400; }
+.choice-card.sel { border-color: var(--accent); background: var(--accent-bg); }
+.choice-card input { margin: 4px 0 0; flex: none; width: 20px; height: 20px; }
+.choice-card:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.choice-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.choice-text .muted { font-size: .85rem; line-height: 1.25; }
+.choice-sub { display: block; margin-top: 8px; }
+.choice-sub select { max-width: 100%; }
+.choice-sub label.inline { display: inline-flex; align-items: center; gap: 6px; }
+.choice-note { margin: 2px 0 0; font-size: .85rem; }

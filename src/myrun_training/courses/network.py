@@ -7,7 +7,8 @@ Reine Rechenlogik für die Anzeige (keine Befehle an das Laufband). Format: `cou
 Ablauf im Training: Die Position ist distanzgenau, also der Fortschritt entlang der tatsächlich gewählten Kantenfolge
 (erste Kante = erste Kante der Standardroute, Startdistanz 0). An jedem Knoten mit mehreren ausgehenden Kanten
 (Kreuzung) gilt eine vorab gesetzte Wahl, sonst die Standardroute (siehe `Network.default_out`). Kanten sind gerichtet
-(`from` → `to`); es gibt keine Umkehr."""
+(`from` → `to`); es gibt keine Umkehr. Eine Kante darf eine Schleife sein (`from` == `to`, H11c: Stadionrunde); die
+Folge der Kanten bleibt eindeutig, weil jede Passage des Knotens eine neue Wahl (oder die Vorgabe) verbraucht."""
 
 from __future__ import annotations
 
@@ -46,6 +47,9 @@ class Network:
         self.default_route: list[str] = list(data["default_route"])
         self.routes: list[dict] = list(data.get("routes") or [])
         self._default_at: dict[str, str] = {}
+        for n in data["nodes"]:         # H11c: ausdrücklich vorgegebene Ausgangskante eines Knotens (z. B. am Stadion)
+            if n.get("default_edge") in self.out.get(n["id"], ()):
+                self._default_at[n["id"]] = n["default_edge"]
         for edge_id in self.default_route:
             self._default_at.setdefault(self.edges[edge_id]["from"], edge_id)
 

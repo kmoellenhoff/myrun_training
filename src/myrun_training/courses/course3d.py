@@ -281,8 +281,6 @@ def _validate_network(value: object, course: dict, length: float, closed: bool) 
         for field in ("from", "to"):
             if edge.get(field) not in nodes:
                 raise Course3DError(f"{where}.{field}: unbekannter Knoten")
-        if edge["from"] == edge["to"]:
-            raise Course3DError(f"{where}: Start- und Zielknoten müssen verschieden sein")
         edge_length = _positive(edge.get("length_m"), f"{where}.length_m")
         real = _validate_edge_path(edge.get("path"), where, nodes[edge["from"]], nodes[edge["to"]])
         if abs(real - edge_length) > EDGE_LENGTH_TOLERANCE_M:
@@ -293,6 +291,9 @@ def _validate_network(value: object, course: dict, length: float, closed: bool) 
         edges[edge["id"]] = edge
     if not edges:
         raise Course3DError("network.edges: mindestens eine Kante erforderlich")
+    for i, raw in enumerate(network["nodes"]):          # H11c: Vorgabe-Kante eines Knotens muss von ihm ausgehen
+        if "default_edge" in raw and (raw["default_edge"] not in edges or edges[raw["default_edge"]]["from"] != raw["id"]):
+            raise Course3DError(f"network.nodes[{i}].default_edge: muss eine Kante sein, die vom Knoten ausgeht")
     for node_id, heights in node_heights.items():
         if max(heights) - min(heights) > NODE_HEIGHT_TOLERANCE_M:
             raise Course3DError(f"network: Höhe am Knoten {node_id} passt nicht zu den angrenzenden Kanten")

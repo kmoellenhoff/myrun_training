@@ -36,8 +36,10 @@ export function glowLevel(age, dur = GLOW_S) {
   return Math.min(up, down) * (age > 0.35 && dur - age > 1.2 ? 0.9 + 0.1 * Math.sin(age * 9) : 1);
 }
 
-// parts: Rückgabe von build() (stadium_props.js). opts: { quality, courseId (optional: nur Snapshots dieses Kurses), lapLength }
-export function createStadiumFun(parts, { quality = 'mittel', courseId = null, lapLength = 400 } = {}) {
+// parts: Rückgabe von build() (stadium_props.js). opts: { quality, courseId (optional: nur Snapshots dieses Kurses), lapLength,
+// lapDistance (optional, H11c: snap → Distanz auf der Stadionrunde in m oder null; ohne Angabe zählt die Gesamtdistanz) }.
+// Die Affenaugen leuchten immer bei jeder vollen 1000-m-Marke der Gesamtdistanz.
+export function createStadiumFun(parts, { quality = 'mittel', courseId = null, lapLength = 400, lapDistance = null } = {}) {
   const animate = quality !== 'niedrig';
   const st = { dist: null, step: null, kmh: null, lap: 0, glowAge: -1, pirateT: 0, pirateA: 0, duckSpot: -1, t: 0, focus: null };
   const chestOpen = parts.chests ? parts.chests.positions.map(() => ({ want: false, a: 0 })) : [];
@@ -60,8 +62,9 @@ export function createStadiumFun(parts, { quality = 'mittel', courseId = null, l
     const dist = Number.isFinite(snap.distance_m) ? snap.distance_m : null;
     const step = Number.isFinite(snap.step_index) ? snap.step_index : 0;
     const kmh = snap.current_step && snap.current_step.target_speed ? snap.current_step.target_speed.kmh : null;
+    const lapDist = lapDistance ? lapDistance(snap) : dist;
+    if (lapDist !== null && lapDist !== undefined && Number.isFinite(lapDist)) setLap(lapOf(lapDist, lapLength));
     if (dist !== null) {
-      setLap(lapOf(dist, lapLength));
       if (animate && st.dist !== null && kmCrossed(st.dist, dist)) st.glowAge = 0;       // erste Messung nach dem Laden: kein Nachholen
       st.dist = dist;
     }

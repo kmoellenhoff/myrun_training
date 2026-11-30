@@ -27,7 +27,9 @@ def test_png_script_creates_image_of_expected_size(tmp_path):
     model = _load_tool().render(out, width=800)
     with Image.open(out) as im:
         assert im.size == (800, 600)
-    assert len(model["routes"]) == 6 and len(model["branches"]) == 4
+    from myrun_training.courses.island3d import klaus_island_course3d
+    routes = klaus_island_course3d("island_fixed")["network"]["routes"]
+    assert len(model["routes"]) == len(routes) and len(model["branches"]) >= 4     # wächst mit neuen Routen/Abzweigen
 
 
 def test_page_is_wired_into_app():
