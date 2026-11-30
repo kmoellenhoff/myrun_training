@@ -267,3 +267,7 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Pfeiltasten, ohne Wahl Standardweg), Wegweiser, `POST /api/training/route_choice` (nur für die nächste Kreuzung, sonst 409);
   GPS und Historie folgen der gelaufenen Kantenfolge. Netz nur bei „Klaus Island fest“. 820 Tests grün.
   Offen: Vorauswahl einer ganzen Route beim Laden. Bei Codex: H8, H4. Danach H12–H15, zuletzt H16.
+- 30.11.2026: Wunsch des Nutzers H11b beauftragt ([Auftrag](auftraege/H11B_ROUTEN_GELAENDE.md), Agent arbeitet): Route beim
+  Laden wählen; Wegenetz auch bei „Weg folgt Band“; neuer Modus „Insel steuert Steigung“ (Bandsteigung aus dem Inselgelände,
+  bergab 0 %, Stärkeregler 0–100 %, höchstens alle 5 s, Stufen 0,5 %, nur über SafetyGuard); Umschalten während des Laufs mit
+  Bestätigung. FIT-Höhe bleibt immer aus der echten Bandsteigung. Codex: H8, H4 (Dateien siehe Auftrag, nicht anfassen).
