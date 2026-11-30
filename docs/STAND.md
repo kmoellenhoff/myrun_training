@@ -348,3 +348,4 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Klaus Island verglichen. Die 15 Aufnahmen zeigen dieselbe laufende Simulator-Szene bei aktiver
   Phase-0-Sperre. 950 Tests grün auf dem verwendeten Ausgangsstand. Die Standardwahl bleibt offen.
   [Figurenvergleich](3D_FIGUREN.md)
+- 30.11.2026: H13 (Papagei-Sprüche, Laufduell mit dem Geisterkapitän) beauftragt ([Auftrag](auftraege/H13_SPRUECHE.md)).
