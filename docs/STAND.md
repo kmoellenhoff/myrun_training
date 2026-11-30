@@ -402,3 +402,6 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
 - 30.11.2026: H13 ergänzt: Der Papagei kommentiert den wachsenden eigenen Vorsprung vor dem Geist mit zehn neuen eigenen
   Sprüchen. Die Schwellen liegen bei 25, 100 und 250 m und werden nach Rückgang unter 80 % erneut scharfgeschaltet.
   Die Sprüche bleiben reine Anzeige.
+- 01.12.2026: H16a nach Limit fortgesetzt (Agent). Neue Wünsche des Nutzers festgehalten
+  ([NAECHSTE_WUENSCHE_0112.md](auftraege/NAECHSTE_WUENSCHE_0112.md)): Lagunen-Atoll + Nebelinsel mit Chillout-Elektro-Musik,
+  automatische Fotos für die Aktivität, Modus „Strecke ablaufen“ (Vorschlag, Bestätigung offen). Rückfall-Erinnerung 4:42 Uhr.
