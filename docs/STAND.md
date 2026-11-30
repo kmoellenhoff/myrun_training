@@ -30,8 +30,11 @@ Plan und Architektur: [PLAN.md](PLAN.md). Entscheidungen des Nutzers: PLAN.md Ab
   [400-m-Bahn](3D.md#h3a--400-m-bahn)
 - H3b umgesetzt. Pro Workout entsteht eine offene Küstenstrecke mit Steigungsprofil und Zielgerade
   innerhalb der Planlänge. Die vollständige Testsuite meldet 660 bestandene Tests. Offen bleibt das
-  Verhalten der Ansicht nach dem letzten Schritt. Danach folgt H3c (angepasste Runde).
+  Verhalten der Ansicht nach dem letzten Schritt.
   [Strecke pro Workout](3D.md#h3b--strecke-pro-workout)
+- H2 umgesetzt. Die 3D-Ansicht zeigt Live-Werte und Trainingsintervalle sowie auf der 400-m-Bahn
+  die aktuelle Runde. Offen bleibt die Bereitstellung der Profilpunkte bei laufendem Training.
+  [Einblendung](3D.md#h2--einblendung) · [Screenshot aus dem Simulator](img/3d_h2_hud.png)
 - Das gebaute Wheel enthält alle drei JSON-Beispiele. Der aktuelle 3D-Plan enthält Konzeptbilder
   für Insel, Workout-Strecke und Stadion sowie einen Entwurf für ein Wegenetz mit Abzweigungen (H11).
 
@@ -233,3 +236,7 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   (intervall- bzw. distanzgenau, Höhe aus Profil oder Bandsteigung); Auswahl „3D-Strecke“ im Training-Dialog. 710 Tests grün.
   **Für Codex (H3c):** Der Server erwartet `courses.adapt.generate_adapted_course(workout, user, loop_km=...)`; bei anderem
   Namen nur `loop_generator()` in `web/api.py` anpassen. Als Nächstes möglich: H5 (Szene), H6 (Bewegung), H4 (Modelle), H8.
+- 30.11.2026: H2 fertig. HUD mit Trainingsdaten, Verbindungen, Rundenzähler und optionalem Höhenprofil.
+  Node-Playwright prüfte die Anzeige im Simulator mit laufendem Training und die globale STOP-Leiste.
+  718 Tests grün. Die gemeinsame Einbindung mit `createCourseView` ist zu prüfen, sobald H5/H6 auf `main` liegt.
+  [Einblendung](3D.md#h2--einblendung) · [Screenshot](img/3d_h2_hud.png)

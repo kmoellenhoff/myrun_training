@@ -1,9 +1,10 @@
-// Seite „Strecke 3D“ (H1: Grundgerüst). Reine Anzeige: sendet nichts an das Laufband.
+// Seite „Strecke 3D“. Reine Anzeige: sendet nichts an das Laufband.
 // Der globale STOP-Knopf der App bleibt unten sichtbar; die Szene füllt den Bereich darüber.
-// Später andockende Module (Stubs siehe Kommentare „H2/H5/H6“):
-//   H2 hud.js, H4 assets.js, H5 scenery.js, H6 motion.js, H8 quality.js.
+// Später andockende Module: H4 assets.js, H5 scenery.js, H6 motion.js, H8 quality.js.
 import { h, clear, store } from '../util.js';
+import { ctx } from '../ctx.js';
 import { detectDevice } from '../3d/device.js';
+import { createHud } from '../3d/hud.js';
 
 const KEY_PHONE = 'myrun3d.phone_active';
 const KEY_QUALITY = 'myrun3d.quality';
@@ -165,9 +166,10 @@ function buildBaseScene(engine, THREE) {
 }
 
 // ------------------------------------------------------------------ Seite
-export async function mount(view) {
+export function mount(view) {
   let engine = null, stateKey = '', destroyed = false, fitTimer = null, unsubQ = null;
   let box = null, label = null;
+  let hud = null, unsubHud = null, sceneVersion = 0;
   const R = { root: h('div', { class: 's3d', role: 'region', 'aria-label': 'Strecke 3D' }) };
   view.classList.add('view3d');
   view.append(R.root);
@@ -175,8 +177,11 @@ export async function mount(view) {
   const message = (title, ...kids) => h('div', { class: 'card s3d-msg' }, h('h2', null, title), ...kids);
 
   function teardown() {
+    sceneVersion += 1;
     clearInterval(fitTimer); fitTimer = null;
     if (unsubQ) { unsubQ(); unsubQ = null; }
+    if (unsubHud) { unsubHud(); unsubHud = null; }
+    if (hud) { hud.dispose(); hud = null; }
     if (engine) { engine.dispose(); engine = null; }       // Speicher freigeben
     box = null; label = null;
     delete window.__ready;
@@ -201,9 +206,9 @@ export async function mount(view) {
     return 'scene';
   }
 
-  async function showScene(dev) {
+  async function showScene(dev, version) {
     const THREE_ = await import('../3d/engine.js');
-    if (destroyed) return;
+    if (version !== sceneVersion) return;
     const saved = store(KEY_QUALITY);
     const quality = THREE_.QUALITIES.includes(saved) ? saved : dev.suggestedQuality;
     const canvas = h('canvas', { class: 's3d-canvas', 'aria-label': '3D-Ansicht der Laufstrecke', tabindex: '-1' });
@@ -214,22 +219,20 @@ export async function mount(view) {
       dev.kind === 'phone' ? h('button', { type: 'button', class: 'btn small', onclick: () => { store(KEY_PHONE, null); refresh(true); } }, '3D aus') : null);
     box = h('div', { class: 's3d-box' }, canvas, tools);
     clear(R.root);
-    R.root.append(box);
+    const styles = h('link', { rel: 'stylesheet', href: new URL('../3d/hud.css', import.meta.url) });
+    R.root.append(styles, box);
     fit();
-    try {
-      engine = THREE_.createEngine(canvas, { quality });
-      buildBaseScene(engine, THREE_.THREE);
-    } catch (e) {
-      console.error(e);
-      teardown();
-      R.root.append(message('3D-Ansicht nicht verfügbar', h('p', null, `Die Szene konnte nicht gestartet werden: ${e.message}`), liveLink()));
-      return;
-    }
+    engine = THREE_.createEngine(canvas, { quality });
+    buildBaseScene(engine, THREE_.THREE);
     engine.onContextLost(() => {
       teardown();
       R.root.append(message('3D-Ansicht angehalten', h('p', null, 'Der Browser hat die Grafik freigegeben (zu wenig Speicher). Die Seite neu laden, um sie wieder zu starten.'), liveLink()));
     });
-    // H2: createHud(box) · H5: buildCourse(engine, course, assets) · H6: createMotion({engine, course, avatar})
+    hud = createHud(box, { showStop: false });
+    const paintHud = () => hud.update({ ...ctx.snap, link_status: ctx.link });
+    unsubHud = ctx.on(paintHud);
+    paintHud();
+    // H5: buildCourse(engine, course, assets) · H6: createMotion({engine, course, avatar})
     select.addEventListener('change', () => { store(KEY_QUALITY, select.value); engine.setQuality(select.value); paint(); });
     const paint = () => { if (label && engine) label.textContent = `${engine.fps || '–'} FPS · ${QUALITY_LABEL[engine.quality]}`; };
     fitTimer = setInterval(() => { fit(); paint(); }, 500);
@@ -257,14 +260,22 @@ export async function mount(view) {
         h('div', { class: 'row' }, h('a', { class: 'btn', href: '#/live' }, 'Zur Live-Seite'),
           h('button', { type: 'button', class: 'btn small', onclick: () => { store(KEY_PHONE, null); refresh(true); } }, '3D wieder abschalten'))));
     } else {
-      await showScene(detectDevice());
+      const version = sceneVersion;
+      try {
+        await showScene(detectDevice(), version);
+      } catch (e) {
+        if (version !== sceneVersion) return;
+        console.error(e);
+        teardown();
+        R.root.append(message('3D-Ansicht nicht verfügbar', h('p', null, `Die Szene konnte nicht gestartet werden: ${e.message}`), liveLink()));
+      }
     }
   }
 
   const onResize = () => { refresh(); fit(); };
   window.addEventListener('resize', onResize);
   window.addEventListener('orientationchange', onResize);
-  await refresh();
+  refresh();
 
   return {
     destroy() {
