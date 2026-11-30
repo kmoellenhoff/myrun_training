@@ -368,3 +368,5 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Auswertung nach dem Speichern (`badges.py`, `<data_dir>/treasure/<nutzer>/treasure.json`, Fehler stören das Speichern nie),
   Neuberechnung per CLI `badges rebuild` und API. Anzeige am Trainingsende, in der Historie, „Gummiente gefunden!“ und
   „Goldene Truhe!“ in 3D. 987 Tests grün. Offen: Übersichtsbild ohne Abzeichen; gelöschte Läufe erst nach Neuberechnung raus.
+- 30.11.2026: H15 (Klang: Kanone, Schiffsglocke, km-Glasen, Fanfare, Stadion-Jubel, adaptive Musik, Sprüche vorlesen) beauftragt
+  ([Auftrag](auftraege/H15_KLANG.md)); alles im Browser synthetisiert, Alarmton aus `sound.js` hat Vorrang (alles andere stumm).
