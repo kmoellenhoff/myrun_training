@@ -281,3 +281,5 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   (Garmin-Extras in der Prüfumgebung nicht installiert → übersprungen). Screenshots `docs/img/3d_h11b_*.png`.
   Offen: Bestätigung nur bei laufendem Band mit ERG an (in Pause/bereit wird ohne Rückfrage gewechselt; die Steigung wird erst
   nach START/Fortsetzen gesetzt). Wegweiser/Palmen folgen bei „Weg folgt Band“ nicht der live gehobenen Höhe.
+- 30.11.2026: 3D-Ansicht mit Knopf „Vollbild“ (STOP-Leiste bleibt sichtbar). Planung „Piraten-Sportfest“ im Innenraum der
+  400-m-Bahn (H17a–c) in [3D_THEMEN.md](3D_THEMEN.md) – noch nicht umsetzen, Auswahl durch den Nutzer offen.

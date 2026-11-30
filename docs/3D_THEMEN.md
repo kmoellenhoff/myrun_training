@@ -48,6 +48,53 @@ bekannt) das Patent auf das dynamische Musiksystem iMUSE – das **Prinzip** ada
 Inselwechsel per **Fähre/Steg** in langen Läufen. Jede Insel = eigener `course3d` (mit Wegenetz H11) + Theme (H9);
 GPS-Lage je Insel wie Klaus Island prüfen (Wasser, Zeitzone des Nutzers).
 
+## Innenraum der 400-m-Bahn: Piraten-Sportfest (Planung 30.11.2026, Wunsch des Nutzers – noch nicht umsetzen)
+
+Der Rasen innerhalb der Bahn ist bisher leer. Idee: ein **Piraten-Sportfest** – Leichtathletik-Anlagen, die Piraten auf
+ihre Art nutzen, dazu die Wahrzeichen. Alles eigene Low-Poly-Modelle, Regeln aus dem Leitfaden oben (keine geschützten
+Namen/Designs; Totenkopfflagge, Kanonen, Schiffe, Papageien sind frei).
+
+### Zonen (damit es „überall verteilt“ wirkt, aber geordnet bleibt)
+
+| Zone | Inhalt |
+|---|---|
+| Mitte | **Affenstatue mit fünf Köpfen** auf fünfeckigem Sockel; darunter eine riesige **Schatzkarte auf den Rasen gemalt** (gestrichelter Weg, großes X am Sockel) |
+| Innenraum Gegengerade | **gestrandetes Piratenschiff** (Rumpf schräg im Rasen, Mast, Segel); das Großsegel ist die **Rundenanzeige** („Runde 7“) |
+| Innenraum Zielgerade | **Wurfanlage der Piraten:** Kanonenkugelstoßen (Kugelstoßring mit Kanonenkugeln), Ankerwurf (Hammerwurfkäfig mit Anker), Harpunenwurf (Speerwurf-Anlauf), Zielscheibe aus Fass |
+| Kurve 1 (Halbkreis) | **Wassergraben** (wie beim Hindernislauf) mit **großer Gummiente**, Planke als „Sprungbrett“, ab und zu Tentakel eines kleinen Kraken |
+| Kurve 2 (Halbkreis) | **Sandgrube** (Weitsprung) als Ausgrabung: halb vergrabene Truhe, Schaufeln, Schubkarre mit Gold, Grabungsfähnchen |
+| Rasenrand | **Schatztruhen an jeder 100-m-Marke** (4 je Runde), Palmen mit **Hängematte** (schlafender Pirat), Flaschenpost |
+| Start/Ziel | zwei **Kanonen** (Startschuss mit Konfetti-Rauch, H15), Bar „Zum Laufenden Fass“ (gibt es schon) |
+| Tribüne/Masten | **Papagei** auf dem Flutlichtmast, Piraten-Fans mit Flaggen, **La-Ola-Welle** bei Kilometer/Intervallende |
+| Meer hinter der Tribüne | **Geisterschiff** in der Ferne (bei Dämmerung; Bezug zum Geister-Tempomacher H12) |
+
+### Was auf den Lauf reagiert (nur Anzeige, aus dem Snapshot, keine Befehle)
+
+- **Fünf Köpfe = fünf Runden:** pro Runde leuchten die Augen eines weiteren Kopfes; nach 5 Runden (2 km) leuchten alle,
+  dann beginnt es von vorn. Die Köpfe drehen sich langsam zur Läuferfigur.
+- **Truhen öffnen sich** beim Vorbeilaufen (Goldglanz); eine **goldene Truhe** bei persönlicher Bestrunde (mit H14).
+- **Segel zeigt die Runde**, Kanone feuert beim Rundenstart von Intervallen, La-Ola bei jedem Kilometer.
+- **Gummiente** taucht in jeder Runde an einer anderen Stelle des Wassergrabens auf; einmal antippen = „gefunden“ (H14).
+- **Pirat in der Hängematte** wacht auf und winkt, wenn das Tempo im Intervall steigt.
+
+### Regeln für die Umsetzung
+
+- **Bahn und Sicht frei:** in einem Streifen von 3 m innerhalb der Innenkante nichts über 1,2 m (Verfolgerkamera schaut
+  flach über den Rasen); hohe Objekte (Schiff, Statue, Käfig) nur weiter innen.
+- **Leistung:** Objekte per Instancing, gemeinsame Materialien, Budget ca. 80 Objekte und < 60 000 Dreiecke für den Innenraum;
+  Animationen nur in der Nähe der Figur bzw. in der Qualitätsstufe „hoch“ (H8).
+- **Daten:** Platzierung deterministisch in `courses/track400.py` (`scenery.objects`, fester Seed), neue Modelltypen in
+  `3d/props.js` (erst nach Codex' H4/H8), Reaktionen in eigenem Modul `3d/stadium_fun.js` (ohne `api`/`fetch`).
+- Abschaltbar über die Qualitätsstufe („niedrig“ = nur Statue, Schiff, Truhen ohne Animation).
+
+### Häppchen (Vorschlag, Reihenfolge mit dem Nutzer abstimmen; vor H16)
+
+| Nr. | Inhalt |
+|---|---|
+| H17a | Statische Kulisse: Statue + Rasenkarte, Schiff mit Rundensegel, Wassergraben mit Ente, Sandgrube, Wurfanlage, Truhen, Palmen/Hängematte, Kanonen |
+| H17b | Reaktionen: Köpfe/Runden, Truhen öffnen, Segel, La-Ola, Hängematten-Pirat |
+| H17c | Tribünen-Piraten, Papagei, Geisterschiff auf dem Meer (mit H12/H13/H15 verzahnen) |
+
 ## Häppchen (Reihenfolge laut Nutzer: H12–H15 vor H16; H16 ganz zuletzt)
 | Nr. | Inhalt | Eigene Dateien |
 |---|---|---|

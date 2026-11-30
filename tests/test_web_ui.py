@@ -133,3 +133,12 @@ def test_ego_camera_hides_own_figure():
     assert "avatar.group.visible = camera.mode !== 'ego'" in motion
     camera = (STATIC_DIR / "3d/camera.js").read_text(encoding="utf-8")
     assert "EGO_AHEAD_M" in camera and "if (mode === 'ego') pos.copy(want)" in camera
+
+
+def test_scene3d_fullscreen_keeps_stop_bar():
+    """Vollbild der 3D-Ansicht blendet nur die Kopfzeile aus; die STOP-Leiste bleibt (kein Ausblenden von .stopbar)."""
+    page = (STATIC_DIR / "pages/scene3d.js").read_text(encoding="utf-8")
+    assert "startFullscreen(tools)" in page and "stopFullscreen()" in page and "requestFullscreen" in page
+    css = (STATIC_DIR / "style.css").read_text(encoding="utf-8")
+    assert "body.s3d-full .top { display: none; }" in css
+    assert not re.search(r"s3d-full[^{]*\.stop", css)

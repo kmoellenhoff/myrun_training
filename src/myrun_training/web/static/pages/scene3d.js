@@ -109,9 +109,38 @@ export function mount(view, { query } = {}) {
   }
   // ===== H11b Ende =====
 
+  // ===== Vollbild Anfang: 3D-Ansicht ohne Kopfzeile/Menü; die STOP-Leiste bleibt immer sichtbar. Fullscreen-API, wo
+  // vorhanden (iPhone-Safari kann es für Seiten nicht: dort nur die Kopfzeile ausblenden) =====
+  let fsBtn = null;
+  const fsActive = () => document.body.classList.contains('s3d-full');
+  function setFull(on) {
+    document.body.classList.toggle('s3d-full', on);
+    if (fsBtn) { fsBtn.textContent = on ? 'Vollbild aus' : 'Vollbild'; fsBtn.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+    const de = document.documentElement;
+    try {
+      if (on && !document.fullscreenElement && de.requestFullscreen) de.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+      if (!on && document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+    } catch { /* ohne Fullscreen-API bleibt das Ausblenden der Kopfzeile */ }
+    setTimeout(fit, 50); setTimeout(fit, 400);
+  }
+  function onFsChange() { if (!document.fullscreenElement && fsActive()) setFull(false); }    // Esc/Zurück beendet auch die Ansicht
+  function startFullscreen(tools) {
+    fsBtn = h('button', { type: 'button', class: 'btn small', 'aria-pressed': 'false', 'aria-label': 'Vollbild umschalten',
+      onclick: () => setFull(!fsActive()) }, 'Vollbild');
+    tools.prepend(fsBtn);
+    document.addEventListener('fullscreenchange', onFsChange);
+  }
+  function stopFullscreen() {
+    document.removeEventListener('fullscreenchange', onFsChange);
+    if (fsActive()) setFull(false);
+    fsBtn = null;
+  }
+  // ===== Vollbild Ende =====
+
   function teardown() {
     sceneVersion += 1;
     stopIslandSwitch();                     // H11b
+    stopFullscreen();                       // Vollbild
     stopCourseView();                       // H5/H6
     stopJunctions();                        // H11
     clearInterval(fitTimer); fitTimer = null;
@@ -164,6 +193,7 @@ export function mount(view, { query } = {}) {
     startCourseView(engine, quality, viewMod, cameraBtn);       // H5/H6
     startJunctions(box);                                        // H11
     startIslandSwitch(box);                                     // H11b
+    startFullscreen(tools);                                     // Vollbild
     engine.onContextLost(() => {
       teardown();
       R.root.append(message('3D-Ansicht angehalten', h('p', null, 'Der Browser hat die Grafik freigegeben (zu wenig Speicher). Die Seite neu laden, um sie wieder zu starten.'), liveLink()));
