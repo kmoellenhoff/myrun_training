@@ -1,9 +1,62 @@
-// Läuferfigur: prozedurales Low-Poly-Modell mit Laufanimation (Schrittfrequenz aus dem Tempo); steht bei Tempo 0/Pause.
+// Läuferfigur mit Stand- und Laufanimation; prozeduraler Ersatz bei fehlendem Modell.
 // Blickrichtung der Figur = +z des Objekts. Reine Anzeige.
 import { THREE } from './engine.js';
 import { clamp, mix } from './noise.js';
 
-export function createAvatar() {
+const cadenceAt = (kmh) => clamp(140 + kmh * 3.2, 140, 200);  // Schritte je Minute
+
+function addGroundShadow(group) {
+  const geometry = new THREE.CircleGeometry(0.6, 16);
+  geometry.rotateX(-Math.PI / 2);
+  const material = new THREE.MeshBasicMaterial({
+    color: 0x1a1020, transparent: true, opacity: 0.22, depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+  });
+  const shadow = new THREE.Mesh(geometry, material);
+  shadow.position.y = 0.04;
+  group.add(shadow);
+  return () => { geometry.dispose(); material.dispose(); };
+}
+
+export function createAvatar(asset) {
+  if (!asset) return createFallbackAvatar();
+  const group = new THREE.Group(), model = asset.clone();
+  group.add(model);
+  const disposeShadow = addGroundShadow(group);
+  const skeletons = new Set();
+  model.traverse((object) => {
+    if (object.isSkinnedMesh) {
+      skeletons.add(object.skeleton);
+      object.castShadow = true;
+    }
+  });
+
+  const mixer = new THREE.AnimationMixer(model);
+  const idle = mixer.clipAction(asset.idle).play();
+  const run = mixer.clipAction(asset.run).setEffectiveWeight(0).play();
+  mixer.update(0);
+  let moving = 0, speedKmh = 0;
+
+  return {
+    group,
+    setSpeed(kmh, active) { speedKmh = active ? Math.max(0, kmh || 0) : 0; },
+    get moving() { return moving; },
+    update(dt) {
+      moving += ((speedKmh > 0.4 ? 1 : 0) - moving) * Math.min(1, dt * 6);
+      idle.setEffectiveWeight(1 - moving);
+      run.setEffectiveWeight(moving).setEffectiveTimeScale(asset.run.duration * cadenceAt(speedKmh) / 120);
+      mixer.update(dt);
+    },
+    dispose() {
+      mixer.stopAllAction();
+      mixer.uncacheRoot(model);
+      for (const skeleton of skeletons) skeleton.dispose();
+      disposeShadow();
+    },
+  };
+}
+
+function createFallbackAvatar() {
   const group = new THREE.Group();
   const root = new THREE.Group(); group.add(root);
   const lam = (c) => new THREE.MeshLambertMaterial({ color: c, flatShading: true });
@@ -44,10 +97,7 @@ export function createAvatar() {
   };
   const A = [arm(1), arm(-1)], Lg = [leg(1), leg(-1)];
 
-  // weicher Bodenfleck (auch ohne Schatten sichtbar)
-  const blobG = new THREE.CircleGeometry(0.6, 16); blobG.rotateX(-Math.PI / 2); geos.push(blobG);
-  const blobM = new THREE.MeshBasicMaterial({ color: 0x1a1020, transparent: true, opacity: 0.22, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
-  const blob = new THREE.Mesh(blobG, blobM); blob.position.y = 0.04; group.add(blob);
+  const disposeShadow = addGroundShadow(group);
 
   let phase = 0, moving = 0, speedKmh = 0;
   const api = {
@@ -58,7 +108,7 @@ export function createAvatar() {
     update(dt) {
       const target = speedKmh > 0.4 ? 1 : 0;
       moving += (target - moving) * Math.min(1, dt * 6);
-      const cadence = clamp(140 + speedKmh * 3.2, 140, 200);        // Schritte je Minute
+      const cadence = cadenceAt(speedKmh);
       phase += dt * (cadence / 120) * Math.PI * 2 * (moving > 0.05 ? 1 : 0);
       const amp = clamp(0.45 + speedKmh * 0.045, 0.45, 1.05) * moving;
       for (let k = 0; k < 2; k++) {
@@ -73,7 +123,7 @@ export function createAvatar() {
       torso.rotation.x = mix(0.03, 0.17 + 0.03 * amp, moving);
       root.position.y = -0.04;
     },
-    dispose() { for (const g of geos) g.dispose(); for (const m of Object.values(M)) m.dispose(); blobM.dispose(); },
+    dispose() { for (const g of geos) g.dispose(); for (const m of Object.values(M)) m.dispose(); disposeShadow(); },
   };
   return api;
 }

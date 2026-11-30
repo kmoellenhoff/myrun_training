@@ -1,5 +1,5 @@
-// Prozedurale Low-Poly-Modelle für die Szene (eigene Entwürfe; echte CC0-Modelle ersetzen sie mit H4/assets.js).
-// Schnittstelle: createProps(quality) → { make(type, opts) → Object3D, instanced(type, transforms) → Object3D, dispose() }.
+// Lokale Low-Poly-Modelle und prozedurale Wahrzeichen, Schilder und Ersatzmodelle.
+// Schnittstelle: createProps(quality, assets) → { make(type, opts) → Object3D, instanced(type, transforms) → Object3D, dispose() }.
 // Alles ist aus wenigen gemergten Netzen mit Scheitelfarben aufgebaut (kein Einzelteil-Wald), Schilder sind
 // unbeleuchtete Texturen. Reine Anzeige, keine Netzkommunikation.
 import { THREE } from './engine.js';
@@ -7,6 +7,13 @@ import { rng, vnoise, smooth, mix } from './noise.js';
 
 const FONT = '"Inter", "DejaVu Sans", sans-serif';
 const UP = new THREE.Vector3(0, 1, 0);
+const VARIANTS = new Map([
+  ['palm', ['palm', 'palm-straight', 'palm-compact']],
+  ['bush', ['bush', 'bush-small']],
+  ['rock', ['rock', 'rock-flat', 'rock-tall']],
+  ['tree', ['tree']],
+]);
+const LOW_VARIANT = { palm: 'palm-compact', bush: 'bush-small' };
 
 // ------------------------------------------------------------------ Hilfen
 // Sammelt Teilformen (Position, Drehung, Farbe) und verschmilzt sie zu einem Netz mit Scheitelfarben.
@@ -110,7 +117,7 @@ function boardTexture(lines, { w = 1024, h = 512, bg = '#8f5d30', fg = '#fff0c8'
 }
 
 // ------------------------------------------------------------------ Modelle
-export function createProps(quality = 'mittel') {
+export function createProps(quality = 'mittel', assets = {}) {
   const low = quality === 'niedrig';
   const disposables = [];
   const track = (o) => { disposables.push(o); return o; };
@@ -122,6 +129,19 @@ export function createProps(quality = 'mittel') {
   const meshOf = (geometry, material, shadow = true) => {
     const m = new THREE.Mesh(track(geometry), material);
     m.castShadow = shadow; m.receiveShadow = true;
+    return m;
+  };
+  // Eine Kopie je Modell und Szene, gemeinsam für alle Platzierungen in dieser Szene.
+  const sceneGeometries = new Map();
+  const assetGeometry = (name) => {
+    if (!sceneGeometries.has(name)) sceneGeometries.set(name, track(assets[name].clone()));
+    return sceneGeometries.get(name);
+  };
+  const assetMesh = (name) => {
+    const m = new THREE.Mesh(assetGeometry(name), matLit);
+    m.name = name;
+    m.castShadow = true;
+    m.receiveShadow = true;
     return m;
   };
   const fromBuilder = (b, shadow = true) => {
@@ -174,21 +194,43 @@ export function createProps(quality = 'mittel') {
     return b;
   }
 
+  function treeBuilder() {
+    const b = new Builder();
+    b.cyl(0.22, 0.36, 5.2, 7, 0, 2.6, 0, 0x835932);
+    b.ico(2.1, 0, 5.5, 0, 0x4e8939, { s: [1, 1.18, 1] });
+    b.ico(1.55, -0.9, 4.4, 0.6, 0x407a35);
+    return b;
+  }
+
+  const rockMat = track(new THREE.MeshLambertMaterial({ color: 0x8d8798, flatShading: true }));
+  const fallbackVegetation = {
+    palm: (seed) => palmBuilder(seed).geometry(),
+    bush: (seed) => bushBuilder(seed).geometry(),
+    rock: rockGeometry,
+    tree: () => treeBuilder().geometry(),
+  };
   const variants = {};
   const variantsOf = (type) => {
-    if (variants[type]) return variants[type];
-    let list;
-    if (type === 'palm') list = [1, 2, 3].map((s) => track(palmBuilder(s).geometry()));
-    else if (type === 'bush') list = [1, 2].map((s) => track(bushBuilder(s).geometry()));
-    else if (type === 'rock') list = [1, 2, 3].map((s) => track(rockGeometry(s)));
-    else throw new Error(`Typ nicht instanziierbar: ${type}`);
-    variants[type] = list;
-    return list;
+    if (!variants[type]) {
+      const names = VARIANTS.get(type);
+      if (!names) throw new Error(`Typ nicht instanziierbar: ${type}`);
+      const compact = LOW_VARIANT[type];
+      const selected = low && compact && assets[compact] ? [compact] : names;
+      variants[type] = selected.map((name, i) => {
+        if (assets[name]) return { geometry: assetGeometry(name), material: matLit, name };
+        return {
+          geometry: track(fallbackVegetation[type](i + 1)),
+          material: type === 'rock' ? rockMat : matLit,
+          name: '',
+        };
+      });
+    }
+    return variants[type];
   };
-  const rockMat = track(new THREE.MeshLambertMaterial({ color: 0x8d8798, flatShading: true }));
 
   // --- Leuchtturm
   function lighthouse() {
+    if (assets.lighthouse) return assetMesh('lighthouse');
     const b = new Builder(), red = 0xd8392f, white = 0xf6f0e6, dark = 0x3a3a46;
     let y = 0; const sec = 3.6, N = 6;
     for (let i = 0; i < N; i++) { b.cyl(2.7 - (i + 1) * 0.2, 2.7 - i * 0.2, sec, 10, 0, y + sec / 2, 0, i % 2 ? white : red); y += sec; }
@@ -206,6 +248,12 @@ export function createProps(quality = 'mittel') {
 
   // --- Steg entlang -z (Länge/Breite in m), Oberkante bei y = 0
   function pier({ length = 34, width = 2.4 } = {}) {
+    if (assets.pier) {
+      const g = new THREE.Group(), m = assetMesh('pier');
+      m.scale.set(width / 2.4, 1, length / 34);
+      g.add(m);
+      return g;
+    }
     const b = new Builder(), pl = [0xa8743f, 0x946336, 0xb58349], n = Math.floor(length / 0.55);
     for (let i = 0; i < n; i++) b.box(width, 0.14, 0.5, 0, -0.07, -i * 0.55, pl[i % 3]);
     for (let i = 0; i < n; i += 5) for (const sd of [-1, 1]) {
@@ -218,6 +266,7 @@ export function createProps(quality = 'mittel') {
 
   // --- Wrack
   function wreck() {
+    if (assets.wreck) return assetMesh('wreck');
     const rand = rng(5), b = new Builder(), wood = 0x8a5a35, dark = 0x5b3a22;
     b.geo(hullGeometry(10, 3.4, 2.6), { c: wood });
     for (let i = 0; i < 12; i++) {
@@ -232,6 +281,7 @@ export function createProps(quality = 'mittel') {
 
   // --- Boot (Kulisse im Meer)
   function boat() {
+    if (assets.boat) return assetMesh('boat');
     const b = new Builder();
     b.geo(hullGeometry(9, 2.8, 1.8), { p: [0, 0.6, 0], c: 0x6b4a30 });
     b.geo(hullGeometry(9.05, 2.84, 0.3), { p: [0, 1.1, 0], c: 0xd8392f });
@@ -245,7 +295,7 @@ export function createProps(quality = 'mittel') {
   function barrel() { const b = new Builder(); b.cyl(0.4, 0.4, 0.85, 8, 0, 0.42, 0, 0x8a5a2e); b.cyl(0.41, 0.41, 0.06, 8, 0, 0.2, 0, 0x3a2a1a); b.cyl(0.41, 0.41, 0.06, 8, 0, 0.65, 0, 0x3a2a1a); return fromBuilder(b); }
 
   // --- Schatztruhe mit Schild (km-Marke)
-  function chest({ label = '' } = {}) {
+  function chestFallback() {
     const b = new Builder(), wood = 0x8a5424, gold = 0xf2c14e;
     b.box(1.2, 0.6, 0.75, 0, 0.3, 0, wood);
     const lg = new THREE.CylinderGeometry(0.375, 0.375, 1.2, 10, 1, false, 0, Math.PI); lg.rotateZ(Math.PI / 2);
@@ -257,7 +307,12 @@ export function createProps(quality = 'mittel') {
     }
     b.box(0.16, 0.22, 0.06, 0, 0.55, 0.39, gold);
     b.sph(0.12, 0.2, 0.68, 0.0, 0xffe58a, { glow: true });
-    const g = fromBuilder(b);
+    return fromBuilder(b);
+  }
+
+  function chest({ label = '' } = {}) {
+    const g = new THREE.Group();
+    g.add(assets.chest ? assetMesh('chest') : chestFallback());
     if (label) {
       const sb = new Builder();
       sb.box(0.14, 2.3, 0.14, 0, 1.15, 0, 0x6b4423);
@@ -348,7 +403,7 @@ export function createProps(quality = 'mittel') {
   }
 
   // --- Tor mit Beschriftung (Intervall-Tor, Ziel); Brettfront zeigt nach +z, Breite w
-  function gate({ lines = ['', ''], width = 14 } = {}) {
+  function gateFallback(width) {
     const b = new Builder(), post = 0x7a4d28, dark = 0x4a2f16, half = width / 2 - 0.6;
     b.cyl(0.34, 0.42, 7.8, 6, -half, 3.9, 0, post); b.cyl(0.34, 0.42, 7.8, 6, half, 3.9, 0, post);
     b.box(width, 0.5, 0.55, 0, 7.8, 0, post);
@@ -360,9 +415,20 @@ export function createProps(quality = 'mittel') {
       const s = x < 0 ? 1 : -1;
       b.tri([0, 0, 0, 0, -0.9, 0, 0.56 * s, -0.45, 0.4], cols[k % 2], { p: [x + 0.4 * s, 7.4 - k * 1.0, 0.1] });
     }
-    const g = fromBuilder(b);
+    return fromBuilder(b);
+  }
+
+  function gate({ lines = ['', ''], width = 14 } = {}) {
     const key = `gate:${lines.join('|')}`;
-    g.add(signPlane(width * 0.76 - 0.4, 3.0, tex(key, () => boardTexture(lines, { w: 1400, h: 454 })), 0, 5.5, 0.2));
+    const label = tex(key, () => boardTexture(lines, { w: 1400, h: 454 }));
+    if (!assets.gate) {
+      const g = gateFallback(width);
+      g.add(signPlane(width * 0.76 - 0.4, 3, label, 0, 5.5, 0.2));
+      return g;
+    }
+    const g = new THREE.Group(), m = assetMesh('gate');
+    m.scale.x = width / 14;
+    g.add(m, signPlane(width * 0.47, 2.1, label, 0, 6.25, 0.63));
     return g;
   }
 
@@ -374,6 +440,79 @@ export function createProps(quality = 'mittel') {
     const g = fromBuilder(b);
     g.add(signPlane(width, 0.8, tex(`km:${text}`, () => boardTexture([text], { w: 512, h: 256 })), 0, 1.9, 0.07));
     return g;
+  }
+
+  function stadiumFallback(g, L, R, y, theme, loop) {
+    const rg = rng(77), spos = [], scol = [], seats = [];
+    const quad = (p, c) => { spos.push(...p[0], ...p[1], ...p[2], ...p[0], ...p[2], ...p[3]); for (let k = 0; k < 6; k++) scol.push(c.r, c.g, c.b); };
+    const topC = new THREE.Color(theme?.grandstand ?? 0x56688a), riserC = topC.clone().lerp(new THREE.Color(0xffffff), 0.15);
+    const sc0 = theme?.seating ?? 0x2c5fb8, seatCols = [sc0, sc0, sc0, sc0, sc0, sc0, 0x3a7ee0, 0xf3f3f3, theme?.seatingAccent ?? 0xd9463a];
+    const rows = low ? 8 : 11, off0 = 20;
+    const count = (p) => Math.round(mix(3, rows, smooth(-10, 30, p[1])));
+    for (let t = 0; t < rows; t++) {
+      const oA = off0 + t * 1.05, oB = oA + 1.05, yT = y + 0.7 + t * 0.62, A = loop(oA), B = loop(oB), n = A.length;
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n;
+        if (count(A[i]) <= t || count(A[j]) <= t) continue;
+        quad([[A[i][0], yT, A[i][1]], [B[i][0], yT, B[i][1]], [B[j][0], yT, B[j][1]], [A[j][0], yT, A[j][1]]], topC);
+        quad([[A[i][0], yT - 0.62, A[i][1]], [A[i][0], yT, A[i][1]], [A[j][0], yT, A[j][1]], [A[j][0], yT - 0.62, A[j][1]]], riserC);
+        const len = Math.hypot(A[j][0] - A[i][0], A[j][1] - A[i][1]), ns = Math.max(1, Math.floor(len / 0.9));
+        for (let q = 0; q < ns; q++) {
+          const f = (q + 0.5) / ns, ax = mix(A[i][0], A[j][0], f), az = mix(A[i][1], A[j][1], f);
+          seats.push([ax + (mix(B[i][0], B[j][0], f) - ax) * 0.55, yT + 0.25, az + (mix(B[i][1], B[j][1], f) - az) * 0.55, Math.atan2(-(A[j][1] - A[i][1]), A[j][0] - A[i][0]), seatCols[Math.floor(rg() * seatCols.length)]]);
+        }
+      }
+    }
+    const sg = new THREE.BufferGeometry();
+    sg.setAttribute('position', new THREE.Float32BufferAttribute(spos, 3));
+    sg.setAttribute('color', new THREE.Float32BufferAttribute(scol, 3));
+    sg.computeVertexNormals();
+    const stand = new THREE.Mesh(track(sg), matLit); stand.receiveShadow = true; stand.castShadow = true; g.add(stand);
+    if (seats.length) {
+      const im = new THREE.InstancedMesh(track(new THREE.BoxGeometry(0.52, 0.34, 0.42)), track(new THREE.MeshLambertMaterial({ flatShading: true })), seats.length);
+      const mt = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1), c = new THREE.Color();
+      seats.forEach((s, i) => { q.setFromEuler(e.set(0, s[3], 0)); mt.compose(new THREE.Vector3(s[0], s[1], s[2]), q, one); im.setMatrixAt(i, mt); im.setColorAt(i, c.set(s[4]).multiplyScalar(0.9 + rg() * 0.2)); });
+      im.receiveShadow = true; g.add(im);
+    }
+    // Dach und Rückwand der Haupttribüne
+    const sb = new Builder(), zr = R + off0 + rows * 1.05;
+    sb.box(L + 26, 0.45, 13, 0, y + 13.1, zr - 4, 0xf4efe6, { r: [-0.08, 0, 0] });
+    sb.box(L + 26.2, 0.5, 0.6, 0, y + 12.7, zr - 10, 0xff7a3d);
+    for (let x = -50; x <= 50; x += 20) { sb.box(0.55, 13, 0.55, x, y + 6.5, zr + 1, 0xdcd5c8); sb.box(0.55, 13, 0.55, x, y + 6.5, zr - 9.5, 0xdcd5c8); }
+    sb.box(L + 26, 12, 0.6, 0, y + 6, zr + 2.2, 0xe9dfcf);
+    return sb;
+  }
+
+  function grandstands(L, R, y) {
+    const placements = [], radius = R + 26.39;
+    // Geraden: Front nach innen. Die Tribünen an der Zielgeraden sind am höchsten.
+    const straightCount = Math.max(1, Math.floor(L / 20));
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < straightCount; i++) {
+        const x = ((i + 0.5) / straightCount - 0.5) * L;
+        placements.push([x, radius * side, side > 0 ? Math.PI : 0, side > 0 ? 1.12 : 0.65]);
+      }
+      // Kurven: je ein Bogen von Modulen, Front zum Kurvenmittelpunkt.
+      const curveCount = Math.max(1, Math.floor(Math.PI * radius / 24));
+      for (let i = 0; i < curveCount; i++) {
+        const a = Math.PI * (i + 0.5) / curveCount;
+        const dx = side * Math.sin(a), dz = Math.cos(a);
+        placements.push([side * L / 2 + dx * radius, dz * radius, Math.atan2(-dx, -dz), 0.75]);
+      }
+    }
+    const stand = new THREE.InstancedMesh(assetGeometry('grandstand'), matLit, placements.length);
+    stand.name = 'grandstand';
+    stand.castShadow = stand.receiveShadow = true;
+    const section = new THREE.Object3D();
+    placements.forEach(([x, z, rot, height], i) => {
+      section.position.set(x, y, z);
+      section.rotation.y = rot;
+      section.scale.y = height;
+      section.updateMatrix();
+      stand.setMatrixAt(i, section.matrix);
+    });
+    stand.computeBoundingSphere();
+    return stand;
   }
 
   // --- Stadion-Bauteile (Koordinaten wie die Bahn: x Ost, z = -y; Bahn gegen den Uhrzeigersinn)
@@ -428,44 +567,9 @@ export function createProps(quality = 'mittel') {
       for (const sd of [-1, 1]) { c.strokeRect(sd > 0 ? px(52.5 - 16.5) : px(-52.5), py(20.16), 16.5 * 12, 40.32 * 12); c.strokeRect(sd > 0 ? px(52.5 - 5.5) : px(-52.5), py(9.16), 5.5 * 12, 18.32 * 12); }
     }));
     const turfMesh = new THREE.Mesh(track(ig), track(new THREE.MeshLambertMaterial({ map: turf, side: THREE.DoubleSide }))); turfMesh.receiveShadow = true; g.add(turfMesh);
-    // Tribüne rund um die Bahn, im Süden (Zielgerade) am höchsten; vor ihr bleibt ein Streifen für die Bar frei
-    const rg = rng(77), spos = [], scol = [], seats = [];
-    const quad = (p, c) => { spos.push(...p[0], ...p[1], ...p[2], ...p[0], ...p[2], ...p[3]); for (let k = 0; k < 6; k++) scol.push(c.r, c.g, c.b); };
-    const topC = new THREE.Color(theme?.grandstand ?? 0x56688a), riserC = topC.clone().lerp(new THREE.Color(0xffffff), 0.15);
-    const sc0 = theme?.seating ?? 0x2c5fb8, seatCols = [sc0, sc0, sc0, sc0, sc0, sc0, 0x3a7ee0, 0xf3f3f3, theme?.seatingAccent ?? 0xd9463a];
-    const rows = low ? 8 : 11, off0 = 20;
-    const count = (p) => Math.round(mix(3, rows, smooth(-10, 30, p[1])));
-    for (let t = 0; t < rows; t++) {
-      const oA = off0 + t * 1.05, oB = oA + 1.05, yT = y + 0.7 + t * 0.62, A = loop(oA), B = loop(oB), n = A.length;
-      for (let i = 0; i < n; i++) {
-        const j = (i + 1) % n;
-        if (count(A[i]) <= t || count(A[j]) <= t) continue;
-        quad([[A[i][0], yT, A[i][1]], [B[i][0], yT, B[i][1]], [B[j][0], yT, B[j][1]], [A[j][0], yT, A[j][1]]], topC);
-        quad([[A[i][0], yT - 0.62, A[i][1]], [A[i][0], yT, A[i][1]], [A[j][0], yT, A[j][1]], [A[j][0], yT - 0.62, A[j][1]]], riserC);
-        const len = Math.hypot(A[j][0] - A[i][0], A[j][1] - A[i][1]), ns = Math.max(1, Math.floor(len / 0.9));
-        for (let q = 0; q < ns; q++) {
-          const f = (q + 0.5) / ns, ax = mix(A[i][0], A[j][0], f), az = mix(A[i][1], A[j][1], f);
-          seats.push([ax + (mix(B[i][0], B[j][0], f) - ax) * 0.55, yT + 0.25, az + (mix(B[i][1], B[j][1], f) - az) * 0.55, Math.atan2(-(A[j][1] - A[i][1]), A[j][0] - A[i][0]), seatCols[Math.floor(rg() * seatCols.length)]]);
-        }
-      }
-    }
-    const sg = new THREE.BufferGeometry();
-    sg.setAttribute('position', new THREE.Float32BufferAttribute(spos, 3));
-    sg.setAttribute('color', new THREE.Float32BufferAttribute(scol, 3));
-    sg.computeVertexNormals();
-    const stand = new THREE.Mesh(track(sg), matLit); stand.receiveShadow = true; stand.castShadow = true; g.add(stand);
-    if (seats.length) {
-      const im = new THREE.InstancedMesh(track(new THREE.BoxGeometry(0.52, 0.34, 0.42)), track(new THREE.MeshLambertMaterial({ flatShading: true })), seats.length);
-      const mt = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1), c = new THREE.Color();
-      seats.forEach((s, i) => { q.setFromEuler(e.set(0, s[3], 0)); mt.compose(new THREE.Vector3(s[0], s[1], s[2]), q, one); im.setMatrixAt(i, mt); im.setColorAt(i, c.set(s[4]).multiplyScalar(0.9 + rg() * 0.2)); });
-      im.receiveShadow = true; g.add(im);
-    }
-    // Dach und Rückwand der Haupttribüne, Flutlichtmasten
-    const sb = new Builder(), zr = R + off0 + rows * 1.05;
-    sb.box(L + 26, 0.45, 13, 0, y + 13.1, zr - 4, 0xf4efe6, { r: [-0.08, 0, 0] });
-    sb.box(L + 26.2, 0.5, 0.6, 0, y + 12.7, zr - 10, 0xff7a3d);
-    for (let x = -50; x <= 50; x += 20) { sb.box(0.55, 13, 0.55, x, y + 6.5, zr + 1, 0xdcd5c8); sb.box(0.55, 13, 0.55, x, y + 6.5, zr - 9.5, 0xdcd5c8); }
-    sb.box(L + 26, 12, 0.6, 0, y + 6, zr + 2.2, 0xe9dfcf);
+    // Der Tribünenring beginnt hinter dem Freiraum für die Bar an der Zielgeraden.
+    if (assets.grandstand) g.add(grandstands(L, R, y));
+    const sb = assets.grandstand ? new Builder() : stadiumFallback(g, L, R, y, theme, loop);
     for (const [x, z] of [[-86, -70], [88, -68], [-90, 72], [90, 74]]) {
       sb.cyl(0.35, 0.55, 32, 6, x, y + 14, z, 0x8a8f99);
       const head = new THREE.Object3D(); head.position.set(x, y + 30, z); head.lookAt(0, y + 18, 0);
@@ -482,10 +586,13 @@ export function createProps(quality = 'mittel') {
 
   function make(type, opts = {}) {
     let o;
-    if (type === 'palm') o = meshOf(variantsOf('palm')[(opts.variant || 0) % 3], matLit);
-    else if (type === 'bush') o = meshOf(variantsOf('bush')[(opts.variant || 0) % 2], matLit);
-    else if (type === 'rock') o = meshOf(variantsOf('rock')[(opts.variant || 0) % 3], rockMat);
-    else if (builders[type]) o = builders[type](opts);
+    if (VARIANTS.has(type)) {
+      const list = variantsOf(type);
+      const { geometry, material, name } = list[(opts.variant || 0) % list.length];
+      o = new THREE.Mesh(geometry, material);
+      o.name = name;
+      o.castShadow = o.receiveShadow = true;
+    } else if (builders[type]) o = builders[type](opts);
     else { o = new THREE.Group(); }
     o.userData.type = type;
     if (opts.scale) o.scale.multiplyScalar(opts.scale);
@@ -503,7 +610,9 @@ export function createProps(quality = 'mittel') {
     });
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3(), col = new THREE.Color();
     for (const { v, list } of buckets.values()) {
-      const im = new THREE.InstancedMesh(vars[v], type === 'rock' ? rockMat : matLit, list.length);
+      const { geometry, material, name } = vars[v];
+      const im = new THREE.InstancedMesh(geometry, material, list.length);
+      im.name = name;
       list.forEach((t, i) => {
         q.setFromEuler(e.set(0, t.rot || 0, 0)); p.set(t.x, t.y, t.z);
         const k = t.scale || 1; s.set((t.sx || 1) * k, (t.sy || 1) * k, (t.sz || 1) * k);
@@ -521,6 +630,6 @@ export function createProps(quality = 'mittel') {
 
   return {
     make, instanced,
-    dispose() { for (const d of disposables) d.dispose?.(); disposables.length = 0; texCache.clear(); },
+    dispose() { for (const d of disposables) d.dispose?.(); disposables.length = 0; texCache.clear(); sceneGeometries.clear(); },
   };
 }

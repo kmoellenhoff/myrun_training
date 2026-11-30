@@ -1,6 +1,7 @@
 // Einbindung der Streckenansicht: verbindet Modelle (props), Szene (scenery), Figur (avatar), Kamera (camera) und
 // Bewegung (motion). createCourseView(engine, {quality}) → {setCourse(course3d), update(snapshot), setCameraMode, dispose}.
-// Reine Anzeige: kein Netz, keine Befehle.
+// Reine Anzeige, keine Steuerbefehle.
+import { loadAssets } from './assets.js';
 import { createProps } from './props.js';
 import { buildCourse } from './scenery.js';
 import { createAvatar } from './avatar.js';
@@ -9,6 +10,8 @@ import { createMotion } from './motion.js';
 
 export function createCourseView(engine, { quality, exag = 3, cameraMode = 'verfolger' } = {}) {
   let props = null, course = null, avatar = null, rig = null, motion = null, c3d = null, lastSnap = null, mode = cameraMode, gone = false;
+
+  let assets;
 
   function teardown() {
     if (avatar) { avatar.group.removeFromParent(); avatar.dispose(); }
@@ -21,16 +24,23 @@ export function createCourseView(engine, { quality, exag = 3, cameraMode = 'verf
     teardown();
     c3d = next;
     if (!next) return;
-    props = createProps(engine.quality || quality);
+    props = createProps(engine.quality || quality, assets);
     course = buildCourse(engine, next, props, { exag });
     course.id = next.id;
-    avatar = createAvatar();
+    avatar = createAvatar(assets?.runner);
     engine.scene.add(avatar.group);
     rig = createCameraRig(engine, { style: course.stadium ? 'stadium' : 'island', groundAt: course.groundAt });
     rig.setMode(mode);
     motion = createMotion({ engine, course, avatar, camera: rig });
     if (lastSnap) motion.update(lastSnap);
   }
+
+  // Der Kurs erscheint sofort mit Ersatzmodellen und wird nach dem Laden einmal neu aufgebaut.
+  loadAssets(engine.quality || quality).then((loaded) => {
+    if (gone) return;
+    assets = loaded;
+    if (c3d && Object.values(assets).some(Boolean)) setCourse(c3d);
+  });
 
   const offFrame = engine.onFrame((dt, t) => {
     if (!course || gone) return;

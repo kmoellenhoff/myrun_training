@@ -43,6 +43,8 @@ Plan und Architektur: [PLAN.md](PLAN.md). Entscheidungen des Nutzers: PLAN.md Ab
 - H8 umgesetzt. Die Qualitätsautomatik senkt die Stufe bei anhaltend niedriger Bildrate, eine feste
   Wahl sperrt die Automatik. Die mittlere Stufe erreicht im SwiftShader-Vergleich 10,36 statt 4,29 FPS.
   Messung auf einem Mittelklasse-Tablet offen. [Leistung und Geräte](3D.md#h8--leistung-und-geräte)
+- H4 umgesetzt. 17 lokale CC0-Modelle mit 1.736.936 Bytes und animierter Läuferfigur. Bei Datei- und
+  Ladefehlern stehen die prozeduralen Modelle bereit. [Modelle](3D.md#h4--modelle)
 - Das gebaute Wheel enthält alle drei JSON-Beispiele. Der aktuelle 3D-Plan enthält Konzeptbilder
   für Insel, Workout-Strecke und Stadion sowie einen Entwurf für ein Wegenetz mit Abzweigungen (H11).
 
@@ -292,3 +294,7 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
 - 30.11.2026: H8 fertig. Stufen steuern Schattenkarte, Nebel, Sichtweite, Pixelverhältnis und Vegetation. Playwright prüfte
   die automatische Absenkung, die gespeicherte Stufenwahl und den STOP. 865 Tests grün. Die FPS je Stufe stehen im Vergleich.
   [Leistung und Geräte](3D.md#h8--leistung-und-geräte) · [Screenshot](img/3d_h8_automatik.png)
+- 30.11.2026: H4 fertig. Lokaler glTF-Loader und 17 lizenzgeprüfte CC0-Modelle mit Stand- und Laufanimation.
+  Playwright prüfte Insel, Stadion und den prozeduralen Ersatz bei einer beschädigten Modelldatei.
+  Die Dateien sind im Wheel enthalten. 865 Tests grün.
+  [Quellen und Lizenzen](3D_ASSETS.md) · [Insel](img/3d_h4_insel.png) · [Stadion](img/3d_h4_stadion.png)
