@@ -4,16 +4,28 @@ import { api } from '../api.js';
 import { ctx } from '../ctx.js';
 import { h, clear, parseNum, dateTime } from '../util.js';
 import { courseSketch } from '../course-map.js';
+import { createFigurePreview } from '../3d/figure-preview.js';
 
 const REFS = [['mile', '1 Meile'], ['5k', '5 km'], ['10k', '10 km (Pflicht)'], ['half', 'Halbmarathon'], ['marathon', 'Marathon']];
 
-export async function mount(view) {
+export function mount(view) {
   const list = h('div'), form = h('div');
-  view.append(h('h1', null, 'Nutzer'), list, h('h2', null, 'Profil'), form);
+  const styles = h('link', { rel: 'stylesheet', href: new URL('../3d/figure-preview.css', import.meta.url) });
+  view.append(styles, h('h1', null, 'Nutzer'), list, h('h2', null, 'Profil'), form);
+  let editToken = 0, editing = null, figurePreview = null;
+
+  function closeForm() {
+    ++editToken;
+    editing = null;
+    figurePreview?.destroy();
+    figurePreview = null;
+    clear(form);
+  }
 
   async function refresh() {
     let users = [];
-    try { users = await api.users(); } catch (e) { ctx.notify(e.message, 'error'); }
+    try { users = await api.users(); } catch (e) { if (list.isConnected) ctx.notify(e.message, 'error'); }
+    if (!list.isConnected) return;
     clear(list);
     if (!users.length) list.append(h('p', { class: 'muted' }, 'Noch kein Nutzer. Unten anlegen.'));
     for (const u of users) {
@@ -23,15 +35,27 @@ export async function mount(view) {
         h('div', { class: 'row' }, h('button', { class: 'btn small', type: 'button', onclick: () => edit(u.id) }, 'Bearbeiten'),
           h('button', { class: 'btn small danger', type: 'button', onclick: async () => {
             if (!confirm(`Nutzer „${u.name}“ löschen? Die Historie bleibt auf dem Pi erhalten, wird aber nicht mehr angezeigt.`)) return;
-            try { await api.userDelete(u.id); ctx.notify('Nutzer gelöscht.', 'ok'); await refresh(); } catch (e) { ctx.notify(e.message, 'error'); }
+            try {
+              await api.userDelete(u.id);
+              if (editing === u.id) closeForm();
+              ctx.notify('Nutzer gelöscht.', 'ok');
+              await refresh();
+            } catch (e) { ctx.notify(e.message, 'error'); }
           } }, 'Löschen'))));
     }
     list.append(h('button', { class: 'btn primary', type: 'button', onclick: () => edit(null) }, 'Neuer Nutzer'));
   }
 
   async function edit(id) {
+    closeForm();
+    const token = editToken;
+    editing = id;
     let u = { id: '', name: '', ref_paces: {}, max_speed_kmh: null, max_incline_pct: null, hr_max: null };
-    if (id) { try { u = await api.user(id); } catch (e) { ctx.notify(e.message, 'error'); return; } }
+    if (id) {
+      try { u = await api.user(id); }
+      catch (e) { if (token === editToken && form.isConnected) ctx.notify(e.message, 'error'); return; }
+    }
+    if (token !== editToken || !form.isConnected) return;
     const f = {
       id: h('input', { type: 'text', value: u.id, disabled: !!id, autocomplete: 'off', placeholder: 'kleinbuchstaben, z. B. laeufer-a' }),
       name: h('input', { type: 'text', value: u.name, autocomplete: 'off' }),
@@ -48,9 +72,10 @@ export async function mount(view) {
       h('p', { class: 'muted' }, 'Garmin kann nach dem Speichern des Nutzers eingerichtet werden.'));
     const vc = u.virtual_course || { enabled: false, course: 'klaus_island', start_offset_m: 0 };
     const courseBox = courseSection(vc);
-    clear(form);
+    const preview = createFigurePreview(u.avatar);
+    figurePreview = preview;
     form.append(h('div', { class: 'card' },
-      L('Kennung (a–z, 0–9, _ -)', f.id), L('Name', f.name),
+      L('Kennung (a–z, 0–9, _ -)', f.id), L('Name', f.name), preview.el,
       h('h3', null, 'Referenz-Paces (min/km, „m:ss“)'),
       h('div', { class: 'grid2' }, REFS.map(([k, t]) => L(t, pf[k]))),
       h('h3', null, 'Persönliche Grenzen (nur strenger als global)'),
@@ -58,7 +83,7 @@ export async function mount(view) {
       L('Maximalpuls (optional, für die Zonen)', f.hrmax),
       hrBox, garminBox, courseBox.el,
       h('div', { class: 'row' }, h('button', { class: 'btn go', type: 'button', onclick: save }, 'Speichern'),
-        h('button', { class: 'btn', type: 'button', onclick: () => clear(form) }, 'Abbrechen'))));
+        h('button', { class: 'btn', type: 'button', onclick: closeForm }, 'Abbrechen'))));
     f.name.scrollIntoView?.({ block: 'center' });
 
     async function save() {
@@ -69,18 +94,18 @@ export async function mount(view) {
         const body = { ...u, id: id || f.id.value.trim(), name: f.name.value.trim(), ref_paces: paces,
           max_speed_kmh: numOrNull(f.maxv, 'Höchsttempo'), max_incline_pct: numOrNull(f.maxi, 'Höchststeigung'),
           hr_max: f.hrmax.value.trim() ? Math.round(numOrNull(f.hrmax, 'Maximalpuls')) : null,
-          virtual_course: courseBox.value() };
+          virtual_course: courseBox.value(), avatar: preview.value() };
         delete body.ref_paces_s_per_km; delete body.ref_speeds_kmh;
         if (id) await api.userSave(id, body); else await api.userCreate(body);
         ctx.notify('Nutzer gespeichert.', 'ok');
-        clear(form);
+        if (token === editToken) closeForm();
         await refresh();
       } catch (e) { ctx.notify(e.message, 'error'); }
     }
   }
 
-  await refresh();
-  return {};
+  void refresh();
+  return { destroy: closeForm };
 }
 
 // HF-Gurt koppeln: suchen -> Liste -> auswählen (wird am Profil gemerkt) oder entfernen. Nur Anzeige/Aufzeichnung.

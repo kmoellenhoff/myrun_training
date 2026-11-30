@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from myrun_training.users import (UserError, UserProfile, UserStore, format_pace, pace_to_speed_kmh, parse_pace,
+from myrun_training.users import (AVATAR_IDS, UserError, UserProfile, UserStore, format_pace, pace_to_speed_kmh, parse_pace,
                                   speed_to_pace)
 
 
@@ -53,11 +53,33 @@ def test_store_roundtrip_multiple_users(tmp_path):
     assert not list((tmp_path / "users").glob("*.tmp"))
     data = json.loads((tmp_path / "users" / "anna.json").read_text(encoding="utf-8"))
     assert set(data) == {"id", "name", "ref_paces_s_per_km", "max_speed_kmh", "max_incline_pct", "hr_max",
-                         "garmin", "hr_sensor", "virtual_course"}
+                         "garmin", "hr_sensor", "virtual_course", "avatar"}
+    assert data["avatar"] == "runner"
     st.delete("anna")
     assert [u.id for u in st.list()] == ["ben"]
     with pytest.raises(UserError):
         st.get("anna")
+
+
+def test_avatar_roundtrip_and_legacy_profile(tmp_path):
+    store = UserStore(tmp_path)
+    profile = make()
+    assert profile.avatar == "runner"
+    for avatar in AVATAR_IDS:
+        profile.avatar = avatar
+        store.save(profile)
+        assert store.get(profile.id).avatar == avatar
+
+    legacy = profile.to_dict()
+    del legacy["avatar"]
+    (store.dir / f"{profile.id}.json").write_text(json.dumps(legacy), encoding="utf-8")
+    assert store.get(profile.id).avatar == "runner"
+
+
+@pytest.mark.parametrize("avatar", [None, 1, False, {}, [], "", "../runner", "unknown"])
+def test_invalid_avatar(avatar):
+    with pytest.raises(UserError, match="avatar"):
+        UserProfile.from_dict({**make().to_dict(), "avatar": avatar})
 
 
 def test_store_rejects_path_traversal(tmp_path):

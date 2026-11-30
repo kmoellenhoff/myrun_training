@@ -99,6 +99,39 @@ def test_users_crud(client):
     assert client.delete("/api/users/anna").status_code == 404
 
 
+def test_avatar_profile_and_loaded_user_snapshot(client):
+    default = client.post("/api/users", json=USER)
+    assert default.status_code == 201 and default.json()["avatar"] == "runner"
+    runner = {**USER, "id": "laeufer-a", "name": "Läufer A", "avatar": "classic"}
+    selected = client.post("/api/users", json=runner)
+    assert selected.status_code == 201 and selected.json()["avatar"] == "classic"
+    url = f"/api/users/{runner['id']}"
+
+    for avatar in (None, "unknown"):
+        created = client.post("/api/users", json={**runner, "id": "ungueltig", "avatar": avatar})
+        updated = client.put(url, json={**runner, "avatar": avatar})
+        assert created.status_code == updated.status_code == 400
+        assert "avatar" in created.json()["detail"] and "avatar" in updated.json()["detail"]
+    assert client.get(url).json()["avatar"] == "classic"
+
+    updated = client.put(url, json={**runner, "avatar": "runner"})
+    assert updated.status_code == 200 and updated.json()["avatar"] == "runner"
+    updated = client.put(url, json=runner)
+    assert updated.status_code == 200 and updated.json()["avatar"] == "classic"
+    old_request = {k: v for k, v in runner.items() if k != "avatar"}
+    updated = client.put(url, json={**old_request, "ref_paces": {"10k": "5:30"}})
+    assert updated.status_code == 200 and updated.json()["avatar"] == "classic"
+    assert updated.json()["ref_paces"]["10k"] == "5:30"
+    assert {u["id"]: u["avatar"] for u in client.get("/api/users").json()}[runner["id"]] == "classic"
+
+    loaded = setup_training(client, user=runner)
+    expected = {"id": runner["id"], "name": runner["name"], "avatar": "classic"}
+    assert loaded["snapshot"]["user"] == training(client)["user"] == expected
+    with client.websocket_connect("/ws") as ws:
+        assert ws.receive_json()["data"]["user"] == expected
+    assert setup_training(client)["snapshot"]["user"]["avatar"] == "runner"
+
+
 def test_json_content_type_required(client):
     r = client.post("/api/users", content=b'{"id":"a"}', headers={"content-type": "text/plain"})
     assert r.status_code == 400 and "application/json" in r.json()["detail"]

@@ -37,6 +37,9 @@ Der Dienst verbindet sich meist schon beim Start von selbst. Hilfe bei Problemen
 - **Persönliche Grenzen** (optional): Höchsttempo und Höchststeigung. Es gilt immer die strengste Grenze aus
   globaler Konfiguration, Nutzer und Phase-0-Sperre.
 - **Maximalpuls** (optional, 100–230): nötig für die Herzfrequenz-Zonen.
+- **Läuferfigur** für „Strecke 3D“ und Geister-Läufer. In der Vorschau zwischen **Stand** und **Lauf**
+  umschalten und per Ziehen, Wischen oder Pfeiltasten drehen. Ohne WebGL 2 lässt sich die Figur über
+  die Bildliste wählen. Die Auswahl gilt beim nächsten Laden eines Trainings. [Figurenvergleich](3D_FIGUREN.md)
 
 Nach dem Speichern erscheinen die Abschnitte für den Brustgurt und für Garmin.
 

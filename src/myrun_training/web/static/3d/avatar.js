@@ -27,9 +27,37 @@ function ghostMaterial(m) {
   return g;
 }
 
-export function createAvatar(asset, opts = {}) {
+export function createAvatar(asset = null, opts = {}) {
   const ghost = !!opts.ghost;
-  if (!asset) return createFallbackAvatar(ghost);
+  const group = new THREE.Group();
+  const build = (asset) => asset ? createModelAvatar(asset, ghost) : createFallbackAvatar(ghost);
+  let figure = build(asset), speed = 0, active = false;
+  group.add(figure.group);
+
+  return {
+    group,
+    setAsset(next = null) {
+      if (asset === next) return;
+      const replacement = build(next);
+      replacement.setSpeed(speed, active);
+      figure.group.removeFromParent();
+      figure.dispose();
+      asset = next;
+      figure = replacement;
+      group.add(figure.group);
+    },
+    setSpeed(kmh, running) {
+      speed = kmh;
+      active = running;
+      figure.setSpeed(kmh, running);
+    },
+    get moving() { return figure.moving; },
+    update(dt) { figure.update(dt); },
+    dispose() { figure.dispose(); },
+  };
+}
+
+function createModelAvatar(asset, ghost) {
   const group = new THREE.Group(), model = asset.clone();
   group.add(model);
   const disposeShadow = ghost ? () => {} : addGroundShadow(group);

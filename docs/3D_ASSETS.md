@@ -1,6 +1,6 @@
 # 3D-Modelle
 
-Die 17 GLB-Dateien belegen zusammen 1.736.936 Bytes. Die Modelle werden mit
+Die 20 GLB-Dateien belegen zusammen 2.270.924 Bytes. Die Modelle werden mit
 der Weboberfläche ausgeliefert. Für die Darstellung wird keine Verbindung
 zu den Modellanbietern benötigt.
 
@@ -11,10 +11,11 @@ zu den Modellanbietern benötigt.
 | Intervalltor | Holztor | [Kenney Toy Car Kit](https://kenney.nl/assets/toy-car-kit) |
 | Leuchtturmkap und Stadion | Leuchtturm und überdachte Tribüne | [tevy Lighthouse](https://tevy.dev/models/lighthouse), [tevy Covered Grandstand](https://tevy.dev/models/grandstand) |
 | Läuferfigur | Skelettmodell mit Stand- und Laufanimation | [Quaternius Man](https://poly.pizza/m/HMnuH5geEG) |
+| Alternative Läuferfiguren | Matrose, Lotsin und Kundschafterin | [Kenney Mini Characters 2.0](https://opengameart.org/sites/default/files/kenney_mini-characters_2.0.zip) |
 
 Die [Lizenzliste](../src/myrun_training/web/static/3d/assets/LICENSES.md)
 nennt für jede Datei den Urheber, die Downloadadresse und die Anpassungen.
-Alle 17 GLB-Dateien stehen unter [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/).
+Alle 20 GLB-Dateien stehen unter [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/).
 Die Bar „Zum Laufenden Fass“, die Gummiente und die Affenstatue mit fünf Köpfen
 sind eigene, prozedural erzeugte Modelle in
 [`props.js`](../src/myrun_training/web/static/3d/props.js).
@@ -30,3 +31,6 @@ Texturen oder zusätzlichen glTF-Decoder.
 Die Clips der Läuferfigur heißen `Idle` und `Run`. Der Laufzyklus folgt
 dem angezeigten Tempo. Fehlt ein Modell oder kann es nicht geladen werden,
 bleibt für dieses Objekt der prozedurale Ersatz verfügbar.
+
+Die drei zusätzlichen Figuren belegen 533.988 Bytes. Zusammen mit fünf lokalen WebP-Vorschaubildern
+sind es 564.660 Bytes zusätzlicher Paketdaten. [Figurenvergleich](3D_FIGUREN.md)

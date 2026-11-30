@@ -349,3 +349,9 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Phase-0-Sperre. 950 Tests grün auf dem verwendeten Ausgangsstand. Die Standardwahl bleibt offen.
   [Figurenvergleich](3D_FIGUREN.md)
 - 30.11.2026: H13 (Papagei-Sprüche, Laufduell mit dem Geisterkapitän) beauftragt ([Auftrag](auftraege/H13_SPRUECHE.md)).
+- 30.11.2026: Läuferfigur im Profil wählbar. 360°-Vorschau mit Stand, Lauf, reduzierter Bewegung
+  und Bildliste ohne WebGL 2. Der Simulator-Browsertest prüfte Speicherung, Laden der ausgewählten
+  Figur, Geist, Ego-Ansicht und den Ersatz bei Ladefehlern. `runner` bleibt die Vorgabe.
+  Im Wheel sind drei Figuren und fünf Vorschaubilder mit zusammen 564.660 Bytes zusätzlich enthalten.
+  973 Tests grün.
+  [Figurenwahl](3D.md#läuferfigur-im-nutzerprofil) · [Profilvorschau](img/figuren/profil-vorschau.png)

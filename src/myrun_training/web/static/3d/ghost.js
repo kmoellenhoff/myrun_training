@@ -82,6 +82,7 @@ export function createGhost(engine, asset = null) {
 
   return {
     group: avatar.group,
+    setAsset(asset) { avatar.setAsset(asset); },
     get active() { return active; },
     // Snapshot auswerten; path wie oben. Ohne Geist (oder ohne Kurs im Snapshot) wird die Figur ausgeblendet.
     update(snapshot, path) {

@@ -131,7 +131,8 @@ def user_from_body(data: dict, user_id: str | None = None) -> UserProfile:
 
 @router.get("/users")
 async def users_list(request: Request):
-    return [{"id": u.id, "name": u.name, "ref_paces": {k: format_pace(v) for k, v in u.ref_paces_s_per_km.items()},
+    return [{"id": u.id, "name": u.name, "avatar": u.avatar,
+             "ref_paces": {k: format_pace(v) for k, v in u.ref_paces_s_per_km.items()},
              "max_speed_kmh": u.max_speed_kmh, "max_incline_pct": u.max_incline_pct,
              "hr_sensor": {"paired": bool(u.hr_sensor.address), "name": u.hr_sensor.name}}
             for u in S(request).users.list()]
@@ -155,8 +156,10 @@ async def users_get(request: Request, user_id: str):
 @router.put("/users/{user_id}")
 async def users_put(request: Request, user_id: str):
     st = S(request)
-    st.users.get(user_id)       # 404, wenn unbekannt
-    u = user_from_body(await body_json(request), user_id)
+    data = await body_json(request)
+    current = st.users.get(user_id)       # 404, wenn unbekannt
+    data.setdefault("avatar", current.avatar)    # ältere Clients senden die Figur nicht
+    u = user_from_body(data, user_id)
     if st.engine_busy() and st.engine.user is not None and st.engine.user.id == user_id:
         raise err(409, "Das Profil kann während des Trainings nicht geändert werden")
     st.users.save(u)

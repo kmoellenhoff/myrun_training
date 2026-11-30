@@ -44,7 +44,6 @@ export function mount(view, { query } = {}) {
       const course = want.training ? await api.course3d() : await api.course3dById(FALLBACK_COURSE);
       if (seq !== loadSeq || !courseView) return;
       courseView.setCourse(course);
-      if (ctx.snap) courseView.update(ctx.snap);
     } catch (e) { console.error(e); courseKey = ''; retryAfter = Date.now() + 5000; }
   }
   function startCourseView(engine_, quality, mod, cameraBtn) {
@@ -56,9 +55,13 @@ export function mount(view, { query } = {}) {
       courseView.setCameraMode(next); store(KEY_CAMERA, next);
       cameraBtn.textContent = next === 'ego' ? 'Kamera: Ego' : 'Kamera: Verfolger';
     };
-    offCtx = ctx.on((c) => { if (courseView && c.snap !== lastSnap) { lastSnap = c.snap; courseView.update(c.snap); } loadCourse(); });
+    const sync = (c) => {
+      if (c.snap !== lastSnap) { lastSnap = c.snap; courseView.update(c.snap); }
+      loadCourse();
+    };
+    offCtx = ctx.on(sync);
     if (query && query.get && query.get('debug')) window.__s3d = courseView;      // Prüfhilfe für Tests (#/3d?debug=1)
-    loadCourse();
+    sync(ctx);
   }
   function stopCourseView() {
     if (offCtx) { offCtx(); offCtx = null; }

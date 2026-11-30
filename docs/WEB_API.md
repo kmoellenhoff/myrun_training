@@ -54,7 +54,7 @@ Nutzer/Workout existiert), **413** zu groß, **503** Laufband nicht erreichbar. 
 | `POST /api/users/{id}/garmin/mfa` `{mfa_id, code}` | MFA-Code → `{state: "ok"}` (Vorgang verfällt nach 10 min / 3 Fehlversuchen) |
 | `DELETE /api/users/{id}/garmin/login` | Token löschen (Abmelden) → Status |
 | `GET /api/garmin/devices[?all=1]` | wählbare Geräte aus Fit File Faker: `{devices: [{id, name, product_id, category, description}], packages}`; 503 ohne Paket |
-| `GET/PUT/DELETE /api/users/{id}` | Profil lesen/ändern/löschen; Paces als `ref_paces` („m:ss“) und `ref_paces_s_per_km` |
+| `GET/PUT/DELETE /api/users/{id}` | Profil lesen, ändern oder löschen. Paces als `ref_paces` („m:ss“) und `ref_paces_s_per_km`. |
 | `GET /api/hr/scan[?timeout=10]` | HF-Gurte suchen (Heart Rate Service) → `[{name, address, rssi}]`; **409 bei aktivem Training** (die Suche könnte die Laufband-Verbindung stören) oder laufender Suche |
 | `GET /api/hr` | HF-Status: `user`, `state` (`none`/`connecting`/`connected`/`reconnecting`), `connected`, `bpm`, `contact`, `age_s`, `error`, `scanning`, `simulated` (ohne Adresse) |
 | `PUT /api/users/{id}/hr_sensor` `{address, name}` | Gurt koppeln = am Profil merken (400 bei ungültiger Adresse; 409 während des Trainings des Nutzers) |
@@ -96,6 +96,14 @@ Nutzer/Workout existiert), **413** zu groß, **503** Laufband nicht erreichbar. 
 | `POST /api/training/stop` | Training beenden (Nutzer-STOP) |
 | `POST /api/stop` | **Not-STOP**, siehe unten |
 | `GET /api/training` | aktueller Snapshot (ohne Training `{"state": "idle", …}`) |
+
+### Läuferfigur im Nutzerprofil
+
+Das Nutzerprofil enthält `avatar` mit einem der Werte `runner`, `classic`, `kenney-sailor`,
+`kenney-navigator` oder `kenney-scout`. Beim Anlegen und beim Lesen älterer Profil-Dateien dient
+`runner` als Vorgabe. Ein PUT ohne `avatar` behält die gespeicherte Figur. Ungültige Werte ergeben
+HTTP 400. Die Trainings-Snapshots in REST und WebSocket liefern die Figur des geladenen Profils
+als `user.avatar`. Sie wird beim nächsten Laden des Trainings übernommen.
 
 ### 3D-Strecken
 

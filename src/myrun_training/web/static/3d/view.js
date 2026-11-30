@@ -1,7 +1,8 @@
 // Einbindung der Streckenansicht: verbindet Modelle (props), Szene (scenery), Figur (avatar), Kamera (camera) und
 // Bewegung (motion). createCourseView(engine, {quality}) → {setCourse(course3d), update(snapshot), setCameraMode, dispose}.
 // Reine Anzeige, keine Steuerbefehle.
-import { loadAssets } from './assets.js';
+import { loadAssets, loadFigure } from './assets.js';
+import { DEFAULT_FIGURE } from './figures.js';
 import { createProps } from './props.js';
 import { buildCourse } from './scenery.js';
 import { createAvatar } from './avatar.js';
@@ -12,7 +13,7 @@ import { createGhost } from './ghost.js';      // H12
 export function createCourseView(engine, { quality, exag = 3, cameraMode = 'verfolger' } = {}) {
   let props = null, course = null, avatar = null, ghost = null, rig = null, motion = null, c3d = null, lastSnap = null, mode = cameraMode, gone = false;
 
-  let assets;
+  let assets, figureId = 'classic', figureAsset = null;
 
   function teardown() {
     if (avatar) { avatar.group.removeFromParent(); avatar.dispose(); }
@@ -29,9 +30,9 @@ export function createCourseView(engine, { quality, exag = 3, cameraMode = 'verf
     props = createProps(engine.quality || quality, assets);
     course = buildCourse(engine, next, props, { exag });
     course.id = next.id;
-    avatar = createAvatar(assets?.runner);
+    avatar = createAvatar(figureAsset);
     engine.scene.add(avatar.group);
-    ghost = createGhost(engine, assets?.runner);      // H12: Geist-Tempomacher (reine Anzeige)
+    ghost = createGhost(engine, figureAsset);      // H12: Geist-Tempomacher (reine Anzeige)
     rig = createCameraRig(engine, { style: course.stadium ? 'stadium' : 'island', groundAt: course.groundAt });
     rig.setMode(mode);
     motion = createMotion({ engine, course, avatar, camera: rig, ghost });
@@ -39,6 +40,24 @@ export function createCourseView(engine, { quality, exag = 3, cameraMode = 'verf
     // ===== H17 Anfang
     if (lastSnap && course.stadiumFun) course.stadiumFun.onSnapshot(lastSnap);
     // ===== H17 Ende
+  }
+
+  function setFigureAsset(asset) {
+    if (asset === figureAsset) return;
+    figureAsset = asset;
+    if (!avatar) return;
+    avatar.setAsset(asset);
+    ghost.setAsset(asset);
+    engine.invalidateShadows();
+  }
+
+  function selectFigure(id = DEFAULT_FIGURE) {
+    if (id === figureId) return;
+    figureId = id;
+    setFigureAsset(null);
+    loadFigure(id).then((asset) => {
+      if (!gone && id === figureId) setFigureAsset(asset);
+    });
   }
 
   // Der Kurs erscheint sofort mit Ersatzmodellen und wird nach dem Laden einmal neu aufgebaut.
@@ -59,7 +78,9 @@ export function createCourseView(engine, { quality, exag = 3, cameraMode = 'verf
   return {
     setCourse,
     update(snapshot) {
-      lastSnap = snapshot; if (motion) motion.update(snapshot);
+      lastSnap = snapshot;
+      if (snapshot) selectFigure(snapshot.user?.avatar);
+      if (motion) motion.update(snapshot);
       // ===== H17 Anfang: Reaktionen der Innenraum-Kulisse (nur Snapshot-Daten)
       if (course && course.stadiumFun) course.stadiumFun.onSnapshot(snapshot);
       // ===== H17 Ende

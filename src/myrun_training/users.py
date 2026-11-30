@@ -19,6 +19,8 @@ REFERENCE_NAMES = {"mile": "1 Meile", "5k": "5 km", "10k": "10 km", "half": "Hal
 
 PACE_MIN_S, PACE_MAX_S = 120.0, 900.0          # 2:00 .. 15:00 min/km
 SLUG_RE = re.compile(r"^[a-z0-9_-]{1,32}$")
+DEFAULT_AVATAR = "runner"
+AVATAR_IDS = (DEFAULT_AVATAR, "classic", "kenney-sailor", "kenney-navigator", "kenney-scout")
 
 
 class UserError(MyRunError):
@@ -96,12 +98,15 @@ class UserProfile:
     garmin: GarminSettings = field(default_factory=GarminSettings)
     hr_sensor: HrSensorSettings = field(default_factory=HrSensorSettings)
     virtual_course: VirtualCourseSettings = field(default_factory=VirtualCourseSettings)
+    avatar: str = DEFAULT_AVATAR
 
     def validate(self) -> None:
         if not isinstance(self.id, str) or not SLUG_RE.match(self.id):
             raise UserError("Nutzer-ID: 1 bis 32 Zeichen aus a-z, 0-9, _ und - erlaubt")
         if not isinstance(self.name, str) or not self.name.strip():
             raise UserError("Name darf nicht leer sein")
+        if not isinstance(self.avatar, str) or self.avatar not in AVATAR_IDS:
+            raise UserError(f"avatar: unbekannte Läuferfigur (erlaubt: {', '.join(AVATAR_IDS)})")
         if "10k" not in self.ref_paces_s_per_km:
             raise UserError("Die 10-km-Pace ist Pflicht")
         for key, pace in self.ref_paces_s_per_km.items():
@@ -147,7 +152,7 @@ class UserProfile:
             "ref_paces_s_per_km": {k: self.ref_paces_s_per_km[k] for k in REFERENCE_KEYS
                                    if k in self.ref_paces_s_per_km},
             "max_speed_kmh": self.max_speed_kmh, "max_incline_pct": self.max_incline_pct,
-            "hr_max": self.hr_max,
+            "hr_max": self.hr_max, "avatar": self.avatar,
             "garmin": {"upload_enabled": self.garmin.upload_enabled, "device": self.garmin.device,
                        "serial_number": self.garmin.serial_number, "upload_images": self.garmin.upload_images},
             "hr_sensor": {"address": self.hr_sensor.address, "name": self.hr_sensor.name},
@@ -165,7 +170,7 @@ class UserProfile:
         p = cls(id=d.get("id", ""), name=d.get("name", ""),
                 ref_paces_s_per_km=dict(d.get("ref_paces_s_per_km") or {}),
                 max_speed_kmh=d.get("max_speed_kmh"), max_incline_pct=d.get("max_incline_pct"),
-                hr_max=d.get("hr_max"),
+                hr_max=d.get("hr_max"), avatar=d.get("avatar", DEFAULT_AVATAR),
                 garmin=GarminSettings(bool(g.get("upload_enabled", False)), str(g.get("device", "")),
                                       g.get("serial_number"), g.get("upload_images", True)),
                 hr_sensor=HrSensorSettings(str(h.get("address", "")), str(h.get("name", ""))),

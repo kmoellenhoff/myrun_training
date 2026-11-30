@@ -1,8 +1,9 @@
 # Läuferfiguren im Vergleich
 
 Die drei Kandidaten aus Kenneys *Mini Characters* ergänzen die beiden bisherigen Figuren. Sie
-unterscheiden sich in Kleidung, Kopfbedeckung und Silhouette. Die Kennungen in der Tabelle sind für
-die Auswahl im Nutzerprofil vorgesehen. Welche Figur künftig als Standard dient, ist offen.
+unterscheiden sich in Kleidung, Kopfbedeckung und Silhouette. Im Nutzerprofil stehen alle fünf
+Figuren zur Auswahl. Voreingestellt ist der aktuelle Läufer (`runner`).
+[360°-Vorschau im Nutzerprofil](img/figuren/profil-vorschau.png)
 
 | Figur | Quelle | Lizenz | Dreiecke | Modelldatei | Animationen | Bilder |
 |---|---|---|---:|---:|---|---|

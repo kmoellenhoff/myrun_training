@@ -1767,7 +1767,7 @@ class TrainingEngine:
             remaining = max(0.0, remaining) + sum(x.est_duration_s for x in self.steps[self._step_idx + 1:])
         out = {
             "state": self._state.value, "state_text": STATE_TEXT[self._state],
-            "user": {"id": self.user.id, "name": self.user.name} if self.user else None,
+            "user": {"id": self.user.id, "name": self.user.name, "avatar": self.user.avatar} if self.user else None,
             "workout": {"id": self.workout.id, "name": self.workout.name} if self.workout else None,
             "step_index": (self._step_idx + 1) if (self.steps and self._state in ACTIVE) else 0,
             "step_count": len(self.steps),
