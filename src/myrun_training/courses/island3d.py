@@ -102,15 +102,16 @@ def _round(value: float) -> float:
 class _Frame:
     """Lage auf dem Weg: Punkt, Tangente und Seitenrichtung (landeinwärts)."""
 
-    def __init__(self, path: tuple[tuple[float, float], ...]) -> None:
+    def __init__(self, path: tuple[tuple[float, float], ...], length: float = LENGTH_M) -> None:
         self.path = path
-        self.step = LENGTH_M / len(path)
+        self.length = length            # H16b: auch für die Vulkaninsel (7 km) nutzbar
+        self.step = length / len(path)
         area = sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(path, path[1:] + path[:1]))
         self.inland = 1.0 if area > 0 else -1.0  # Links der Laufrichtung ist bei Gegenuhrzeigersinn innen
 
     def at(self, distance_m: float) -> tuple[float, float, float, float]:
         n = len(self.path)
-        f = (distance_m % LENGTH_M) / self.step
+        f = (distance_m % self.length) / self.step
         i = int(f) % n
         a, b = self.path[i], self.path[(i + 1) % n]
         frac = f - int(f)
@@ -157,7 +158,7 @@ def _scatter(frame: _Frame, rng: random.Random, kind: str, count: int, lateral: 
     """Streut Objekte seitlich des Wegs; zu nah am Weg (oder im Stadionbereich, H11c) liegende Kandidaten werden verworfen."""
     items: list[dict] = []
     while len(items) < count:
-        distance = rng.uniform(0, LENGTH_M)
+        distance = rng.uniform(0, frame.length)
         x, y = frame.offset(distance, rng.uniform(*lateral))
         rot = rng.uniform(0, 2 * math.pi)
         size = round(rng.uniform(*scale), 2)

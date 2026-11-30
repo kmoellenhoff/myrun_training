@@ -382,3 +382,10 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   [Auftrag](auftraege/H16_ARCHIPEL_FAEHRE_VULKAN.md) – noch nicht gestartet (Freigabe des Nutzers abwarten).
 - 30.11.2026: Nutzer: Routen jeder Insel direkt wählbar; Start mit der Vulkaninsel (H16b, eigenständig mit Routen und Anleger),
   danach Fähre/Archipel (H16a). H16b gestartet (Agent).
+- 30.11.2026: H16b Vulkaninsel fertig (Agent, von Claude geprüft): eigenständige, direkt wählbare Insel (Auswahl „Strecke“:
+  Klaus Island | Vulkaninsel | Workout-Strecke | keine; API-Feld `course3d.island`, rückwärtskompatibel). Küstenrunde 7 km,
+  Krater 205 m, Serpentinen 6–10 % (Gelände-Modus durch die Grenzen gekappt), 5 Routen (Aschenküste, Lavafeldweg, Serpentinen
+  zum Gipfel, Kraterrunde, Große Vulkanrunde), Grog-Brauerei am Krater, Bar am Hafen, Lavafelder, Rauchsäule, Funken/Asche,
+  neue versteckte Gummiente, Abzeichen „Kraterrand erreicht“/„Lavafeld-Läufer“, Musikstimmung Vulkan, GPS 15 km westlich von
+  Klaus Island (geprüft). Anleger-Knoten für H16a vorbereitet. Karten in Vulkanfarben (Claude). 1040 Tests grün.
+  Offen: Sprüche für Vulkan-Orte, Lavarisse nah am Weg kräftiger. Nächstes: H16a Fähre/Archipel.

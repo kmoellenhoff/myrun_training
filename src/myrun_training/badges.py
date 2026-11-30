@@ -61,6 +61,8 @@ _STATIC = (
     ("ort_dorf", "Orte", "dorf", "Seildorf-Besucher", "Das Windseildorf erreicht."),
     ("ort_riff", "Orte", "riff", "Riffgänger", "Das Treibholzriff erreicht."),
     ("ort_stadion", "Orte", "tribuene", "Eingelaufen", "Das Stadion am Salzmuschelkai betreten."),
+    ("ort_kraterrand", "Orte", "krater", "Kraterrand erreicht", "Den Kraterrand der Vulkaninsel über die Serpentinen erreicht."),
+    ("ort_lavafeld", "Orte", "lava", "Lavafeld-Läufer", "Das Lavafeld Schwarzfurt auf der Vulkaninsel durchquert."),
     ("stadion_10", "Orte", "tribuene", "Zehn Runden Stadion", "Zehn Stadionrunden in einem Lauf."),
     ("dist_1k", "Distanz", "strecke", "Erster Kilometer", "Einen Kilometer in einem Lauf geschafft."),
     ("dist_5k", "Distanz", "strecke", "Fünf Kilometer", "Fünf Kilometer in einem Lauf geschafft."),
@@ -78,7 +80,8 @@ _STATIC = (
 SECRET_IDS = frozenset({SECRET_DUCK})
 
 # Ortsknoten des Wegenetzes -> Abzeichen (die Knoten-IDs stammen aus courses/island_network.py)
-PLACE_BADGES = {"n_gipfel": "ort_gipfel", "n_kap": "ort_kap", "n_dorf": "ort_dorf", "n_riff": "ort_riff", "n_stadion": "ort_stadion"}
+PLACE_BADGES = {"n_gipfel": "ort_gipfel", "n_kap": "ort_kap", "n_dorf": "ort_dorf", "n_riff": "ort_riff", "n_stadion": "ort_stadion",
+                "n_kraterrand": "ort_kraterrand", "n_lava": "ort_lavafeld"}      # H16b: Vulkaninsel
 # Namen der Routenabzeichen; unbekannte Routen heißen „<Routenname> gelaufen“
 _ROUTE_NAMES = {
     "kuestenrunde": ("Strandläufer", "Die Küstenrunde einmal vollständig um die Insel gelaufen."),
@@ -88,6 +91,12 @@ _ROUTE_NAMES = {
     "wrackstrand": ("Wrackstrand-Runde", "Die Wrackstrand-Runde einmal vollständig gelaufen."),
     "grosse_inselrunde": ("Große Inselrunde", "Die Große Inselrunde mit allen Abzweigen einmal vollständig gelaufen."),
     "stadion": ("Noch eine Runde", "Die Stadionrunde einmal vollständig gelaufen."),
+    # H16b: Vulkaninsel
+    "aschenkueste": ("Aschenläufer", "Die Aschenküste (7 km) einmal vollständig um die Vulkaninsel gelaufen."),
+    "lavafeldweg": ("Lavafeldweg", "Den Lavafeldweg einmal vollständig gelaufen."),
+    "serpentinen": ("Serpentinen-Bezwinger", "Die Serpentinen zum Gipfel hinauf und auf der anderen Seite wieder hinunter gelaufen."),
+    "kraterrunde": ("Kraterrunde", "Die Kraterrunde einmal ganz um den Krater gelaufen."),
+    "grosse_vulkanrunde": ("Große Vulkanrunde", "Die Große Vulkanrunde mit Lavafeld und Krater einmal vollständig gelaufen."),
 }
 
 
@@ -118,8 +127,9 @@ def network_courses() -> dict[str, dict]:
 
 
 def route_badge_id(network: dict, route: dict) -> str:
-    """ID des Routenabzeichens: die Küstenrunde (= Standardroute) heißt `kuestenrunde`."""
-    if set(route["edges"]) == set(network.get("default_route") or ()):
+    """ID des Routenabzeichens: die Küstenrunde von Klaus Island (= dessen Standardroute) heißt `kuestenrunde`; die Routen
+    anderer Inseln (H16b) heißen `route_<id>`, auch ihre Küstenrunde."""
+    if route["id"] == "kuestenrunde" and set(route["edges"]) == set(network.get("default_route") or ()):
         return "kuestenrunde"
     return f"route_{route['id']}"
 
@@ -131,7 +141,7 @@ def route_badges(courses: dict[str, dict] | None = None) -> list[dict]:
         for r in net.get("routes") or []:
             bid = route_badge_id(net, r)
             name, desc = _ROUTE_NAMES.get(r["id"]) or (f"{r['name']} gelaufen", f"Die Route „{r['name']}“ einmal vollständig gelaufen.")
-            out.append({"id": bid, "group": "Inselrunden", "icon": "kompass" if bid != "kuestenrunde" else "lorbeer",
+            out.append({"id": bid, "group": "Inselrunden", "icon": "lorbeer" if set(r["edges"]) == set(net.get("default_route") or ()) else "kompass",
                         "name": name, "description": desc, "route_id": r["id"]})
     return out
 
@@ -505,8 +515,9 @@ def view(history, user_id: str) -> dict:
             rec = edges.get(e["id"])
             if rec and rec.get("count", 0) > 0 and (e["to"] not in reached or rec["first"] < reached[e["to"]]):
                 reached[e["to"]] = rec["first"]
+        touched = {end for e in net["edges"] for end in (e["from"], e["to"])}      # H16b: Anleger ohne Kanten ist (noch) kein Ort
         places = [{"node_id": n["id"], "name": n["name"], "x": n["x"], "y": n["y"], "reached": n["id"] in reached,
-                   "first": reached.get(n["id"])} for n in net["nodes"] if n["id"] not in coast]
+                   "first": reached.get(n["id"])} for n in net["nodes"] if n["id"] not in coast and n["id"] in touched]
         courses[cid] = {"name": course["name"], "edges": {k: dict(v) for k, v in edges.items()}, "places": places,
                         **coverage(state, cid)}
     aliases = {cid: canonical_course_id(cid) for cid in catalog.course_ids() if canonical_course_id(cid) in courses and cid != canonical_course_id(cid)}

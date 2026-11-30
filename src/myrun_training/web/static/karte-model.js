@@ -110,9 +110,18 @@ export function heightGrid(model, w = 180) {
 
 // Höhenfarbe: tiefes Grün → Gelb → Braun → Weiß
 const RAMP = [[0, [88, 148, 84]], [0.35, [150, 176, 92]], [0.65, [205, 170, 96]], [0.85, [160, 110, 74]], [1, [240, 236, 228]]];
-export function rampColor(t) {
+// Vulkan (H16b): Basalt → Asche → rotbraun → Glut am Krater
+const RAMP_VOLCANO = [[0, [62, 58, 56]], [0.35, [96, 88, 82]], [0.65, [128, 92, 72]], [0.85, [150, 70, 44]], [1, [236, 112, 52]]];
+export const RAMPS = { tropical: RAMP, volcano: RAMP_VOLCANO };
+export function rampColor(t, theme = 'tropical') {
+  const R = RAMPS[theme] || RAMP;
   t = Math.max(0, Math.min(1, t));
-  for (let i = 1; i < RAMP.length; i++) if (t <= RAMP[i][0]) { const [t0, c0] = RAMP[i - 1], [t1, c1] = RAMP[i], f = (t - t0) / (t1 - t0); return c0.map((v, k) => Math.round(v + (c1[k] - v) * f)); }
-  return RAMP[RAMP.length - 1][1];
+  for (let i = 1; i < R.length; i++) if (t <= R[i][0]) { const [t0, c0] = R[i - 1], [t1, c1] = R[i], f = (t - t0) / (t1 - t0); return c0.map((v, k) => Math.round(v + (c1[k] - v) * f)); }
+  return R[R.length - 1][1];
+}
+// CSS-Verlauf für die Legende passend zur Farbskala
+export function rampCss(theme = 'tropical') {
+  const R = RAMPS[theme] || RAMP;
+  return `linear-gradient(90deg, ${R.map(([t, c]) => `rgb(${c.join(',')}) ${Math.round(t * 100)}%`).join(', ')})`;
 }
 export { polyLen };

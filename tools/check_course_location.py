@@ -6,10 +6,13 @@ Nur zur Prüfung, keine Projektabhängigkeit - in einer eigenen venv installiere
 
     python3 -m venv /tmp/coursecheck && /tmp/coursecheck/bin/pip install global-land-mask timezonefinder
     /tmp/coursecheck/bin/python tools/check_course_location.py [KURS_ID] [--min-km 3] [--zone Europe/Rome]
+    /tmp/coursecheck/bin/python tools/check_course_location.py --island vulkaninsel [--min-gap-km 5]      # H16b
 
 Prüfungen: (1) jeder Kurspunkt liegt auf Wasser, (2) im Umkreis von --min-km um jeden Kurspunkt (Ringe alle 0,5 km,
 24 Richtungen) liegt kein Land, (3) Abstand der Kurspunkte zum nächsten Land (Ringsuche bis 40 km), (4) Zeitzone
-aller Punkte. Auflösung von global-land-mask: rund 1 km - deshalb sollte der Kurs deutlich mehr als --min-km vom Land
+aller Punkte. `--island ID` (H16b) prüft eine 3D-Insel aus dem Katalog (courses/catalog.py) mit allen Punkten ihres Wegenetzes
+(Küste, Serpentinen, Kraterrand, Lavafeld, Anleger, Wahrzeichen): Wasser, Abstand zum Land, Abstand zu Klaus Island
+(`--min-gap-km`), Zeitzone. Auflösung von global-land-mask: rund 1 km - deshalb sollte der Kurs deutlich mehr als --min-km vom Land
 entfernt liegen. Exit-Code 0 = alles bestanden, 1 = Verstoß, 2 = Pakete fehlen."""
 
 from __future__ import annotations
@@ -101,8 +104,65 @@ def check_geo_box(args) -> int:
     return 0 if ok else 1
 
 
+def island_points(course: dict) -> list[tuple[float, float]]:
+    """Alle GPS-Punkte einer 3D-Insel (Küstenweg, alle Kanten des Wegenetzes, Knoten, Objekte, Landumriss)."""
+    from myrun_training.courses.geomap import build_geo_track
+    g = build_geo_track(course)
+    local = [tuple(p) for p in course["path"]]
+    net = course.get("network") or {}
+    local += [tuple(p) for e in net.get("edges", []) for p in e["path"]]
+    local += [(n["x"], n["y"]) for n in net.get("nodes", [])]
+    sc = course.get("scenery") or {}
+    local += [(o["x"], o["y"]) for o in sc.get("objects", [])]
+    local += [tuple(p) for p in sc.get("land", [])]
+    return [g.local_to_geo(x, y) for x, y in local]
+
+
+def check_island(args) -> int:
+    """H16b: Lage einer 3D-Insel (Katalog-ID) auf dem Meer vor Sardinien, Abstand zum Land und zu Klaus Island."""
+    import numpy as np
+    from myrun_training.courses import catalog
+    from myrun_training.virtual_course import haversine_m
+    course = catalog.get_course(args.island)
+    pts = island_points(course)
+    print(f"Insel {course['id']}: {len(pts)} Punkte (Küste, Wegenetz, Knoten, Objekte, Umriss), Küstenrunde {course['length_m']:.0f} m")
+    ok = True
+    lat, lon = np.array([p[0] for p in pts]), np.array([p[1] for p in pts])
+    wet = int(np.count_nonzero(~globe.is_land(lat, lon)))
+    print(f"1. Wasser: {wet} von {len(pts)} Punkten auf Wasser" + ("" if wet == len(pts) else " - FEHLER"))
+    ok &= wet == len(pts)
+    sample = pts[::max(1, len(pts) // 80)] + [(float(lat.min()), float(lon.min())), (float(lat.max()), float(lon.max())),
+                                                (float(lat.min()), float(lon.max())), (float(lat.max()), float(lon.min()))]
+    near = [(p, d) for p in sample for d in [land_distance_km(*p, limit_km=args.min_km)] if d is not None]
+    print(f"2. Mindestabstand {args.min_km:g} km zum Land (alle {len(sample)} Stichprobenpunkte, Ringe 0,5 km): "
+          + ("kein Land im Umkreis" if not near else f"FEHLER, Land bei {near[0][0]} in {near[0][1]:g} km"))
+    ok &= not near
+    center = (float(lat.mean()), float(lon.mean()))
+    dc = land_distance_km(*center, limit_km=args.search_km)
+    print(f"3. Küstenabstand Mittelpunkt {center[0]:.4f}, {center[1]:.4f}: {'> ' + format(args.search_km, 'g') if dc is None else '~' + format(dc, 'g')} km")
+    if args.island != "klaus_island":
+        other = island_points(catalog.get_course("klaus_island"))
+        gap = min(haversine_m(p, q) for p in pts[::6] for q in other[::6]) / 1000
+        print(f"4. Abstand zu Klaus Island (nächste Punkte): {gap:.1f} km (mindestens {args.min_gap_km:g} km)"
+              + ("" if gap >= args.min_gap_km else " - FEHLER"))
+        ok &= gap >= args.min_gap_km
+        print(f"   Entfernung der Mittelpunkte: {haversine_m(center, (sum(p[0] for p in other) / len(other), sum(p[1] for p in other) / len(other))) / 1000:.1f} km")
+    tf = TimezoneFinder()
+    zones: dict = {}
+    for p in pts[::max(1, len(pts) // 120)]:
+        z = tf.timezone_at(lat=p[0], lng=p[1])
+        zones[z] = zones.get(z, 0) + 1
+    bad = {z: n for z, n in zones.items() if z != args.zone}
+    print(f"5. Zeitzone: {zones}" + (f" - FEHLER, erwartet {args.zone}" if bad else f" - alle {args.zone}"))
+    ok &= not bad
+    print("Ergebnis:", "bestanden" if ok else "NICHT bestanden")
+    return 0 if ok else 1
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--island", help="H16b: 3D-Insel aus dem Katalog prüfen (z. B. vulkaninsel)")
+    ap.add_argument("--min-gap-km", type=float, default=5.0, help="Mindestabstand zu Klaus Island bei --island (Standard 5)")
     ap.add_argument("--geo-box", action="store_true", help="H10: Wasserfläche für erzeugte 3D-Strecken prüfen")
     ap.add_argument("course", nargs="?", default="klaus_island")
     ap.add_argument("--min-km", type=float, default=3.0, help="Mindestabstand zum Land (Standard 3)")
@@ -111,6 +171,8 @@ def main() -> int:
     args = ap.parse_args()
     if args.geo_box:
         return check_geo_box(args)
+    if args.island:
+        return check_island(args)
     try:
         course = load_course(args.course)
     except CourseError as e:

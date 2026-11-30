@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: EUPL-1.2
-"""Erzeugt die 2D-Übersichtskarte von Klaus Island (PNG, nur Pillow).
+"""Erzeugt die 2D-Übersichtskarte einer Insel mit Wegenetz (PNG, nur Pillow): Klaus Island oder die Vulkaninsel.
 
-    python tools/make_island_map.py [--out docs/img/klaus_island_karte_2d.png] [--width 2400]
+    python tools/make_island_map.py [--course klaus_island] [--out docs/img/klaus_island_karte_2d.png] [--width 2400]
+    python tools/make_island_map.py --course vulkaninsel          # H16b -> docs/img/vulkaninsel_karte_2d.png
 
 Daten kommen aus `courses/island3d.py` (Kurs `island_fixed`) und dem Wegenetz darin (`course3d.network`): Land,
 Höhen (aus den Wegeprofilen interpoliert), Küstenrunde mit km-Marken, Abzweige, Kreuzungen, Orte, Wahrzeichen und
@@ -24,7 +25,7 @@ except ImportError:      # direkt aus dem Repo gestartet, ohne Installation
 from PIL import Image, ImageDraw, ImageFont
 
 import myrun_training
-from myrun_training.courses.island3d import klaus_island_course3d
+from myrun_training.courses import catalog
 
 REPO = Path(__file__).resolve().parent.parent
 FONT_DIR = Path(myrun_training.__file__).resolve().parent / "fonts"
@@ -33,9 +34,10 @@ COAST = (244, 227, 193)
 SEA = (28, 111, 138)
 FOOTNOTE = ("Fiktive Insel, GPS-Lage im Mittelmeer vor Sardinien (nur für Virtual Run). "
             "Workout-Strecken liegen nicht auf der Insel.")
-SKIP_TYPES = {"palm", "rock", "bush", "tree", "chest", "duck"}  # Gummiente bleibt versteckt (Easter Egg)
+SKIP_TYPES = {"palm", "rock", "bush", "tree", "chest", "duck", "dead_tree", "ash_bush", "basalt", "post"}  # Gummiente bleibt versteckt (Easter Egg)
 OBJECT_NAMES = {"lighthouse": "Leuchtturm", "bar": "Bar „Zum Laufenden Fass“", "wreck": "Wrack", "pier": "Steg",
-                "duck": "Gummiente", "monkey_statue_5": "Affenstatue mit fünf Köpfen", "chest": "Schatztruhe (km-Marke)"}
+                "duck": "Gummiente", "monkey_statue_5": "Affenstatue mit fünf Köpfen", "chest": "Schatztruhe (km-Marke)",
+                "brewery": "Grog-Brauerei am Krater", "ferry_dock": "Fähranleger"}
 RAMP = [(0, (88, 148, 84)), (0.35, (150, 176, 92)), (0.65, (205, 170, 96)), (0.85, (160, 110, 74)), (1, (240, 236, 228))]
 
 
@@ -44,13 +46,19 @@ def hexrgb(h):
     return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
 
 
+RAMP_VOLCANO = [(0, (62, 58, 56)), (0.35, (96, 88, 82)), (0.65, (128, 92, 72)), (0.85, (150, 70, 44)), (1, (236, 112, 52))]
+RAMPS = {"tropical": RAMP, "volcano": RAMP_VOLCANO}
+_ramp_theme = ["tropical"]       # gesetzt in render() je Kurs (Vulkan: Basalt → Glut)
+
+
 def ramp(t):
+    R = RAMPS.get(_ramp_theme[0], RAMP)
     t = max(0.0, min(1.0, t))
-    for (t0, c0), (t1, c1) in zip(RAMP, RAMP[1:]):
+    for (t0, c0), (t1, c1) in zip(R, R[1:]):
         if t <= t1:
             f = (t - t0) / (t1 - t0)
             return tuple(round(a + (b - a) * f) for a, b in zip(c0, c1))
-    return RAMP[-1][1]
+    return R[-1][1]
 
 
 def fmt_len(m):
@@ -252,6 +260,13 @@ def symbol(p, kind, x, y, s=1.0):
         p.circle((x, y - 1 * k), 2 * k, (60, 60, 60))
     elif kind == "chest":
         p.rect([x - 6 * k, y - 4 * k, x + 6 * k, y + 4 * k], (103, 61, 39), (218, 167, 85), 2, radius=2)
+    elif kind == "brewery":          # H16b: Haus mit Kupferkessel
+        p.poly(P([(-8, 7), (-8, -1), (0, -8), (8, -1), (8, 7)]), (140, 106, 70), (30, 30, 30), 1.5)
+        p.circle((x, y + 1 * k), 3 * k, (196, 122, 70), (30, 30, 30), 1.5)
+    elif kind == "ferry_dock":       # H16b: Landesteg mit Pfosten
+        p.poly(P([(-9, -3), (9, -3), (9, 3), (-9, 3)]), (138, 106, 69), (20, 20, 20), 1.5)
+        p.line(P([(-5, -3), (-5, -8)]), (20, 20, 20), 2)
+        p.line(P([(5, -3), (5, -8)]), (20, 20, 20), 2)
     else:
         p.circle((x, y), 5 * k, (255, 255, 255), (20, 20, 20), 1.5)
 
@@ -290,9 +305,11 @@ def point_at(path, dist, length):
     return path[i][0] + (path[j][0] - path[i][0]) * t, path[i][1] + (path[j][1] - path[i][1]) * t
 
 
-def render(out, width=2400):
-    course = klaus_island_course3d("island_fixed")
+def render(out, width=2400, course_id="klaus_island"):
+    course = catalog.get_course(course_id)
+    kms = sum(1 for mk in course["markers"] if mk["type"] == "km")
     m = build_model(course)
+    _ramp_theme[0] = course["scenery"].get("theme", "tropical")
     land = course["scenery"]["land"]
     xs = [q[0] for q in land] + [s[0] for s in m["samples"]]
     ys = [q[1] for q in land] + [s[1] for s in m["samples"]]
@@ -390,8 +407,8 @@ def render(out, width=2400):
     p.text((hx + 240, hy - 6), f"{round(hmax)} m Höhe", 22, (255, 255, 255), anchor="rs", outline=(10, 20, 30))
 
     # ---- Titel
-    p.text((30, 50), "Klaus Island – Übersichtskarte", 54, (255, 255, 255), True, anchor="lm")
-    p.text((2380, 50), f"Küstenrunde 10 km mit Abzweigen und {len(m['routes'])} Routen", 30, (200, 214, 226), anchor="rm")
+    p.text((30, 50), f"{course['name']} – Übersichtskarte", 54, (255, 255, 255), True, anchor="lm")
+    p.text((2380, 50), f"Küstenrunde {course['length_m'] / 1000:g} km mit Abzweigen und {len(m['routes'])} Routen", 30, (200, 214, 226), anchor="rm")
 
     def fit(text, size, maxw, bold=False, smallest=14):
         """Schriftgröße so weit verkleinern, dass der Text in maxw (Vorlagen-Pixel) passt."""
@@ -436,7 +453,7 @@ def render(out, width=2400):
         mx, my = bx0 + cw / 2, by0 + 14 + (chh - 96) / 2 + 10
         def Tm(x_, y_, mx=mx, my=my, msc=msc):
             return mx + (x_ - cx) * msc, my - (y_ - cy) * msc
-        p.poly([Tm(*q) for q in land], fill=(125, 160, 100), outline=(240, 230, 200), width=1.5)
+        p.poly([Tm(*q) for q in land], fill=(125, 160, 100) if _ramp_theme[0] != "volcano" else (88, 80, 76), outline=(240, 230, 200), width=1.5)
         used = set(r["edges"])
         for e in m["edges"]:
             if e["id"] not in used:
@@ -460,7 +477,7 @@ def render(out, width=2400):
         if o.get("label") and o["type"] not in SKIP_TYPES and o["type"] not in types:
             types.append(o["type"])
     items += [("sym", t, OBJECT_NAMES.get(t, t)) for t in types]
-    items += [("sym", "chest", "Schatztruhe an jedem Kilometer (1–9)"), ("node", None, "Kreuzung bzw. Ort (mit Namen)")]
+    items += [("sym", "chest", f"Schatztruhe an jedem Kilometer (1–{kms})"), ("node", None, "Kreuzung bzw. Ort (mit Namen)")]
     for i, (kind, val, text) in enumerate(items):
         lx, ly = RX, y + i * 34
         if kind == "line":
@@ -493,13 +510,15 @@ def render(out, width=2400):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--out", default=str(REPO / "docs" / "img" / "klaus_island_karte_2d.png"))
+    ap.add_argument("--course", default="klaus_island", help="Insel mit Wegenetz aus dem Katalog (klaus_island oder vulkaninsel)")
+    ap.add_argument("--out", default=None, help="Ausgabedatei (Standard: docs/img/<insel>_karte_2d.png)")
     ap.add_argument("--width", type=int, default=2400, help="Bildbreite in Pixeln (Höhe = 3/4)")
     a = ap.parse_args(argv)
-    m = render(a.out, a.width)
+    out = a.out or str(REPO / "docs" / "img" / f"{a.course}_karte_2d.png")
+    m = render(out, a.width, a.course)
     for r in m["routes"]:
         print(f"{r['name']}: {fmt_len(r['length'])}, Anstieg {round(r['ascent'])} m, Abzweige: {', '.join(b['name'] for b in r['branches']) or '-'}")
-    print(a.out)
+    print(out)
 
 
 if __name__ == "__main__":

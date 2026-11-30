@@ -6,13 +6,20 @@ import { ctx } from '../ctx.js';
 import { h, clear, dur, km, store } from '../util.js';
 import { savedStrength, strengthKey } from '../island-mode.js';      // H11b
 import {
-  DEFAULT_STATE, DEFAULT_ROUTE, LOOP_KM_DEFAULT, showInclineQuestion, showViewQuestion, stateToChoice, restoreState, serializeState,
-} from '../course-choice.js';      // H11c
+  DEFAULT_STATE, DEFAULT_ROUTE, LOOP_KM_DEFAULT, ISLANDS, isIsland, defaultRouteOf, showInclineQuestion, showViewQuestion,
+  stateToChoice, restoreState, serializeState,
+} from '../course-choice.js';      // H11c, H16b
 import { createGhostChooser } from '../ghost-ui.js';      // H12
 
 const ROUTE_NOTES = {
   kuestenrunde: 'Einmal rund um die Insel, die Standardstrecke.',
   stadion: 'Runden auf der 400-m-Bahn im Stadion am Salzmuschelkai.',
+  // H16b: Vulkaninsel
+  aschenkueste: 'Einmal rund um die Vulkaninsel, fast eben, die Standardstrecke.',
+  lavafeldweg: 'Durch das Lavafeld Schwarzfurt auf dem unteren Hang, leicht wellig.',
+  serpentinen: 'Serpentinen zum Kraterrand (bis ca. 10 %), kurz am Krater entlang, auf der anderen Seite hinunter.',
+  kraterrunde: 'Wie die Serpentinen, aber einmal ganz um den Krater herum (Grog-Brauerei).',
+  grosse_vulkanrunde: 'Lavafeld und Kraterrunde: alles, was die Vulkaninsel hat.',
 };
 
 // Name mit Länge: „Dorfrunde – 10,0 km“, „Stadion (400-m-Bahn) – 400 m“ (Namen mit Längenangabe bleiben, wie sie sind)
@@ -28,7 +35,8 @@ function routeLabel(r) {
 function courseChooser(getUser) {
   let st = { ...DEFAULT_STATE };
   let generators = null;       // null: noch unbekannt oder nicht erreichbar
-  let routes = [];             // Routen des Wegenetzes von Klaus Island
+  let routesByIsland = {};     // Routen der Wegenetze je Insel (Schlüssel wie `course`: island | vulkaninsel)
+  const routesOf = (course) => routesByIsland[course] || [];
   const key = () => `myrun.course3d.${getUser()}`;
   const routeKey = () => `myrun.course3d_route.${getUser()}`;
   const cards = [];            // { input, label, group, value }
@@ -39,7 +47,7 @@ function courseChooser(getUser) {
     const label = h('label', { class: 'choice-card', for: input.id }, input,
       h('span', { class: 'choice-text' }, h('strong', null, title), h('span', { class: 'muted' }, text)));
     cards.push({ input, label, group, value });
-    input.addEventListener('change', () => { st = { ...st, [group]: value }; sync(); save(); });
+    input.addEventListener('change', () => { st = { ...st, [group]: value }; if (group === 'course') fillRoutes(); sync(); save(); });
     return { label, input, extra };
   }
   const group = (name, ...kids) => h('div', { class: 'choice-cards', role: 'radiogroup', 'aria-label': name }, ...kids);
@@ -54,12 +62,13 @@ function courseChooser(getUser) {
   const loopRow = h('div', { class: 'choice-sub' },
     h('label', { class: 'inline', for: 'course3d-loop' }, loopBox, ' als Runde von '), loopKm, ' km', loopNote);
   const cIsland = card('course', 'island', 'Klaus Island', 'Die Insel mit Küste, Dorf, Leuchtturm und Stadion; du wählst eine Route.');
+  const cVolcano = card('course', 'vulkaninsel', 'Vulkaninsel', 'Serpentinen zum Kraterrand, Lavafeld und Grog-Brauerei: steile Anstiege für Bergintervalle.');
   const cWorkout = card('course', 'workout', 'Workout-Strecke', 'Die Hügel folgen dem Workout; die Strecke entsteht aus dem Training.');
   const cNone = card('course', 'none', 'Keine 3D-Strecke', 'Nur die Live-Seite, ohne Streckenansicht.');
   const q1 = h('fieldset', { class: 'choice-q' }, h('legend', null, '1  Strecke'),
-    group('Strecke', cIsland.label, cWorkout.label, cNone.label), routeRow, loopRow);
+    group('Strecke', cIsland.label, cVolcano.label, cWorkout.label, cNone.label), routeRow, loopRow);
 
-  // 2. Steigung (nur Klaus Island)
+  // 2. Steigung (nur Inseln)
   const strengthInput = h('input', { id: 'course3d-strength', type: 'range', min: '0', max: '100', step: '5', value: '100' });
   const strengthOut = h('output', { class: 'num', for: 'course3d-strength' }, '100 %');
   const strengthRow = h('label', { class: 'choice-sub', for: 'course3d-strength' }, 'Gelände-Steigung 0–100 % ', strengthInput, ' ', strengthOut);
@@ -68,7 +77,7 @@ function courseChooser(getUser) {
   const q2 = h('fieldset', { class: 'choice-q' }, h('legend', null, '2  Steigung'),
     group('Steigung', cInclWork.label, cInclTerr.label), strengthRow);
 
-  // 3. Darstellung (nur Klaus Island mit Steigung aus dem Workout)
+  // 3. Darstellung (nur Inseln mit Steigung aus dem Workout)
   const cViewFix = card('view', 'scenery', 'feste Kulisse', 'Feste Hügel der Insel.');
   const cViewFol = card('view', 'follow', 'Weg folgt Band', 'Die Weghöhe folgt der echten Bandsteigung.');
   const q3 = h('fieldset', { class: 'choice-q' }, h('legend', null, '3  Darstellung'), group('Darstellung', cViewFix.label, cViewFol.label));
@@ -90,19 +99,23 @@ function courseChooser(getUser) {
     loopKm.hidden = !loopBox.checked;
     loopKm.disabled = !loopBox.checked;
     loopKm.value = String(st.loop_km);
-    routeRow.hidden = st.course !== 'island';
+    routeRow.hidden = !isIsland(st.course);
     loopRow.hidden = st.course !== 'workout';
     q2.hidden = !showInclineQuestion(st);
     q3.hidden = !showViewQuestion(st);
     strengthRow.hidden = st.incline !== 'terrain';
-    const r = routes.find((x) => x.id === st.route);
+    const routes = routesOf(st.course), r = routes.find((x) => x.id === st.route);
     routeNote.textContent = ROUTE_NOTES[st.route] || (r ? `${routeLabel(r)}.` : '');
-    routeSelect.value = routes.some((x) => x.id === st.route) || st.route === DEFAULT_ROUTE ? st.route : DEFAULT_ROUTE;
+    routeSelect.value = routes.some((x) => x.id === st.route) || st.route === defaultRouteOf(st.course) ? st.route : defaultRouteOf(st.course);
   }
+  const FALLBACK_ROUTES = { island: [{ id: DEFAULT_ROUTE, name: 'Küstenrunde 10 km', length_m: 10000 }],
+    vulkaninsel: [{ id: ISLANDS.vulkaninsel.route, name: 'Aschenküste 7 km', length_m: 7000 }] };
+  // Routenliste der gewählten Insel einsetzen; eine Route der anderen Insel wird zur Standardroute dieser Insel
   function fillRoutes() {
-    const list = routes.length ? routes : [{ id: DEFAULT_ROUTE, name: 'Küstenrunde 10 km', length_m: 10000 }];
+    if (!isIsland(st.course)) return;
+    const routes = routesOf(st.course), list = routes.length ? routes : FALLBACK_ROUTES[st.course];
     routeSelect.replaceChildren(...list.map((r) => h('option', { value: r.id }, routeLabel(r))));
-    if (routes.length && !routes.some((r) => r.id === st.route)) st = { ...st, route: DEFAULT_ROUTE };
+    if (!list.some((r) => r.id === st.route)) st = { ...st, route: defaultRouteOf(st.course) };
   }
   function save() { store(key(), serializeState(st)); }
   function restore() {
@@ -121,7 +134,9 @@ function courseChooser(getUser) {
   strengthInput.addEventListener('change', () => store(strengthKey(getUser()), strengthInput.value));
   api.courses3d().then((res) => {
     generators = res.generators || [];
-    routes = ((res.courses || []).find((c) => c.id === 'klaus_island') || {}).routes || [];
+    for (const [key, island] of Object.entries(ISLANDS)) {
+      routesByIsland[key] = ((res.courses || []).find((c) => c.id === island.id) || {}).routes || [];
+    }
     restore();
   }).catch(() => { generators = null; sync(); });
   sync();

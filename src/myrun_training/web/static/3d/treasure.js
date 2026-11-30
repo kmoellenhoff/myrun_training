@@ -25,6 +25,11 @@ export const ICONS = Object.freeze({
   riff: [P('M1 22 Q6 18 11 22 T21 22 T31 22 V28 H1 Z', SEA), P('M5 20 L12 11 L14 13 L8 22 Z', '#b08457'), P('M17 22 L24 9 L26.5 10.5 L21 24 Z', '#c19a6b'), P('M2 25 Q7 22 12 25 T22 25 T30 25', 'none', '#fff', 1.2)],
   tribuene: [{ t: 'ellipse', cx: 16, cy: 17, rx: 14, ry: 9, fill: '#e0603c', stroke: INK, sw: 1.4 }, { t: 'ellipse', cx: 16, cy: 17, rx: 9.5, ry: 5.2, fill: LEAF, stroke: INK, sw: 1.2 },
     P('M12 15 H20 M11 17 H21 M12 19 H20', 'none', '#fff', 1)],
+  // H16b: Vulkaninsel
+  krater: [P('M2 28 L11 12 H21 L30 28 Z', '#5a4a4a'), P('M11 12 L13.5 9.6 H18.5 L21 12 Z', '#2a2224'), C(16, 10.6, 2.4, '#ff7a1a', '#a03800', 0.8),
+    P('M15.4 7 Q11.5 3.5 15.8 1.2 Q20.5 3 17 7', 'none', '#8f8a8a', 1.7), P('M5 25 L8 20 M27 25 L24 20', 'none', '#ff7a1a', 1.4)],
+  lava: [P('M2 28 V17 L8 13 L13 17 L19 11 L25 16 L30 14 V28 Z', '#2a2224'), P('M5 24 L11 21.5 L15 25 L21 21 L27 24', 'none', '#ff6a14', 2.2),
+    P('M16 5 Q12 10 16 12 Q20 10 16 5 Z', '#ff8a1c', '#a03800', 0.9)],
   strecke: [P('M4 24 Q10 8 16 16 T28 8', 'none', WOOD, 3.4), P('M4 24 Q10 8 16 16 T28 8', 'none', SAND, 1.8), C(4, 24, 2.6, '#3ddc97'), P('M26 4 L26 12', 'none', INK, 1.6), P('M26 4 H31 L29.5 6.5 L31 9 H26', '#e5201b')],
   lorbeer: [P('M16 28 V20', 'none', INK, 1.6), P('M15 24 Q5 22 5 11 Q13 12 15 24 Z', LEAF), P('M17 24 Q27 22 27 11 Q19 12 17 24 Z', LEAF), C(16, 12, 5, GOLD)],
   geist: [P('M6 28 V13 Q6 3 16 3 Q26 3 26 13 V28 L22 24.5 L19 28 L16 24.5 L13 28 L10 24.5 Z', '#f4f8ff', '#5a6a8a'), C(12.2, 13, 2, INK, INK, 0.2), C(19.8, 13, 2, INK, INK, 0.2), P('M13.5 19 Q16 21 18.5 19', 'none', INK, 1.4)],

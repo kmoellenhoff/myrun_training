@@ -116,7 +116,7 @@ Reine Daten für die Seite „Strecke 3D“ ([3D.md](3D.md#h7--server-und-auswah
 | `GET /api/training/course3d` | Kurs zum geladenen Training; ohne Wahl → 404 „Kein 3D-Kurs gewählt“ |
 | `POST /api/training/route_choice` `{node_id, edge_id}` | Wahl an der **nächsten** Kreuzung des Wegenetzes (Klaus Island fest, siehe [3D.md](3D.md#h11--wegenetz)) → `{ok, choice: {node_id, edge_id, distance_m}}`. **400** bei ungültigen Angaben (unbekannter Knoten/Kante, Kante geht nicht vom Knoten ab, Knoten ohne Auswahl); **409** ohne Training/3D-Kurs, bei Kursen ohne Wegenetz, nach Trainingsende und bei **zu später** bzw. zu früher Wahl (nicht die nächste Kreuzung; die Wahl wirkt nie rückwirkend). Reine Anzeige, kein Befehl ans Laufband |
 
-`course3d.kind` beim Laden: `island_fixed`, `island_follow`, `track_400` (feste Kurse), `workout_generated` (aus Workout
+`course3d.island` (optional, H16b: `klaus_island` Vorgabe | `vulkaninsel`, nur bei `island_*`; Kurse `vulkaninsel`, `vulkaninsel_follow`, Routen siehe [VULKANINSEL.md](VULKANINSEL.md)). `course3d.kind` beim Laden: `island_fixed`, `island_follow`, `track_400` (feste Kurse), `workout_generated` (aus Workout
 und Nutzer erzeugt), `loop_adapted` (`loop_km` 1 bis 50 Pflicht; solange der Generator fehlt → 409 „noch nicht
 verfügbar“). Der Kurs wird beim Laden einmal erzeugt und bis zum nächsten Laden gehalten. Der Snapshot enthält dann
 `scene3d` (Beispiel in [3D.md](3D.md#h7--server-und-auswahl)); `summary.json` vermerkt `course3d {kind, id, loop_km}`.

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: EUPL-1.2
-"""Katalog der festen 3D-Kurse (Klaus Island, 400-m-Bahn, Beispielkurse).
+"""Katalog der festen 3D-Kurse (Klaus Island, Vulkaninsel, 400-m-Bahn, Beispielkurse).
 
 Teure Erzeugung (Klaus Island) geschieht höchstens einmal je Prozess; die zurückgegebenen Kurse sind
 gemeinsam genutzt und dürfen nicht verändert werden."""
@@ -15,9 +15,27 @@ from importlib import resources
 from .course3d import Course3DError, validate_course3d
 from .island3d import klaus_island_course3d
 from .track400 import generate_track400
+from .volcano_island import volcano_island_course3d
 
 ID_RE = re.compile(r"^[a-z0-9_]{1,64}$")
 _EXAMPLE_DIR = "examples3d"
+
+# H16b: Inseln mit Wegenetz. Je Insel die Kurs-ID für jeden Insel-Modus (Kulisse | Weg folgt Band | Gelände); die Auswahl
+# im Training nennt die Insel (`island`), der Modus-Wechsel im Lauf bleibt auf derselben Insel. Klaus Island ist die Vorgabe.
+DEFAULT_ISLAND = "klaus_island"
+ISLANDS: dict[str, dict[str, str]] = {
+    "klaus_island": {"scenery": "klaus_island", "follow": "klaus_island_follow", "terrain": "klaus_island"},
+    "vulkaninsel": {"scenery": "vulkaninsel", "follow": "vulkaninsel_follow", "terrain": "vulkaninsel"},
+}
+
+
+def island_of(course_id: str | None) -> str | None:
+    """Insel zu einer Kurs-ID (auch der `_follow`-Variante); None für Kurse, die keine Insel sind."""
+    for island, modes in ISLANDS.items():
+        if course_id in modes.values():
+            return island
+    return None
+
 
 _lock = threading.Lock()
 _cache: dict[str, dict] = {}
@@ -41,6 +59,8 @@ def _builders() -> dict[str, Callable[[], dict]]:
     b: dict[str, Callable[[], dict]] = {
         "klaus_island": lambda: klaus_island_course3d("island_fixed"),
         "klaus_island_follow": lambda: klaus_island_course3d("island_follow"),
+        "vulkaninsel": lambda: volcano_island_course3d("island_fixed"),
+        "vulkaninsel_follow": lambda: volcano_island_course3d("island_follow"),
         "track_400": generate_track400,
     }
     return b

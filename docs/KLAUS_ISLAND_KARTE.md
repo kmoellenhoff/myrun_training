@@ -1,5 +1,7 @@
 # Klaus Island – Übersichtskarte
 
+Die zweite Insel steht in [VULKANINSEL.md](VULKANINSEL.md) (`tools/make_island_map.py --course vulkaninsel`).
+
 Karten der fiktiven Insel aus [Wegenetz (H11)](3D.md#h11--wegenetz), [Routenwahl (H11b)](3D.md#h11b--route-vorab-wählen-wegenetz-bei-weg-folgt-band-insel-steuert-steigung)
 und [Ortsnamen und Farben](3D_GESTALTUNG.md). **In der App unter „Inselkarte“ (`#/karte`) ist die Karte immer aktuell**: Die
 Seite liest zur Laufzeit `GET /api/courses3d` und `GET /api/courses3d/<id>` (Land, Wahrzeichen, Marken, Netz mit Kanten,

@@ -15,6 +15,10 @@ import { directions } from './route.js';
 import { buildStadiumInfield, STADIUM_TYPES, buildStadiumCrowd, buildGhostShip } from './stadium_props.js';
 import { createStadiumFun, findSeaSpot } from './stadium_fun.js';
 // ===== H17 Ende
+// ===== H16b Anfang: Vulkaninsel (Theme „volcano“): Gelände, Lava, Rauch, Brauerei
+import { createVolcanoProvider, createVolcanoFeatures } from './volcano.js';
+import { createVolcanoProps } from './volcano_props.js';
+// ===== H16b Ende
 
 const STADIUM_Y = 1.52;
 
@@ -41,10 +45,10 @@ function makeSky(sunDir, th) {
 }
 
 // Wolkenbänder (unbeleuchtet), hängen an der Kamera
-function makeClouds(sunDir, rand) {
+function makeClouds(sunDir, rand, palette = null) {
   const g = new THREE.Group(), list = [[-55, 11, 1.4], [20, 17, 1.2], [60, 9, 1.0], [-20, 27, 1.5], [95, 20, 1.2], [-100, 14, 1.2]];
   const base = Math.atan2(-sunDir.x, -sunDir.z), pos = [], col = [];
-  const lo = new THREE.Color(0xb85a92), hi = new THREE.Color(0xffcfa0), c = new THREE.Color();
+  const lo = new THREE.Color(palette ? palette.lo : 0xb85a92), hi = new THREE.Color(palette ? palette.hi : 0xffcfa0), c = new THREE.Color();
   for (const [az, el, sc] of list) {
     const n = 4 + Math.floor(rand() * 3), a = base + az * Math.PI / 180, e = el * Math.PI / 180, R = 520;
     const cx = Math.sin(a) * Math.cos(e) * R, cy = Math.sin(e) * R, cz = -Math.cos(a) * Math.cos(e) * R;
@@ -99,7 +103,10 @@ export function buildCourse(engine, course, props, opts = {}) {
   const scn = course.scenery || {}, waterY = scn.water_level_m ?? 0, rand = rng((scn.seed | 0) || 1);
   const stadium = course.kind === 'track_400' || scn.theme === 'stadium';
   const th = THEMES[stadium ? 'stadium' : (scn.theme in THEMES ? scn.theme : 'tropical')];    // Farben aus theme.js (H9)
+  const volcanoData = !stadium && scn.volcano && th.terrain ? scn.volcano : null;      // H16b: Vulkaninsel
+  const lights = th.lights || {};
   const model = createPathModel(course, { exag: opts.exag ?? 3, waterY, ...(opts.maxDisplayRange != null ? { maxDisplayRange: opts.maxDisplayRange } : {}) });
+  if (volcanoData && scene.fog) { scene.fog.near *= 1.2; scene.fog.far *= 1.35; }      // H16b: der Vulkan soll von weitem sichtbar bleiben
   if (stadium) { model.hs.fill(STADIUM_Y); model.meanY = model.maxY = model.minDispY = STADIUM_Y; }
   const L = course.length_m, closed = !!course.closed;
   // ---- H11 Anfang: Wegenetz (Kantenmodelle, Index der Abzweige); nur bei festen Inselstrecken mit `network`
@@ -135,8 +142,8 @@ export function buildCourse(engine, course, props, opts = {}) {
   const az = headingA - 0.2, el = stadium ? 0.2 : 0.17;
   const sunDir = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).normalize();
   const sky = makeSky(sunDir, th); sky.scale.setScalar(S.far * 0.9);
-  const clouds = makeClouds(sunDir, rng(9));
-  const sun = new THREE.DirectionalLight(0xffb36e, 3.4);
+  const clouds = makeClouds(sunDir, rng(9), th.clouds || null);
+  const sun = new THREE.DirectionalLight(lights.sun ?? 0xffb36e, lights.sunI ?? 3.4);
   const shadowExt = S.shadowExtent;
   sun.castShadow = S.shadowMap > 0;
   if (sun.castShadow) {
@@ -144,11 +151,11 @@ export function buildCourse(engine, course, props, opts = {}) {
     Object.assign(sun.shadow.camera, { left: -shadowExt, right: shadowExt, top: shadowExt, bottom: -shadowExt, near: 10, far: 320 });
     sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.06;
   }
-  const hemi = new THREE.HemisphereLight(0xffd7bd, 0x8a6f78, 1.6);
-  const back = new THREE.DirectionalLight(0xffe0cc, 1.25);
+  const hemi = new THREE.HemisphereLight(lights.hemiSky ?? 0xffd7bd, lights.hemiGround ?? 0x8a6f78, lights.hemiI ?? 1.6);
+  const back = new THREE.DirectionalLight(lights.back ?? 0xffe0cc, lights.backI ?? 1.25);
   root.add(sky, clouds, sun, sun.target, hemi, back, back.target);
   const water = makeWater(waterY, th.water, opts.waterSize || 2600, !!opts.fineCell);      // opts.waterSize: Inselkarte (Wasser über alle Kacheln)
-  const deep = new THREE.Mesh(new THREE.PlaneGeometry(7000, 7000).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x16709f }));
+  const deep = new THREE.Mesh(new THREE.PlaneGeometry(7000, 7000).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: th.deepWater ?? 0x16709f }));
   deep.position.y = waterY - SEA_DEPTH - 0.06;
   root.add(water, deep);
 
@@ -162,7 +169,8 @@ export function buildCourse(engine, course, props, opts = {}) {
     provider = applyBumps(createStadiumProvider(waterY), bumps);
     bounds = { x0: -300, x1: 300, z0: -300, z1: 300 };
   } else {
-    provider = createIslandProvider(model, course, branchIndex, opts.fineCell ? Math.max(1, (model.maxY - waterY) / 90) : 1);      // Karte: Fels erst ab dem Vielfachen der Höhengrenzen
+    provider = volcanoData ? createVolcanoProvider(model, course, branchIndex, th)          // H16b
+      : createIslandProvider(model, course, branchIndex, opts.fineCell ? Math.max(1, (model.maxY - waterY) / 90) : 1);      // Karte: Fels erst ab dem Vielfachen der Höhengrenzen
     if (stadiumData && net && net.edges.has(stadiumData.loop_edge)) {          // H11c: Fläche für das Stadion einebnen
       plateauLevel = net.edges.get(stadiumData.loop_edge).model.hs[0];
       plateau = createStadiumSite(stadiumData);
@@ -208,7 +216,7 @@ export function buildCourse(engine, course, props, opts = {}) {
   // ---- Objekte
   let objects = (scn.objects || []).slice();
   const has = (t) => objects.some((o) => o.type === t);
-  if (!stadium) {
+  if (!stadium && !volcanoData) {          // H16b: die Vulkaninsel bringt ihre Kulisse selbst (kahle Bäume, Aschesträucher, Basalt)
     if (!has('palm')) {
       const nP = Math.round(clamp(L / 25, 40, 400)), nR = Math.round(clamp(L / 90, 12, 90));
       for (let i = 0; i < nP; i++) {
@@ -229,7 +237,7 @@ export function buildCourse(engine, course, props, opts = {}) {
     // Büsche immer aus dem Seed (landeinwärts, nicht am Start)
     const nB = Math.round(clamp(L / 60, 30, 150));
     for (let i = 0; i < nB; i++) { const d = rand() * L, [x, y] = lateral(d, 4 + rand() * 28); if (d > 25 || !closed) objects.push({ type: 'bush', x, y, rot: rand() * 6.28, scale: 0.8 + rand() * 1.1 }); }
-  } else {
+  } else if (stadium) {
     // Stadioninsel: Palmen, Büsche und Felsen im Gelände um die Bahn
     const dsq = (x, z) => Math.hypot(Math.max(Math.abs(x) - 42.2, 0), z);
     for (let tries = 0, n = 0; n < 120 && tries < 3000; tries++) {
@@ -323,7 +331,7 @@ export function buildCourse(engine, course, props, opts = {}) {
     if (g < waterY + (ob.type === 'rock' ? -0.3 : 0.6)) continue;
     const s = ob.scale || 1, r = rand;
     if (ob.type === 'palm') inst.palm.push({ x, z, y: g - 0.15, rot: ob.rot || 0, scale: s, shade: 0.9 + r() * 0.2 });
-    else if (ob.type === 'rock') inst.rock.push({ x, z, y: g + 0.05, rot: ob.rot || 0, scale: s, sx: 0.9 + r() * 0.5, sy: 0.6 + r() * 0.4, sz: 0.9 + r() * 0.5, shade: 0.85 + r() * 0.3 });
+    else if (ob.type === 'rock') inst.rock.push({ x, z, y: g + 0.05, rot: ob.rot || 0, scale: s, sx: 0.9 + r() * 0.5, sy: 0.6 + r() * 0.4, sz: 0.9 + r() * 0.5, shade: volcanoData ? 0.42 + r() * 0.22 : 0.85 + r() * 0.3 });
     else inst.bush.push({ x, z, y: g, rot: ob.rot || 0, scale: s, shade: 0.9 + r() * 0.2 });
   }
   const vegetationRand = rng(12);
@@ -331,6 +339,15 @@ export function buildCourse(engine, course, props, opts = {}) {
     const instances = type === 'rock' ? transforms : transforms.filter(() => vegetationRand() < S.vegetationDensity);
     if (instances.length) root.add(props.instanced(type, instances));
   }
+
+  // ===== H16b Anfang: Vulkaninsel – eigene Modelle, kahle Bäume/Aschesträucher/Basalt, Lava, Rauch, Glutlicht
+  let vprops = null, volcanoFx = null;
+  if (volcanoData) {
+    vprops = createVolcanoProps(engine.quality);
+    root.add(vprops.vegetation(objects, groundWorld, S.vegetationDensity));
+    volcanoFx = createVolcanoFeatures({ root, course, ground: groundWorld, model, quality: engine.quality, th });
+  }
+  // ===== H16b Ende
 
   // benannte Objekte
   const barYaw = (cx, cy) => { const n = nearestPath(cx, cy); return n ? yawFacing(n.x - cx, -(n.y - cy)) : 0; };
@@ -343,6 +360,16 @@ export function buildCourse(engine, course, props, opts = {}) {
     else if (type === 'monkey_statue_5') place(props.make('monkey_statue_5', { scale: s }), ob.x, ob.y, { dy: -0.2, yaw: ob.rot || 0 });
     else if (type === 'duck') place(props.make('duck', { scale: s }), ob.x, ob.y, { dy: 0.0, yaw: ob.rot || 0 });
     else if (type === 'chest') place(props.make('chest', { label: ob.label || '' }), ob.x, ob.y, { dy: 0.0, yaw: barYaw(ob.x, ob.y) + 1.2 });
+    else if (volcanoData && (type === 'brewery' || type === 'ferry_dock')) {      // H16b
+      if (type === 'brewery') place(vprops.make('brewery', { scale: s }), ob.x, ob.y, { dy: -0.05, yaw: ob.rot || 0 });
+      else {
+        const n = nearestPath(ob.x, ob.y);
+        if (n) {
+          const i = tmpC.i, sx = model.ty[i] * model.landSign, sy = -model.tx[i] * model.landSign;      // seewärts wie beim Steg
+          place(vprops.make('ferry_dock'), ob.x, ob.y, { h: n.ph - 0.25, yaw: Math.atan2(-sx, sy) });
+        }
+      }
+    }
     else if (type === 'wreck') place(props.make('wreck', { scale: s }), ob.x, ob.y, { h: Math.max(groundWorld(ob.x, -ob.y), waterY - 1.0), dy: 0.55, yaw: ob.rot || 0 });
     else if (type === 'pier') {
       const n = nearestPath(ob.x, ob.y);
@@ -525,6 +552,7 @@ export function buildCourse(engine, course, props, opts = {}) {
     }
     terrain.update(focus.x, focus.z);
     terrain.step(live.dirty ? 2 : 3);
+    if (volcanoFx) volcanoFx.update(dt, t, focus);      // H16b
     // ===== H17 Anfang
     if (infieldFun) infieldFun.tick(dt, t, infield.group.worldToLocal(infieldFocus.copy(focus)));
     // ===== H17 Ende
@@ -544,6 +572,7 @@ export function buildCourse(engine, course, props, opts = {}) {
     setLive, update,
     stadiumFun: infieldFun, infield, stadiumSite,          // H17, H11c
     dispose() {
+      volcanoFx?.dispose(); vprops?.dispose();        // H16b
       infield?.dispose();        // H17
       h17cDispose.forEach((f) => f());        // H17c
       terrain.dispose(); ribbon?.dispose(); branchRibbons.forEach((r) => r.dispose());

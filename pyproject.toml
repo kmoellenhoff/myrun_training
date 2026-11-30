@@ -30,7 +30,7 @@ myrun-training = "myrun_training.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-myrun_training = ["web/static/**/*", "courses/*.json", "courses/examples3d/*.json", "fonts/*", "examples/workouts/*.json", "examples/workouts/zwo/*.zwo"]
+myrun_training = ["web/static/**/*", "courses/*.json", "courses/islands/*.json", "courses/examples3d/*.json", "fonts/*", "examples/workouts/*.json", "examples/workouts/zwo/*.zwo"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

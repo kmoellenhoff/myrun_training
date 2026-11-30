@@ -198,7 +198,15 @@ COURSE3D_KINDS = ("island_fixed", "island_follow", "island_terrain", "workout_ge
 KIND_COURSE_IDS = {"island_fixed": "klaus_island", "island_follow": "klaus_island_follow",
                    "island_terrain": "klaus_island", "track_400": "track_400"}
 ISLAND_KINDS = ("island_fixed", "island_follow", "island_terrain")
-ISLAND_MODE_COURSE_IDS = {"scenery": "klaus_island", "follow": "klaus_island_follow", "terrain": "klaus_island"}
+ISLAND_MODE_COURSE_IDS = {"scenery": "klaus_island", "follow": "klaus_island_follow", "terrain": "klaus_island"}   # Klaus Island (Vorgabe)
+# H16b: mehrere Inseln. Die Auswahl nennt optional `island` (Vorgabe Klaus Island: alte Auswahl und alte Läufe bleiben
+# gültig); die Kurs-ID folgt aus Insel und Art (kind ~ Insel-Modus), siehe courses/catalog.py (ISLANDS).
+KIND_ISLAND_MODES = {"island_fixed": "scenery", "island_follow": "follow", "island_terrain": "terrain"}
+
+
+def island_course_id(kind: str, island: str | None = None) -> str:
+    """Kurs-ID zu Insel (Vorgabe Klaus Island) und Art `island_fixed|island_follow|island_terrain`."""
+    return catalog3d.ISLANDS[island or catalog3d.DEFAULT_ISLAND][KIND_ISLAND_MODES[kind]]
 LOOP_KM_MIN, LOOP_KM_MAX = 1.0, 50.0
 
 
@@ -264,8 +272,9 @@ async def training_route_choice(request: Request):
 
 
 def parse_course3d_choice(data: dict) -> dict | None:
-    """Prüft `course3d` aus dem Ladevorgang: {kind, loop_km?, route_id?, terrain_strength_pct?}; None = keine Auswahl.
-    `route_id` nur bei Insel-Kursen (die Prüfung gegen die Routen des Netzes macht `build_course3d`),
+    """Prüft `course3d` aus dem Ladevorgang: {kind, loop_km?, island?, route_id?, terrain_strength_pct?}; None = keine Auswahl.
+    `island` (H16b: klaus_island|vulkaninsel, Vorgabe Klaus Island) und `route_id` nur bei Insel-Kursen (die Prüfung gegen die
+    Routen des Netzes macht `build_course3d`),
     `terrain_strength_pct` (0-100) nur bei `island_terrain`."""
     raw = data.get("course3d")
     if raw is None:
@@ -275,10 +284,15 @@ def parse_course3d_choice(data: dict) -> dict | None:
     kind = raw.get("kind")
     if kind not in COURSE3D_KINDS:
         raise err(400, "course3d.kind: " + ", ".join(COURSE3D_KINDS) + " erwartet")
-    route_id, strength = raw.get("route_id"), raw.get("terrain_strength_pct")
+    route_id, strength, island = raw.get("route_id"), raw.get("terrain_strength_pct"), raw.get("island")
+    if island is not None:
+        if kind not in ISLAND_KINDS:
+            raise err(400, "course3d.island: nur bei Inselstrecken möglich")
+        if island not in catalog3d.ISLANDS:
+            raise err(400, "course3d.island: " + ", ".join(catalog3d.ISLANDS) + " erwartet")
     if route_id is not None:
         if kind not in ISLAND_KINDS:
-            raise err(400, "course3d.route_id: nur bei Klaus Island möglich")
+            raise err(400, "course3d.route_id: nur bei Inselstrecken möglich")
         if not isinstance(route_id, str) or not route_id or len(route_id) > 64:
             raise err(400, "course3d.route_id: nichtleerer Text erwartet")
     if strength is not None:
@@ -290,6 +304,8 @@ def parse_course3d_choice(data: dict) -> dict | None:
     loop_km = raw.get("loop_km")
     if kind in ISLAND_KINDS:
         out = {"kind": kind, "loop_km": None, "route_id": route_id}
+        if island is not None and island != catalog3d.DEFAULT_ISLAND:
+            out["island"] = island          # Klaus Island bleibt ohne Angabe (wie vor H16b)
         if kind == "island_terrain":
             out["terrain_strength_pct"] = 100.0 if strength is None else float(strength)
         return out
@@ -371,7 +387,8 @@ def build_course3d(choice: dict, user: UserProfile, workout: Workout) -> dict:
     kind = choice["kind"]
     try:
         if kind in KIND_COURSE_IDS:
-            course = catalog3d.get_course(KIND_COURSE_IDS[kind])
+            course = catalog3d.get_course(island_course_id(kind, choice.get("island")) if kind in ISLAND_KINDS
+                                          else KIND_COURSE_IDS[kind])
             route_id = choice.get("route_id")
             if route_id is not None and route_id not in {r["id"] for r in (course.get("network") or {}).get("routes", [])}:
                 raise err(400, "course3d.route_id: unbekannte Route")
@@ -788,15 +805,17 @@ async def history_list(request: Request, user_id: str):
 @router.get("/history/{user_id}/ghost_candidates")
 async def history_ghost_candidates(request: Request, user_id: str, kind: str, id: str | None = None,
                                    route_id: str | None = None, workout_id: str | None = None,
-                                   loop_km: float | None = None):
+                                   loop_km: float | None = None, island: str | None = None):
     """H12: bester und letzter frühere Lauf des Nutzers auf demselben Kurs (Schlüssel wie beim Laden mit `ghost`);
     `best`/`last` sind None ohne passenden Lauf (kein Fehler). `id` entfällt, wo sie aus `kind` folgt."""
     if kind not in COURSE3D_KINDS:
         raise err(400, "kind: " + ", ".join(COURSE3D_KINDS) + " erwartet")
     if loop_km is not None and not math.isfinite(loop_km):
         raise err(400, "loop_km: Zahl erwartet")
+    if island is not None and island not in catalog3d.ISLANDS:
+        raise err(400, "island: " + ", ".join(catalog3d.ISLANDS) + " erwartet")
     if id is None:      # Kurs-ID, wo sie aus der Auswahl folgt
-        id = KIND_COURSE_IDS.get(kind) or (f"workout_{workout_id}" if kind == "workout_generated" and workout_id else None)
+        id = (island_course_id(kind, island) if kind in ISLAND_KINDS else None) or KIND_COURSE_IDS.get(kind) or (f"workout_{workout_id}" if kind == "workout_generated" and workout_id else None)
     if not id:
         raise err(400, "id: Kurs-ID erwartet")
     st = S(request)
@@ -1151,8 +1170,10 @@ async def training_island_mode(request: Request):
     if confirm is not None and not isinstance(confirm, bool):
         raise err(400, "confirm: true oder false erwartet")
     eng = need_engine(st)
+    chosen = getattr(eng, "course3d_choice", None) or {}
+    island = catalog3d.island_of(chosen.get("id")) or catalog3d.DEFAULT_ISLAND      # H16b: der Wechsel bleibt auf derselben Insel
     try:
-        course = await asyncio.to_thread(catalog3d.get_course, ISLAND_MODE_COURSE_IDS[mode])
+        course = await asyncio.to_thread(catalog3d.get_course, catalog3d.ISLANDS[island][mode])
     except Course3DError as e:
         raise err(500, "Insel-Kurs nicht verfügbar") from e
     try:

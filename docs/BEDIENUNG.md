@@ -177,15 +177,15 @@ den Wert als Versatz bis zum Trainingsende (Hinweis „Konsole: Tempo 10,4 km/h 
 dagegen an. Bei ERG aus wird nichts übernommen. Ob das MyRun solche Eingaben im Training annimmt und meldet, ist
 am Gerät noch zu prüfen.
 
-### Klaus Island: Route, Insel-Modus und Gelände (3D-Strecke)
+### Klaus Island und Vulkaninsel: Route, Insel-Modus und Gelände (3D-Strecke)
 
 Beim Laden eines Trainings (Seite **Training**) wählst du die **3D-Strecke** in drei Schritten (anklickbare Karten, je Nutzer gemerkt):
 
-1. **Strecke:** *Klaus Island* (Standard) mit der **Route** (Küstenrunde 10 km, Dorfrunde, Leuchtturmschleife, Gipfelrunde,
+1. **Strecke:** *Klaus Island* (Standard) oder *Vulkaninsel* (H16b, Routen Aschenküste, Lavafeldweg, Serpentinen zum Gipfel, Kraterrunde, Große Vulkanrunde, siehe [VULKANINSEL.md](VULKANINSEL.md)) mit der **Route** (Küstenrunde 10 km, Dorfrunde, Leuchtturmschleife, Gipfelrunde,
    Wrackstrand-Runde, Große Inselrunde oder **Stadion (400-m-Bahn)**, jeweils mit Länge) | *Workout-Strecke* (die Hügel folgen dem
    Workout; Häkchen „als Runde von x km“ macht daraus eine Runde) | *Keine 3D-Strecke*.
-2. **Steigung** (nur Klaus Island): *aus dem Workout* (Standard) oder *aus dem Gelände der Insel* (mit Regler 0–100 %, siehe unten).
-3. **Darstellung** (nur bei Steigung aus dem Workout): *feste Kulisse* (Standard) oder *Weg folgt Band*.
+2. **Steigung** (nur Inseln): *aus dem Workout* (Standard) oder *aus dem Gelände der Insel* (mit Regler 0–100 %, siehe unten).
+3. **Darstellung** (nur Inseln, bei Steigung aus dem Workout): *feste Kulisse* (Standard) oder *Weg folgt Band*.
 
 An jeder Kreuzung ist der Weg der gewählten Route vorausgewählt („Vorgabe“); du kannst im 3D-Overlay trotzdem abbiegen, an der nächsten
 Kreuzung gilt wieder die Route. Auch „Weg folgt Band“ hat Kreuzungen und Routen.
@@ -195,6 +195,8 @@ mit Tribünen, Bar und dem Piraten-Sportfest im Innenraum) fragt die Kreuzung an
 Küste“; ohne Wahl geht es zurück zur Küste. Mit der Route **Stadion (400-m-Bahn)** startest du direkt auf der Bahn und läufst Runden, bis
 du abbiegst. Zufahrt und Bahn sind flach, im Geländemodus bleibt die Steigung dort bei 0 %. Die frühere Auswahl „400-m-Bahn“ gibt es nicht
 mehr; gemerkte Werte werden zu Klaus Island mit der Route Stadion, alte Läufe bleiben in der Historie lesbar.
+
+Die Vulkaninsel hat Serpentinen bis etwa 10 %; im Modus „aus dem Gelände der Insel“ gelten wie immer die Grenzen (Nutzer-/Gerätelimit, Rampe, bergab 0 %). Der Insel-Modus lässt sich im Lauf umschalten, die Insel bleibt gleich.
 
 | Insel-Modus | Steigung am Band |
 |---|---|

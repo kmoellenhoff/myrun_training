@@ -48,10 +48,20 @@ export const isStadium = (snap) => {
   return !!sc && (sc.kind === 'track_400' || (typeof sc.edge_id === 'string' && /^stadion_/.test(sc.edge_id)));
 };
 
+// H16b: Vulkaninsel (Kurs `vulkaninsel`, auch „folgt Band“): dunklere Stimmung (phrygisch, tiefer Grundton, Bordun, Donnergrollen)
+export const isVolcano = (snap) => {
+  const sc = snap && snap.scene3d;
+  return !!sc && typeof sc.course_id === 'string' && /^vulkaninsel(_follow)?$/.test(sc.course_id);
+};
+
 // ------------------------------------------------------------------ Stimmung der Musik je Abschnitt
 // Rückgabe { mode: 'off' | 'calm' | 'drive', bpm, high }. Aus bei Pause/Verbindungsverlust/Ende; ruhig bei Einlaufen/Erholung
 // (Soll-Tempo klar unter dem Höchsttempo des Trainings oder unter 5 km/h); treibend sonst, höheres Tempo → schneller.
 export function moodFor(snap) {
+  const m = baseMood(snap);
+  return m.mode !== 'off' && isVolcano(snap) ? { ...m, volcano: true } : m;
+}
+function baseMood(snap) {
   const off = { mode: 'off', bpm: 0, high: false };
   if (!snap || !ACTIVE_RUN.includes(snap.state)) return off;
   const cs = snap.current_step;
@@ -111,6 +121,7 @@ export const MOTIFS = Object.freeze([
   [[1, 4, 2], [3, 2, 1], [4, 3, 1], [5, 4, 1]],
   [[0, 3, 2], [2, 5, 2], [4, 6, 1], [5, 7, 1]],
 ]);
+const SCALE_VOLCANO = [0, 1, 3, 5, 7, 8, 10];                // H16b: phrygisch ab D (dunkler)
 const semi = (root, st) => D2 * Math.pow(2, (root + st) / 12);
 
 export function createKlang({ audio, muted = () => false, alarm = () => false, speech = null, settings = DEFAULTS, log = null } = {}) {
@@ -269,8 +280,12 @@ export function createKlang({ audio, muted = () => false, alarm = () => false, s
   function musicBar(b, t) {
     const [root, q] = PROGRESSION[barIdx % PROGRESSION.length];
     const e = 60 / (tempo * 3);                     // Achtel (6/8: zwei Schläge zu je drei Achteln)
-    const drive = mood.mode === 'drive', lvl = drive ? 1 : 0.6;
+    const drive = mood.mode === 'drive', lvl = drive ? 1 : 0.6, vol = mood.volcano === true;
     const bassF = semi(root, 0), tones = CHORD[q];
+    if (vol) {          // Vulkan: tiefer Bordun (Grundton eine Oktave tiefer) und fernes Grollen auf der Eins
+      tone(b, b.voices.bass, 'sine', semi(root, -12), t, e * 5.6, 0.7 * lvl, 0.15);
+      if (barIdx % 2 === 0) noiseHit(b, b.voices.bass, t, 1.1, 0.22, { f0: 180, f1: 40, q: 0.5 });
+    }
     // Bass: Grundton auf 1, Quinte auf 4
     tone(b, b.voices.bass, 'triangle', bassF, t, e * 2.6, 0.55 * lvl, 0.02);
     tone(b, b.voices.bass, 'triangle', semi(root, 7), t + 3 * e, e * 2.4, 0.45 * lvl, 0.02);
@@ -281,7 +296,7 @@ export function createKlang({ audio, muted = () => false, alarm = () => false, s
         const f = semi(root, 12 + st);
         for (const det of [-1.002, 1.002]) {
           const a = b.ac, o = a.createOscillator(), fl = a.createBiquadFilter(), g = a.createGain();
-          o.type = 'sawtooth'; o.frequency.value = f * det; fl.type = 'lowpass'; fl.frequency.value = drive ? 1500 : 900;
+          o.type = 'sawtooth'; o.frequency.value = f * det; fl.type = 'lowpass'; fl.frequency.value = vol ? (drive ? 900 : 520) : drive ? 1500 : 900;
           env(g, t + pos * e, 0.07, drive ? 0.015 : 0.25, len * e * (drive ? 0.8 : 0.9));
           o.connect(fl); fl.connect(g); g.connect(b.voices.chord);
           o.start(t + pos * e); o.stop(t + pos * e + len * e + 0.3);
@@ -292,7 +307,7 @@ export function createKlang({ audio, muted = () => false, alarm = () => false, s
     const pick = rnd(), mi = Math.floor(rnd() * MOTIFS.length), shift = Math.floor(rnd() * 3) - 1;
     if (pick < (drive ? 0.85 : 0.6)) {
       for (const [pos, deg, len] of MOTIFS[mi]) {
-        const d = clamp(deg + shift, 0, 9), st = SCALE[d % 7] + 12 * Math.floor(d / 7);
+        const d = clamp(deg + shift, 0, 9), st = (vol ? SCALE_VOLCANO : SCALE)[d % 7] + 12 * Math.floor(d / 7);
         const x = tone(b, b.voices.mel, 'triangle', semi(0, 12 + st), t + pos * e, len * e * 0.95, 0.4, 0.02);
         const lfo = b.ac.createOscillator(), lg = b.ac.createGain();
         lfo.frequency.value = 5; lg.gain.value = 4; lfo.connect(lg); lg.connect(x.o.frequency);

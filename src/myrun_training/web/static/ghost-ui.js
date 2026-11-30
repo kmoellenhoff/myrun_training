@@ -66,6 +66,7 @@ export function createGhostChooser(getUser, getCourse, getWorkout) {
     const c = getCourse();
     if (!c) return null;
     const p = { kind: c.kind };
+    if (c.island) p.island = c.island;      // H16b: Insel (Klaus Island ohne Angabe)
     if (c.route_id) p.route_id = c.route_id;
     if (c.loop_km != null) p.loop_km = String(c.loop_km);
     const w = getWorkout();

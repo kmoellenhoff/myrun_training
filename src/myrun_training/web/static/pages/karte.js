@@ -4,7 +4,7 @@
 import { h, clear, store } from '../util.js';
 import { api } from '../api.js';
 import { detectDevice } from '../3d/device.js';
-import { buildModel, heightGrid, rampColor, fmtLen, COAST_COLOR } from '../karte-model.js';
+import { buildModel, heightGrid, rampColor, rampCss, fmtLen, COAST_COLOR } from '../karte-model.js';
 import { ensureCss as ensureTreasureCss, loadTreasure, badgeOverview, iconShapes } from '../treasure-ui.js';      // H14
 import { edgeStyle, coverageText, earnedCount } from '../3d/treasure.js';      // H14
 
@@ -29,10 +29,12 @@ const SYMBOLS = {
   pier: { name: 'Steg', draw: () => [s('rect', { x: -9, y: -2, width: 18, height: 4, fill: '#c69c6d', stroke: '#222', 'stroke-width': 1 })] },
   duck: { name: 'Gummiente', draw: () => [s('circle', { cx: 0, cy: 0, r: 6, fill: '#ffd60a', stroke: '#222', 'stroke-width': 1 }), s('path', { d: 'M5 -1 L10 1 L5 3 Z', fill: '#ff8c00' })] },
   monkey_statue_5: { name: 'Affenstatue mit fünf Köpfen', draw: () => [s('path', { d: 'M0 -9 L8.5 -3 L5.2 7 L-5.2 7 L-8.5 -3 Z', fill: '#9e9e9e', stroke: '#222', 'stroke-width': 1 }), s('circle', { cx: 0, cy: -1, r: 2, fill: '#444' })] },
+  brewery: { name: 'Grog-Brauerei am Krater', draw: () => [s('path', { d: 'M-8 7 V-1 L0 -8 L8 -1 V7 Z', fill: '#8c6a46', stroke: '#222', 'stroke-width': 1 }), s('circle', { cx: 0, cy: 1, r: 3, fill: '#c47a46', stroke: '#222', 'stroke-width': 1 })] },
+  ferry_dock: { name: 'Fähranleger', draw: () => [s('rect', { x: -9, y: -3, width: 18, height: 6, fill: '#8a6a45', stroke: '#222', 'stroke-width': 1 }), s('path', { d: 'M-5 -3 V-8 M5 -3 V-8', stroke: '#222', 'stroke-width': 1.4 })] },
   chest: { name: 'Schatztruhe (km-Marke)', draw: () => [s('rect', { x: -6, y: -4, width: 12, height: 8, rx: 1.5, fill: '#673d27', stroke: '#daa755', 'stroke-width': 1.6 })] },
   generic: { name: 'Sehenswürdigkeit', draw: () => [s('circle', { cx: 0, cy: 0, r: 5, fill: '#fff', stroke: '#222', 'stroke-width': 1.2 })] },
 };
-const SKIP_TYPES = new Set(['palm', 'rock', 'bush', 'tree', 'chest']);     // Kulisse bzw. durch km-Marken vertreten
+const SKIP_TYPES = new Set(['palm', 'rock', 'bush', 'tree', 'chest', 'dead_tree', 'ash_bush', 'basalt']);     // Kulisse bzw. durch km-Marken vertreten
 // H14: Die Gummiente bleibt versteckt (Easter Egg), bis der gewählte Nutzer sie gefunden hat (nur auf der Schatzkarte)
 const skipType = (type, duckFound) => SKIP_TYPES.has(type) || (type === 'duck' && !duckFound);
 const symbolOf = (type) => SYMBOLS[type] || SYMBOLS.generic;
@@ -176,8 +178,11 @@ export async function mount(view, { query } = {}) {
     const labels = [];
     for (const n of model.junctions) if (n.name) labels.push({ text: n.name, x: n.x, y: n.y, kind: n.coast ? 'junction' : 'place', priority: n.coast ? 2 : 6, chest: tv.reached.has(n.id) });      // H14: Truhe an erreichten Orten
     for (const o of model.objects) if (o.label && !skipType(o.type, tv.duck)) labels.push({ text: o.label, x: o.x, y: o.y, kind: 'object', priority: 4 });
-    const savedExag = Number(store(KEY_EXAG));
-    const exag0 = Number.isFinite(savedExag) && savedExag >= 1 && savedExag <= 10 && store(KEY_EXAG) != null ? Math.round(savedExag) : 6;
+    // H16b: die Vulkaninsel (205 m hoch auf nur 2 km Breite) hat eine eigene Vorgabe und merkt sich ihre Überhöhung getrennt
+    const volcano = course.scenery && course.scenery.volcano, keyExag = volcano ? `${KEY_EXAG}.${course.id}` : KEY_EXAG;
+    const savedExag = Number(store(keyExag));
+    const exag0 = Number.isFinite(savedExag) && savedExag >= 1 && savedExag <= 10 && store(keyExag) != null ? Math.round(savedExag)
+      : (volcano && Number.isFinite(volcano.map_exag) ? Math.round(volcano.map_exag) : 6);
     const exagOut = h('output', { class: 'karte-exag-val' }, `${exag0}×`);
     const exagIn = h('input', { type: 'range', min: '1', max: '10', step: '1', value: String(exag0), 'aria-label': 'Überhöhung 1× bis 10×' });
     box.append(h('label', { class: 'karte-exag' }, h('span', null, 'Überhöhung'), exagIn, exagOut));
@@ -194,7 +199,7 @@ export async function mount(view, { query } = {}) {
       let exagTimer = 0;
       exagIn.addEventListener('input', () => {
         const v = Number(exagIn.value); exagOut.textContent = `${v}×`;
-        store(KEY_EXAG, String(v));
+        store(keyExag, String(v));
         clearTimeout(exagTimer);
         exagTimer = setTimeout(() => { if (map3d === m) m.setExag(v); }, 250);         // Neuaufbau erst, wenn der Regler ruht
       });
@@ -223,6 +228,7 @@ export async function mount(view, { query } = {}) {
     for (const r of model.routes) chips.append(h('button', { type: 'button', class: 'chip-route', 'data-route': r.id, 'aria-pressed': 'false', onclick: () => pick(r.id) }, dot(r.isDefault ? COAST_COLOR : (r.branches[0] ? r.branches[0].color : r.color)), r.name));
   }
 
+  const themeOf = () => (course && course.scenery && course.scenery.theme) || 'tropical';     // Farbskala je Insel (H16b)
   function paintLegend() {
     clear(legend);
     const rows = model.routes.map((r) => h('tr', { 'data-route': r.id, onclick: () => pick(r.id) },
@@ -242,7 +248,7 @@ export async function mount(view, { query } = {}) {
       tv.on ? h('li', null, s('svg', { width: 24, height: 24, viewBox: '0 0 32 32', 'aria-hidden': 'true' }, iconShapes('truhe')), 'Truhe: Ort erreicht') : null,
     ];
     legend.append(h('h2', null, 'Legende'), h('ul', { class: 'karte-symbols' }, items),
-      h('div', { class: 'karte-ramp' }, h('span', null, `${Math.round(Math.max(0, model.hMin))} m`), h('div', { class: 'karte-rampbar' }), h('span', null, `${Math.round(model.hMax)} m`), h('span', { class: 'muted' }, 'Höhe (aus den Wegprofilen)')));
+      h('div', { class: 'karte-ramp' }, h('span', null, `${Math.round(Math.max(0, model.hMin))} m`), h('div', { class: 'karte-rampbar', style: `background: ${rampCss(themeOf())}` }), h('span', null, `${Math.round(model.hMax)} m`), h('span', { class: 'muted' }, 'Höhe (aus den Wegprofilen)')));
   }
 
   // ------------------------------------------------------------ 2D-Karte (SVG, zoom- und verschiebbar)
@@ -255,7 +261,7 @@ export async function mount(view, { query } = {}) {
     const grid = heightGrid(model), cv = document.createElement('canvas');
     cv.width = grid.w; cv.height = grid.h;
     const g2 = cv.getContext('2d'), img = g2.createImageData(grid.w, grid.h), span = Math.max(1, model.hMax - Math.min(0, model.hMin));
-    for (let k = 0; k < grid.data.length; k++) { const c = rampColor((grid.data[k] - Math.min(0, model.hMin)) / span); img.data.set([c[0], c[1], c[2], 255], k * 4); }
+    for (let k = 0; k < grid.data.length; k++) { const c = rampColor((grid.data[k] - Math.min(0, model.hMin)) / span, themeOf()); img.data.set([c[0], c[1], c[2], 255], k * 4); }
     g2.putImageData(img, 0, 0);
     const poly = model.land.map((p) => `${p[0].toFixed(1)},${(-p[1]).toFixed(1)}`).join(' ');
     svg.append(s('defs', null, s('clipPath', { id: 'karte-land' }, s('polygon', { points: poly }))),
