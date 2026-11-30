@@ -2,18 +2,33 @@
 import { api } from './api.js';
 import { ctx } from './ctx.js';
 import { profileChart, legend } from './chart.js';
+import { createCourseChooser } from './course-choice-ui.js';
+import { createGhostChooser } from './ghost-ui.js';
 import { h, clear, num, dur, km, pace, ACTIVE_STATES } from './util.js';
 
-export function workoutLaunch({ preview, loadBox, ready, allowExisting = null }) {
+export function workoutLaunch({ preview, loadBox, ready, getUser, allowExisting = null }) {
   let selection = null, chart = null, previewResult = null, preparedLoad = null;
   let loading = false, starting = false, destroyed = false;
   let confirmBox = null, confirmedLoad = null;
+  let restoredUser;
+  const course3d = createCourseChooser(getUser, () => { if (!destroyed) { ghost.refresh(); drawLoad(); } });
+  const ghost = createGhostChooser(getUser, () => course3d.choice(), () => previewResult?.workout.id);
+  const choices = h('div', null, course3d.box, ghost.box);
+  course3d.box.addEventListener('change', () => { ghost.refresh(); drawLoad(); });
 
   function select(next) {
     selection = next;
     previewResult = null;
     preparedLoad = null;
     confirmedLoad = null;
+    const user = getUser();
+    if (restoredUser !== user) {
+      restoredUser = user;
+      course3d.restore();
+      ghost.restore();
+    } else {
+      ghost.refresh();
+    }
     if (chart) { chart.destroy(); chart = null; }
     clear(preview);
     drawLoad();
@@ -64,6 +79,7 @@ export function workoutLaunch({ preview, loadBox, ready, allowExisting = null })
     preview.append(box);
     chart = profileChart(chartBox, res.profile_points);
     previewResult = res;
+    ghost.refresh();
     drawLoad();
   }
 
@@ -71,14 +87,16 @@ export function workoutLaunch({ preview, loadBox, ready, allowExisting = null })
     clear(loadBox);
     if (!selection) return;
     const active = ACTIVE_STATES.includes(ctx.snap?.state);
-    const disabled = !previewResult || loading || starting || active;
+    const reason = course3d.unavailableReason();
+    const disabled = !previewResult || loading || starting || active || !!reason;
     loadBox.append(h('div', { class: 'row' },
       h('button', { class: 'btn primary', type: 'button', disabled, onclick: doLoad },
-        loading ? 'Laufband wird vorbereitet …' : 'Laden und Laufband vorbereiten')));
+        loading ? 'Laufband wird vorbereitet …' : 'Laden und Laufband vorbereiten')),
+      reason ? h('p', { class: 'muted', role: 'status' }, reason) : null);
   }
 
   async function doLoad() {
-    if (!selection || !previewResult || loading || starting || ACTIVE_STATES.includes(ctx.snap?.state)) return;
+    if (!selection || !previewResult || loading || starting || course3d.unavailableReason() || ACTIVE_STATES.includes(ctx.snap?.state)) return;
     const selected = selection;
     loading = true;
     preparedLoad = null;
@@ -86,7 +104,7 @@ export function workoutLaunch({ preview, loadBox, ready, allowExisting = null })
     drawLoad();
     drawReady();
     try {
-      const result = await selected.load(previewResult);
+      const result = await selected.load(previewResult, { course3d: course3d.choice(), ghost: ghost.value() });
       ctx.setSnap(result.snapshot);
       if (selection !== selected || destroyed) return;
       preparedLoad = result.snapshot.load_id;
@@ -188,7 +206,7 @@ export function workoutLaunch({ preview, loadBox, ready, allowExisting = null })
   });
   drawReady();
   return {
-    select,
+    choices, select,
     destroy() {
       destroyed = true;
       off();

@@ -517,7 +517,7 @@ def test_frontend_wiring_h11b():
     assert "islandMode:" in read("api.js") and "/api/training/island_mode" in read("api.js")
     scene = read("pages/scene3d.js")
     assert "// ===== H11b Anfang" in scene and "// ===== H11b Ende" in scene
-    assert "course-choice.js" in read("pages/training.js")                  # H11c: Abbildung der Auswahl auf die API
+    assert "course-choice.js" in read("course-choice-ui.js")                # H11c: Abbildung der Auswahl auf die API
     assert "route_id" in read("course-choice.js") and "island_terrain" in read("course-choice.js")
     assert "createIslandSwitch" in read("pages/live.js")
     assert "setLiveNet" in read("3d/scenery.js") and "net.track = self" in read("3d/route.js")

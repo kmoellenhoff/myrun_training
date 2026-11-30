@@ -31,8 +31,8 @@ export function mount(view, { query }) {
   const preview = h('div', { id: 'calendar-preview', role: 'status' });
   const loadBox = h('div');
   const ready = h('div');
-  const details = h('div', { class: 'workout-details' }, preview, loadBox, ready);
-  const launch = workoutLaunch({ preview, loadBox, ready });
+  const launch = workoutLaunch({ preview, loadBox, ready, getUser: () => userSelect.value });
+  const details = h('div', { class: 'workout-details' }, preview, launch.choices, loadBox, ready);
   const button = (label, action, className = 'btn small') => h('button', { type: 'button', class: className, onclick: action }, label);
   const previous = button('Vorige Woche', () => { week = shifted(week, -7); refresh(); });
   const today = button('Diese Woche', () => { week = monday(); refresh(); });

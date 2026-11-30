@@ -288,7 +288,7 @@ def parse_course3d_choice(data: dict) -> dict | None:
     if island is not None:
         if kind not in ISLAND_KINDS:
             raise err(400, "course3d.island: nur bei Inselstrecken möglich")
-        if island not in catalog3d.ISLANDS:
+        if not isinstance(island, str) or island not in catalog3d.ISLANDS:
             raise err(400, "course3d.island: " + ", ".join(catalog3d.ISLANDS) + " erwartet")
     if route_id is not None:
         if kind not in ISLAND_KINDS:
@@ -785,6 +785,9 @@ def calendar_preview_json(st: AppState, workout: Workout, user: UserProfile, war
 @router.post("/calendar/{user_id}/{event_id}/load")
 async def calendar_load(request: Request, user_id: str, event_id: int, day: date, revision: str):
     st = S(request)
+    data = await body_json(request) if await request.body() else {}
+    choice = parse_course3d_choice(data)
+    ghost = parse_ghost(data)
     # Kalenderabruf und FIT-Parsing laufen außerhalb der Lebenszyklus-Sperre.
     event = await calendar_event(st, user_id, event_id, day)
     workout, warnings = await calendar_workout(event)
@@ -793,7 +796,7 @@ async def calendar_load(request: Request, user_id: str, event_id: int, day: date
     async with st.lock:
         if preview["revision"] != revision or user != st.users.get(user_id):
             raise err(409, "Die Kalender-Einheit hat sich geändert. Bitte die Vorschau erneut öffnen.")
-        return await prepare_workout(st, user, workout, require_load_id=True)
+        return await prepare_workout(st, user, workout, require_load_id=True, course3d=choice, ghost=ghost)
 
 
 # --------------------------------------------------------------------------- Historie

@@ -527,11 +527,11 @@ console.log(JSON.stringify({{ rows, klaus, restored, noRoute, def: C.defaultRout
 
 
 def test_ui_texts_and_wiring_of_the_volcano_card():
-    js = (STATIC / "pages" / "training.js").read_text(encoding="utf-8")
+    js = (STATIC / "course-choice-ui.js").read_text(encoding="utf-8")
     for text in ("Vulkaninsel", "Klaus Island", "Workout-Strecke", "Keine 3D-Strecke", "1  Strecke", "aschenkueste", "kraterrunde"):
         assert text in js, text
     assert js.index("'Klaus Island'") < js.index("'Vulkaninsel'") < js.index("'Workout-Strecke'")        # Reihenfolge der Karten
-    assert "p.island = c.island" in (STATIC / "ghost-ui.js").read_text(encoding="utf-8")
+    assert "params.island = course.island" in (STATIC / "ghost-ui.js").read_text(encoding="utf-8")
     karte = (STATIC / "pages" / "karte.js").read_text(encoding="utf-8")
     assert "brewery" in karte and "map_exag" in karte and "myrun3d.karte.exag" in karte
 

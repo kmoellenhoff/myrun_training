@@ -81,8 +81,10 @@ Hinweis: Die Steigung wird erst gesendet, wenn das Band wirklich läuft.
    `/var/lib/myrun_training`. Bei lokalem Start muss der Nutzer, der den Webserver startet, die Datei lesen können.
    [Intervals.icu API-Schlüssel](https://forum.intervals.icu/t/api-access-to-intervals-icu/609)
 3. In MyRun **Kalender** öffnen, den Nutzer und die Woche wählen. **Aktualisieren** liest die Termine erneut.
-   Mit **Training prüfen** öffnest du die Vorschau mit Intervallen und Importhinweisen. Dann wählst du
-   **Laden und Laufband vorbereiten**, bestätigst die Sicherheitsabfrage und drückst **START**.
+   Mit **Training prüfen** öffnest du die Vorschau mit Intervallen und Importhinweisen. Dort kannst du
+   eine **3D-Strecke** und einen **Geister-Läufer** wählen. Die zuletzt verwendete Auswahl gilt je Nutzer
+   im Kalender und in der Bibliothek. Klicke auf **Laden und Laufband vorbereiten**, bestätige die
+   Sicherheitsabfrage und drücke **START**.
    Das Training lässt sich direkt aus dem Kalender laden. **In Bibliothek übernehmen** speichert bei Bedarf
    eine lokale Kopie, die du später bearbeiten kannst.
 
@@ -217,10 +219,10 @@ Die **Höhe in der FIT-Datei** kommt immer aus der tatsächlichen Bandsteigung, 
 
 ### Geister-Läufer (Tempomacher)
 
-Beim Laden (Seite **Training**) wählst du den **Geister-Läufer**: *Aus*, *Bester Lauf* oder *Letzter Lauf* (jeweils derselbe Nutzer auf
-derselben 3D-Strecke, mindestens 500 m) oder *Feste Pace* (mm:ss, 2:30 bis 15:00 min/km; geht auch ohne 3D-Strecke). Die Auswahl wird
-je Nutzer gemerkt; unter dem Feld steht, welcher frühere Lauf gemeint ist. Gibt es noch keinen passenden Lauf, läuft das Training
-ohne Geist (Hinweis „Noch kein früherer Lauf auf dieser Strecke“).
+Beim Laden einer Einheit aus **Training** oder **Kalender** kannst du den **Geister-Läufer** wählen. *Bester Lauf* und
+*Letzter Lauf* vergleichen frühere Läufe desselben Nutzers auf derselben 3D-Strecke ab 500 m. *Feste Pace* (mm:ss,
+2:30 bis 15:00 min/km) geht auch ohne 3D-Strecke. Die Auswahl wird je Nutzer gemerkt. Unter dem Feld steht, welcher
+frühere Lauf gemeint ist. Gibt es noch keinen passenden Lauf, zeigt die App einen Hinweis und lädt das Training ohne Geist.
 
 Der Geist läuft nur als **Anzeige**: In der 3D-Ansicht als durchscheinende Figur mit Schild („Geist · +12 m“) und oben mittig
 „Geist: 12 m hinter dir · 3 s“ (grün = du bist vorn, orange = Geist vorn), auf der Live-Seite als Kachel „Geist“. Er läuft nur, wenn

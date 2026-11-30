@@ -61,8 +61,9 @@ export const api = {
   calendar: (user, start, end) => request('GET', `/api/calendar/${q(user)}?start=${q(start)}&end=${q(end)}`),
   previewCalendarWorkout: (user, event, day) =>
     request('GET', `/api/calendar/${q(user)}/${q(event)}/preview?day=${q(day)}`),
-  loadCalendarWorkout: (user, event, day, revision) =>
-    request('POST', `/api/calendar/${q(user)}/${q(event)}/load?day=${q(day)}&revision=${q(revision)}`, {}, 60000),
+  loadCalendarWorkout: (user, event, day, revision, { course3d, ghost } = {}) =>
+    request('POST', `/api/calendar/${q(user)}/${q(event)}/load?day=${q(day)}&revision=${q(revision)}`,
+      { ...(course3d ? { course3d } : {}), ...(ghost ? { ghost } : {}) }, 60000),
   importCalendarWorkout: (user, event, day) =>
     request('POST', `/api/calendar/${q(user)}/${q(event)}/import?day=${q(day)}`, {}),
   exportUrl: (id, user) => `/api/workouts/${q(id)}/export.zwo` + (user ? `?user=${q(user)}` : ''),

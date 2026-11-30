@@ -54,6 +54,8 @@ Plan und Architektur: [PLAN.md](PLAN.md). Entscheidungen des Nutzers: PLAN.md Ab
   in **Training** und in der aktuellen Woche im **Kalender**. **Training prüfen** öffnet die Vorschau.
   Anschließend kann das Laufband direkt vorbereitet werden. **In Bibliothek übernehmen** speichert
   bei Bedarf eine Kopie. [Einrichtung und Bedienung](BEDIENUNG.md#trainingskalender-mit-pushing-limits)
+- Die Vorschau bietet dieselbe 3D-Strecken- und Geisterauswahl wie die Bibliothek. Beide merken die Auswahl
+  je Nutzer. Für Kalender-Workout-Strecken bleibt die Termin-ID über erneutes Laden hinweg stabil.
 - Die API prüft beim Laden die Revisionskennung der Vorschau. Zum Start eines Kalendertrainings braucht
   sie die ausdrückliche Sicherheitsbestätigung und die Kennung des geladenen Trainings.
   [API-Ablauf](WEB_API.md#kalendertraining)
@@ -391,3 +393,9 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Offen: Sprüche für Vulkan-Orte, Lavarisse nah am Weg kräftiger. Nächstes: H16a Fähre/Archipel.
 - 30.11.2026: H16a (Archipel und Fähre) gestartet (Agent, Zwischenstand in /tmp/myrun_h16a_stand.md). Bei Unterbrechung durch
   das Nutzungslimit setzt Claude um 23:40 (Europe/Berlin) selbst fort (geplante Erinnerung).
+- 30.11.2026: Kalendertraining ergänzt um die gemeinsame 3D-Strecken- und Geisterauswahl aus der Bibliothek.
+  Die stabile Workout-ID `icu-<Termin-ID>` ermöglicht den Vergleich früherer Läufe auf erzeugten und angepassten
+  Workout-Strecken. Tests prüfen „bester“ und „letzter Lauf“, getrennte Termine und die Rundenlänge.
+  Im Simulator wurden Laden, bestätigter START und sichtbarer Geist geprüft. Der Browser-Test bestätigt,
+  dass die Auswahl beim Wechsel vom Kalender über die Bibliothek zu Training erhalten bleibt.
+  [Kalendertraining mit Geist](img/3d_kalender_geist.png)

@@ -1,0 +1,168 @@
+// Gemeinsame Streckenauswahl für Kalender und Bibliothek.
+import { api } from './api.js';
+import { h, store } from './util.js';
+import { savedStrength, strengthKey } from './island-mode.js';      // H11b
+import {
+  DEFAULT_STATE, DEFAULT_ROUTE, LOOP_KM_DEFAULT, ISLANDS, isIsland, defaultRouteOf, showInclineQuestion, showViewQuestion,
+  stateToChoice, restoreState, serializeState,
+} from './course-choice.js';      // H11c, H16b
+
+const ROUTE_NOTES = {
+  kuestenrunde: 'Einmal rund um die Insel, die Standardstrecke.',
+  stadion: 'Runden auf der 400-m-Bahn im Stadion am Salzmuschelkai.',
+  // H16b: Vulkaninsel
+  aschenkueste: 'Einmal rund um die Vulkaninsel, fast eben, die Standardstrecke.',
+  lavafeldweg: 'Durch das Lavafeld Schwarzfurt auf dem unteren Hang, leicht wellig.',
+  serpentinen: 'Serpentinen zum Kraterrand (bis ca. 10 %), kurz am Krater entlang, auf der anderen Seite hinunter.',
+  kraterrunde: 'Wie die Serpentinen, aber einmal ganz um den Krater herum (Grog-Brauerei).',
+  grosse_vulkanrunde: 'Lavafeld und Kraterrunde: alles, was die Vulkaninsel hat.',
+};
+
+// Name mit Länge: „Dorfrunde – 10,0 km“, „Stadion (400-m-Bahn) – 400 m“ (Namen mit Längenangabe bleiben, wie sie sind)
+function routeLabel(r) {
+  if (/\d\s*km/.test(r.name)) return r.name;
+  const len = r.length_m < 1000 ? `${Math.round(r.length_m)} m` : `${(r.length_m / 1000).toFixed(1).replace('.', ',')} km`;
+  return `${r.name} – ${len}`;
+}
+
+// Auswahl der 3D-Strecke beim Laden in drei Fragen (H11c): Strecke, Steigung, Darstellung. Die Abbildung auf die API
+// steht in course-choice.js. Nur Anzeige auf der Seite „Strecke 3D“ (außer „aus dem Gelände der Insel“, H11b); die Wahl
+// wird je Nutzer im Browser gemerkt.
+export function createCourseChooser(getUser, onCatalog) {
+  let st = { ...DEFAULT_STATE };
+  let catalogState = 'pending'; // pending | ready | error
+  let generators = null;       // null: noch unbekannt oder nicht erreichbar
+  let routesByIsland = null;   // Routen der Wegenetze je Insel (Schlüssel wie `course`: island | vulkaninsel)
+  const routesOf = (course) => routesByIsland?.[course] || [];
+  const supportsLoop = () => generators?.includes('loop_adapted') === true;
+  const key = () => `myrun.course3d.${getUser()}`;
+  const routeKey = () => `myrun.course3d_route.${getUser()}`;
+  const cards = [];            // { input, label, group, value }
+
+  // eine anklickbare Karte (Einfachauswahl) mit Titel und einer Erklärzeile
+  function card(group, value, title, text, extra) {
+    const input = h('input', { type: 'radio', name: `course3d-${group}`, value, id: `course3d-${group}-${value}` });
+    const label = h('label', { class: 'choice-card', for: input.id }, input,
+      h('span', { class: 'choice-text' }, h('strong', null, title), h('span', { class: 'muted' }, text)));
+    cards.push({ input, label, group, value });
+    input.addEventListener('change', () => {
+      st = { ...st, [group]: value };
+      if (group === 'course') { if (isIsland(value)) st.route = defaultRouteOf(value); fillRoutes(); }
+      sync(); save();
+    });
+    return { label, input, extra };
+  }
+  const group = (name, ...kids) => h('div', { class: 'choice-cards', role: 'radiogroup', 'aria-label': name }, ...kids);
+
+  // 1. Strecke
+  const routeSelect = h('select', { id: 'course3d-route' }, h('option', { value: DEFAULT_ROUTE }, 'Küstenrunde 10 km'));
+  const routeNote = h('p', { class: 'muted choice-note' });
+  const routeRow = h('div', { class: 'choice-sub' }, h('label', { for: 'course3d-route' }, 'Route'), routeSelect, routeNote);
+  const loopBox = h('input', { type: 'checkbox', id: 'course3d-loop' });
+  const loopKm = h('input', { id: 'course3d-km', type: 'number', min: '1', max: '50', step: '0.5', value: String(LOOP_KM_DEFAULT), class: 'num' });
+  const loopNote = h('span', { class: 'muted' });
+  const loopRow = h('div', { class: 'choice-sub' },
+    h('label', { class: 'inline', for: 'course3d-loop' }, loopBox, ' als Runde von '), loopKm, ' km', loopNote);
+  const cIsland = card('course', 'island', 'Klaus Island', 'Die Insel mit Küste, Dorf, Leuchtturm und Stadion; du wählst eine Route.');
+  const cVolcano = card('course', 'vulkaninsel', 'Vulkaninsel', 'Serpentinen zum Kraterrand, Lavafeld und Grog-Brauerei: steile Anstiege für Bergintervalle.');
+  const cWorkout = card('course', 'workout', 'Workout-Strecke', 'Die Hügel folgen dem Workout; die Strecke entsteht aus dem Training.');
+  const cNone = card('course', 'none', 'Keine 3D-Strecke', 'Nur die Live-Seite, ohne Streckenansicht.');
+  const q1 = h('fieldset', { class: 'choice-q' }, h('legend', null, '1  Strecke'),
+    group('Strecke', cIsland.label, cVolcano.label, cWorkout.label, cNone.label), routeRow, loopRow);
+
+  // 2. Steigung (nur Inseln)
+  const strengthInput = h('input', { id: 'course3d-strength', type: 'range', min: '0', max: '100', step: '5', value: '100' });
+  const strengthOut = h('output', { class: 'num', for: 'course3d-strength' }, '100 %');
+  const strengthRow = h('label', { class: 'choice-sub', for: 'course3d-strength' }, 'Gelände-Steigung 0–100 % ', strengthInput, ' ', strengthOut);
+  const cInclWork = card('incline', 'workout', 'aus dem Workout', 'Die Steigung kommt aus dem Training; die Insel ist Kulisse.');
+  const cInclTerr = card('incline', 'terrain', 'aus dem Gelände der Insel', 'Die Insel bestimmt die Steigung (bergab 0 %), das Tempo bleibt aus dem Workout.');
+  const q2 = h('fieldset', { class: 'choice-q' }, h('legend', null, '2  Steigung'),
+    group('Steigung', cInclWork.label, cInclTerr.label), strengthRow);
+
+  // 3. Darstellung (nur Inseln mit Steigung aus dem Workout)
+  const cViewFix = card('view', 'scenery', 'feste Kulisse', 'Feste Hügel der Insel.');
+  const cViewFol = card('view', 'follow', 'Weg folgt Band', 'Die Weghöhe folgt der echten Bandsteigung.');
+  const q3 = h('fieldset', { class: 'choice-q' }, h('legend', null, '3  Darstellung'), group('Darstellung', cViewFix.label, cViewFol.label));
+
+  const box = h('div', { class: 'card course3d-choice' }, h('h3', null, '3D-Strecke'), q1, q2, q3,
+    h('p', { class: 'muted' }, 'Anzeige auf der Seite Strecke 3D. Die Steuerung des Laufbands bleibt unverändert, außer bei „aus dem Gelände der Insel“ (Steigung wie bisher begrenzt und nur bei laufendem Band).'));
+
+  function sync() {
+    for (const c of cards) {
+      const on = st[c.group] === c.value;
+      c.input.checked = on;
+      c.label.classList.toggle('sel', on);
+    }
+    const loopOk = supportsLoop();
+    loopBox.disabled = !loopOk && !st.loop;
+    loopNote.textContent = loopOk ? '' : ' – noch nicht verfügbar';
+    loopBox.checked = st.loop;
+    loopKm.hidden = !loopBox.checked;
+    loopKm.disabled = !loopBox.checked;
+    loopKm.value = String(st.loop_km);
+    routeRow.hidden = !isIsland(st.course);
+    loopRow.hidden = st.course !== 'workout';
+    q2.hidden = !showInclineQuestion(st);
+    q3.hidden = !showViewQuestion(st);
+    strengthRow.hidden = st.incline !== 'terrain';
+    const routes = routesOf(st.course), r = routes.find((x) => x.id === st.route);
+    routeNote.textContent = ROUTE_NOTES[st.route] || (r ? `${routeLabel(r)}.` : '');
+    routeSelect.value = st.route;
+  }
+  const FALLBACK_ROUTES = { island: [{ id: DEFAULT_ROUTE, name: 'Küstenrunde 10 km', length_m: 10000 }],
+    vulkaninsel: [{ id: ISLANDS.vulkaninsel.route, name: 'Aschenküste 7 km', length_m: 7000 }] };
+  // Routenliste der gewählten Insel einsetzen; eine Route der anderen Insel wird zur Standardroute dieser Insel
+  function fillRoutes() {
+    if (!isIsland(st.course)) return;
+    const routes = routesOf(st.course), list = routes.length ? routes : FALLBACK_ROUTES[st.course];
+    const options = list.map((r) => h('option', { value: r.id }, routeLabel(r)));
+    if (!list.some((r) => r.id === st.route)) {
+      options.push(h('option', { value: st.route }, `${st.route} (gespeichert)`));
+    }
+    routeSelect.replaceChildren(...options);
+  }
+  function save() { store(key(), serializeState(st)); }
+  function restore() {
+    let saved = null;
+    try { saved = JSON.parse(store(key()) || 'null'); } catch (e) { saved = null; }
+    st = restoreState(saved, store(routeKey()) || '');
+    fillRoutes();
+    strengthInput.value = String(savedStrength(getUser()));
+    strengthOut.textContent = `${strengthInput.value} %`;
+    sync();
+  }
+  routeSelect.addEventListener('change', () => { st = { ...st, route: routeSelect.value }; sync(); save(); });
+  loopBox.addEventListener('change', () => { st = { ...st, loop: loopBox.checked }; sync(); save(); });
+  loopKm.addEventListener('change', () => { const v = Number(loopKm.value); if (Number.isFinite(v) && v > 0) st = { ...st, loop_km: v }; sync(); save(); });
+  strengthInput.addEventListener('input', () => { strengthOut.textContent = `${strengthInput.value} %`; });
+  strengthInput.addEventListener('change', () => store(strengthKey(getUser()), strengthInput.value));
+  api.courses3d().then((res) => {
+    catalogState = 'ready';
+    generators = res.generators || [];
+    routesByIsland = {};
+    for (const [key, island] of Object.entries(ISLANDS)) {
+      routesByIsland[key] = ((res.courses || []).find((c) => c.id === island.id) || {}).routes || [];
+    }
+    fillRoutes();
+    sync();
+    onCatalog();
+  }).catch(() => { catalogState = 'error'; generators = null; sync(); onCatalog(); });
+  sync();
+  return {
+    box, restore,
+    unavailableReason() {
+      if (isIsland(st.course) && st.route !== defaultRouteOf(st.course)) {
+        if (catalogState === 'pending') return 'Streckenkatalog wird geladen …';
+        if (catalogState === 'error') return 'Streckenkatalog nicht erreichbar. Bitte Seite erneut laden oder die Standardroute wählen.';
+        if (!routesOf(st.course).some((route) => route.id === st.route)) return 'Die gespeicherte Route ist nicht verfügbar. Bitte eine andere Route wählen.';
+      }
+      if (st.course === 'workout' && st.loop && !supportsLoop()) {
+        return catalogState === 'pending' ? 'Streckenkatalog wird geladen …' : 'Die gespeicherte Runde ist nicht verfügbar. Bitte die Runde abwählen oder eine andere Strecke wählen.';
+      }
+      return '';
+    },
+    choice() {
+      return stateToChoice(st, Number(strengthInput.value));
+    },
+  };
+}

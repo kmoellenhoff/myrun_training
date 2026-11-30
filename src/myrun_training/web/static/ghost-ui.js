@@ -5,6 +5,7 @@ import { h, num, store } from './util.js';
 
 export const GHOST_PACE_MIN_S = 150, GHOST_PACE_MAX_S = 900;     // 2:30 bis 15:00 min/km (wie der Server)
 export const GHOST_MODES = [['off', 'Aus'], ['best', 'Bester Lauf'], ['last', 'Letzter Lauf'], ['pace', 'Feste Pace']];
+const DEFAULT_PACE = '6:00';
 
 // "6:00" oder "6:05" → Sekunden je km; ungültig oder außerhalb 2:30–15:00 → null
 export function parsePaceInput(text) {
@@ -44,7 +45,7 @@ const paceOf = (c) => (c.pace_s_per_km ? `${formatPace(c.pace_s_per_km)} min/km`
 // getWorkout() die Workout-ID. Feste Pace geht auch ohne 3D-Strecke.
 export function createGhostChooser(getUser, getCourse, getWorkout) {
   const select = h('select', { id: 'ghost-mode' }, GHOST_MODES.map(([v, t]) => h('option', { value: v }, t)));
-  const paceInput = h('input', { id: 'ghost-pace', type: 'text', inputmode: 'numeric', placeholder: 'mm:ss', value: '6:00',
+  const paceInput = h('input', { id: 'ghost-pace', type: 'text', inputmode: 'numeric', placeholder: 'mm:ss', value: DEFAULT_PACE,
     size: '6', class: 'num', 'aria-label': 'Pace des Geists in Minuten pro Kilometer' });
   const paceRow = h('label', { for: 'ghost-pace' }, 'Pace (min/km) ', paceInput);
   const info = h('p', { class: 'muted', role: 'status' });
@@ -59,19 +60,8 @@ export function createGhostChooser(getUser, getCourse, getWorkout) {
     let saved = null;
     try { saved = JSON.parse(store(key(getUser())) || 'null'); } catch (e) { saved = null; }
     select.value = GHOST_MODES.some(([v]) => v === saved?.mode) ? saved.mode : 'off';
-    if (parsePaceInput(saved?.pace)) paceInput.value = saved.pace;
+    paceInput.value = parsePaceInput(saved?.pace) ? saved.pace : DEFAULT_PACE;
     sync();
-  }
-  function candidateParams() {
-    const c = getCourse();
-    if (!c) return null;
-    const p = { kind: c.kind };
-    if (c.island) p.island = c.island;      // H16b: Insel (Klaus Island ohne Angabe)
-    if (c.route_id) p.route_id = c.route_id;
-    if (c.loop_km != null) p.loop_km = String(c.loop_km);
-    const w = getWorkout();
-    if (w) p.workout_id = w;
-    return p;
   }
   async function refreshInfo() {
     const mode = select.value, mine = ++seq;
@@ -80,9 +70,15 @@ export function createGhostChooser(getUser, getCourse, getWorkout) {
     if (mode === 'pace') {
       info.textContent = parsePaceInput(paceInput.value) ? '' : 'Pace als mm:ss von 2:30 bis 15:00 eingeben.';
     } else if (mode === 'best' || mode === 'last') {
-      const params = candidateParams();
-      if (!params) { info.textContent = 'Ohne 3D-Strecke gibt es keinen Vergleichslauf – bitte eine 3D-Strecke oder „Feste Pace“ wählen.'; return; }
-      if ((params.kind === 'workout_generated' || params.kind === 'loop_adapted') && !params.workout_id) { info.textContent = ''; return; }
+      const workoutId = getWorkout();
+      if (!workoutId) return;
+      const course = getCourse();
+      if (!course) { info.textContent = 'Ohne 3D-Strecke gibt es keinen Vergleichslauf – bitte eine 3D-Strecke oder „Feste Pace“ wählen.'; return; }
+      const params = { kind: course.kind, workout_id: workoutId };
+      if (course.island) params.island = course.island;
+      if (course.route_id) params.route_id = course.route_id;
+      if (course.loop_km != null) params.loop_km = String(course.loop_km);
+      if (course.kind === 'loop_adapted') params.id = `loop_${workoutId}`;
       try {
         const res = await api.ghostCandidates(getUser(), params);
         if (mine !== seq) return;

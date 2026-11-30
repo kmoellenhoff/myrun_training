@@ -3,6 +3,7 @@
 
 import base64
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 
 import httpx
@@ -123,7 +124,7 @@ def planned_run(client, monkeypatch):
         params = request.url.params
         assert params["oldest"] == params["newest"]
         assert params["ext"] == "fit" and params["resolve"] == "true"
-        return httpx.Response(200, json=[run])
+        return httpx.Response(200, json=[run, {**run, "id": 315}])
 
     mock_calendar(monkeypatch, upstream)
     return run
@@ -166,8 +167,13 @@ def test_calendar_load_requires_current_confirmation_and_preserves_the_training_
     assert loaded["prepare"]["ready"] and loaded["snapshot"]["state"] == "ready"
     assert loaded["snapshot"]["workout"]["id"] == "icu-314"
     assert loaded["snapshot"]["limits"]["max_speed_kmh"] == 3.0
+    assert "scene3d" not in loaded["snapshot"] and "ghost" not in loaded
     first_load_id = loaded["snapshot"]["load_id"]
-    load_id = client.post(load_url).json()["snapshot"]["load_id"]
+    response = client.post(load_url, json={})
+    assert response.status_code == 200, response.text
+    loaded = response.json()
+    assert "scene3d" not in loaded["snapshot"] and "ghost" not in loaded
+    load_id = loaded["snapshot"]["load_id"]
     assert load_id and load_id != first_load_id
     assert training(client)["load_id"] == load_id
     assert client.post(start_url, json={"load_id": load_id}).status_code == 400
@@ -194,7 +200,8 @@ def test_calendar_load_rejects_changes_since_preview_without_touching_the_band(c
     assert client.post(f"{url}/load", params=day).status_code == 400
 
     planned_run["workout_file_base64"] = base64.b64encode(fit_workout(low_speed=2500)).decode()
-    response = client.post(f"{url}/load", params={**day, "revision": preview["revision"]})
+    response = client.post(f"{url}/load", params={**day, "revision": preview["revision"]},
+                           json={"course3d": {"kind": "workout_generated"}, "ghost": {"mode": "best"}})
     assert response.status_code == 409 and "Vorschau" in response.json()["detail"]
     updated = client.get(f"{url}/preview", params=day).json()
     assert updated["workout"]["id"] == preview["workout"]["id"]
@@ -210,3 +217,102 @@ def test_calendar_load_rejects_changes_since_preview_without_touching_the_band(c
     assert snapshot["limits"]["max_speed_kmh"] == 3.0
     assert snapshot["state"] == "idle" and snapshot["load_id"] is None
     assert not client.app_state.sim_device.writes
+
+
+def calendar_load_url(client, event_id=314):
+    url = f"/api/calendar/{USER['id']}/{event_id}"
+    day = "2026-11-28"
+    preview = client.get(f"{url}/preview", params={"day": day})
+    assert preview.status_code == 200, preview.text
+    return f"{url}/load?day={day}&revision={preview.json()['revision']}"
+
+
+def test_calendar_load_with_klaus_island_and_pace_ghost(client, planned_run):
+    response = client.post(calendar_load_url(client), json={
+        "course3d": {"kind": "island_fixed", "island": "klaus_island", "route_id": "gipfelrunde"},
+        "ghost": {"mode": "pace", "pace_s_per_km": 330},
+    })
+    assert response.status_code == 200, response.text
+    loaded = response.json()
+    snapshot = loaded["snapshot"]
+    assert snapshot["state"] == "ready" and snapshot["workout"]["id"] == "icu-314"
+    assert snapshot["scene3d"]["course_id"] == "klaus_island"
+    assert client.app_state.engine.course3d_choice["route_id"] == "gipfelrunde"
+    assert loaded["ghost"] == {"mode": "pace", "active": True, "note": None}
+    assert snapshot["ghost"]["label"] == "Pace 5:30 min/km"
+    assert snapshot["limits"]["max_speed_kmh"] == 3.0
+    assert all(write[0] != P.OP_START for write in client.app_state.sim_device.ftms_writes)
+
+
+@pytest.mark.parametrize("body, detail", [
+    ({"content": "{}", "headers": {"Content-Type": "text/plain"}}, "Content-Type application/json erforderlich"),
+    ({"content": "{", "headers": {"Content-Type": "application/json"}}, "Ungültiges JSON"),
+    ({"json": []}, "JSON-Objekt erwartet"),
+    ({"json": {"course3d": {"kind": "loop_adapted", "loop_km": 0}}}, "course3d.loop_km"),
+    ({"json": {"course3d": {"kind": "island_fixed", "island": []}}}, "course3d.island"),
+    ({"json": {"course3d": {"kind": "island_fixed", "route_id": "unbekannt"}}}, "course3d.route_id: unbekannte Route"),
+    ({"json": {"ghost": {"mode": "pace", "pace_s_per_km": "5:30"}}}, "ghost.pace_s_per_km"),
+])
+def test_calendar_load_rejects_invalid_options_without_touching_the_band(client, planned_run, body, detail):
+    response = client.post(calendar_load_url(client), **body)
+    assert response.status_code == 400 and detail in response.json()["detail"]
+    assert training(client)["state"] == "idle"
+    assert client.app_state.engine is None and not client.app_state.sim_device.writes
+
+
+@pytest.mark.parametrize("choice, course_prefix", [
+    ({"kind": "workout_generated"}, "workout"),
+    ({"kind": "loop_adapted", "loop_km": 5}, "loop"),
+])
+def test_calendar_load_picks_best_and_last_ghosts_for_the_same_event_and_course(client, planned_run, choice, course_prefix):
+    user = USER["id"]
+    url = calendar_load_url(client)
+    response = client.post(url, json={"course3d": choice})
+    assert response.status_code == 200, response.text
+    snapshot = response.json()["snapshot"]
+    workout_id = snapshot["workout"]["id"]
+    assert workout_id == "icu-314"
+    course = client.app_state.engine.course3d_choice
+    assert course["id"] == f"{course_prefix}_icu-314"
+    assert course["loop_km"] == choice.get("loop_km")
+
+    def save_previous_run(day, elapsed_s):
+        start = datetime(2026, 11, day, 8, tzinfo=timezone.utc)
+        summary = {"start": start.isoformat(), "workout": snapshot["workout"], "course3d": course,
+                   "outcome": "finished", "totals": {"distance_m": 1000, "elapsed_s": elapsed_s}}
+        samples = [{"state": "running", "elapsed_s": 0, "distance_m": 0},
+                   {"state": "running", "elapsed_s": elapsed_s, "distance_m": 1000}]
+        return client.app_state.history.save(user, workout_id, start, summary, samples)
+
+    best = save_previous_run(25, 300)
+    last = save_previous_run(26, 330)
+    candidates_url = f"/api/history/{user}/ghost_candidates"
+    params = {**choice, "workout_id": workout_id}
+    if course_prefix == "loop":
+        params["id"] = course["id"]
+    candidates = client.get(candidates_url, params=params).json()
+    assert candidates["count"] == 2
+    assert candidates["best"]["run_id"] == best and candidates["last"]["run_id"] == last
+
+    for mode, run_id in (("best", best), ("last", last)):
+        response = client.post(url, json={"course3d": choice, "ghost": {"mode": mode}})
+        assert response.status_code == 200, response.text
+        assert response.json()["ghost"] == {"mode": mode, "active": True, "note": None}
+        assert client.app_state.engine._ghost.source_run_id == run_id
+
+    other_event_url = calendar_load_url(client, event_id=315)
+    response = client.post(other_event_url, json={"course3d": choice, "ghost": {"mode": "last"}})
+    assert response.status_code == 200, response.text
+    loaded = response.json()
+    assert loaded["snapshot"]["workout"]["id"] == "icu-315"
+    assert loaded["snapshot"]["scene3d"]["course_id"] == f"{course_prefix}_icu-315"
+    assert not loaded["ghost"]["active"] and "Noch kein früherer Lauf" in loaded["ghost"]["note"]
+
+    if course_prefix == "loop":
+        response = client.post(url, json={"course3d": {**choice, "loop_km": 6}, "ghost": {"mode": "best"}})
+        assert response.status_code == 200, response.text
+        loaded = response.json()
+        assert loaded["snapshot"]["scene3d"]["course_id"] == course["id"]
+        assert client.get("/api/training/course3d").json()["length_m"] == 6000
+        assert not loaded["ghost"]["active"] and "Noch kein früherer Lauf" in loaded["ghost"]["note"]
+        assert client.get(candidates_url, params={**params, "loop_km": 6}).json()["count"] == 0

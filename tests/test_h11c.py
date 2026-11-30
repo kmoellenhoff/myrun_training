@@ -388,7 +388,7 @@ console.log(JSON.stringify({{
 
 
 def test_ui_texts_and_cards_in_the_source():
-    js = (STATIC / "pages" / "training.js").read_text(encoding="utf-8")
+    js = (STATIC / "course-choice-ui.js").read_text(encoding="utf-8")
     logic = (STATIC / "course-choice.js").read_text(encoding="utf-8")
     for text in ("Klaus Island", "Workout-Strecke", "Keine 3D-Strecke", "aus dem Workout", "aus dem Gelände der Insel",
                  "feste Kulisse", "Weg folgt Band", "als Runde von", "1  Strecke", "2  Steigung", "3  Darstellung"):

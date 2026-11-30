@@ -14,7 +14,7 @@ export function todayRuns(user, day) {
 export function calendarSelection(user, event) {
   return {
     preview: () => api.previewCalendarWorkout(user, event.id, event.date),
-    load: ({ revision }) => api.loadCalendarWorkout(user, event.id, event.date, revision),
+    load: ({ revision }, choices) => api.loadCalendarWorkout(user, event.id, event.date, revision, choices),
     refreshOnConflict: true,
   };
 }

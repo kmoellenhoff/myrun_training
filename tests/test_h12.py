@@ -421,7 +421,10 @@ def test_frontend_wiring_h12():
     scene = read("pages/scene3d.js")
     assert "// ===== H12 Anfang" in scene and "// ===== H12 Ende" in scene and "createGhostBadge" in scene
     assert "ghost" in read("api.js") and "ghostCandidates" in read("api.js")
-    assert "createGhostChooser" in read("pages/training.js") and "ghost.value()" in read("pages/training.js")
+    launch = read("workout-launch.js")
+    assert "createGhostChooser" in launch and "ghost.value()" in launch
+    for page in ("pages/training.js", "pages/calendar.js"):
+        assert "workoutLaunch(" in read(page) and "launch.choices" in read(page)
     ui = read("ghost-ui.js")
     assert "myrun.ghost." in ui and "Feste Pace" in ui and "Bester Lauf" in ui
     assert "ghostGap" in read("pages/live.js") and "ghostSummaryText" in read("pages/history.js")
