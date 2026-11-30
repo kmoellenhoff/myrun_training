@@ -7,6 +7,9 @@ Entscheidungen des Nutzers (30.11.2026):
   drüben herunterlaufen) später für Nachbarinseln.
 - Überfahrt-Stück = **20 m** echte Laufstrecke (meterbasiert, ca. 7 s bei 10 km/h, ca. 24 s bei 3 km/h).
 - Ohne Wahl an der Fähr-Kreuzung: **auf der Insel bleiben** (Fähre nur auf Wunsch oder über eine Archipel-Route).
+- **Routen jeder Insel sind direkt wählbar** (Start direkt auf der Vulkaninsel, ohne erst hinüberzufahren).
+- Neue Reihenfolge (Nutzer, „leg los mit der Vulkaninsel“): **zuerst die Vulkaninsel als eigenständige Insel mit Routen
+  (H16b), dann Fähre/Archipel (H16a)**. Die Vulkaninsel bekommt dabei schon ihren Anleger (ohne Fähre).
 
 Sicherheit unverändert: keine neuen Befehle; im Modus „Steigung aus dem Gelände“ sind Steg und Überfahrt flach (0 %).
 Hommage-Leitfaden aus [3D_THEMEN.md](../3D_THEMEN.md) gilt.

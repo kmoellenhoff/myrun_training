@@ -380,3 +380,5 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
 - 30.11.2026: Entscheidungen des Nutzers zu H16: zuerst Fähre + Archipel (H16a), dann Vulkaninsel (H16b). Überfahrt ohne
   Laufunterbrechung als 20-m-Übergangskante (Speedboot; Brücke später für Nachbarinseln), ohne Wahl auf der Insel bleiben.
   [Auftrag](auftraege/H16_ARCHIPEL_FAEHRE_VULKAN.md) – noch nicht gestartet (Freigabe des Nutzers abwarten).
+- 30.11.2026: Nutzer: Routen jeder Insel direkt wählbar; Start mit der Vulkaninsel (H16b, eigenständig mit Routen und Anleger),
+  danach Fähre/Archipel (H16a). H16b gestartet (Agent).
