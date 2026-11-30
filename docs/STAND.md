@@ -325,3 +325,5 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   erscheinen automatisch. Gummiente bewusst nicht eingezeichnet (Easter Egg). Doku-Bilder und Routentabelle in
   [KLAUS_ISLAND_KARTE.md](KLAUS_ISLAND_KARTE.md), Erzeugung `tools/make_island_map.py` und `tools/island_map_3d/render.mjs`.
   885 Tests grün. Bekannt (aus `scenery.js`): Wasserfläche quadratisch begrenzt, Gelände außerhalb des Fokus grob. In Arbeit: H11c.
+- 30.11.2026: Entscheidung des Nutzers: Inselkarte 3D stark überhöht (Standard 6×, Regler 1×–10×), Laufansicht bleibt gedeckelt.
+  [Auftrag](auftraege/KARTE_UEBERHOEHUNG.md), startet nach H11c (gleiche Szenendateien).
