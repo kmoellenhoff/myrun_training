@@ -103,6 +103,18 @@
    "Der Horizont zwischen uns: {gap_m} m. Beweg dich!",
    "{gap_m} m Rückstand – das Meer ist groß, aber du schaffst das."
   ],
+  "you_gap_grows": [
+   "Krah! Schon {gap_m} m voraus. Dein Segel fängt heute jeden Wind!",
+   "Vom Ausguck gemeldet: Du hast jetzt {gap_m} m Vorsprung!",
+   "Dein Vorsprung ist auf {gap_m} m gewachsen. Das kommt ins Logbuch!",
+   "{gap_m} m Vorsprung! Deine Schritte haben ordentlich Rückenwind.",
+   "Ahoi, der Abstand wächst! Der Geist liegt {gap_m} m achteraus.",
+   "Der Vorsprung wächst auf {gap_m} m. Dafür gibt's einen Flügelschlag!",
+   "Vorn auf der Seekarte: Du hast {gap_m} m zwischen dich und den Geist gelegt.",
+   "Alle Federn in den Wind! Du hast den Vorsprung auf {gap_m} m ausgebaut.",
+   "Du ziehst davon: {gap_m} m Vorsprung. Der Geist sieht schon dein Heck!",
+   "{gap_m} m voraus! Da passt inzwischen eine ganze Ladung Kokosnüsse dazwischen."
+  ],
   "ghost_gap_shrinks": [
    "Du holst auf! Nur noch {gap_m} m bis zum Geist.",
    "Krah, der Abstand schrumpft: {gap_m} m.",

@@ -399,3 +399,6 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Im Simulator wurden Laden, bestätigter START und sichtbarer Geist geprüft. Der Browser-Test bestätigt,
   dass die Auswahl beim Wechsel vom Kalender über die Bibliothek zu Training erhalten bleibt.
   [Kalendertraining mit Geist](img/3d_kalender_geist.png)
+- 30.11.2026: H13 ergänzt: Der Papagei kommentiert den wachsenden eigenen Vorsprung vor dem Geist mit zehn neuen eigenen
+  Sprüchen. Die Schwellen liegen bei 25, 100 und 250 m und werden nach Rückgang unter 80 % erneut scharfgeschaltet.
+  Die Sprüche bleiben reine Anzeige.

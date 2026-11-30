@@ -6,7 +6,7 @@ import SPRUECHE from './sprueche.js';
 export const FREQUENCY = Object.freeze({ selten: 90, normal: 45, oft: 20 });      // Mindestabstand zweier Sprüche in s
 export const IMPORTANT_MIN_S = 8;           // wichtige Anlässe dürfen vordrängeln, aber nicht schneller als die Anzeigedauer
 export const HYSTERESIS_M = 5;              // Überholen: Vorzeichenwechsel von gap_m erst jenseits von ±5 m
-export const GAP_LEVELS_M = Object.freeze([25, 100, 250]);      // Schwellen für wachsenden/schrumpfenden Rückstand
+export const GAP_LEVELS_M = Object.freeze([25, 100, 250]);      // Schwellen für Vorsprung und Rückstand
 export const GAP_RELEASE = 0.8;             // Schwelle gilt als unterschritten ab 80 % (gegen Flattern)
 export const HARD_STEP_KMH = 0.5;           // Auftakt: Soll-Tempo mindestens so viel höher als im Schritt davor
 export const HELD_TOLERANCE_KMH = 0.3;      // gehalten: Mittel ≥ Soll − 0,3
@@ -19,16 +19,17 @@ export const DEFAULT_SETTINGS = Object.freeze({ enabled: true, frequency: 'norma
 
 export const SPEAKER = Object.freeze({
   start: 'papagei', km: 'papagei', finish: 'papagei', pause: 'papagei', resume: 'papagei', stadium: 'papagei', summit: 'papagei',
-  ghost_overtaken_by_you: 'papagei', ghost_gap_shrinks: 'papagei',
+  ghost_overtaken_by_you: 'papagei', ghost_gap_shrinks: 'papagei', you_gap_grows: 'papagei',
   interval_start_hard: 'kapitaen', interval_held: 'kapitaen', interval_missed: 'kapitaen',
   ghost_overtakes_you: 'kapitaen', ghost_gap_grows: 'kapitaen', ghost_finished: 'kapitaen',
 });
 // Anlässe mit Geist (ohne aktiven Geist H12 gibt es sie nie)
 export const GHOST_ONLY = Object.freeze(new Set(['interval_start_hard', 'interval_held', 'interval_missed', 'ghost_overtaken_by_you',
-  'ghost_overtakes_you', 'ghost_gap_grows', 'ghost_gap_shrinks', 'ghost_finished']));
+  'ghost_overtakes_you', 'ghost_gap_grows', 'ghost_gap_shrinks', 'you_gap_grows', 'ghost_finished']));
 export const PRIORITY = Object.freeze({
   finish: 100, ghost_finished: 90, ghost_overtakes_you: 80, ghost_overtaken_by_you: 80, interval_start_hard: 70,
-  stadium: 60, summit: 60, interval_held: 55, interval_missed: 55, start: 50, ghost_gap_grows: 40, ghost_gap_shrinks: 40, km: 30,
+  stadium: 60, summit: 60, interval_held: 55, interval_missed: 55, start: 50, ghost_gap_grows: 40, ghost_gap_shrinks: 40,
+  you_gap_grows: 40, km: 30,
   pause: 20, resume: 20,
 });
 export const IMPORTANT = Object.freeze(new Set(['start', 'finish', 'ghost_finished', 'ghost_overtakes_you', 'ghost_overtaken_by_you', 'interval_start_hard']));
@@ -106,7 +107,8 @@ function baseline(c) {
   const side = c.ghost ? (c.ghost.gap > HYSTERESIS_M ? 1 : c.ghost.gap < -HYSTERESIS_M ? -1 : 0) : 0;
   return {
     state: c.state, dist: c.dist, elapsed: c.elapsed, stepIndex: c.stepIndex, target: c.target, duel: null,
-    side, level: c.ghost && c.ghost.gap < 0 ? gapLevel(-c.ghost.gap) : 0, ghostFinished: !!(c.ghost && c.ghost.finished),
+    side, level: c.ghost && c.ghost.gap < 0 ? gapLevel(-c.ghost.gap) : 0,
+    leadLevel: c.ghost && c.ghost.gap > 0 ? gapLevel(c.ghost.gap) : 0, ghostFinished: !!(c.ghost && c.ghost.finished),
     inStadium: !!(c.edge && STADIUM_EDGE.test(c.edge)), inSummit: !!(c.edge && SUMMIT_EDGE.test(c.edge)),
   };
 }
@@ -161,6 +163,9 @@ export function createBanter({ seed = 'lauf', settings = {}, texts = SPRUECHE } 
           else if (level < p.level) ev.push({ cat: 'ghost_gap_shrinks', vars });
         }
         p.level = level;
+        const leadLevel = gapLevel(g.gap, p.leadLevel);
+        if (leadLevel > p.leadLevel) ev.push({ cat: 'you_gap_grows', vars });
+        p.leadLevel = leadLevel;
       }
       if (g.finished && !p.ghostFinished) ev.push({ cat: 'ghost_finished', vars });
       p.ghostFinished = g.finished;

@@ -13,7 +13,7 @@ import pytest
 STATIC = Path(__file__).resolve().parents[1] / "src" / "myrun_training" / "web" / "static"
 NODE = shutil.which("node")
 REQUIRED = ["start", "km", "interval_start_hard", "interval_held", "interval_missed", "ghost_overtaken_by_you",
-            "ghost_overtakes_you", "ghost_gap_grows", "ghost_gap_shrinks", "ghost_finished", "finish", "pause", "resume",
+            "ghost_overtakes_you", "ghost_gap_grows", "ghost_gap_shrinks", "you_gap_grows", "ghost_finished", "finish", "pause", "resume",
             "stadium", "summit"]
 KNOWN_PLACEHOLDERS = {"gap_m", "gap_s", "km", "kmh"}
 # Geschützte Namen und Zitate-Stichworte (Leitfaden docs/3D_THEMEN.md), als ganze Wörter
@@ -67,6 +67,8 @@ def test_texts_unique_short_known_placeholders_and_clean():
             for w in FORBIDDEN:
                 assert not re.search(rf"\b{w}\b", t, re.IGNORECASE), (w, t)
     assert all("{km}" in t for t in cats["km"])
+    assert 8 <= len(cats["you_gap_grows"]) <= 12
+    assert all("{gap_m}" in t for t in cats["you_gap_grows"])
 
 
 def test_js_module_equals_json():
@@ -175,6 +177,42 @@ b.onSnapshot(withGhost({ elapsed_s: 0 }, -10), 0);
 const m = b.onSnapshot(withGhost({ elapsed_s: 30 }, -130), 60000);
 console.log(JSON.stringify([m.category, m.speaker, m.text, m.text.includes('130') || m.text.includes('{')]));""")
     assert out[0] == "ghost_gap_grows" and out[1] == "kapitaen" and "{" not in out[2]
+
+
+def test_lead_growth_thresholds_and_rearming():
+    out = _node(HEAD + """
+const b = createBanter({ settings: { frequency: 'oft', captain: false } });
+const gaps = [24, 25, 20, 25, 19, 25, 99, 100, 80, 100, 79, 100, 249, 250, 200, 250, 199, 250];
+const messages = gaps.map((gap, i) => b.onSnapshot(withGhost({}, gap), i * 30000));
+console.log(JSON.stringify(messages));""")
+    expected = {1: 25, 5: 25, 7: 100, 11: 100, 13: 250, 17: 250}
+    assert len(out) == 18
+    for i, message in enumerate(out):
+        if i not in expected:
+            assert message is None
+            continue
+        assert message["category"] == "you_gap_grows" and message["speaker"] == "papagei"
+        assert f"{expected[i]} m" in message["text"] and "{" not in message["text"]
+        assert not message["important"]
+
+
+def test_lead_growth_baseline_missing_ghost_mute_and_minimum_interval():
+    out = _node(HEAD + """
+const b = createBanter({ settings: { frequency: 'normal' } });
+const f = (gap, t) => b.onSnapshot(gap == null ? snap() : withGhost({}, gap), t * 1000)?.category ?? null;
+const initial = [f(120, 0), f(125, 10), f(null, 20), f(130, 30), f(250, 40)];
+const interval = [f(10, 45), f(25, 60), f(30, 85), f(100, 86)];
+b.setSettings({ enabled: false });
+const muted = f(250, 140);
+b.setSettings({ enabled: true });
+const unmuted = [f(260, 150), f(199, 155), f(250, 156)];
+console.log(JSON.stringify({ initial, interval, muted, unmuted }));""")
+    assert out == {
+        "initial": [None, None, None, None, "you_gap_grows"],
+        "interval": [None, None, None, "you_gap_grows"],
+        "muted": None,
+        "unmuted": [None, None, "you_gap_grows"],
+    }
 
 
 def test_duel_held_and_missed():
