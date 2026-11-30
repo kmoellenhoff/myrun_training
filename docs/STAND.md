@@ -283,3 +283,6 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   nach START/Fortsetzen gesetzt). Wegweiser/Palmen folgen bei „Weg folgt Band“ nicht der live gehobenen Höhe.
 - 30.11.2026: 3D-Ansicht mit Knopf „Vollbild“ (STOP-Leiste bleibt sichtbar). Planung „Piraten-Sportfest“ im Innenraum der
   400-m-Bahn (H17a–c) in [3D_THEMEN.md](3D_THEMEN.md) – noch nicht umsetzen, Auswahl durch den Nutzer offen.
+- 30.11.2026: Entscheidungen des Nutzers: Tempo-Schrittweite einheitlich **0,5 km/h** (Web und CLI); übrige offene Punkte
+  „wie geplant“ (u. a. Abbruch nach 3 abgelehnten Befehlen bleibt). H12 beauftragt ([Auftrag](auftraege/H12_GEISTER_TEMPOMACHER.md)):
+  Geister-Läufer aus bestem/letztem Lauf auf demselben Kurs **oder mit fester Pace**, reine Anzeige. Codex: H8, H4.
