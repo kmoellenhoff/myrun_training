@@ -412,3 +412,6 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Steg/Überfahrt 0 %; Geist folgt; Abzeichen „Erste Überfahrt“, „Alle Inseln betreten“; Inselkarte mit Archipel-Übersicht.
   1068 Tests grün. Offen: FIT-GPS springt bei der Überfahrt ~17 km in 20 m (Entscheidung des Nutzers nötig); Boot in der
   Überfahrt klein im Bild; `check_course_location.py --ferry` ohne optionale Pakete ungetestet.
+- 01.12.2026: H16a gepusht (zusammengeführt mit Codex' Kalender-Pfad: Streckenauswahl jetzt in `course-choice-ui.js`, Archipel-
+  Auswahl dorthin übertragen; 1080 Tests grün). Lagunen-Atoll gestartet (Agent; Brücke zu Klaus Island, Chillout-Musik,
+  GPS nahe Klaus Island). Danach Nebelinsel. Offen beim Nutzer: GPS-Sprung der Fähre (~17 km), Modus „Strecke ablaufen“.
