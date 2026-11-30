@@ -333,5 +333,5 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Stadion am Salzmuschelkai als Ort auf der Insel (215 m landeinwärts, eingeebnet, Tribünen, Bar, H17-Innenraum), Abzweig
   100 m nach dem Start („Weggabel Stadion“), Schleifenkante „Noch eine Runde“ (400 m), Rückweg zur Küste; Route „Stadion
   (400-m-Bahn)“. `track_400` bleibt für alte Läufe/API, wird nicht mehr angeboten. Übersichtskarte zeigt das Stadion
-  (Layout passt sich der Routenzahl an). 922 Tests grün. Offen: bei „Weg folgt Band“ kann am Stadionknoten ein Höhensprung
+  (Layout passt sich der Routenzahl an). 905 Tests grün. Offen: bei „Weg folgt Band“ kann am Stadionknoten ein Höhensprung
   entstehen; Schotterfläche um die Tribünen von weitem hell. Nächstes: Inselkarte 3D-Überhöhung, dann H17c.
