@@ -415,3 +415,6 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
 - 01.12.2026: H16a gepusht (zusammengeführt mit Codex' Kalender-Pfad: Streckenauswahl jetzt in `course-choice-ui.js`, Archipel-
   Auswahl dorthin übertragen; 1080 Tests grün). Lagunen-Atoll gestartet (Agent; Brücke zu Klaus Island, Chillout-Musik,
   GPS nahe Klaus Island). Danach Nebelinsel. Offen beim Nutzer: GPS-Sprung der Fähre (~17 km), Modus „Strecke ablaufen“.
+- 01.12.2026: Entscheidungen des Nutzers: „Strecke ablaufen“ wie vorgeschlagen; Stop = Pause, kein automatisches Trainingsende,
+  Ende nur mit Bestätigung nach Pause (grundsätzlich). GPS bei Überfahrten: 20 m geradeaus ins Meer, dann FIT-Pause, auf der
+  neuen Insel wieder Start (geht an den Atoll-Agenten). Siehe [Wünsche](auftraege/NAECHSTE_WUENSCHE_0112.md).

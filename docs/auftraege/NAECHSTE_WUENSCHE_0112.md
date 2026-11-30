@@ -1,4 +1,4 @@
-# Nächste Wünsche des Nutzers (30.11./01.12.2026) – Reihenfolge nach H16a
+# Nächste Wünsche des Nutzers (30.11./01.12.2026) – Reihenfolge: Lagunen-Atoll (+ GPS-Regel), Nebelinsel, „Strecke ablaufen“, Fotos
 
 ## 1. Lagunen-Atoll und Nebelinsel (wie H16b, je eigene direkt wählbare Insel, an das Archipel/die Fähre angebunden)
 - **Lagunen-Atoll:** Stege übers Wasser, flache Sandbänke, türkise Lagune, Delfine; geeignet für Erholungsläufe.
@@ -25,3 +25,11 @@ Vorschlag:
   wird (wie heute bei ERG an: zurück auf das Maximum; Phase-0-Sperre gilt).
 - Steigung: aus dem Gelände der gewählten Route (Pfad aus H11b, SafetyGuard, nur bei laufendem Band, bergab 0 %).
 - Offen/zu prüfen am Gerät: nimmt der MyRun FTMS-Steigungsbefehle an, wenn das Band an der Konsole gestartet wurde?
+- **Entscheidung des Nutzers (01.12.2026):** Vorschlag angenommen. Stop an der Konsole = **Pause**; es gibt **kein
+  automatisches Trainingsende** – beendet wird nur **mit Bestätigung** nach einer Pause (Knopf „Training beenden“ +
+  Rückfrage). Das soll grundsätzlich so sein (auch in anderen Modi kein automatisches Ende bei Stillstand).
+
+## 4. GPS bei Überfahrten (Entscheidung des Nutzers, 01.12.2026)
+Während der 20-m-Übergangskante (Fähre, Brücke) GPS geradeaus weiter ins Meer schreiben (als gäbe es kein Boot), dann ein
+virtuelles „Pause“ (FIT timer stop) und auf der neuen Insel am Anleger wieder „Start“ (timer start). Distanz bleibt die
+gelaufene. Wird mit dem Lagunen-Atoll umgesetzt (gilt für Fähre und Brücke).
