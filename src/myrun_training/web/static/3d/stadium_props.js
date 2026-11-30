@@ -6,6 +6,7 @@
 // (Kopftuch, Ringelshirt, Stiefel). Reine Anzeige, keine Netzkommunikation.
 import { THREE } from './engine.js';
 import { rng } from './noise.js';
+import { seatSlots, ringFraction, waveLevel, waveModuleActive, parrotPose } from './stadium_fun.js';      // H17c
 
 export const TURF_Y = 1.48;                       // Höhe des Rasens im Stadion (props.js: y − 0,04)
 export const HAMMOCK_SAG_Y = 1.15;                // tiefster Punkt des Hängemattentuchs über dem Rasen (Maßstab 1)
@@ -919,4 +920,264 @@ export function buildStadiumInfield(props, { objects = [], quality = 'mittel' } 
   const sp = createStadiumProps(props, quality), res = sp.build(objects, { y: 0 });
   res.parts.group = res.group;
   return { ...res, dispose: () => sp.dispose() };
+}
+
+
+// ===== H17c: Piraten-Fans auf den Tribünen, Papagei auf dem Flutlichtmast, Geisterschiff auf dem Meer
+// Eigene, sehr einfache Low-Poly-Figuren (Kasten-Oberkörper, Kopf, Kopftuch; Fahnenträger mit hochgerecktem Arm). Generisch,
+// keine Ähnlichkeit zu bekannten Figuren. Instanziert: ein Netz je Tribünenmodul (Sichtkegel-Test), Farben je Platz.
+
+const rgb = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
+const SHIRTS = [0xc9372c, 0x24406e, 0xeeeadd, 0xd7a52a, 0x2c8d86, 0x2a2a2e, 0x7a3b8c];
+const KERCHIEFS = [0xc9372c, 0x1f1f24, 0xf1ecdf, 0x2f5fb0, 0xd7a52a];
+const HAIR = [0x2b1d14, 0x5a3a22, 0xc9a35a, 0x1b1b1b];
+const FLAGS = [0x1c1c22, 0xc9372c, 0xf1ecdf, 0x2f5fb0, 0xd7a52a];
+export const MAST_AT = [90, 74];             // Flutlichtmast an der Zielgeraden (wie in props.js stadium()); Lampenkopf in y + 30
+
+// Gemergte Geometrie ohne Index aus Flächen; Zusatzattribut `tintId`: 0 = feste Farbe, 1 = Instanzfarbe, 2 = zweite Instanzfarbe (tint2)
+class FanBuilder {
+  constructor() { this.pos = []; this.col = []; this.tid = []; }
+  quad(a, b, c, d, color, tint) {
+    for (const p of [a, b, c, a, c, d]) { this.pos.push(...p); this.col.push(...color); this.tid.push(tint); }
+  }
+  box(w, h, d, x, y, z, hex, tint = 0) {
+    const x0 = x - w / 2, x1 = x + w / 2, y0 = y - h / 2, y1 = y + h / 2, z0 = z - d / 2, z1 = z + d / 2, c = rgb(hex);
+    this.quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], c, tint);
+    this.quad([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], c, tint);
+    this.quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], c, tint);
+    this.quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], c, tint);       // ohne Unterseite und Rückseite (nie sichtbar: die Fans blicken zum Feld)
+    return this;
+  }
+  geometry() {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    g.setAttribute('tintId', new THREE.Float32BufferAttribute(this.tid, 1));
+    g.computeVertexNormals();
+    return g;
+  }
+}
+
+// Sitzender Fan, Ursprung = Mitte der Sitzfläche, Blick +z: Oberkörper (Hemd = Instanzfarbe), Kopf (Haut), Kopftuch (zweite Instanzfarbe)
+function fanGeometry() {
+  const b = new FanBuilder();
+  b.box(0.44, 0.46, 0.24, 0, 0.27, -0.02, 0xffffff, 1);                    // Oberkörper (mit Armen), Hemdfarbe
+  b.box(0.2, 0.13, 0.2, 0, 0.56, 0, 0xe0b48c, 0);                         // Kopf (Haut)
+  b.box(0.235, 0.08, 0.235, 0, 0.65, 0, 0xffffff, 2);                      // Kopftuch bzw. Haare (zweite Instanzfarbe)
+  return b.geometry();
+}
+// Fahnenträger-Zusatz: hochgereckter Arm, Stange und Fahne (Instanzfarbe) mit kleinem hellen Totenkopf-Punkt
+function flagGeometry() {
+  const b = new FanBuilder();
+  b.box(0.09, 0.4, 0.09, 0.27, 0.62, 0.02, 0xe0b48c, 0);                   // Arm
+  b.box(0.03, 1.15, 0.03, 0.27, 1.2, 0.02, 0x7b5230, 0);                   // Stange
+  const x0 = 0.285, x1 = 0.97, y0 = 1.42, y1 = 1.78, z = 0.02, white = rgb(0xffffff), bone = rgb(0xf3f0e6);
+  b.quad([x0, y0, z], [x1, y0 + 0.04, z], [x1, y1 - 0.04, z], [x0, y1, z], white, 1);
+  b.quad([x1, y0 + 0.04, z], [x0, y0, z], [x0, y1, z], [x1, y1 - 0.04, z], white, 1);
+  const dx = 0.55, dy = 1.6;
+  b.quad([dx - 0.07, dy - 0.07, z + 0.006], [dx + 0.07, dy - 0.07, z + 0.006], [dx + 0.07, dy + 0.07, z + 0.006], [dx - 0.07, dy + 0.07, z + 0.006], bone, 0);
+  b.quad([dx + 0.07, dy - 0.07, z - 0.006], [dx - 0.07, dy - 0.07, z - 0.006], [dx - 0.07, dy + 0.07, z - 0.006], [dx + 0.07, dy + 0.07, z - 0.006], bone, 0);
+  return b.geometry();
+}
+
+// Material mit zweiter Instanzfarbe: tintId 0 = feste Scheitelfarbe, 1 = Instanzfarbe, 2 = `tint2` (je Instanz)
+function crowdMaterial() {
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float tintId;\nattribute vec3 tint2;')
+      .replace('#include <color_vertex>', THREE.ShaderChunk.color_vertex.replace('vColor.xyz *= instanceColor.xyz;', 'vColor.xyz *= (tintId < 0.5 ? vec3(1.0) : (tintId < 1.5 ? instanceColor.xyz : tint2));'));
+  };
+  m.customProgramCacheKey = () => 'h17c-crowd';
+  return m;
+}
+
+// Matrix (Drehung um y, gleichmäßiger Maßstab sc, Streckung sy in der Höhe) direkt in das Instanzfeld schreiben
+function writeFan(arr, i, px, py, pz, yaw, sc, sy) {
+  const c = Math.cos(yaw) * sc, s = Math.sin(yaw) * sc, o = i * 16;
+  arr[o] = c; arr[o + 1] = 0; arr[o + 2] = -s; arr[o + 3] = 0;
+  arr[o + 4] = 0; arr[o + 5] = sy * sc; arr[o + 6] = 0; arr[o + 7] = 0;
+  arr[o + 8] = s; arr[o + 9] = 0; arr[o + 10] = c; arr[o + 11] = 0;
+  arr[o + 12] = px; arr[o + 13] = py; arr[o + 14] = pz; arr[o + 15] = 1;
+}
+
+// ---- Papagei (eigene Gestaltung, überzeichnet groß): rot, blauer Flügel, gelber Schnabel; Kopf nickt, Flügel flattern
+function buildParrot() {
+  const group = new THREE.Group(); group.name = 'parrot';
+  const lit = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
+  const mesh = (b) => { const m = new THREE.Mesh(b.geometry(), lit); m.castShadow = true; return m; };
+  const body = new Builder(), head = new Builder(), wingL = new Builder(), wingR = new Builder(), tail = new Builder();
+  body.sph(0.3, 0, 0.62, 0, 0xd5382b, { s: [0.85, 1.25, 0.85], ws: 8, hs: 6 });
+  body.sph(0.2, 0, 0.58, 0.14, 0xf0c04a, { s: [0.9, 1.1, 0.55], ws: 6, hs: 4 });            // gelbe Brust
+  body.rod([-0.1, 0.18, 0.02], [-0.1, 0.02, 0.08], 0.03, 0.03, 4, 0xd88a2a); body.rod([0.1, 0.18, 0.02], [0.1, 0.02, 0.08], 0.03, 0.03, 4, 0xd88a2a);   // Beine
+  body.box(0.07, 0.04, 0.16, -0.1, 0.02, 0.12, 0xd88a2a); body.box(0.07, 0.04, 0.16, 0.1, 0.02, 0.12, 0xd88a2a);
+  head.sph(0.2, 0, 0, 0, 0xd5382b, { ws: 8, hs: 6 });
+  head.sph(0.1, 0.12, 0.03, 0.1, 0xf4f1e8, { s: [0.6, 1, 1], ws: 5, hs: 4 }); head.sph(0.1, -0.12, 0.03, 0.1, 0xf4f1e8, { s: [0.6, 1, 1], ws: 5, hs: 4 });   // helle Wangen
+  head.sph(0.035, 0.15, 0.07, 0.15, 0x111111, { ws: 4, hs: 3 }); head.sph(0.035, -0.15, 0.07, 0.15, 0x111111, { ws: 4, hs: 3 });                          // Augen
+  head.cone(0.1, 0.34, 6, 0, -0.02, 0.28, 0xf0c04a, { r: [Math.PI / 2 + 0.55, 0, 0] });                                                                  // Schnabel
+  head.cone(0.06, 0.16, 5, 0, -0.17, 0.32, 0x3a3a3a, { r: [Math.PI / 2 + 0.95, 0, 0] });
+  head.cone(0.07, 0.2, 5, 0, 0.23, -0.05, 0x2f6fd0, { r: [-0.5, 0, 0] });                                                                                // Schopf
+  for (const [wing, sd] of [[wingL, -1], [wingR, 1]]) {
+    wing.tri([0, 0.32, 0, sd * 0.62, 0.05, -0.1, sd * 0.1, -0.5, -0.1], 0x2f6fd0);
+    wing.tri([0, 0.32, 0, sd * 0.1, -0.5, -0.1, sd * 0.62, 0.05, -0.1], 0x2f6fd0);
+    wing.tri([sd * 0.1, 0.1, -0.02, sd * 0.5, -0.1, -0.08, sd * 0.2, -0.38, -0.08], 0xf0c04a);
+    wing.tri([sd * 0.1, 0.1, -0.02, sd * 0.2, -0.38, -0.08, sd * 0.5, -0.1, -0.08], 0xf0c04a);
+  }
+  for (const [x, c] of [[-0.07, 0x2f6fd0], [0, 0x2fa05a], [0.07, 0xd5382b]]) { tail.tri([x, 0, 0, x - 0.05, -0.72, -0.12, x + 0.05, -0.72, -0.12], c); tail.tri([x, 0, 0, x + 0.05, -0.72, -0.12, x - 0.05, -0.72, -0.12], c); }
+  group.add(mesh(body));
+  const hd = new THREE.Group(); hd.position.set(0, 1.0, 0.1); hd.add(mesh(head)); group.add(hd);
+  const wl = new THREE.Group(), wr = new THREE.Group(); wl.position.set(-0.22, 0.78, -0.02); wr.position.set(0.22, 0.78, -0.02);
+  wl.add(mesh(wingL)); wr.add(mesh(wingR)); group.add(wl, wr);
+  const tl = new THREE.Group(); tl.position.set(0, 0.42, -0.2); tl.rotation.x = 0.35; tl.add(mesh(tail)); group.add(tl);
+  return { group, head: hd, wl, wr, tail: tl, lit };
+}
+
+// Publikum und Papagei. placements: [[x, z, rot, Höhenmaßstab], …] der Tribünenmodule (props.js: Netz „grandstand“, userData.placements),
+// y: Höhe des Bodens in der Gruppe, in die der Aufrufer die Gruppe hängt (gleiches Koordinatensystem wie die Stadiongruppe).
+// quality „niedrig“: keine Fans, Papagei statisch.
+export function buildStadiumCrowd({ placements = [], y = 0, quality = 'mittel', seed = 1717 } = {}) {
+  const low = quality === 'niedrig', hoch = quality === 'hoch';
+  const group = new THREE.Group(); group.name = 'stadium_crowd';
+  const disposables = [], track = (o) => { disposables.push(o); return o; };
+  const out = { crowd: null, parrot: null };
+  const stats = { objects: 0, triangles: 0, fans: 0, flags: 0, meshes: 0 };
+
+  if (!low && placements.length) {
+    const fanGeo = track(fanGeometry()), flagGeo = track(flagGeometry()), mat = track(crowdMaterial());
+    const slots = seatSlots(hoch ? 0.66 : 0.72), fill = hoch ? 0.5 : 0.34, flagP = hoch ? 0.17 : 0.13, r = rng(seed);
+    const modules = [], tmpC = new THREE.Color();
+    const trisFan = fanGeo.attributes.position.count / 3, trisFlag = flagGeo.attributes.position.count / 3;
+    placements.forEach(([mx, mz, rot, sy]) => {
+      const cs = Math.cos(rot), sn = Math.sin(rot), seats = [];
+      for (const sl of slots) {
+        if (r() > fill * (sl.row < 2 ? 1.15 : sl.row > 9 ? 0.85 : 1)) continue;
+        const lx = sl.x + (r() - 0.5) * 0.16, lz = sl.z + (r() - 0.5) * 0.1;
+        const px = mx + lx * cs + lz * sn, pz = mz - lx * sn + lz * cs, py = y + sl.y * sy;
+        seats.push({ px, py, pz, yaw: rot + (r() - 0.5) * 0.5, sc: 0.92 + r() * 0.16, u: ringFraction(px, pz), jit: sl.row * 0.012 + r() * 0.1, flag: r() < flagP,
+          shirt: SHIRTS[Math.floor(r() * SHIRTS.length)], tint2: r() < 0.28 ? HAIR[Math.floor(r() * HAIR.length)] : KERCHIEFS[Math.floor(r() * KERCHIEFS.length)], fcol: FLAGS[Math.floor(r() * FLAGS.length)] });
+      }
+      if (!seats.length) return;
+      const flagSeats = seats.map((s, i) => (s.flag ? i : -1)).filter((i) => i >= 0);
+      const mk = (geo, n, colorOf, tintOf) => {
+        const g = new THREE.BufferGeometry();       // teilt die Scheitelattribute, hat aber eigene Instanzattribute (zweite Farbe)
+        for (const k of ['position', 'normal', 'color', 'tintId']) g.setAttribute(k, geo.attributes[k]);
+        const t2 = new Float32Array(n * 3);
+        for (let i = 0; i < n; i++) { const c = tmpC.setHex(tintOf(i)); t2[i * 3] = c.r; t2[i * 3 + 1] = c.g; t2[i * 3 + 2] = c.b; }
+        g.setAttribute('tint2', new THREE.InstancedBufferAttribute(t2, 3));
+        const im = new THREE.InstancedMesh(track(g), mat, n);
+        for (let i = 0; i < n; i++) im.setColorAt(i, tmpC.setHex(colorOf(i)));
+        im.castShadow = false; im.receiveShadow = false;
+        return im;
+      };
+      const fans = mk(fanGeo, seats.length, (i) => seats[i].shirt, (i) => seats[i].tint2);
+      const flags = flagSeats.length ? mk(flagGeo, flagSeats.length, (i) => seats[flagSeats[i]].fcol, () => 0xffffff) : null;
+      const flagIndex = new Map(); flagSeats.forEach((si, j) => flagIndex.set(si, j));
+      const m = { seats, flagSeats, flagIndex, fans, flags, lvl: new Float32Array(seats.length), dirty: false, u0: Infinity, u1: -Infinity };
+      seats.forEach((s, i) => { writeFan(fans.instanceMatrix.array, i, s.px, s.py, s.pz, s.yaw, s.sc, 1); m.u0 = Math.min(m.u0, s.u); m.u1 = Math.max(m.u1, s.u); });
+      flagSeats.forEach((si, j) => { const s = seats[si]; writeFan(flags.instanceMatrix.array, j, s.px, s.py, s.pz, s.yaw, s.sc, 1); });
+      for (const im of [fans, flags]) if (im) { im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); im.boundingSphere.radius += 1.8; group.add(im); stats.meshes++; }
+      stats.fans += seats.length; stats.flags += flagSeats.length;
+      stats.triangles += seats.length * trisFan + flagSeats.length * trisFlag;
+      modules.push(m);
+    });
+    stats.objects += stats.meshes;
+
+    const applyModule = (m, age) => {
+      const active = waveModuleActive(age, m.u0, m.u1);
+      if (!active && !m.dirty) return;
+      const fa = m.fans.instanceMatrix.array, ga = m.flags ? m.flags.instanceMatrix.array : null;
+      let any = false, up = false;
+      for (let i = 0; i < m.seats.length; i++) {
+        const s = m.seats[i], lvl = active ? waveLevel(age, s.u, s.jit) : 0;
+        if (lvl > 0) up = true;
+        if (lvl === m.lvl[i]) continue;
+        m.lvl[i] = lvl;
+        // aufstehen: ~0,5 m höher und gestreckt (Arme hoch); Fahnenträger recken die Fahne mit
+        writeFan(fa, i, s.px, s.py + 0.5 * lvl, s.pz, s.yaw, s.sc, 1 + 0.45 * lvl);
+        const j = m.flagIndex.get(i);
+        if (j !== undefined) writeFan(ga, j, s.px, s.py + 0.5 * lvl, s.pz, s.yaw, s.sc, 1 + 0.45 * lvl);
+        any = true;
+      }
+      m.dirty = up;
+      if (any) { m.fans.instanceMatrix.needsUpdate = true; if (m.flags) m.flags.instanceMatrix.needsUpdate = true; }
+    };
+    out.crowd = {
+      group, center: { x: 0, z: 0 }, modules, count: stats.fans,
+      setVisible(v) { if (group.visible !== v) group.visible = v; },
+      setWave(age) { for (const m of modules) applyModule(m, age); },       // age < 0: Grundzustand (alle sitzen)
+    };
+  }
+
+  // ---- Papagei auf dem Flutlichtmast an der Zielgeraden: sitzt auf dem Lampenkopf (Oberkante y + 31,3), blickt zur Bahn
+  {
+    const P = buildParrot(), mastTop = y + 31.35;
+    P.group.scale.setScalar(2.0);
+    P.group.position.set(MAST_AT[0], mastTop, MAST_AT[1]);
+    P.group.rotation.y = Math.atan2(-MAST_AT[0], -MAST_AT[1]);
+    group.add(P.group);
+    stats.objects += 1;
+    out.parrot = {
+      group: P.group, at: { x: MAST_AT[0], z: MAST_AT[1] }, baseY: mastTop,
+      pose(t) {
+        const o = parrotPose(t);
+        P.head.rotation.x = o.nod; P.head.rotation.z = Math.sin(t * 0.37) * 0.12;
+        P.wl.rotation.z = o.wing; P.wr.rotation.z = -o.wing;
+        P.tail.rotation.x = 0.35 + o.wing * 0.2;
+        P.group.position.y = mastTop + o.hop;
+      },
+    };
+    P.group.traverse((o) => { if (o.isMesh) track(o.geometry); });
+    track(P.lit);
+  }
+
+  group.traverse((o) => { if (o.isMesh && !o.isInstancedMesh) stats.triangles += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; });
+  stats.triangles = Math.round(stats.triangles);
+  return { group, parts: out, stats, dispose() { for (const d of disposables) d.dispose?.(); disposables.length = 0; } };
+}
+
+// ---- Geisterschiff: durchscheinend, blass, leicht leuchtend; treibt langsam auf einer Ellipse (nur „mittel“/„hoch“)
+export function buildGhostShip({ scale = 2.4 } = {}) {
+  const group = new THREE.Group(); group.name = 'ghost_ship';
+  const disposables = [], track = (o) => { disposables.push(o); return o; };
+  const b = new Builder(), L = 23, W = 7, D = 5, hullC = 0x7fd6c4, darkC = 0x4aa89a, sailC = 0xc4f7e6;
+  b.geo(hullLoft(L, W, D), { c: hullC, p: [0, 1.15, 0] });
+  b.box(L * 0.82, 0.14, W * 0.6, -0.8, 3.05, 0, darkC);                                   // Deck
+  b.box(4.6, 2.4, 5.4, -8.7, 4.3, 0, hullC); b.box(4.9, 0.25, 5.8, -8.6, 5.6, 0, darkC);     // Heck
+  b.rod([10.2, 4.2, 0], [16.4, 6.6, 0], 0.2, 0.1, 5, darkC);                              // Bugspriet
+  b.rod([-1.0, 2.8, 0], [-0.8, 15.5, 0], 0.32, 0.17, 6, darkC);                           // Großmast
+  b.rod([6.2, 3.0, 0], [6.3, 12.5, 0], 0.26, 0.14, 6, darkC);                             // Vormast
+  b.box(0.2, 0.2, 7.2, -0.9, 10.8, 0, darkC); b.box(0.2, 0.2, 6.4, 6.3, 9.8, 0, darkC);   // Rahen
+  // Segel quer zur Schiffsachse (Breite in z), Unterkante ausgefranst, leicht gewölbt
+  [[-0.9, 5.2, 10.8, 3.4], [-0.9, 11.2, 14.6, 2.3], [6.3, 5.6, 9.8, 3.0]].forEach(([x, y0, y1, hw], i) => {
+    const r = rng(40 + i), top = [], bot = [], n = 6;
+    for (let k = 0; k <= n; k++) {
+      const u = k / n, zz = -hw + 2 * hw * u, xx = x + 0.45 * Math.sin(Math.PI * u);
+      top.push([xx, y1, zz]); bot.push([xx, y0 + (k % 2 ? 0.2 : 0) * (y1 - y0) + r() * 0.1 * (y1 - y0), zz]);
+    }
+    for (let k = 0; k < n; k++) { b.tri([...top[k], ...bot[k], ...top[k + 1]], sailC); b.tri([...top[k + 1], ...bot[k], ...bot[k + 1]], sailC); }
+  });
+  b.tri([-0.9, 15.4, 0, -0.9 - 3.6, 14.9, 0.1, -0.9 - 1.8, 13.9, 0], 0x203038);          // zerfetzte dunkle Flagge
+  for (const [x, y, z] of [[-11.1, 4.4, 1.4], [-11.1, 4.4, -1.4], [10.4, 3.2, 0]]) b.box(0.45, 0.6, 0.45, x, y, z, 0xe6ff9a);      // Laternen
+  const geo = track(b.geometry());
+  const mat = track(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.56, depthWrite: false, side: THREE.DoubleSide }));
+  const ship = new THREE.Mesh(geo, mat); ship.scale.setScalar(scale);
+  const sw = new THREE.Group(); sw.add(ship); group.add(sw);
+  // Dunst am Wasserspiegel
+  const mistGeo = track(new THREE.CircleGeometry(L * 0.8 * scale, 14).rotateX(-Math.PI / 2));
+  const mist = new THREE.Mesh(mistGeo, track(new THREE.MeshBasicMaterial({ color: 0xcfeeea, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide })));
+  mist.position.y = 0.12; group.add(mist);
+  const base = { x: 0, y: 0, z: 0 }, A = 34, Bz = 16, w = 0.018;
+  const ghost = {
+    group, base,
+    place(x, y, z) { base.x = x; base.y = y; base.z = z; group.position.set(x, y, z); },
+    tick(t, f) {
+      if (f) { const d = Math.hypot(f.x - base.x, f.z - base.z); group.visible = d < 900; if (d >= 900) return; }
+      const px = Math.cos(t * w) * A, pz = Math.sin(t * w) * Bz, vx = -Math.sin(t * w) * A, vz = Math.cos(t * w) * Bz;
+      group.position.set(base.x + px, base.y, base.z + pz);
+      sw.rotation.y = Math.atan2(-vz, vx);
+      sw.position.y = Math.sin(t * 0.55) * 0.35; sw.rotation.z = Math.sin(t * 0.43) * 0.035; sw.rotation.x = Math.sin(t * 0.31 + 1) * 0.02;
+      ship.material.opacity = 0.56 + 0.08 * Math.sin(t * 0.6);
+    },
+  };
+  return { group, parts: { ghost }, stats: { objects: 2, triangles: Math.round(geo.attributes.position.count / 3 + mistGeo.index.count / 3) }, dispose() { for (const d of disposables) d.dispose?.(); disposables.length = 0; } };
 }

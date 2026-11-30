@@ -506,6 +506,7 @@ export function createProps(quality = 'mittel', assets = {}) {
     }
     const stand = new THREE.InstancedMesh(assetGeometry('grandstand'), matLit, placements.length);
     stand.name = 'grandstand';
+    stand.userData.placements = placements;       // H17c: Platzierung der Module [x, z, Drehung, Höhenmaßstab] (Publikum auf den Tribünen)
     stand.castShadow = stand.receiveShadow = true;
     const section = new THREE.Object3D();
     placements.forEach(([x, z, rot, height], i) => {

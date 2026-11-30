@@ -12,8 +12,8 @@ import {
 import { createSignpost } from './signs.js';          // H11: Wegweiser
 import { directions } from './route.js';
 // ===== H17 Anfang: Piraten-Sportfest im Innenraum der 400-m-Bahn
-import { buildStadiumInfield, STADIUM_TYPES } from './stadium_props.js';
-import { createStadiumFun } from './stadium_fun.js';
+import { buildStadiumInfield, STADIUM_TYPES, buildStadiumCrowd, buildGhostShip } from './stadium_props.js';
+import { createStadiumFun, findSeaSpot } from './stadium_fun.js';
 // ===== H17 Ende
 
 const STADIUM_Y = 1.52;
@@ -257,13 +257,36 @@ export function buildCourse(engine, course, props, opts = {}) {
   }
   // ===== H17 Ende
 
+  // ===== H17c Anfang: Publikum, Papagei und Geisterschiff (hängen an der Stadiongruppe bzw. am Meer; Reaktionen über `infieldFun`)
+  const h17cDispose = [];
+  // stg: Stadiongruppe aus props.make('stadium'), parent: Gruppe im Koordinatensystem der Bahn (Welt bzw. gedrehte Inselgruppe),
+  // level: Höhe des Bodens, ground(lx, lz): Gelände in Koordinaten von `parent` → Weltgelände, seaFrom: ab hier (m) nach Meer suchen
+  function addStadiumH17c(stg, parent, level, ground, seaFrom) {
+    const stand = stg.getObjectByName('grandstand');
+    const crowd = buildStadiumCrowd({ placements: (stand && stand.userData.placements) || [], y: level, quality: engine.quality });
+    parent.add(crowd.group); h17cDispose.push(crowd.dispose);
+    const parts = { ...crowd.parts };
+    if (engine.quality !== 'niedrig') {
+      const spot = findSeaSpot(ground, waterY, { dir: [0.12, 1], from: seaFrom, to: seaFrom + 500, extra: stadium ? 40 : 70 });
+      if (spot) {
+        const ship = buildGhostShip();
+        ship.parts.ghost.place(spot.x, waterY, spot.z);
+        parent.add(ship.group); h17cDispose.push(ship.dispose);
+        parts.ghost = ship.parts.ghost;
+      }
+    }
+    if (infieldFun) infieldFun.addParts(parts);
+  }
+  // ===== H17c Ende
+
   // ===== H11c Anfang: Stadion auf der Insel (Bahn, Tribünen, Bar und Innenraum aus H17 an Lage und Drehung der Fläche)
   let stadiumSite = null;
   if (plateau) {
     const sg = new THREE.Group();
     sg.position.set(plateau.cx, 0, plateau.cz); sg.rotation.y = plateau.rot;      // Gruppendrehung = Drehung der Bahn (Kurskoordinaten, gegen den Uhrzeigersinn)
     root.add(sg);
-    sg.add(props.make('stadium', { y: plateauLevel, theme: THEMES.stadium, gate: true }));
+    const stadiumGroup = props.make('stadium', { y: plateauLevel, theme: THEMES.stadium, gate: true });
+    sg.add(stadiumGroup);
     const bar = props.make('bar'); bar.position.set(46.5, plateauLevel - 0.05, 53.4); bar.rotation.y = Math.PI; sg.add(bar);
     const items = (stadiumData.objects || []).filter((o) => STADIUM_TYPES.includes(o.type));
     if (items.length) {
@@ -282,6 +305,9 @@ export function buildCourse(engine, course, props, opts = {}) {
       };
       infieldFun = createStadiumFun(infield.parts, { quality: engine.quality, lapLength: stadiumData.lap_m, lapDistance });
     }
+    // ===== H17c Anfang
+    addStadiumH17c(stadiumGroup, sg, plateauLevel, (lx, lz) => { const c = Math.cos(plateau.rot), n = Math.sin(plateau.rot); return groundWorld(plateau.cx + lx * c + lz * n, plateau.cz - lx * n + lz * c); }, 330);
+    // ===== H17c Ende
     stadiumSite = { group: sg, level: plateauLevel, plateau };
   }
   // ===== H11c Ende
@@ -395,6 +421,9 @@ export function buildCourse(engine, course, props, opts = {}) {
   if (stadium) {
     const st = props.make('stadium', { y: STADIUM_Y, theme: th });
     root.add(st);
+    // ===== H17c Anfang
+    addStadiumH17c(st, root, STADIUM_Y, groundWorld, 215);
+    // ===== H17c Ende
     const bar = props.make('bar'); bar.position.set(46.5, STADIUM_Y - 0.05, 53.4); bar.rotation.y = Math.PI; root.add(bar);
   } else if (!has('bar')) {
     const [x, y] = lateral(14, 13);
@@ -516,6 +545,7 @@ export function buildCourse(engine, course, props, opts = {}) {
     stadiumFun: infieldFun, infield, stadiumSite,          // H17, H11c
     dispose() {
       infield?.dispose();        // H17
+      h17cDispose.forEach((f) => f());        // H17c
       terrain.dispose(); ribbon?.dispose(); branchRibbons.forEach((r) => r.dispose());
       root.traverse((o) => {
         o.geometry?.dispose?.();

@@ -339,3 +339,8 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   feines Gelände über die ganze Insel, Wasserrand und Geländeblock behoben, Schotter ums Insel-Stadion dezenter. Neue Optionen
   `maxDisplayRange`/`fineCell`/`waterSize` nur aus `3d/islandmap.js`; Laufansicht unverändert gedeckelt
   (`test_run_view_keeps_cap_and_factor_without_options`). 910 Tests grün. Nächstes: H17c. Codex: Figuren.
+- 30.11.2026: H17c fertig (Agent, von Claude geprüft): Piraten-Fans auf den Tribünen (instanziert, nur < 300 m sichtbar, „hoch“
+  ~3 700 Fans/100 000 Dreiecke, „niedrig“ keine), La-Ola bei jeder vollen 1-km-Marke (mit den Affenaugen), Papagei auf dem
+  Flutlichtmast, Geisterschiff vor dem Salzmuschelkai (nur „mittel“/„hoch“). Insel-Stadion geprüft, `track_400` nicht im Browser.
+  914 Tests grün. H17 damit komplett. Offen laut Plan: H13 (Sprüche), H14 (Schatzkarte/Abzeichen, Gummiente finden),
+  H15 (Musik/Signale), zuletzt H16. Codex: Figuren.
