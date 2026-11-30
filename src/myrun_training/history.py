@@ -66,6 +66,8 @@ class HistoryStore:
         self.dir = Path(data_dir) / "history"
         self.fit_options = dict(fit_options or {})
         self._summary_lock = threading.Lock()
+        self._treasure_lock = threading.RLock()       # H14: Schatzkarte/Abzeichen (treasure.json)
+        self.last_award_error: str | None = None      # H14: Fehler der letzten Abzeichen-Auswertung (None = ok)
 
     # ------------------------------------------------------------------ Hilfen
     def _user_dir(self, user_id: str) -> Path:
@@ -108,7 +110,20 @@ class HistoryStore:
         except BaseException:
             shutil.rmtree(tmp, ignore_errors=True)
             raise
+        self.award_badges(user_id, run_id)
         return run_id
+
+    def award_badges(self, user_id: str, run_id: str) -> list[str]:
+        """H14: Schatzkarte und Abzeichen mit dem gespeicherten Lauf fortschreiben. Fehler werden nur protokolliert und in
+        `last_award_error` vermerkt (Hinweis für die Engine); sie verhindern das Speichern nie."""
+        self.last_award_error = None
+        try:
+            from .badges import award_run      # verzögert: reine Auswertung, nur hier nötig
+            return award_run(self, user_id, run_id)
+        except Exception as e:      # noqa: BLE001 - der Lauf bleibt in jedem Fall gespeichert
+            log.warning("Abzeichen für %s/%s nicht ausgewertet: %s", user_id, run_id, e)
+            self.last_award_error = f"{type(e).__name__}: {e}"
+            return []
 
     # ------------------------------------------------------------------ Lesen
     def list(self, user_id: str) -> list[dict]:

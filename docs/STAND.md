@@ -362,3 +362,9 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Keine Sprachausgabe (kommt mit H15). 931 Tests grün. Offen: wachsender eigener Vorsprung ohne Spruch.
 - 30.11.2026: H14 (Schatzkarte, Abzeichen, goldene Truhe) beauftragt ([Auftrag](auftraege/H14_SCHATZKARTE_ABZEICHEN.md), Claude-Agent).
   Codex: Kalender-Pfad (Kalender-Training mit 3D-Strecke und Geist) und Spruch für wachsenden eigenen Vorsprung.
+- 30.11.2026: H14 fertig (Agent, von Claude geprüft): Schatzkarte je Nutzer (gelaufene Wege in 4 Stufen, Rest als Nebel,
+  Abdeckung in %, Truhen an erreichten Orten; 2D und 3D auf der Inselkarte), 20+ Abzeichen (Routen, Orte, Distanzen, Geist,
+  Duell ≥ 2 gehaltene Intervalle, Gummiente – bleibt geheim bis gefunden, goldene Truhe bei Bestleistung auf demselben Kurs).
+  Auswertung nach dem Speichern (`badges.py`, `<data_dir>/treasure/<nutzer>/treasure.json`, Fehler stören das Speichern nie),
+  Neuberechnung per CLI `badges rebuild` und API. Anzeige am Trainingsende, in der Historie, „Gummiente gefunden!“ und
+  „Goldene Truhe!“ in 3D. 987 Tests grün. Offen: Übersichtsbild ohne Abzeichen; gelöschte Läufe erst nach Neuberechnung raus.

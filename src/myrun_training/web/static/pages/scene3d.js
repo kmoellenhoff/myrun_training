@@ -10,6 +10,8 @@ import { createJunctions } from '../3d/junctions.js';      // H11
 import { createIslandSwitch } from '../island-mode.js';      // H11b
 import { createGhostBadge } from '../3d/ghost.js';      // H12
 import { attach as attachBanter, createBubble, settingsMenu, ensureCss } from '../banter-ui.js';      // H13
+import { duckSpot, createDuckWatcher, hasGolden } from '../3d/treasure.js';      // H14
+import { loadTreasure, duckToast, goldenChestEffect } from '../treasure-ui.js';      // H14
 
 const KEY_PHONE = 'myrun3d.phone_active';
 const KEY_QUALITY = 'myrun3d.quality';
@@ -144,6 +146,54 @@ export function mount(view, { query } = {}) {
   }
   // ===== H13 Ende =====
 
+  // ===== H14 Anfang: Einblendung „Gummiente gefunden!“ beim Passieren (nur Anzeige; die verbindliche Auswertung macht der Server
+  // beim Speichern) und Truhen-Effekt „Goldene Truhe“, wenn der gespeicherte Lauf als Bestleistung gewertet wurde =====
+  let trState = null, offTreasure = null;
+  const KEY_GOLD_SHOWN = 'myrun3d.gold.shown';
+  function startTreasure(host) {
+    trState = { host, courseId: null, watcher: null, foundBefore: false, goldKey: null, toast: null, gold: null, seq: 0 };
+    offTreasure = ctx.on((c) => treasureTick(c.snap));
+    treasureTick(ctx.snap);
+  }
+  async function loadWatcher(st, snap) {
+    const id = snap.scene3d.course_id, seq = ++st.seq;
+    st.courseId = id; st.watcher = null;
+    try {
+      const [course, tr] = await Promise.all([api.course3dById(id), snap.user ? loadTreasure(snap.user.id).catch(() => null) : null]);
+      if (trState !== st || seq !== st.seq) return;
+      const spot = duckSpot(course);
+      st.foundBefore = !!(tr && tr.duck_found);
+      st.watcher = spot ? createDuckWatcher(spot) : null;
+    } catch { /* kein Kurs im Katalog (erzeugte Strecke): keine Ente */ }
+  }
+  function treasureTick(snap) {
+    const st = trState;
+    if (!st || !snap) return;
+    const sc = snap.scene3d;
+    if (sc && sc.course_id && sc.course_id !== st.courseId) loadWatcher(st, snap);
+    if (st.watcher && st.watcher.update(snap, `${(snap.user || {}).id || ''}:${snap.load_id || ''}`)) {
+      if (st.toast) st.toast.dispose();
+      st.toast = duckToast(st.host, { first: !st.foundBefore });
+      st.foundBefore = true;
+    }
+    const key = snap.state === 'finished' && snap.user && snap.run_id ? `${snap.user.id}/${snap.run_id}` : null;
+    if (key && key !== st.goldKey) {
+      st.goldKey = key;
+      if (store(KEY_GOLD_SHOWN) === key) return;
+      loadTreasure(snap.user.id).then((tr) => {
+        if (trState !== st || !tr || tr.last_run_id !== snap.run_id || !hasGolden((tr.new_badges_of_last_run || []).map((b) => b.id))) return;
+        store(KEY_GOLD_SHOWN, key);
+        if (st.gold) st.gold.dispose();
+        st.gold = goldenChestEffect(st.host);
+      }).catch(() => {});
+    }
+  }
+  function stopTreasure() {
+    if (offTreasure) { offTreasure(); offTreasure = null; }
+    if (trState) { if (trState.toast) trState.toast.dispose(); if (trState.gold) trState.gold.dispose(); trState = null; }
+  }
+  // ===== H14 Ende =====
+
   // ===== Vollbild Anfang: 3D-Ansicht ohne Kopfzeile/Menü; die STOP-Leiste bleibt immer sichtbar. Fullscreen-API, wo
   // vorhanden (iPhone-Safari kann es für Seiten nicht: dort nur die Kopfzeile ausblenden) =====
   let fsBtn = null;
@@ -177,6 +227,7 @@ export function mount(view, { query } = {}) {
     stopIslandSwitch();                     // H11b
     stopGhostBadge();                       // H12
     stopBanter();                           // H13
+    stopTreasure();                         // H14
     stopFullscreen();                       // Vollbild
     stopCourseView();                       // H5/H6
     stopJunctions();                        // H11
@@ -236,6 +287,7 @@ export function mount(view, { query } = {}) {
     startIslandSwitch(box);                                     // H11b
     startGhostBadge(box);                                       // H12
     startBanter(box, tools);                                    // H13
+    startTreasure(box);                                         // H14
     startFullscreen(tools);                                     // Vollbild
     engine.onContextLost(() => {
       teardown();

@@ -72,6 +72,13 @@ dargestellten Höhenunterschied (auf Klaus Island wirkt 4× dort nur als ca. 1,9
 in großen Kacheln (Zellgröße je Qualitätsstufe: niedrig 18 m, mittel 11 m, hoch 7 m), `waterSize` lässt die Wasserfläche alle
 Kacheln bedecken (kein quadratischer Rand, kein heller Geländeblock mehr). Test: `tests/test_karte_ueberhoehung.py`.
 
+## Meine Schatzkarte (H14)
+
+Der Schalter **Meine Schatzkarte** färbt die Wege nach deinem Lauffortschritt (Nutzerwahl, Abdeckung in %, Truhen an erreichten Orten,
+gestrichelter Nebel für Ungelaufenes); er gilt für 2D- und 3D-Ansicht. Die Gummiente erscheint erst, wenn der Nutzer sie gefunden hat.
+Unter der Karte steht die Abzeichen-Übersicht. Details und Regeln: [3D.md](3D.md#h14--schatzkarte-abzeichen-goldene-truhe).
+Screenshots: [2D](img/3d_h14_schatzkarte_2d.png), [3D](img/3d_h14_schatzkarte_3d.png).
+
 ## Neu erzeugen
 
 ```bash

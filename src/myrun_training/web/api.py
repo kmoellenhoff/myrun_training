@@ -913,6 +913,27 @@ async def history_delete(request: Request, user_id: str, run_id: str):
     return {"deleted": run_id}
 
 
+# --------------------------------------------------------------------------- Schatzkarte und Abzeichen (H14)
+@router.get("/users/{user_id}/treasure")
+async def treasure_get(request: Request, user_id: str):
+    """H14: gelaufene Wege je Kurs mit Wegenetz (Passagen, Abdeckung in %), Orte, Abzeichen und die neuen des letzten Laufs.
+    Reine Auswertung der Historie; die Gummiente erscheint erst nach dem Finden."""
+    from .. import badges
+    st = S(request)
+    st.users.get(user_id)       # 404, wenn unbekannt
+    return await asyncio.to_thread(badges.view, st.history, user_id)
+
+
+@router.post("/users/{user_id}/treasure/rebuild")
+async def treasure_rebuild(request: Request, user_id: str):
+    """H14: Schatzkarte und Abzeichen aus allen gespeicherten Läufen neu berechnen (idempotent)."""
+    from .. import badges
+    st = S(request)
+    st.users.get(user_id)
+    await asyncio.to_thread(badges.rebuild, st.history, user_id)
+    return await asyncio.to_thread(badges.view, st.history, user_id)
+
+
 # --------------------------------------------------------------------------- Laufband
 def telemetry_json(st: AppState) -> dict:
     tm = st.tm

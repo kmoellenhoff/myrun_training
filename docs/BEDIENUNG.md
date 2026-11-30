@@ -234,6 +234,18 @@ etwa 6 Sekunden als Sprechblase oben mittig, auf der **Live-Seite** steht der le
 normal 45 s, oft 20 s) und schaltest den Geisterkapitän ab; die Einstellung gilt je Browser. Es gibt nur Anzeige, keine Sprachausgabe;
 das Laufband wird dadurch nie gesteuert.
 
+### Schatzkarte und Abzeichen
+
+Auf der Seite **Inselkarte** zeigt **Meine Schatzkarte** (mit Nutzerwahl), welche Wege der Insel du schon gelaufen bist: gelaufene Wege sind
+farbig (je öfter, desto kräftiger), alles andere liegt im gestrichelten „Nebel“; oben steht, wie viel Prozent des Wegenetzes du schon
+kennst, und an erreichten Orten (Gipfel, Leuchtturm, Dorf, Riff, Stadion) liegt eine Truhe. Darunter stehen deine **Abzeichen**: Küstenrunde
+und andere Routen, Orte, 1/5/10 km und Halbmarathon, Geist geschlagen, Duell gehalten, **Goldene Truhe** für eine persönliche
+Bestleistung auf derselben Strecke (ab dem zweiten Lauf dort). Es gibt auch ein geheimes Abzeichen: eine **Gummiente** liegt irgendwo
+am Wegrand und taucht erst in der Karte auf, wenn du sie gefunden hast (in der 3D-Ansicht erscheint beim Vorbeilaufen „Gummiente
+gefunden!“). Am Trainingsende zeigt die Live-Seite die neuen Abzeichen, in der Historie steht je Lauf „Neu erhalten“. Ausgewertet wird
+beim Speichern des Laufs auf dem Pi; die Daten liegen nur lokal. Nach dem Löschen alter Läufe hilft „Neu berechnen“ (oder
+`myrun-training badges rebuild --user ID`).
+
 ## 7. Historie und FIT-Download
 
 Unter **Historie** erscheinen die Läufe je Nutzer, neueste zuerst, mit Ergebnis (beendet/abgebrochen), Dauer,

@@ -102,7 +102,7 @@ Namen/Designs; Totenkopfflagge, Kanonen, Schiffe, Papageien sind frei).
 |---|---|---|
 | H12 (erledigt) | Geister-Tempomacher (bester/letzter früherer Lauf derselben Strecke aus der Historie oder feste Pace), siehe [3D.md](3D.md#h12--geister-tempomacher) | `3d/ghost.js`, Server: `GET /api/history/{user}/ghost_candidates`, `POST /api/training/load` (`ghost`) |
 | H13 (erledigt, siehe [3D.md](3D.md#h13--sprüche-und-laufduell)) | Sprüche: Papagei-Kommentare und Laufduell (eigene Textsammlung `3d/sprueche.json`, Auslöser nach Vorsprung/Rückstand/Intervall) | `3d/banter.js`, `3d/sprueche.json` (+ `sprueche.js`), `banter-ui.js`, `3d/banter.css` |
-| H14 | Schatzkarte, Schatztruhen, Abzeichen (Bestleistung, Gummiente gefunden, Strecken komplett) | `3d/treasure.js`, Server: Abzeichen je Nutzer in `<data_dir>` |
+| H14 (erledigt, siehe [3D.md](3D.md#h14--schatzkarte-abzeichen-goldene-truhe)) | Schatzkarte, Schatztruhen, Abzeichen (Bestleistung, Gummiente gefunden, Strecken komplett) | `3d/treasure.js`, Server: Abzeichen je Nutzer in `<data_dir>` |
 | H15 | Adaptive Musik und Signale (Kanone, Schiffsglocke), abschaltbar, eigene/CC0-Audios | `3d/audio.js`, `3d/assets/audio/` |
 | H16 | Weitere Inseln (je Insel eigenes Häppchen: Gelände, Theme, Wegenetz, GPS-Lage) | `courses/<insel>*.json`, `3d/themes/<insel>.js` |
 Wahrzeichen (Bar „Zum Laufenden Fass“ an jeder Strecke, Gummiente, Affenstatue mit fünf Köpfen) gehören zu H4 (Modelle)

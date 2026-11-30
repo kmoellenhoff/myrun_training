@@ -1,0 +1,123 @@
+// H14: Schatzkarte, Abzeichen und Gummiente – reine Anzeigelogik (ohne DOM, ohne Netz, ohne three.js).
+// Die verbindliche Auswertung macht der Server (badges.py); hier nur: Symbole (Formen), Stärke der Wege auf der Schatzkarte,
+// Erkennung „Gummiente passiert“ für die Einblendung im Lauf und Textbausteine. Eigene schlichte Formen, keine fremden Grafiken.
+
+export const DUCK_RADIUS_M = 15;            // wie der Server: bis auf 15 m herangekommen
+export const GOLDEN = 'goldene_truhe';
+export const DUCK = 'gummiente';
+
+// ------------------------------------------------------------------ Symbole (viewBox 0 0 32 32; Farben als Zeichenketten)
+const INK = '#2b1a0c', GOLD = '#f2b632', WOOD = '#8d5524', SEA = '#2c8aa8', SAND = '#e3c88f', STONE = '#9e9e9e', LEAF = '#4d9b4a';
+const P = (d, fill, stroke = INK, sw = 1.4) => ({ t: 'path', d, fill, stroke, sw });
+const C = (cx, cy, r, fill, stroke = INK, sw = 1.4) => ({ t: 'circle', cx, cy, r, fill, stroke, sw });
+const R = (x, y, w, h, rx, fill, stroke = INK, sw = 1.4) => ({ t: 'rect', x, y, w, h, rx, fill, stroke, sw });
+
+export const ICONS = Object.freeze({
+  truhe: [R(4, 12, 24, 15, 2, WOOD), P('M4 14 Q4 5 16 5 Q28 5 28 14 Z', '#a8682e'), P('M4 17 H28', 'none', GOLD, 2.4), R(13, 15, 6, 7, 1.5, GOLD)],
+  truhe_gold: [R(4, 12, 24, 15, 2, '#d99a1b', '#5a3a00'), P('M4 14 Q4 5 16 5 Q28 5 28 14 Z', '#f6c84a', '#5a3a00'), P('M4 17 H28', 'none', '#fff3b0', 2.4),
+    R(13, 15, 6, 7, 1.5, '#fff3b0', '#5a3a00'), P('M16 0 L17.4 3 L20.6 3.4 L18.2 5.5 L18.9 8.7 L16 7.1 L13.1 8.7 L13.8 5.5 L11.4 3.4 L14.6 3 Z', '#fff3b0', '#5a3a00', 0.8)],
+  ente: [P('M5 21 Q4 12 12 11 Q13 5 19 6 Q24 7 22 13 Q28 14 27 20 Q24 27 14 27 Q7 27 5 21 Z', '#ffd60a'), C(19.5, 9.5, 0.9, INK, INK, 0.2),
+    P('M22 9 L29 11 L22 13 Z', '#ff8c00'), P('M9 20 Q14 24 20 20', 'none', '#d8a500', 1.6)],
+  gipfel: [P('M2 27 L13 7 L19 17 L23 11 L30 27 Z', STONE), P('M13 7 L10.5 11.8 L13 10.5 L15 12 Z', '#fff'), P('M23 11 L21 14.5 L23 13.6 L25 15 Z', '#fff'), C(26, 6, 2.5, '#ffd23f', '#a67c00', 1)],
+  leuchtturm: [P('M10 28 L12.5 11 H19.5 L22 28 Z', '#f3f3f3'), P('M11.4 19 H20.6 L21.2 23 H10.8 Z', '#d62828', 'none', 0), P('M11 11 H21 V8 H11 Z', '#444'), P('M12 8 L16 3 L20 8 Z', '#d62828'),
+    P('M4 8 L9 9.5 M28 8 L23 9.5', 'none', '#ffd23f', 1.8)],
+  dorf: [P('M3 27 V16 L12 8 L21 16 V27 Z', '#d9b27c'), P('M1.5 17 L12 6 L22.5 17', 'none', '#7a4a21', 2.2), R(9, 19, 6, 8, 1, WOOD), P('M24 27 V19 L29 14 L31 19 V27 Z', '#caa56c'), P('M23 16 L29 11', 'none', '#7a4a21', 1.6)],
+  riff: [P('M1 22 Q6 18 11 22 T21 22 T31 22 V28 H1 Z', SEA), P('M5 20 L12 11 L14 13 L8 22 Z', '#b08457'), P('M17 22 L24 9 L26.5 10.5 L21 24 Z', '#c19a6b'), P('M2 25 Q7 22 12 25 T22 25 T30 25', 'none', '#fff', 1.2)],
+  tribuene: [{ t: 'ellipse', cx: 16, cy: 17, rx: 14, ry: 9, fill: '#e0603c', stroke: INK, sw: 1.4 }, { t: 'ellipse', cx: 16, cy: 17, rx: 9.5, ry: 5.2, fill: LEAF, stroke: INK, sw: 1.2 },
+    P('M12 15 H20 M11 17 H21 M12 19 H20', 'none', '#fff', 1)],
+  strecke: [P('M4 24 Q10 8 16 16 T28 8', 'none', WOOD, 3.4), P('M4 24 Q10 8 16 16 T28 8', 'none', SAND, 1.8), C(4, 24, 2.6, '#3ddc97'), P('M26 4 L26 12', 'none', INK, 1.6), P('M26 4 H31 L29.5 6.5 L31 9 H26', '#e5201b')],
+  lorbeer: [P('M16 28 V20', 'none', INK, 1.6), P('M15 24 Q5 22 5 11 Q13 12 15 24 Z', LEAF), P('M17 24 Q27 22 27 11 Q19 12 17 24 Z', LEAF), C(16, 12, 5, GOLD)],
+  geist: [P('M6 28 V13 Q6 3 16 3 Q26 3 26 13 V28 L22 24.5 L19 28 L16 24.5 L13 28 L10 24.5 Z', '#f4f8ff', '#5a6a8a'), C(12.2, 13, 2, INK, INK, 0.2), C(19.8, 13, 2, INK, INK, 0.2), P('M13.5 19 Q16 21 18.5 19', 'none', INK, 1.4)],
+  duell: [P('M5 5 L21 21', 'none', '#cfd6dd', 3.2), P('M27 5 L11 21', 'none', '#cfd6dd', 3.2), P('M5 5 L21 21', 'none', INK, 0.8), P('M27 5 L11 21', 'none', INK, 0.8), P('M20 19 L25 24 M12 19 L7 24', 'none', WOOD, 3.2), C(26.5, 25.5, 2, GOLD), C(5.5, 25.5, 2, GOLD)],
+  kompass: [C(16, 16, 12, '#f6ead0'), C(16, 16, 12, 'none', INK, 1.6), P('M16 6 L19.5 16 L16 26 L12.5 16 Z', '#e5201b'), P('M16 6 L19.5 16 L16 16 Z', '#fff'), C(16, 16, 1.6, INK, INK, 0.2)],
+  karte: [P('M3 8 L11 5 L21 9 L29 6 V24 L21 27 L11 23 L3 26 Z', '#f0dcae'), P('M11 5 V23 M21 9 V27', 'none', '#b08457', 1), P('M7 18 Q12 12 17 17 T25 13', 'none', '#e5201b', 1.6), P('M22 20 L26 24 M26 20 L22 24', 'none', '#e5201b', 2)],
+});
+export const ICON_NAMES = Object.freeze(Object.keys(ICONS));
+export const iconOf = (name) => ICONS[name] || ICONS.truhe;
+
+// ------------------------------------------------------------------ Schatzkarte: Stärke der gelaufenen Wege
+// 0 Passagen = Nebel (gestrichelt, blass); je häufiger, desto kräftiger und breiter.
+export function passageTier(count) {
+  const n = Number(count) || 0;
+  return n <= 0 ? 0 : n === 1 ? 1 : n <= 3 ? 2 : n <= 9 ? 3 : 4;
+}
+const TIERS = [
+  { fog: true, opacity: 0.55, width: 2.2, dash: '5 7' },
+  { fog: false, opacity: 0.62, width: 3.4, dash: null },
+  { fog: false, opacity: 0.78, width: 4.2, dash: null },
+  { fog: false, opacity: 0.92, width: 5.2, dash: null },
+  { fog: false, opacity: 1, width: 6.2, dash: null },
+];
+export const edgeStyle = (count) => ({ ...TIERS[passageTier(count)], tier: passageTier(count) });
+
+// Stil je Kante aus der Server-Antwort (course.edges = {id: {count, first}}) für alle Kanten des Modells
+export function edgeStyles(edgeIds, passes) {
+  const out = {};
+  for (const id of edgeIds) out[id] = edgeStyle(passes && passes[id] ? passes[id].count : 0);
+  return out;
+}
+
+// ------------------------------------------------------------------ Texte
+export const fmtPct = (v) => `${(Math.round(Number(v) * 10) / 10).toFixed(1).replace('.', ',')} %`;
+export function coverageText(c) {
+  if (!c) return '';
+  return `${fmtPct(c.coverage_pct)} des Wegenetzes gelaufen`;
+}
+export function dateDe(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''));
+  return m ? `${m[3]}.${m[2]}.${m[1]}` : '';
+}
+export const earnedCount = (badges) => (badges || []).filter((b) => b.earned).length;
+export function groupBadges(badges, groups) {
+  const out = [];
+  for (const g of groups && groups.length ? groups : [...new Set((badges || []).map((b) => b.group))]) {
+    const list = (badges || []).filter((b) => b.group === g);
+    if (list.length) out.push({ group: g, badges: list, earned: earnedCount(list) });
+  }
+  return out;
+}
+export const hasGolden = (ids) => Array.isArray(ids) && ids.includes(GOLDEN);
+export const badgeTitle = (b) => (b.earned ? `${b.name} – ${b.description}${b.date ? ` (${dateDe(b.date)}${b.count > 1 ? `, ${b.count}×` : ''})` : ''}` : `${b.name} – ${b.description}`);
+
+// ------------------------------------------------------------------ Gummiente im Lauf (nur Anzeige)
+// Lage der Ente im Kurs: nächster Punkt des Wegenetzes zum Objekt `duck` → { edge_id, offset_m } oder null.
+export function duckSpot(course) {
+  const net = course && course.network;
+  const duck = course && course.scenery && (course.scenery.objects || []).find((o) => o.type === 'duck');
+  if (!net || !duck) return null;
+  let best = null;
+  for (const e of net.edges || []) {
+    const pts = e.path || [];
+    let acc = 0;
+    for (let i = 1; i < pts.length; i++) {
+      const [ax, ay] = pts[i - 1], [bx, by] = pts[i], seg = Math.hypot(bx - ax, by - ay);
+      if (seg > 0) {
+        const t = Math.max(0, Math.min(1, ((duck.x - ax) * (bx - ax) + (duck.y - ay) * (by - ay)) / (seg * seg)));
+        const d = Math.hypot(duck.x - (ax + (bx - ax) * t), duck.y - (ay + (by - ay) * t));
+        if (!best || d < best.d) best = { d, edge_id: e.id, offset_m: acc + t * seg };
+      }
+      acc += seg;
+    }
+  }
+  return best ? { edge_id: best.edge_id, offset_m: Math.round(best.offset_m * 10) / 10 } : null;
+}
+
+// Meldet einmal je Lauf (`key`), wenn die Figur an der Ente vorbeikommt: auf der Kante des Fundorts innerhalb von ±15 m.
+// Ein Wechsel des Laufs (key) oder rückläufige Distanz setzt zurück. Wer die Seite mittendrin öffnet, bekommt keine nachträgliche Meldung.
+export function createDuckWatcher(spot, radius = DUCK_RADIUS_M) {
+  let key = null, done = false, last = null;
+  return {
+    reset() { key = null; done = false; last = null; },
+    update(snap, runKey = '') {
+      const sc = snap && snap.scene3d;
+      if (!spot || !sc || sc.edge_id == null || !Number.isFinite(sc.edge_offset_m)) return false;
+      const dist = Number.isFinite(sc.route_distance_m) ? sc.route_distance_m : null;
+      if (runKey !== key || (dist != null && last != null && dist < last - 1)) { key = runKey; done = false; }
+      last = dist;
+      if (done || snap.state !== 'running') return false;
+      if (sc.edge_id === spot.edge_id && Math.abs(sc.edge_offset_m - spot.offset_m) <= radius) { done = true; return true; }
+      return false;
+    },
+    get found() { return done; },
+  };
+}

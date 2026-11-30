@@ -51,3 +51,7 @@
 .karte3d-label.k-junction { font-weight: 600; font-size: 12px; }
 @media (max-width: 600px) { .karte-box { height: max(340px, calc(100dvh - 340px)); } .karte-chips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; } .chip-route { flex: none; } .karte-head h1 { font-size: 1.25rem; } .karte-t { font-size: 12px; } }
 @media (max-width: 600px) { .karte3d-label { font-size: 11px; padding: 1px 5px; } .karte3d-label.k-place { font-size: 12px; } .karte3d-label.k-junction { font-size: 10px; } }
+/* H14: Truhe im Ortsschild der 3D-Karte */
+.karte3d-label.k-withicon { display: flex; align-items: center; gap: 4px; }
+.karte3d-label.k-withicon svg { flex: none; }
+.karte-badges { margin-top: 18px; }

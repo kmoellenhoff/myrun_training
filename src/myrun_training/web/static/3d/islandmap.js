@@ -68,7 +68,9 @@ export async function createIslandMap3d(canvas, course, opts = {}) {
     for (const parts of edgeMeshes.values()) for (const m of parts) { lines.remove(m); m.geometry.dispose(); m.material.dispose(); }
     edgeMeshes.clear(); baseOpacity.clear();
   for (const e of opts.edges || []) {
-    const parts = [[34, 3.0, 0x10151c, 0.65, 5], [22, 3.4, e.color, 1, 6]].map(([w, lf, col, op, ro]) => {
+    // H14 (Schatzkarte): optional `opacity`, `widthScale` und `fog` je Kante (Nebel = ungelaufen: dünn, blass, ohne dunklen Rand)
+    const ws = e.widthScale || 1, eo = e.opacity == null ? 1 : e.opacity;
+    const parts = [[22 * ws + 12, 3.0, 0x10151c, e.fog ? 0 : 0.65 * eo, 5], [22 * ws, 3.4, e.color, eo, 6]].map(([w, lf, col, op, ro]) => {
       const m = new T.Mesh(strip(e.path, w, lf), new T.MeshBasicMaterial({ color: col, transparent: true, opacity: op, side: T.DoubleSide, fog: false, depthWrite: false }));
       m.renderOrder = ro; m.frustumCulled = false; lines.add(m); baseOpacity.set(m, op);
       return m;
@@ -93,6 +95,7 @@ export async function createIslandMap3d(canvas, course, opts = {}) {
   const labels = (opts.labels || []).map((l) => {
     const el = document.createElement('div');
     el.className = `karte3d-label k-${l.kind || 'place'}`; el.textContent = l.text;
+    if (l.iconEl) { el.prepend(l.iconEl); el.classList.add('k-withicon'); }      // H14: Truhe an erreichten Orten
     layer.append(el);
     return { ...l, el, world: new T.Vector3(l.x, 0, -l.y), w: 0, h: 0 };
   }).sort((a, b) => (b.priority || 0) - (a.priority || 0));

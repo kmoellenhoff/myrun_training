@@ -9,6 +9,7 @@ import { overviewBox } from '../overview.js';
 import { createIslandSwitch } from '../island-mode.js';      // H11b
 import { ghostGap } from '../ghost-ui.js';      // H12
 import { attach as attachBanter, createLine, ensureCss } from '../banter-ui.js';      // H13
+import { ensureCss as ensureTreasureCss, loadTreasure, newBadgesBox } from '../treasure-ui.js';      // H14
 
 const SPEED_STEP_KMH = 0.5;      // Schrittweite der Tempo-Tasten (einheitlich 0,5 km/h)
 const sg = (v, d = 1) => (v > 0 ? '+' : '') + num(v, d);   // Zahl mit Vorzeichen (+0,4)
@@ -102,12 +103,29 @@ export function mount(view) {
   const banterLine = createLine(), detachBanter = attachBanter();
   // ===== H13 Ende =====
 
+  // ===== H14 Anfang: „Neue Abzeichen“ am Trainingsende (der Server wertet beim Speichern aus; hier nur Anzeige) =====
+  R.newBadges = h('div', { class: 'hidden' });
+  let badgeKey = null;
+  function paintNewBadges(s, ended) {
+    const key = ended && s.user && s.run_id ? `${s.user.id}/${s.run_id}` : null;
+    if (key === badgeKey) return;
+    badgeKey = key;
+    clear(R.newBadges); R.newBadges.classList.add('hidden');
+    if (!key) return;
+    ensureTreasureCss();
+    loadTreasure(s.user.id).then((tr) => {
+      if (destroyed || badgeKey !== key || !tr || tr.last_run_id !== s.run_id || !(tr.new_badges_of_last_run || []).length) return;
+      R.newBadges.append(newBadgesBox(tr.new_badges_of_last_run)); R.newBadges.classList.remove('hidden');
+    }).catch(() => {});
+  }
+  // ===== H14 Ende =====
+
   view.append(h('h1', null, 'Live'), R.status, banterLine.el, R.idle, suggestions,
     h('div', { class: 'livegrid' },
       h('div', null, values),
       h('div', null,
         h('div', { class: 'stepbox' }, R.stepcur, h('div', { class: 'progressbar' }, R.bar), R.stepnext),
-        R.controls, R.ergconfirm, island.el, R.offsetline, R.end, R.overview,
+        R.controls, R.ergconfirm, island.el, R.offsetline, R.end, R.newBadges, R.overview,
         h('h3', null, 'Verlauf des Workouts'), R.chartBox, legend([['#4cc2ff', 'Tempo km/h'], ['#ffb000', 'Steigung %', true], ['#ffffff', 'aktuelle Position']]),
         R.hints)));
 
@@ -234,6 +252,7 @@ export function mount(view) {
     R.overview.classList.toggle('hidden', !ovk);
 
     island.update(s);       // H11b
+    paintNewBadges(s || {}, ended);       // H14
 
     // Versatz und ERG
     const offs = mo.speed_kmh || mo.incline_pct;

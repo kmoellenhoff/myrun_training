@@ -5,8 +5,11 @@ import { h, clear, store } from '../util.js';
 import { api } from '../api.js';
 import { detectDevice } from '../3d/device.js';
 import { buildModel, heightGrid, rampColor, fmtLen, COAST_COLOR } from '../karte-model.js';
+import { ensureCss as ensureTreasureCss, loadTreasure, badgeOverview, iconShapes } from '../treasure-ui.js';      // H14
+import { edgeStyle, coverageText, earnedCount } from '../3d/treasure.js';      // H14
 
 const KEY_QUALITY = 'myrun3d.quality';
+const KEY_USER = 'myrun.user';                 // H14: gemeinsame Nutzerwahl
 const KEY_EXAG = 'myrun3d.karte.exag';          // Überhöhung der Inselkarte (je Browser gemerkt)
 const SVGNS = ['http:', '', 'www.w3.org', '2000', 'svg'].join('/');      // XML-Namensraum (kein Netzzugriff; so steht keine URL im Quelltext)
 const FOOTNOTE = 'Fiktive Insel, GPS-Lage im Mittelmeer vor Sardinien (nur für Virtual Run). Workout-Strecken liegen nicht auf der Insel.';
@@ -29,9 +32,18 @@ const SYMBOLS = {
   chest: { name: 'Schatztruhe (km-Marke)', draw: () => [s('rect', { x: -6, y: -4, width: 12, height: 8, rx: 1.5, fill: '#673d27', stroke: '#daa755', 'stroke-width': 1.6 })] },
   generic: { name: 'Sehenswürdigkeit', draw: () => [s('circle', { cx: 0, cy: 0, r: 5, fill: '#fff', stroke: '#222', 'stroke-width': 1.2 })] },
 };
-const SKIP_TYPES = new Set(['palm', 'rock', 'bush', 'tree', 'chest', 'duck']);     // Kulisse bzw. durch km-Marken vertreten; Gummiente bleibt versteckt (Easter Egg)
+const SKIP_TYPES = new Set(['palm', 'rock', 'bush', 'tree', 'chest']);     // Kulisse bzw. durch km-Marken vertreten
+// H14: Die Gummiente bleibt versteckt (Easter Egg), bis der gewählte Nutzer sie gefunden hat (nur auf der Schatzkarte)
+const skipType = (type, duckFound) => SKIP_TYPES.has(type) || (type === 'duck' && !duckFound);
 const symbolOf = (type) => SYMBOLS[type] || SYMBOLS.generic;
 const dot = (color) => h('span', { class: 'karte-dot', style: `background:${color}` });
+
+// H14: Kurs ohne die Gummiente (Easter Egg), solange sie nicht gefunden wurde
+function withoutDuck(c) {
+  const sc = c.scenery;
+  if (!sc || !(sc.objects || []).some((o) => o.type === 'duck')) return c;
+  return { ...c, scenery: { ...sc, objects: sc.objects.filter((o) => o.type !== 'duck') } };
+}
 
 function pointAt(path, dist, lengthM) {
   const n = path.length, f = (((dist % lengthM) + lengthM) % lengthM) / lengthM * n, i = Math.floor(f) % n, j = (i + 1) % n, t = f - Math.floor(f);
@@ -45,6 +57,11 @@ export async function mount(view, { query } = {}) {
   let destroyed = false, map2d = null, map3d = null, mode = (query && query.get('ansicht')) === '3d' ? '3d' : '2d', selected = (query && query.get('route')) || null;
   let model = null, course = null, courseId = (query && query.get('kurs')) || null, seq = 0;
   const debug = !!(query && query.get('debug'));
+  // ===== H14 Anfang: Meine Schatzkarte (gelaufene Wege, Truhen an erreichten Orten, Gefunden-Ente) und Abzeichen =====
+  ensureTreasureCss();
+  let treasureOn = !!(query && query.get('schatz')), treasure = null, users = [], userId = (query && query.get('nutzer')) || store(KEY_USER) || '';
+  let tseq = 0, tv = { on: false, styles: null, reached: new Set(), duck: false, passes: {}, course: null };
+  // ===== H14 Ende =====
 
   const title = h('h1', null, 'Inselkarte');
   const courseSel = h('select', { class: 'karte-course hidden', 'aria-label': 'Insel' });
@@ -54,7 +71,20 @@ export async function mount(view, { query } = {}) {
   const box = h('div', { class: 'karte-box' });
   const info = h('div', { class: 'karte-info', role: 'status' }, 'Route wählen oder auf Kreuzung und Weg tippen.');
   const legend = h('div', { class: 'karte-legend' });
-  root.append(h('div', { class: 'karte-head' }, title, courseSel, h('div', { class: 'karte-tabs' }, tab2d, tab3d)), chips, box, info, legend,
+  // ===== H14 Anfang: Umschalter „Meine Schatzkarte“ mit Nutzerwahl, Abdeckung und Abzeichen-Übersicht =====
+  const tBtn = h('button', { type: 'button', class: 'btn small', 'aria-pressed': String(treasureOn), onclick: () => { treasureOn = !treasureOn; tBtn.setAttribute('aria-pressed', String(treasureOn)); refreshTreasure(); } }, 'Meine Schatzkarte');
+  const tUser = h('select', { 'aria-label': 'Nutzer für die Schatzkarte' });
+  const tCover = h('span', { class: 'karte-cover', role: 'status' });
+  const tRebuild = h('button', { type: 'button', class: 'btn small hidden', onclick: async () => {
+    tRebuild.disabled = true;
+    try { treasure = await api.treasureRebuild(userId); } catch (e) { console.error(e); }
+    tRebuild.disabled = false; applyTreasure(); show(); paintBadges();
+  } }, 'Neu berechnen');
+  const tRow = h('div', { class: 'karte-treasure' }, tBtn, tUser, tCover, tRebuild);
+  const badgeBox = h('div', { class: 'karte-badges' });
+  tUser.addEventListener('change', () => { userId = tUser.value; store(KEY_USER, userId); refreshTreasure(); });
+  // ===== H14 Ende =====
+  root.append(h('div', { class: 'karte-head' }, title, courseSel, h('div', { class: 'karte-tabs' }, tab2d, tab3d)), chips, tRow, box, info, legend, badgeBox,
     h('p', { class: 'muted karte-foot' }, FOOTNOTE));
 
   const message = (t) => { clear(box); box.append(h('div', { class: 'karte-msg' }, t)); };
@@ -78,10 +108,51 @@ export async function mount(view, { query } = {}) {
       if (!model) { message('Dieser Kurs hat kein Wegenetz.'); return; }
       if (selected && !routeById(selected)) selected = null;
       paintChips(); paintLegend();
+      applyTreasure();
       await show();
     } catch (e) { console.error(e); if (!destroyed) message(`Karte konnte nicht geladen werden: ${e.message}`); }
   }
   courseSel.addEventListener('change', () => { courseId = courseSel.value; selected = null; stopViews(); loadCourse(); });
+
+  // ===== H14 Anfang =====
+  // Schatzkarte-Daten des gewählten Nutzers; ohne Nutzer oder bei Fehler bleibt die normale Karte
+  async function fetchTreasure() {
+    const my = ++tseq;
+    treasure = null;
+    if (userId) { try { const d = await loadTreasure(userId); if (my === tseq) treasure = d; } catch (e) { console.error(e); } }
+    return my === tseq;
+  }
+  function applyTreasure() {
+    const tc = treasure && course ? treasure.courses[(treasure.aliases || {})[course.id] || course.id] : null;
+    const on = treasureOn && !!tc && !!model;
+    const reached = new Set(on ? tc.places.filter((p) => p.reached).map((p) => p.node_id) : []);
+    tv = { on, course: on ? tc : null, passes: on ? tc.edges : {}, reached, duck: !!(on && treasure.duck_found),
+      styles: on ? Object.fromEntries(model.edges.map((e) => [e.id, edgeStyle((tc.edges[e.id] || {}).count)])) : null };
+    tBtn.setAttribute('aria-pressed', String(treasureOn));
+    tCover.textContent = on ? `${coverageText(tc)} · ${earnedCount(treasure.badges)} Abzeichen` : (treasureOn && userId ? 'Keine Schatzkarte für diese Insel.' : '');
+    tRebuild.classList.toggle('hidden', !userId || !treasure);
+    if (model) paintLegend();
+  }
+  async function refreshTreasure() {
+    await fetchTreasure(); applyTreasure(); paintBadges();
+    if (model) await show();
+  }
+  function paintBadges() {
+    clear(badgeBox);
+    if (!userId) return;
+    if (!treasure) { badgeBox.append(h('p', { class: 'muted' }, 'Abzeichen konnten nicht geladen werden.')); return; }
+    badgeBox.append(h('h2', null, 'Abzeichen'), badgeOverview(treasure));
+  }
+  async function initTreasure() {
+    try { users = await api.users(); } catch (e) { users = []; }
+    if (!users.some((u) => u.id === userId)) userId = users[0] ? users[0].id : '';
+    clear(tUser);
+    for (const u of users) tUser.append(h('option', { value: u.id, selected: u.id === userId }, u.name));
+    tUser.classList.toggle('hidden', users.length < 1);
+    tBtn.disabled = !users.length;
+    await fetchTreasure();
+  }
+  // ===== H14 Ende =====
 
   function setMode(m) { if (m === mode && (map2d || map3d)) return; mode = m; show(); }
   function stopViews() { if (map2d) { map2d.dispose(); map2d = null; } if (map3d) { map3d.dispose(); map3d = null; } delete window.__karte3d; }
@@ -103,8 +174,8 @@ export async function mount(view, { query } = {}) {
     const canvas = h('canvas', { class: 'karte-canvas', 'aria-label': '3D-Ansicht der Insel', tabindex: '-1' });
     box.append(canvas, h('div', { class: 'karte-hint' }, 'Ziehen: drehen · Mausrad/Pinch: zoomen · Doppeltippen: zurück'));
     const labels = [];
-    for (const n of model.junctions) if (n.name) labels.push({ text: n.name, x: n.x, y: n.y, kind: n.coast ? 'junction' : 'place', priority: n.coast ? 2 : 6 });
-    for (const o of model.objects) if (o.label && !SKIP_TYPES.has(o.type)) labels.push({ text: o.label, x: o.x, y: o.y, kind: 'object', priority: 4 });
+    for (const n of model.junctions) if (n.name) labels.push({ text: n.name, x: n.x, y: n.y, kind: n.coast ? 'junction' : 'place', priority: n.coast ? 2 : 6, chest: tv.reached.has(n.id) });      // H14: Truhe an erreichten Orten
+    for (const o of model.objects) if (o.label && !skipType(o.type, tv.duck)) labels.push({ text: o.label, x: o.x, y: o.y, kind: 'object', priority: 4 });
     const savedExag = Number(store(KEY_EXAG));
     const exag0 = Number.isFinite(savedExag) && savedExag >= 1 && savedExag <= 10 && store(KEY_EXAG) != null ? Math.round(savedExag) : 6;
     const exagOut = h('output', { class: 'karte-exag-val' }, `${exag0}×`);
@@ -114,7 +185,10 @@ export async function mount(view, { query } = {}) {
     try {
       const mod = await import('../3d/islandmap.js');
       if (destroyed || my !== seq || mode !== '3d') return;
-      const m = await mod.createIslandMap3d(canvas, course, { quality, exag: exag0, edges: model.edges.map((e) => ({ id: e.id, path: e.path, color: e.color })), labels, az: num('az', 225), tilt: num('tilt', 38), dist: query && query.get('dist') ? num('dist', undefined) : undefined });
+      const viewCourse = tv.duck ? course : withoutDuck(course);      // H14: die Gummiente bleibt versteckt, bis sie gefunden wurde
+      for (const l of labels) if (l.chest) { const svg = s('svg', { width: 18, height: 18, viewBox: '0 0 32 32', 'aria-hidden': 'true' }, iconShapes('truhe')); l.iconEl = svg; }
+      const edges3d = model.edges.map((e) => { const st = tv.styles && tv.styles[e.id]; return { id: e.id, path: e.path, color: st && st.fog ? '#cfd8dc' : e.color, opacity: st ? st.opacity : 1, widthScale: st ? st.width / 4.2 : 1, fog: !!(st && st.fog) }; });
+      const m = await mod.createIslandMap3d(canvas, viewCourse, { quality, exag: exag0, edges: edges3d, labels, az: num('az', 225), tilt: num('tilt', 38), dist: query && query.get('dist') ? num('dist', undefined) : undefined });
       if (destroyed || my !== seq || mode !== '3d') { m.dispose(); return; }
       map3d = m;
       let exagTimer = 0;
@@ -139,7 +213,7 @@ export async function mount(view, { query } = {}) {
     if (map2d) map2d.setHighlight(ids);
     if (map3d) map3d.setHighlight(ids);
     if (r) info.textContent = `${r.name} · ${fmtLen(r.length_m)} · Anstieg ${Math.round(r.ascent_m)} m · ${r.branches.length ? 'Abzweige: ' + r.branches.map((b) => b.name).join(', ') : 'nur Küstenweg'}`;
-    else info.textContent = 'Route wählen oder auf Kreuzung und Weg tippen.';
+    else info.textContent = tv.on ? `Meine Schatzkarte: ${coverageText(tv.course)}. Gelaufene Wege sind farbig (kräftiger = öfter), der Rest liegt im Nebel.` : 'Route wählen oder auf Kreuzung und Weg tippen.';
   }
   function pick(id) { selected = selected === id ? null : id; applySelection(); }
 
@@ -156,7 +230,7 @@ export async function mount(view, { query } = {}) {
       h('td', null, r.branches.length ? r.branches.map((b) => h('span', { class: 'karte-tag' }, dot(b.color), b.name)) : 'nur Küstenweg')));
     legend.append(h('h2', null, 'Routen'), h('div', { class: 'karte-tablewrap' }, h('table', { class: 'karte-table' },
       h('thead', null, h('tr', null, h('th', null, 'Route'), h('th', null, 'Länge'), h('th', null, 'Anstieg'), h('th', null, 'Verlauf (Abzweige)'))), h('tbody', null, rows))));
-    const types = [...new Set(model.objects.filter((o) => o.label && !SKIP_TYPES.has(o.type)).map((o) => o.type))];
+    const types = [...new Set(model.objects.filter((o) => o.label && !skipType(o.type, tv.duck)).map((o) => o.type))];
     const sym = (type) => { const svg = s('svg', { width: 24, height: 24, viewBox: '-12 -12 24 24', 'aria-hidden': 'true' }, symbolOf(type).draw()); return svg; };
     const items = [
       h('li', null, dot(COAST_COLOR), 'Küstenweg (Standardroute)'),
@@ -164,6 +238,8 @@ export async function mount(view, { query } = {}) {
       ...types.map((t) => h('li', null, sym(t), model.objects.find((o) => o.type === t && o.label).label)),
       model.markers.some((m) => m.type === 'km') ? h('li', null, sym('chest'), 'Schatztruhe an jedem Kilometer (km-Marke)') : null,
       h('li', null, h('span', { class: 'karte-junction' }), 'Kreuzung / Ort (mit Namen)'),
+      tv.on ? h('li', null, h('span', { class: 'karte-fog' }), 'Nebel: Weg noch nicht gelaufen (gelaufene Wege sind farbig, je öfter, desto kräftiger)') : null,
+      tv.on ? h('li', null, s('svg', { width: 24, height: 24, viewBox: '0 0 32 32', 'aria-hidden': 'true' }, iconShapes('truhe')), 'Truhe: Ort erreicht') : null,
     ];
     legend.append(h('h2', null, 'Legende'), h('ul', { class: 'karte-symbols' }, items),
       h('div', { class: 'karte-ramp' }, h('span', null, `${Math.round(Math.max(0, model.hMin))} m`), h('div', { class: 'karte-rampbar' }), h('span', null, `${Math.round(model.hMax)} m`), h('span', { class: 'muted' }, 'Höhe (aus den Wegprofilen)')));
@@ -198,9 +274,10 @@ export async function mount(view, { query } = {}) {
       hit.addEventListener('click', () => {
         if (map2d && map2d.moved) return;
         const up = (e.elevation || []).reduce((a, p, i, arr) => a + (i ? Math.max(0, p[1] - arr[i - 1][1]) : 0), 0);
-        info.textContent = `${e.name || e.id} · ${fmtLen(e.length_m)} · Anstieg ${Math.round(up)} m${e.coast ? '' : ` · Abzweig ${e.branch ? e.branch.name : ''}`}`;
+        const n = tv.on ? (tv.passes[e.id] || {}).count || 0 : null;      // H14
+        info.textContent = `${e.name || e.id} · ${fmtLen(e.length_m)} · Anstieg ${Math.round(up)} m${e.coast ? '' : ` · Abzweig ${e.branch ? e.branch.name : ''}`}${n == null ? '' : n ? ` · ${n}× gelaufen` : ' · noch nicht gelaufen'}`;
       });
-      gEdges.append(casing, line, hit); edgeEls.set(e.id, [casing, line]);
+      gEdges.append(casing, line, hit); edgeEls.set(e.id, [casing, line, e]);
     }
     svg.append(gEdges);
     // Symbole und Beschriftungen mit konstanter Bildschirmgröße (CSS-Variable --u = Meter je Pixel)
@@ -222,9 +299,13 @@ export async function mount(view, { query } = {}) {
       addLabel(n.name, n.x, n.y, place ? 'karte-place' : 'karte-jct', place ? 6 : 2);
     }
     for (const o of model.objects) {
-      if (!o.label || SKIP_TYPES.has(o.type)) continue;
+      if (!o.label || skipType(o.type, tv.duck)) continue;
       addSymbol(symbolOf(o.type).draw(), o.x, o.y);
       addLabel(o.label, o.x, o.y, 'karte-obj', 4, 0, -16);
+    }
+    for (const n of model.junctions) {        // H14: Truhe an erreichten Orten
+      if (!n.name || !tv.reached.has(n.id)) continue;
+      addSymbol([s('g', { transform: 'translate(17 -9) scale(.7) translate(-16 -16)' }, iconShapes('truhe'))], n.x, n.y);
     }
     for (const m of model.markers) {
       const [x, y] = pointAt(course.path, m.dist_m, course.length_m);
@@ -300,17 +381,25 @@ export async function mount(view, { query } = {}) {
     update();
     api2.setHighlight = (ids) => {
       const set = ids ? new Set(ids) : null;
-      for (const [id, [casing, line]] of edgeEls) {
-        const on = !set || set.has(id);
-        casing.setAttribute('opacity', on ? '0.9' : '0.2'); line.setAttribute('opacity', on ? '1' : '0.25');
-        casing.setAttribute('stroke-width', set && on ? '10' : (model.edges.find((e) => e.id === id).coast ? '7' : '6'));
-        line.setAttribute('stroke-width', set && on ? '6.5' : (model.edges.find((e) => e.id === id).coast ? '4.5' : '3.8'));
+      for (const [id, [casing, line, e]] of edgeEls) {
+        const on = !set || set.has(id), st = tv.styles && tv.styles[id];      // H14: Schatzkarte = Stärke nach Häufigkeit, Nebel gestrichelt
+        const base = e.coast ? 4.5 : 3.8, w = st ? st.width : base, fog = !!(st && st.fog);
+        casing.setAttribute('opacity', fog ? '0' : on ? String(0.9 * (st ? st.opacity : 1)) : '0.2');
+        line.setAttribute('opacity', on ? String(st ? st.opacity : 1) : '0.25');
+        line.setAttribute('stroke', fog ? '#cfd8dc' : e.color);
+        if (fog) line.setAttribute('stroke-dasharray', st.dash); else line.removeAttribute('stroke-dasharray');
+        line.setAttribute('stroke-linecap', fog ? 'butt' : 'round');
+        casing.setAttribute('stroke-width', set && on ? String(w + 5.5) : String(w + 2.6));
+        line.setAttribute('stroke-width', set && on ? String(w + 2) : String(w));
       }
     };
+    api2.setHighlight(null);
     api2.dispose = () => { ro?.disconnect(); cancelAnimationFrame(raf); };
     return api2;
   }
 
+  await initTreasure();       // H14
+  paintBadges();
   await loadCourse();
   return {
     destroy() { destroyed = true; seq++; stopViews(); },

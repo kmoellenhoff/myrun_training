@@ -1,0 +1,42 @@
+/* H14: Schatzkarte und Abzeichen (treasure-ui.js) */
+.tr-icon { flex: none; display: block; }
+.tr-icon.locked { filter: grayscale(1) opacity(.45); }
+.tr-count { font-weight: 700; margin: 4px 0 10px; }
+.tr-overview h3 { margin: 16px 0 6px; font-size: 1.05rem; }
+.tr-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; }
+.tr-badge { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel2); min-height: 64px; }
+.tr-badge.earned { border-color: #daa755; background: linear-gradient(135deg, rgba(218, 167, 85, .18), var(--panel2)); }
+.tr-badge.gold.earned { border-color: #f2b632; box-shadow: 0 0 0 1px rgba(242, 182, 50, .5), 0 0 14px rgba(242, 182, 50, .28); }
+.tr-badge.locked { opacity: .78; }
+.tr-text { display: flex; flex-direction: column; min-width: 0; }
+.tr-text .muted { font-size: .8rem; }
+.tr-desc { font-size: .82rem; opacity: .85; }
+.tr-new { margin: 12px 0; padding: 10px 14px; border-radius: 12px; border: 2px solid #daa755; background: linear-gradient(135deg, rgba(218, 167, 85, .2), transparent); }
+.tr-new.hidden { display: none; }
+.tr-new h3 { margin: 0 0 6px; }
+.tr-newlist { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.tr-newitem { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; }
+.tr-newitem.gold { color: #f2b632; }
+.tr-toast { position: absolute; left: 50%; top: 18%; transform: translateX(-50%); z-index: 9; display: flex; align-items: center; gap: 12px; padding: 10px 18px 10px 12px; border-radius: 14px;
+  background: rgba(255, 244, 184, .96); color: #2a2200; border: 2px solid #f2b632; box-shadow: 0 6px 24px rgba(0, 0, 0, .45); animation: tr-pop .5s ease-out both, tr-out .6s ease-in 5.4s forwards; pointer-events: none; max-width: 92%; }
+.tr-toast strong { display: block; font-size: 1.25rem; }
+.tr-toast span { font-size: .9rem; }
+.tr-golden { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 9; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 26px 40px; border-radius: 20px;
+  background: radial-gradient(circle, rgba(40, 28, 0, .92), rgba(12, 18, 28, .85)); color: #ffe9a6; text-align: center; border: 2px solid #f2b632; animation: tr-popc .7s ease-out both, tr-out .8s ease-in 8.2s forwards; overflow: hidden; max-width: 92%; cursor: pointer; }
+.tr-golden strong { font-size: 1.5rem; letter-spacing: .03em; }
+.tr-golden .tr-icon { filter: drop-shadow(0 0 12px rgba(255, 214, 80, .9)); animation: tr-bob 1.6s ease-in-out infinite; }
+.tr-rays { position: absolute; inset: -60%; background: repeating-conic-gradient(rgba(255, 214, 80, .22) 0 10deg, transparent 10deg 24deg); animation: tr-spin 12s linear infinite; z-index: -1; }
+.tr-spark { position: absolute; left: 50%; top: 42%; width: 7px; height: 7px; margin: -3px; border-radius: 50%; background: #fff3b0; box-shadow: 0 0 8px #ffd23f; animation: tr-fly 1.8s ease-out infinite; animation-delay: calc(var(--d) * .35s); transform: rotate(var(--a)) translateY(0); }
+@keyframes tr-pop { from { opacity: 0; transform: translateX(-50%) scale(.6); } to { opacity: 1; transform: translateX(-50%) scale(1); } }
+@keyframes tr-popc { from { opacity: 0; transform: translate(-50%, -50%) scale(.6); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
+@keyframes tr-out { to { opacity: 0; } }
+@keyframes tr-spin { to { transform: rotate(360deg); } }
+@keyframes tr-bob { 50% { transform: translateY(-6px) scale(1.05); } }
+@keyframes tr-fly { 0% { opacity: 1; transform: rotate(var(--a)) translateY(0); } 100% { opacity: 0; transform: rotate(var(--a)) translateY(-120px); } }
+@media (prefers-reduced-motion: reduce) { .tr-golden .tr-icon, .tr-rays, .tr-spark { animation: none; } .tr-spark { display: none; } }
+/* Schatzkarte (Inselkarte) */
+.karte-treasure { margin: 8px 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.karte-treasure select { width: auto; min-height: 40px; }
+.karte-treasure .btn[aria-pressed="true"] { background: var(--accent-bg); border-color: var(--accent); }
+.karte-cover { font-weight: 700; }
+.karte-fog { display: inline-block; width: 22px; border-top: 3px dashed #cfd8dc; opacity: .8; vertical-align: middle; margin-right: 6px; }

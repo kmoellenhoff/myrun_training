@@ -180,6 +180,15 @@ Token vorhanden, lädt `train` danach im Hintergrund hoch und wartet bis zu 3 Mi
 
 Ablage der Dateien: [ENGINE.md](ENGINE.md), Abschnitt „Historie“.
 
+### `badges`
+
+| Aufruf | Wirkung |
+|---|---|
+| `badges list --user ID` | Abdeckung des Wegenetzes je Kurs und alle Abzeichen (erhaltene mit Datum, Lauf und Anzahl; die Gummiente erst nach dem Fund) |
+| `badges rebuild --user ID` | Schatzkarte und Abzeichen aus allen gespeicherten Läufen neu berechnen (idempotent), danach wie `list` |
+
+Reine Auswertung der Historie (H14, [3D.md](3D.md#h14--schatzkarte-abzeichen-goldene-truhe)); keine Befehle ans Laufband.
+
 ### Rückgabewerte
 
 | Wert | Bedeutung |

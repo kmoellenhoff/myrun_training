@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: EUPL-1.2
-"""Kommandozeile: myrun-training scan | status | console | run | train | users | workouts | history | fit | garmin | courses |
+"""Kommandozeile: myrun-training scan | status | console | run | train | users | workouts | history | badges | fit | garmin | courses |
 hr | stability | serve (auch mit --sim ohne Laufband).
 
 Rückgabewerte:
@@ -1093,6 +1093,32 @@ def _garmin_service(cfg: Config) -> tuple[GarminService, HistoryStore, UserStore
     return GarminService(paths["data"], hs, us, software_version=__version__), hs, us
 
 
+def cmd_badges(args, cfg: Config) -> int:
+    """H14: Schatzkarte und Abzeichen (reine Auswertung der Historie, keine Befehle ans Laufband)."""
+    from . import badges
+    hs = HistoryStore(resolve_paths(cfg)["data"], fit_options=dataclasses.asdict(cfg.fit))
+    if not UserStore(resolve_paths(cfg)["data"]).exists(args.user):
+        out(f"Nutzer „{args.user}“ nicht gefunden.")
+        return RC_ARGS
+    if args.action == "rebuild":
+        badges.rebuild(hs, args.user)
+    elif args.action != "list":
+        return RC_ARGS
+    v = badges.view(hs, args.user)
+    if args.action == "rebuild":
+        out(f"Schatzkarte und Abzeichen aus {len(badges._run_ids(hs, args.user))} Läufen neu berechnet.")
+    for cid, c in v["courses"].items():
+        out(f"{c['name']} ({cid}): {de(c['coverage_pct'], 1)} % des Wegenetzes gelaufen "
+            f"({sum(1 for e in c['edges'].values() if e['count'] > 0)} Kanten)")
+    got = [b for b in v["badges"] if b["earned"]]
+    out(f"Abzeichen: {len(got)} von {len(v['badges'])}")
+    for b in v["badges"]:
+        mark = "x" if b["earned"] else " "
+        extra = f" ({_local(b['date'])}, Lauf {b['run_id']}, {b['count']}x)" if b["earned"] else ""
+        out(f"  [{mark}] {b['name']} - {b['description']}{extra}")
+    return RC_OK
+
+
 def cmd_fit(args, cfg: Config) -> int:
     garmin, hs, us = _garmin_service(cfg)
     if args.action == "export":
@@ -1371,6 +1397,12 @@ def build_parser() -> argparse.ArgumentParser:
     hs_ = hsub.add_parser("show", help="ein Training im Detail anzeigen")
     hs_.add_argument("--user", required=True, help="Nutzer-ID")
     hs_.add_argument("run_id")
+    bd = sub.add_parser("badges", help="Schatzkarte und Abzeichen (list, rebuild)")
+    bsub = bd.add_subparsers(dest="action", required=True)
+    bl = bsub.add_parser("list", help="Abdeckung der Wege und Abzeichen eines Nutzers anzeigen")
+    bl.add_argument("--user", required=True, help="Nutzer-ID")
+    br = bsub.add_parser("rebuild", help="Schatzkarte und Abzeichen aus allen gespeicherten Läufen neu berechnen (idempotent)")
+    br.add_argument("--user", required=True, help="Nutzer-ID")
     ft = sub.add_parser("fit", help="FIT-Datei eines Laufs erzeugen (export)")
     fsub = ft.add_subparsers(dest="action", required=True)
     fe = fsub.add_parser("export", help="activity.fit (neu) aus der Historie erzeugen")
@@ -1413,10 +1445,10 @@ def main(argv: list[str] | None = None) -> int:
         except MyRunError as e:
             out(f"Fehler: {e}")
             return RC_INTERNAL
-    if args.command in ("users", "workouts", "history", "fit", "garmin", "courses"):
+    if args.command in ("users", "workouts", "history", "fit", "garmin", "courses", "badges"):
         try:
             return {"users": cmd_users, "workouts": cmd_workouts, "history": cmd_history, "fit": cmd_fit,
-                    "garmin": cmd_garmin, "courses": cmd_courses}[args.command](args, cfg)
+                    "garmin": cmd_garmin, "courses": cmd_courses, "badges": cmd_badges}[args.command](args, cfg)
         except MyRunError as e:
             out(f"Fehler: {e}")
             return RC_ARGS

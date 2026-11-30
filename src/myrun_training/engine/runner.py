@@ -1659,6 +1659,8 @@ class TrainingEngine:
                 self.history.save, self.user.id, self.workout.id, self._started_wall, summary,
                 list(self.recorder.samples))
             self._event(f"Historie gespeichert: {self.run_id}")
+            if getattr(self.history, "last_award_error", None):      # H14: Abzeichen nicht ausgewertet, Lauf bleibt gespeichert
+                self._hint(f"Abzeichen konnten nicht ausgewertet werden: {self.history.last_award_error}")
         except Exception as e:      # noqa: BLE001
             log.exception("Historie konnte nicht gespeichert werden")
             self._alarm("history_failed", f"Historie konnte nicht gespeichert werden: {e}", "warning")

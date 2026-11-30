@@ -6,6 +6,7 @@ import { h, clear, num, dur, km, dateTime, store, UPLOAD_TEXT } from '../util.js
 import { courseSketch } from '../course-map.js';
 import { lapTable, zoneBar, imageBlock } from '../overview.js';
 import { ghostSummaryText } from '../ghost-ui.js';      // H12
+import { ensureCss as ensureTreasureCss, loadTreasure, newBadgesBox, pickBadges } from '../treasure-ui.js';      // H14
 
 const IMAGE_TEXT = { pending: 'werden angehängt', ok: 'angehängt', failed: 'fehlgeschlagen', skipped: 'übersprungen' };
 const OUTCOME = { finished: 'beendet', aborted: 'abgebrochen' };
@@ -70,6 +71,7 @@ export async function mount(view, { args }) {
     const t = s.totals || {};
     const chartBox = h('div');
     const legendBox = h('div');
+    const badgeSlot = h('div', { id: 'run-badges' });      // H14
     view.append(h('h1', null, (s.workout && s.workout.name) || 'Lauf'),
       h('p', { class: 'muted' }, `${name(userId)} · ${dateTime(s.start)} · ${OUTCOME[s.outcome] || s.outcome || ''}${s.reason ? ' – ' + s.reason : ''}`),
       h('div', { class: 'values' },
@@ -78,7 +80,14 @@ export async function mount(view, { args }) {
         t.ascent_m != null ? stat('Höhenmeter ↑', String(t.ascent_m)) : null, t.descent_m ? stat('Höhenmeter ↓', String(t.descent_m)) : null,
         t.avg_hr_bpm != null ? stat('Ø HF', num(t.avg_hr_bpm, 0)) : null, t.max_hr_bpm != null ? stat('Max. HF', num(t.max_hr_bpm, 0)) : null),
       ghostSummaryText(s.ghost) ? h('p', { class: 'num', id: 'ghost-result' }, ghostSummaryText(s.ghost)) : null,
+      badgeSlot,
       h('h2', null, 'Verlauf'), chartBox, legendBox);
+    // ===== H14 Anfang: in diesem Lauf neu erhaltene Abzeichen (summary.badges_earned; Symbole und Namen aus der Schatzkarte) =====
+    if ((s.badges_earned || []).length) {
+      ensureTreasureCss();
+      loadTreasure(userId).then((tr) => { const list = pickBadges(tr, s.badges_earned); if (list.length) badgeSlot.append(newBadgesBox(list, 'Neu erhalten')); }).catch(() => {});
+    }
+    // ===== H14 Ende =====
     try {
       const csv = await api.samplesText(userId, runId);
       const cols = parseCsv(csv);
