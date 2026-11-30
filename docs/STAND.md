@@ -262,3 +262,8 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Strecken über ~25 km offen/~37 km Runde werden für GPS verkleinert (Distanz in den Records bleibt echt). Historie zeigt die
   Spur auf der 3D-Strecke. 773 Tests grün. Hinweis: Strava könnte bei verkleinerten Langstrecken die Distanz aus GPS rechnen –
   mit echtem Konto prüfen. Kosmetik offen: Skizze offener Strecken zeigt die Schlusslinie des Umrisses.
+- 30.11.2026: H11 fertig (Claude): Wegenetz auf Klaus Island (14 Knoten, 18 Kanten, 6 Routen: Küstenrunde 10 km plus Abzweige
+  Windseildorf, Kap der Windlaternen, Fächerpalmenhöhe/Gipfel, Treibholzriff); Kreuzungs-Overlay 200 m vorher (Tippen oder
+  Pfeiltasten, ohne Wahl Standardweg), Wegweiser, `POST /api/training/route_choice` (nur für die nächste Kreuzung, sonst 409);
+  GPS und Historie folgen der gelaufenen Kantenfolge. Netz nur bei „Klaus Island fest“. 820 Tests grün.
+  Offen: Vorauswahl einer ganzen Route beim Laden. Bei Codex: H8, H4. Danach H12–H15, zuletzt H16.

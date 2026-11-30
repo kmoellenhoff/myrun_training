@@ -7,7 +7,10 @@ import { rng, clamp, smooth } from './noise.js';
 import { THEMES } from './theme.js';
 import {
   SEA_DEPTH, createPathModel, createIslandProvider, createStadiumProvider, createTerrain, createRibbon, applyBumps,
+  createEdgeModel, createBranchIndex,
 } from './terrain.js';
+import { createSignpost } from './signs.js';          // H11: Wegweiser
+import { directions } from './route.js';
 
 const STADIUM_Y = 1.52;
 
@@ -95,6 +98,28 @@ export function buildCourse(engine, course, props, opts = {}) {
   const model = createPathModel(course, { exag: opts.exag ?? 3, waterY });
   if (stadium) { model.hs.fill(STADIUM_Y); model.meanY = model.maxY = model.minDispY = STADIUM_Y; }
   const L = course.length_m, closed = !!course.closed;
+  // ---- H11 Anfang: Wegenetz (Kantenmodelle, Index der Abzweige); nur bei festen Inselstrecken mit `network`
+  const netData = !stadium && course.network && (course.network.edges || []).length ? course.network : null;
+  let net = null, branchIndex = null;
+  const branchModels = [];
+  if (netData) {
+    const defIds = new Set(netData.default_route), edges = new Map(), out = new Map(), defAt = new Map();
+    for (const n of netData.nodes) out.set(n.id, []);
+    for (const e of netData.edges) {
+      const m = createEdgeModel(e, model);
+      edges.set(e.id, { id: e.id, from: e.from, to: e.to, len: e.length_m, model: m, data: e });
+      out.get(e.from).push(e.id);
+      if (defIds.has(e.id)) { if (!defAt.has(e.from)) defAt.set(e.from, e.id); } else branchModels.push(m);
+    }
+    const prev = (id) => {
+      const from = edges.get(id).from;
+      const cands = netData.edges.filter((e) => e.to === from).map((e) => e.id);
+      return cands.find((c) => defIds.has(c)) || cands[0] || null;
+    };
+    net = { edges, out, defaultOut: (node) => defAt.get(node) || (out.get(node) || [])[0] || null, prevEdge: prev, data: netData };
+    if (branchModels.length) branchIndex = createBranchIndex(branchModels);
+  }
+  // ---- H11 Ende
   const tA = {}, tB = {};
   const tmpC = {};
 
@@ -131,7 +156,7 @@ export function buildCourse(engine, course, props, opts = {}) {
     provider = applyBumps(createStadiumProvider(waterY), bumps);
     bounds = { x0: -300, x1: 300, z0: -300, z1: 300 };
   } else {
-    provider = applyBumps(createIslandProvider(model, course), bumps);
+    provider = applyBumps(createIslandProvider(model, course, branchIndex), bumps);
     let x0 = bb.x0, x1 = bb.x1, y0 = bb.y0, y1 = bb.y1;
     for (const [x, y] of scn.land || []) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
     bounds = { x0: x0 - pad, x1: x1 + pad, z0: -(y1 + pad), z1: -(y0 - pad) };
@@ -142,6 +167,8 @@ export function buildCourse(engine, course, props, opts = {}) {
 
   const terrain = createTerrain(provider, bounds, { quality, parent: root });
   const ribbon = stadium ? null : createRibbon(model, root, { colA: th.walkway, colB: th.walkwayEdge });
+  // H11: Abzweige als etwas schmalere Wege (die Standardroute liegt im Haupt-Band)
+  const branchRibbons = branchModels.map((m) => createRibbon(m, root, { width: 2.5, colA: th.walkway, colB: th.walkwayEdge, lift: 0.05 }));
 
   // ---- Platzierungshilfen
   const lateral = (dist, lat) => {                    // lat > 0: landeinwärts
@@ -156,7 +183,12 @@ export function buildCourse(engine, course, props, opts = {}) {
   };
   const yawFacing = (dx, dz) => Math.atan2(dx, dz);   // lokale +z-Achse zeigt in Richtung (dx, dz)
   const nearestPath = (cx, cy) => { const n = model.nearest(cx, cy, tmpC); return n ? { x: model.xs[n.i] + (model.xs[(n.i + 1) % model.count] - model.xs[n.i]) * n.t, y: model.ys[n.i] + (model.ys[(n.i + 1) % model.count] - model.ys[n.i]) * n.t, ph: n.ph, d: n.d } : null; };
-  const onPath = (cx, cy, minD) => { const n = model.nearest(cx, cy, tmpC); return !!n && n.d < minD; };
+  const onPath = (cx, cy, minD) => {
+    const n = model.nearest(cx, cy, tmpC);
+    if (n && n.d < minD) return true;
+    const b = branchIndex && branchIndex.nearest(cx, cy);       // H11: auch nicht auf den Abzweigen
+    return !!b && b.d < minD - 0.4;
+  };
 
   // ---- Objekte
   let objects = (scn.objects || []).slice();
@@ -235,6 +267,23 @@ export function buildCourse(engine, course, props, opts = {}) {
         o.position.set(n.x + sx * 2, n.ph - 0.25, -(n.y + sy * 2));
         root.add(o);
       }
+    }
+  }
+
+  // ---- H11: Wegweiser an den Knoten des Netzes (Ortsname, Richtung, Ziel, Länge), links der Laufrichtung (landeinwärts)
+  if (net) {
+    const defIds = new Set(net.data.default_route), order = { links: 0, geradeaus: 1, rechts: 2 };
+    for (const node of net.data.nodes) {
+      const outIds = net.out.get(node.id) || [];
+      if (!outIds.length) continue;
+      const inc = net.data.default_route.map((id) => net.edges.get(id)).find((e) => e.to === node.id) || [...net.edges.values()].find((e) => e.to === node.id);
+      const outEdges = outIds.map((id) => net.edges.get(id).data), dirs = directions(inc ? inc.data : null, outEdges);
+      const rows = outEdges.map((e) => ({ direction: dirs.get(e.id), name: e.name, length_m: e.length_m })).sort((a, b) => order[a.direction] - order[b.direction]);
+      const sign = createSignpost({ title: node.name, rows, th });
+      const m = inc ? inc.model : net.edges.get(outIds[0]).model, last = inc ? m.count - 1 : 0;
+      const tx = m.tx[last], ty = m.ty[last], side = model.landSign * 4.6;
+      const cx = node.x - ty * side, cy = node.y + tx * side;
+      place(sign, cx, cy, { dy: -0.1, yaw: Math.atan2(-tx, ty) });
     }
   }
 
@@ -347,14 +396,14 @@ export function buildCourse(engine, course, props, opts = {}) {
   terrain.flush();
 
   const api = {
-    curve, model, kind, closed, length: L, stadium, gates,
+    curve, model, kind, closed, length: L, stadium, gates, network: net,
     heightAt(dist) { return model.at(dist, tA).h; },
     positionAt(dist, out = new THREE.Vector3()) { const p = model.at(dist, tA); return out.set(p.x, p.h, -p.y); },
     tangentAt(dist, out = new THREE.Vector3()) { const p = model.at(dist, tA); return out.set(p.tx, 0, -p.ty).normalize(); },
     groundAt: groundWorld,
     setLive, update,
     dispose() {
-      terrain.dispose(); ribbon?.dispose();
+      terrain.dispose(); ribbon?.dispose(); branchRibbons.forEach((r) => r.dispose());
       root.traverse((o) => {
         o.geometry?.dispose?.();
         const m = o.material;

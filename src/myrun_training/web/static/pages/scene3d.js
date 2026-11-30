@@ -6,6 +6,7 @@ import { ctx } from '../ctx.js';
 import { api } from '../api.js';        // H5/H6: Kurs vom Server laden (nur lesen)
 import { detectDevice } from '../3d/device.js';
 import { createHud } from '../3d/hud.js';
+import { createJunctions } from '../3d/junctions.js';      // H11
 
 const KEY_PHONE = 'myrun3d.phone_active';
 const KEY_QUALITY = 'myrun3d.quality';
@@ -65,9 +66,24 @@ export function mount(view, { query } = {}) {
   }
   // ===== H5/H6 Ende =====
 
+  // ===== H11 Anfang: Kreuzungsauswahl (3d/junctions.js); die Wahl geht an den Server (nur Anzeige, kein Befehl ans Band) =====
+  let junctions = null, offJunctions = null;
+  function startJunctions(host) {
+    host.append(h('link', { rel: 'stylesheet', href: new URL('../3d/junctions.css', import.meta.url) }));
+    junctions = createJunctions(host, { onChoose: ({ node_id, edge_id }) => api.routeChoice(node_id, edge_id) });
+    offJunctions = ctx.on((c) => { if (junctions) junctions.update(c.snap); });
+    junctions.update(ctx.snap);
+  }
+  function stopJunctions() {
+    if (offJunctions) { offJunctions(); offJunctions = null; }
+    if (junctions) { junctions.dispose(); junctions = null; }
+  }
+  // ===== H11 Ende =====
+
   function teardown() {
     sceneVersion += 1;
     stopCourseView();                       // H5/H6
+    stopJunctions();                        // H11
     clearInterval(fitTimer); fitTimer = null;
     if (unsubQ) { unsubQ(); unsubQ = null; }
     if (unsubHud) { unsubHud(); unsubHud = null; }
@@ -116,6 +132,7 @@ export function mount(view, { query } = {}) {
     fit();
     engine = THREE_.createEngine(canvas, { quality });
     startCourseView(engine, quality, viewMod, cameraBtn);       // H5/H6
+    startJunctions(box);                                        // H11
     engine.onContextLost(() => {
       teardown();
       R.root.append(message('3D-Ansicht angehalten', h('p', null, 'Der Browser hat die Grafik freigegeben (zu wenig Speicher). Die Seite neu laden, um sie wieder zu starten.'), liveLink()));

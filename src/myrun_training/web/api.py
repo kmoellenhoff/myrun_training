@@ -20,6 +20,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from .. import __version__
 from ..courses import catalog as catalog3d
 from ..courses.course3d import Course3DError
+from ..courses.network import RouteChoiceError
 from ..virtual_course import list_courses, load_course
 from ..engine import EngineError
 from ..engine.runner import ACTIVE, EngineState
@@ -231,6 +232,28 @@ async def training_course3d(request: Request):
     if eng is None or eng.course3d is None:
         raise err(404, "Kein 3D-Kurs gewählt")
     return eng.course3d
+
+
+@router.post("/training/route_choice")
+async def training_route_choice(request: Request):
+    """H11: Wahl an der nächsten Kreuzung des Wegenetzes {node_id, edge_id} (reine Anzeige, kein Befehl ans Laufband).
+    400 bei ungültigen Angaben, 409 ohne Training/Wegenetz oder wenn es nicht die nächste Kreuzung ist."""
+    st = S(request)
+    data = await body_json(request)
+    node_id, edge_id = data.get("node_id"), data.get("edge_id")
+    for name, value in (("node_id", node_id), ("edge_id", edge_id)):
+        if not isinstance(value, str) or not value or len(value) > 64:
+            raise err(400, f"{name}: nichtleerer Text erwartet")
+    eng = st.engine
+    if eng is None or eng.course3d is None:
+        raise err(409, "Kein 3D-Kurs gewählt")
+    try:
+        choice = eng.route_choice(node_id, edge_id)
+    except EngineError as e:
+        raise err(409, str(e)) from e
+    except RouteChoiceError as e:
+        raise err(409 if e.kind == "conflict" else 400, str(e)) from e
+    return {"ok": True, "choice": choice}
 
 
 def parse_course3d_choice(data: dict) -> dict | None:

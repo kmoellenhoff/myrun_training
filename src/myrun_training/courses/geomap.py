@@ -22,6 +22,7 @@ from functools import lru_cache
 
 from ..virtual_course import haversine_m
 from .island3d import geo_to_local, local_to_geo
+from .network import RouteGeometry
 from .scene3d import distance_position
 
 # Geprüfte Wasserfläche (tools/check_course_location.py --geo-box): Rechteck um den Ankerpunkt, Halbkantenlänge.
@@ -50,6 +51,7 @@ class GeoTrack:
     center: tuple[float, float] = (0.0, 0.0)  # lokaler Punkt, der auf `origin` fällt
     scale: float = 1.0                      # lokal -> GPS (<= 1: verkleinert)
     uses_course_geo: bool = False
+    route: RouteGeometry | None = None      # H11: gelaufene Kantenfolge des Wegenetzes (dann ist die Lage die Distanz)
     cum: list[float] = field(default_factory=list, repr=False)
 
     def __post_init__(self) -> None:
@@ -64,6 +66,8 @@ class GeoTrack:
 
     # ---- Lage -> lokale Meter
     def local_at(self, progress_m: float) -> tuple[float, float]:
+        if self.route is not None:          # Wegenetz: Lage = gelaufene Distanz entlang der gewählten Kantenfolge
+            return self.route.local_at(progress_m)
         total = self.cum[-1]
         p = distance_position({"length_m": self.length_m, "closed": self.closed}, progress_m)
         d = p / self.length_m * total
@@ -75,6 +79,8 @@ class GeoTrack:
 
     def progress_from_distance(self, distance_m: float) -> float:
         """Lage aus der gelaufenen Distanz (distanzgenau; für Läufe ohne Spalte `course_progress_m`)."""
+        if self.route is not None:
+            return max(0.0, distance_m)
         return distance_position({"length_m": self.length_m, "closed": self.closed}, distance_m)
 
     # ---- lokale Meter <-> GPS
@@ -147,4 +153,10 @@ def course_from_choice(choice: dict, total_distance_m: float = 0.0) -> dict:
 
 
 def geo_track_for_choice(choice: dict, total_distance_m: float = 0.0) -> GeoTrack:
-    return build_geo_track(course_from_choice(choice, total_distance_m))
+    course = course_from_choice(choice, total_distance_m)
+    track = build_geo_track(course)
+    route = choice.get("route")
+    if isinstance(route, dict) and route.get("deviates") and route.get("edges") and course.get("network"):
+        # H11: gewählte Kantenfolge statt der Standardrunde (ohne Abweichung bleibt es bei der Runde: Läufe wie bisher)
+        track.route = RouteGeometry(course["network"], [(str(e["edge_id"]), float(e["start_m"])) for e in route["edges"]])
+    return track

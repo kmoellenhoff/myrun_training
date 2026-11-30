@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING
 
 from ..ble import protocol as P
 from ..ble.treadmill import MyRunTreadmill, PrepareReport, TreadmillEvent
+from ..courses.network import Network, RouteChoiceError, RouteTracker
 from ..courses.scene3d import distance_position, interval_position, positioning_for, scene_state
 from ..elevation import ascent_descent, relative_altitudes
 from ..errors import (CommandNotAllowed, CommandRejected, InclineNotAllowed, LimitViolation, MyRunError,
@@ -137,6 +138,7 @@ class TrainingEngine:
         self.steps: list[ResolvedStep] = []
         self.course3d: dict | None = None   # gewählter 3D-Kurs (nur Anzeige) und Auswahl {kind, id, loop_km}
         self.course3d_choice: dict | None = None
+        self._route: RouteTracker | None = None     # Wegenetz (H11): gewählte Kantenfolge, nur Anzeige
         self._alt_cache: tuple[int, float] | None = None
         self._reset_run()
         self.tm.add_listener(self._on_tm_event)
@@ -266,7 +268,7 @@ class TrainingEngine:
             raise EngineError("Das Workout enthält keine Schritte")
         self.guard.set_user_limits(user.max_speed_kmh, user.max_incline_pct)
         self._reset_run()
-        self.course3d = self.course3d_choice = self._alt_cache = None
+        self.course3d = self.course3d_choice = self._alt_cache = self._route = None
         self.workout, self.user, self.steps = workout, user, steps
         for s in steps:
             for n in s.notes:
@@ -280,6 +282,12 @@ class TrainingEngine:
         info = {"name": course.get("name"), "length_m": course.get("length_m"), "closed": bool(course.get("closed")),
                 "seed": (course.get("scenery") or {}).get("seed")}
         self.course3d, self.course3d_choice, self._alt_cache = course, {**choice, **info}, None
+        self._route = None
+        if isinstance(course.get("network"), dict):
+            try:
+                self._route = RouteTracker(Network(course["network"]))
+            except Exception:       # noqa: BLE001 - ohne gültiges Wegenetz bleibt die Strecke eine einfache Runde
+                log.exception("Wegenetz des 3D-Kurses nicht nutzbar")
 
     def _follow_altitude(self) -> float:
         """Aus der echten Steigung aufsummierte Höhe (wie in summary/FIT, inkl. Ausreißerfilter), je Probenzahl gemerkt."""
@@ -320,10 +328,40 @@ class TrainingEngine:
         try:
             positioning, pos = self._course_position()
             follow = self._follow_altitude() if (c.get("elevation") or {}).get("mode") == "follow_incline" else None
-            return scene_state(c, positioning=positioning, progress_m=pos, follow_altitude_m=follow)
+            out = scene_state(c, positioning=positioning, progress_m=pos, follow_altitude_m=follow)
         except Exception:       # noqa: BLE001 - die Anzeige darf das Training nie stören
             log.exception("scene3d konnte nicht berechnet werden")
             return None
+        rt = self._route
+        if rt is not None:
+            try:        # Wegenetz (H11): Fehler lassen nur diese Felder weg
+                edge_id, offset = rt.position(self._distance)
+                out.update(edge_id=edge_id, edge_offset_m=round(offset, 1), route_distance_m=round(self._distance, 1))
+                junction = rt.next_junction(self._distance)
+                if junction is not None:
+                    out["next_junction"] = junction
+            except Exception:       # noqa: BLE001
+                log.exception("Wegenetz konnte nicht ausgewertet werden")
+        return out
+
+    def _course_edge_id(self) -> str | None:
+        """Kante des Wegenetzes unter der Figur für die Aufzeichnung (Spalte `course_edge_id`); None ohne Netz."""
+        if self._route is None:
+            return None
+        try:
+            return self._route.position(self._distance)[0]
+        except Exception:       # noqa: BLE001 - die Aufzeichnung darf nie an der Anzeige scheitern
+            log.exception("course_edge_id konnte nicht berechnet werden")
+            return None
+
+    def route_choice(self, node_id: str, edge_id: str) -> dict:
+        """Wahl für die nächste Kreuzung des Wegenetzes (nur Anzeige und Aufzeichnung, keine Wirkung auf das Band).
+        `EngineError` ohne Wegenetz bzw. nach Trainingsende, sonst `RouteChoiceError` (siehe network.RouteTracker.choose)."""
+        if self._route is None:
+            raise EngineError("Der gewählte Kurs hat kein Wegenetz")
+        if self._state in (S.finished, S.aborted):
+            raise EngineError("Das Training ist beendet")
+        return self._route.choose(self._distance, node_id, edge_id)
 
     async def prepare(self) -> PrepareReport:
         """Verbinden (falls nötig), Laufband vorbereiten. Nicht bereit: Meldung, Zustand bleibt idle."""
@@ -605,7 +643,7 @@ class TrainingEngine:
             speed_set_kmh=t.speed_set_kmh, speed_meas_kmh=t.speed_meas_kmh,
             incline_set_pct=t.incline_set_pct, incline_meas_pct=t.incline_meas_pct,
             distance_m=round(self._distance, 1), hr_bpm=self._hr_bpm(), connected=self.tm.connected,
-            course_progress_m=self._course_progress_m())
+            course_progress_m=self._course_progress_m(), course_edge_id=self._course_edge_id())
 
     # ------------------------------------------------------------------ Sollwerte senden (nur über das Laufband)
     def _effective_speed(self, v: float) -> tuple[float, float]:
@@ -1228,7 +1266,8 @@ class TrainingEngine:
             elapsed_s=round(self._elapsed, 1), state=self._state.value, step_index=self._step_idx + 1,
             speed_set_kmh=t.speed_set_kmh, speed_meas_kmh=t.speed_meas_kmh, incline_set_pct=t.incline_set_pct,
             incline_meas_pct=t.incline_meas_pct, distance_m=round(self._distance, 1), hr_bpm=self._hr_bpm(),
-            connected=self.tm.connected, course_progress_m=self._course_progress_m())
+            connected=self.tm.connected, course_progress_m=self._course_progress_m(),
+            course_edge_id=self._course_edge_id())
 
     def build_summary(self) -> dict:
         lim = self.guard.limits
@@ -1273,6 +1312,11 @@ class TrainingEngine:
             out["virtual_course"] = {"course": vc.course, "start_offset_m": vc.start_offset_m}
         if self.course3d_choice is not None:
             out["course3d"] = dict(self.course3d_choice)
+            if self._route is not None:     # gewählte Kantenfolge mit Startdistanz je Kante (H11)
+                try:
+                    out["course3d"]["route"] = self._route.summary(self._distance)
+                except Exception:       # noqa: BLE001 - die Zusammenfassung darf nie an der Anzeige scheitern
+                    log.exception("Kantenfolge konnte nicht gespeichert werden")
         return out
 
     def _erg_periods_final(self) -> list[dict]:

@@ -17,6 +17,7 @@ FILES = ["index.html", "app.js", "api.js", "ws.js", "style.css", "util.js", "cha
          "vendor/nosleep/NoSleep.min.js", "vendor/nosleep/LICENSE",
          "pages/scene3d.js", "3d/engine.js", "3d/device.js",
          "3d/props.js", "3d/terrain.js", "3d/scenery.js", "3d/avatar.js", "3d/camera.js", "3d/motion.js", "3d/view.js", "3d/noise.js",
+         "3d/junctions.js", "3d/junctions.css", "3d/route.js", "3d/signs.js",
          "vendor/three/three.module.min.js", "vendor/three/LICENSE"]
 
 
@@ -104,9 +105,9 @@ def test_three_vendored_locally_and_3d_page_wired():
     for path in sorted(STATIC_DIR.glob("3d/*.js")):
         txt = path.read_text(encoding="utf-8")
         assert "api." not in txt and "fetch(" not in txt and "WebSocket" not in txt, path.name
-    # die Seite darf nur den Kurs lesen (H5/H6), nie Befehle senden
+    # die Seite darf nur den Kurs lesen (H5/H6) und die Wegwahl an der Kreuzung senden (H11, Anzeige), nie Befehle ans Band
     txt = page
-    assert set(re.findall(r"\bapi\.(?!js)(\w+)", txt)) <= {"course3d", "course3dById"}
+    assert set(re.findall(r"\bapi\.(?!js)(\w+)", txt)) <= {"course3d", "course3dById", "routeChoice"}
     assert "fetch(" not in txt and "WebSocket" not in txt
     assert "createCourseView" in txt and "H5/H6" in txt and "stopCourseView" in txt
 

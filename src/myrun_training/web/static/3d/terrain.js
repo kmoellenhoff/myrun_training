@@ -76,6 +76,7 @@ export function createPathModel(course, { exag = 3, minAbove = 1.5, waterY = 0 }
   let pmin = 0, pmax = 0;
   if (prof.length) { pmin = Math.min(...prof.map((p) => p[1])); pmax = Math.max(...prof.map((p) => p[1])); }
   const range = pmax - pmin;
+  model.pmin = pmin;
   model.factor = range * exag > MAX_DISPLAY_RANGE_M ? Math.max(1, MAX_DISPLAY_RANGE_M / range) : exag;
   model.baseY = waterY + (model.follow ? FOLLOW_LIFT_M : minAbove);
   model.minY = waterY + 0.8;
@@ -145,6 +146,79 @@ export function createPathModel(course, { exag = 3, minAbove = 1.5, waterY = 0 }
   return model;
 }
 
+// ------------------------------------------------------------------ Wegenetz (H11): Kantenmodelle und Abzweig-Index
+// Jede Kante des Netzes bekommt ein Modell im Format des Wegmodells (offen, gleichmäßig abgetastet, Höhe × Überhöhung),
+// damit Weg-Band, Bewegung und Gelände dieselbe Geometrie benutzen. Reine Anzeige.
+const EDGE_STEP_M = 3;
+function edgeHeightAt(profile, d) {
+  if (d <= profile[0][0]) return profile[0][1];
+  const last = profile[profile.length - 1];
+  if (d >= last[0]) return last[1];
+  let lo = 0, hi = profile.length - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (profile[m][0] <= d) lo = m; else hi = m; }
+  const [a, ha] = profile[lo], [b, hb] = profile[hi];
+  return b === a ? hb : ha + (hb - ha) * (d - a) / (b - a);
+}
+
+export function createEdgeModel(edge, main) {
+  const P = edge.path, cum = [0];
+  for (let i = 1; i < P.length; i++) cum.push(cum[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+  const polyLen = cum[cum.length - 1], count = Math.max(2, Math.round(polyLen / EDGE_STEP_M) + 1), ds = polyLen / (count - 1);
+  const xs = new Float64Array(count), ys = new Float64Array(count), hs = new Float32Array(count);
+  const tx = new Float64Array(count), ty = new Float64Array(count);
+  let seg = 0;
+  for (let i = 0; i < count; i++) {
+    const a = i * ds;
+    while (seg < cum.length - 2 && cum[seg + 1] < a) seg++;
+    const f = (a - cum[seg]) / ((cum[seg + 1] - cum[seg]) || 1);
+    xs[i] = mix(P[seg][0], P[seg + 1][0], f); ys[i] = mix(P[seg][1], P[seg + 1][1], f);
+    const alt = edgeHeightAt(edge.elevation, a * edge.length_m / polyLen);
+    hs[i] = Math.max(main.minY, main.baseY + (alt - main.pmin) * main.factor);
+  }
+  xs[0] = P[0][0]; ys[0] = P[0][1]; xs[count - 1] = P[P.length - 1][0]; ys[count - 1] = P[P.length - 1][1];
+  for (let i = 0; i < count; i++) {
+    const a = Math.max(0, i - 1), b = Math.min(count - 1, i + 1), dx = xs[b] - xs[a], dy = ys[b] - ys[a], d = Math.hypot(dx, dy) || 1;
+    tx[i] = dx / d; ty[i] = dy / d;
+  }
+  const m = { id: edge.id, closed: false, count, ds, ext: 0, polyLen, length: edge.length_m, xs, ys, hs, tx, ty };
+  // Lage bei Versatz (m auf der Kante); out = {x, y, h, tx, ty}
+  m.at = (offset, out = {}) => {
+    const f = clamp(offset * polyLen / edge.length_m / ds, 0, count - 1.0001), i = Math.floor(f), t = f - i, j = i + 1;
+    out.x = mix(xs[i], xs[j], t); out.y = mix(ys[i], ys[j], t); out.h = mix(hs[i], hs[j], t);
+    const dx = mix(tx[i], tx[j], t), dy = mix(ty[i], ty[j], t), d = Math.hypot(dx, dy) || 1;
+    out.tx = dx / d; out.ty = dy / d;
+    return out;
+  };
+  return m;
+}
+
+// Räumlicher Index über die Abzweige (alle Kanten außer der Standardroute): nächster Wegpunkt mit Abstand und Höhe
+export function createBranchIndex(models) {
+  const CELL = 40, grid = new Map(), key = (cx, cy) => (cx + 8192) * 16384 + (cy + 8192);
+  for (const m of models) for (let i = 0; i < m.count; i++) {
+    const k = key(Math.floor(m.xs[i] / CELL), Math.floor(m.ys[i] / CELL));
+    const l = grid.get(k); if (l) l.push(m, i); else grid.set(k, [m, i]);
+  }
+  const out = { d: 0, h: 0 };
+  return {
+    empty: !grid.size,
+    nearest(x, y) {
+      const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL);
+      let best = 1e18, bh = 0;
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+        const l = grid.get(key(cx + a, cy + b)); if (!l) continue;
+        for (let q = 0; q < l.length; q += 2) {
+          const m = l[q], i = l[q + 1], dx = x - m.xs[i], dy = y - m.ys[i], d2 = dx * dx + dy * dy;
+          if (d2 < best) { best = d2; bh = m.hs[i]; }
+        }
+      }
+      if (best >= 1e18) return null;
+      out.d = Math.sqrt(best); out.h = bh;
+      return out;
+    },
+  };
+}
+
 // ------------------------------------------------------------------ Umriss des Landes als Abstandsfeld (innen positiv)
 function createLandSdf(land) {
   if (!land || land.length < 3) return null;
@@ -181,7 +255,7 @@ const COL = {
 };
 
 // ------------------------------------------------------------------ Höhenfunktion der Insel (Weg, Strand, Hügel, Meer)
-export function createIslandProvider(model, course) {
+export function createIslandProvider(model, course, branches = null) {
   const waterY = model.waterY, SEA = waterY - SEA_DEPTH, sdf = createLandSdf(course.scenery?.land);
   const range = model.maxY - model.minDispY;
   const hillAmp = clamp(7 + course.length_m / 1500, 7, 16);
@@ -208,6 +282,10 @@ export function createIslandProvider(model, course) {
         }
         if (end) h = mix(h, SEA, smooth(150, 230, n.d));
         if (l < 0 && n.d > 500) h = SEA;
+        if (branches && l > 0) {          // Abzweig (H11): Gelände schmiegt sich an die Wegehöhe, seitlich flach
+          const b = branches.nearest(cx, cy);
+          if (b && b.d < 46) h = mix(h, b.h - 0.15, 1 - smooth(5, 46, b.d));
+        }
         h = Math.max(h, SEA);
       }
       o.h = h; o.l = l; o.ph = ph; o.cape = cape;

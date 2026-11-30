@@ -1,0 +1,257 @@
+# SPDX-License-Identifier: EUPL-1.2
+"""H11: Wegenetz eines 3D-Kurses – Modell, Routenführung je Training und Geometrie der gelaufenen Kantenfolge.
+
+Reine Rechenlogik für die Anzeige (keine Befehle an das Laufband). Format: `course3d["network"]`
+(Knoten, Kanten mit Pfad/Länge/Höhenprofil, `default_route`, `routes`), geprüft von `course3d.validate_course3d`.
+
+Ablauf im Training: Die Position ist distanzgenau, also der Fortschritt entlang der tatsächlich gewählten Kantenfolge
+(erste Kante = erste Kante der Standardroute, Startdistanz 0). An jedem Knoten mit mehreren ausgehenden Kanten
+(Kreuzung) gilt eine vorab gesetzte Wahl, sonst die Standardroute (siehe `Network.default_out`). Kanten sind gerichtet
+(`from` → `to`); es gibt keine Umkehr."""
+
+from __future__ import annotations
+
+import math
+from bisect import bisect_right
+from dataclasses import dataclass
+
+from ..errors import MyRunError
+
+NEXT_JUNCTION_RANGE_M = 200.0       # nächste Kreuzung wird im Snapshot erst ab dieser Entfernung gemeldet
+STRAIGHT_LIMIT_DEG = 20.0           # bis zu dieser Abweichung gilt „geradeaus“
+HEADING_SPAN_M = 12.0               # Strecke für die Richtungsbestimmung am Knoten
+
+
+class RouteChoiceError(MyRunError):
+    """Ungültige oder verspätete Wahl an einer Kreuzung. `kind`: "invalid" (400) oder "conflict" (409)."""
+
+    def __init__(self, message: str, kind: str = "invalid") -> None:
+        super().__init__(message)
+        self.kind = kind
+
+
+def polyline_length(points: list) -> float:
+    return sum(math.dist(a, b) for a, b in zip(points, points[1:]))
+
+
+class Network:
+    """Gerichteter Graph aus `course3d["network"]` (nur lesend; geteilte Kursdaten werden nicht verändert)."""
+
+    def __init__(self, data: dict) -> None:
+        self.nodes: dict[str, dict] = {n["id"]: n for n in data["nodes"]}
+        self.edges: dict[str, dict] = {e["id"]: e for e in data["edges"]}
+        self.out: dict[str, list[str]] = {n: [] for n in self.nodes}
+        for e in data["edges"]:
+            self.out[e["from"]].append(e["id"])
+        self.default_route: list[str] = list(data["default_route"])
+        self.routes: list[dict] = list(data.get("routes") or [])
+        self._default_at: dict[str, str] = {}
+        for edge_id in self.default_route:
+            self._default_at.setdefault(self.edges[edge_id]["from"], edge_id)
+
+    def length(self, edge_id: str) -> float:
+        return float(self.edges[edge_id]["length_m"])
+
+    def default_out(self, node_id: str) -> str | None:
+        """Kante, auf der es ohne Wahl am Knoten weitergeht: die Standardroute, sonst die geradeaus verlaufende."""
+        outs = self.out.get(node_id) or []
+        if not outs:
+            return None
+        if node_id in self._default_at:
+            return self._default_at[node_id]
+        if len(outs) == 1:
+            return outs[0]
+        return min(outs, key=lambda e: abs(self.turn_deg(self.incoming_edge(node_id), e)))
+
+    def incoming_edge(self, node_id: str) -> str | None:
+        for edge_id in reversed(self.default_route):
+            if self.edges[edge_id]["to"] == node_id:
+                return edge_id
+        return next((e["id"] for e in self.edges.values() if e["to"] == node_id), None)
+
+    # ---- Richtungen
+    def _heading(self, edge_id: str, at_end: bool) -> float | None:
+        path = self.edges[edge_id]["path"]
+        pts = path[::-1] if at_end else path
+        origin, acc, far = pts[0], 0.0, pts[0]
+        for p in pts[1:]:
+            acc += math.dist(far, p)
+            far = p
+            if acc >= HEADING_SPAN_M:
+                break
+        if far == origin:
+            return None
+        angle = math.atan2(far[1] - origin[1], far[0] - origin[0])
+        return angle + math.pi if at_end else angle      # Laufrichtung am Ende der Kante
+
+    def turn_deg(self, incoming: str | None, outgoing: str) -> float:
+        """Abbiegewinkel in Grad (positiv = links, Kurskoordinaten mit y nach Norden); 0 ohne Eingang."""
+        if incoming is None:
+            return 0.0
+        a, b = self._heading(incoming, True), self._heading(outgoing, False)
+        if a is None or b is None:
+            return 0.0
+        return math.degrees(math.atan2(math.sin(b - a), math.cos(b - a)))
+
+    def directions(self, incoming: str | None, outs: list[str]) -> dict[str, str]:
+        """Richtung je ausgehender Kante: höchstens eine Kante gilt als „geradeaus“ (die mit dem kleinsten Winkel,
+        sofern unter `STRAIGHT_LIMIT_DEG`); alle anderen sind „links“ bzw. „rechts“ nach dem Vorzeichen."""
+        turns = {e: self.turn_deg(incoming, e) for e in outs}
+        straight = min(turns, key=lambda e: abs(turns[e]))
+        out = {}
+        for e, turn in turns.items():
+            if e == straight and abs(turn) < STRAIGHT_LIMIT_DEG:
+                out[e] = "geradeaus"
+            else:
+                out[e] = "links" if turn > 0 else "rechts"
+        return out
+
+    def is_junction(self, node_id: str) -> bool:
+        return len(self.out.get(node_id) or []) >= 2
+
+
+@dataclass
+class Segment:
+    edge_id: str
+    start_m: float
+    end_m: float
+
+
+class RouteTracker:
+    """Führt die gewählte Kantenfolge eines Trainings. `advance(distance)` verlängert sie bis zur Distanz; Wahlen
+    werden erst an der Kreuzung verbraucht. Distanzen sind monoton (die Distanz des Trainings wächst nur)."""
+
+    def __init__(self, network: Network) -> None:
+        self.net = network
+        first = network.default_route[0]
+        self.segments: list[Segment] = [Segment(first, 0.0, network.length(first))]
+        self.pending: dict[str, str] = {}               # Knoten -> gewählte Kante (für die nächste Passage)
+        self.taken: list[dict] = []                     # tatsächlich verwendete Wahlen
+        self.deviates = False                           # irgendwo vom Standardweg abgewichen
+
+    # ---- Fortschreiben
+    def _append_next(self) -> None:
+        last = self.segments[-1]
+        node = self.net.edges[last.edge_id]["to"]
+        default = self.net.default_out(node)
+        edge_id = self.pending.pop(node, None)
+        if edge_id is None or edge_id not in self.net.out[node]:
+            edge_id = default
+        elif edge_id != default:
+            self.deviates = True
+            self.taken.append({"node_id": node, "edge_id": edge_id, "at_m": round(last.end_m, 1)})
+        if edge_id is None:
+            raise RouteChoiceError("Wegenetz endet an einem Knoten ohne weitere Kante", "conflict")
+        self.segments.append(Segment(edge_id, last.end_m, last.end_m + self.net.length(edge_id)))
+
+    def advance(self, distance_m: float) -> None:
+        d = max(0.0, float(distance_m))
+        guard = 0
+        while d >= self.segments[-1].end_m:
+            self._append_next()
+            guard += 1
+            if guard > 100_000:
+                raise RuntimeError("Routenführung läuft nicht ab")
+
+    def segment_at(self, distance_m: float) -> Segment:
+        self.advance(distance_m)
+        d = max(0.0, distance_m)
+        if d >= self.segments[-1].start_m:
+            return self.segments[-1]
+        starts = [s.start_m for s in self.segments]
+        return self.segments[max(0, bisect_right(starts, d) - 1)]
+
+    # ---- Abfragen
+    def position(self, distance_m: float) -> tuple[str, float]:
+        """(Kanten-ID, Versatz in m auf der Kante)."""
+        seg = self.segment_at(distance_m)
+        return seg.edge_id, max(0.0, min(float(distance_m) - seg.start_m, seg.end_m - seg.start_m))
+
+    def upcoming(self, distance_m: float) -> tuple[str, str, float] | None:
+        """Nächste Kreuzung vor der Distanz: (Knoten, Kante, auf der man sie erreicht, Restdistanz in m) oder None."""
+        seg = self.segment_at(distance_m)
+        edge_id, remaining = seg.edge_id, seg.end_m - max(0.0, float(distance_m))
+        for _ in range(len(self.net.edges) + 2):
+            node = self.net.edges[edge_id]["to"]
+            outs = self.net.out[node]
+            if len(outs) >= 2:
+                return node, edge_id, remaining
+            nxt = self.net.default_out(node)
+            if nxt is None:
+                return None
+            edge_id = nxt
+            remaining += self.net.length(edge_id)
+        return None
+
+    def next_junction(self, distance_m: float, within_m: float = NEXT_JUNCTION_RANGE_M) -> dict | None:
+        up = self.upcoming(distance_m)
+        if up is None or up[2] > within_m:
+            return None
+        node, incoming, remaining = up
+        net = self.net
+        dirs = net.directions(incoming, net.out[node])
+        options = [{"edge_id": e, "name": net.edges[e]["name"], "length_m": round(net.length(e), 1),
+                    "direction": dirs[e]} for e in net.out[node]]
+        order = {"links": 0, "geradeaus": 1, "rechts": 2}
+        options.sort(key=lambda o: order[o["direction"]])
+        out = {"node_id": node, "name": net.nodes[node]["name"], "distance_m": round(remaining, 1),
+               "options": options, "default_edge_id": net.default_out(node)}
+        if node in self.pending:
+            out["chosen_edge_id"] = self.pending[node]
+        return out
+
+    def choose(self, distance_m: float, node_id: str, edge_id: str) -> dict:
+        """Wahl für die nächste Kreuzung. `RouteChoiceError`: kind "invalid" (unbekannt/ungültig) oder "conflict"
+        (nicht die nächste Kreuzung, z. B. schon passiert). Liefert {node_id, edge_id, distance_m}."""
+        if node_id not in self.net.nodes:
+            raise RouteChoiceError("Unbekannter Knoten")
+        if edge_id not in self.net.edges or edge_id not in self.net.out[node_id]:
+            raise RouteChoiceError("Diese Kante geht nicht von diesem Knoten ab")
+        if not self.net.is_junction(node_id):
+            raise RouteChoiceError("An diesem Knoten gibt es keine Auswahl")
+        up = self.upcoming(distance_m)        # verlängert zuerst bis zur aktuellen Distanz: später Wahl gilt nicht rückwirkend
+        if up is None or up[0] != node_id:
+            raise RouteChoiceError("Die Wahl gilt nur für die nächste Kreuzung" + (
+                f" ({self.net.nodes[up[0]]['name']})" if up else "") + "; diese Kreuzung wurde schon passiert oder "
+                "liegt weiter voraus", "conflict")
+        self.pending[node_id] = edge_id
+        return {"node_id": node_id, "edge_id": edge_id, "distance_m": round(up[2], 1)}
+
+    def summary(self, distance_m: float) -> dict:
+        """Gewählte Kantenfolge mit Startdistanz je Kante (nur bis zur Distanz) für summary.json."""
+        self.advance(distance_m)
+        d = max(0.0, float(distance_m))
+        segs = [s for s in self.segments if s.start_m <= d or s is self.segments[0]]
+        return {"edges": [{"edge_id": s.edge_id, "start_m": round(s.start_m, 3),
+                           "length_m": round(s.end_m - s.start_m, 3)} for s in segs],
+                "choices": list(self.taken), "deviates": self.deviates}
+
+
+class RouteGeometry:
+    """Weg der gelaufenen Kantenfolge in lokalen Metern: `local_at(distance)` (für FIT-GPS und Historie)."""
+
+    def __init__(self, network_data: dict, edges: list[tuple[str, float]]) -> None:
+        net = {e["id"]: e for e in network_data["edges"]}
+        if not edges:
+            raise ValueError("Leere Kantenfolge")
+        self._segs: list[tuple[float, float, list, list[float]]] = []   # (Start, Länge, Punkte, kumuliert)
+        for edge_id, start in edges:
+            edge = net[edge_id]
+            pts = [(float(x), float(y)) for x, y in edge["path"]]
+            cum = [0.0]
+            for a, b in zip(pts, pts[1:]):
+                cum.append(cum[-1] + math.dist(a, b))
+            self._segs.append((float(start), float(edge["length_m"]), pts, cum))
+        self._starts = [s[0] for s in self._segs]
+        self.length_m = self._segs[-1][0] + self._segs[-1][1]
+
+    def local_at(self, distance_m: float) -> tuple[float, float]:
+        d = max(0.0, float(distance_m))
+        start, length, pts, cum = self._segs[max(0, bisect_right(self._starts, d) - 1)]
+        f = max(0.0, min(1.0, (d - start) / length)) if length > 0 else 0.0
+        along = f * cum[-1]
+        i = min(max(bisect_right(cum, along) - 1, 0), len(pts) - 2)
+        seg = cum[i + 1] - cum[i]
+        t = (along - cum[i]) / seg if seg > 0 else 0.0
+        (x0, y0), (x1, y1) = pts[i], pts[i + 1]
+        return x0 + (x1 - x0) * t, y0 + (y1 - y0) * t

@@ -324,7 +324,8 @@ class HistoryStore:
                     progs.append(pr if pr is not None and pr == pr else None)
         if geo is not None:
             c3 = summary["course3d"]
-            has = any(p is not None for p in progs)
+            routed = getattr(geo, "route", None) is not None       # Wegenetz (H11): Lage = Distanz auf der Kantenfolge
+            has = any(p is not None for p in progs) and not routed
             out = {"kind": "course3d", "coords": "local", "course": geo.course_id,
                    "name": str(c3.get("name") or (summary.get("workout") or {}).get("name") or geo.course_id),
                    "start_offset_m": 0.0, "outline": geo.outline(), "points": []}
@@ -332,8 +333,8 @@ class HistoryStore:
                 return out
             keep = self._decimate(dists, max_points)
             out["distance_m"] = round(dists[-1] - dists[0], 1)
-            vals = [progs[i] if has and progs[i] is not None else geo.progress_from_distance(dists[i] - dists[0])
-                    for i in keep]
+            vals = [progs[i] if has and progs[i] is not None
+                    else geo.progress_from_distance(dists[i] if routed else dists[i] - dists[0]) for i in keep]
             out["points"] = [[round(x, 1), round(y, 1)] for x, y in (geo.local_at(v) for v in vals)]
             return out
         course, offset = opts["course"], opts["course_offset_m"]

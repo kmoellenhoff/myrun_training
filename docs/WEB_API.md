@@ -106,11 +106,16 @@ Reine Daten für die Seite „Strecke 3D“ ([3D.md](3D.md#h7--server-und-auswah
 | `GET /api/courses3d` | `{courses: [{id, name, kind, length_m}], generators: ["workout_generated", "loop_adapted"?]}`; `generators` nennt die beim Laden wählbaren erzeugten Streckenarten (`loop_adapted` nur, wenn der Generator vorhanden ist) |
 | `GET /api/courses3d/{id}` | vollständiger `course3d` eines festen Kurses (`klaus_island`, `klaus_island_follow`, `track_400`, `beispiel_*`); unbekannte oder ungültige id → 404 |
 | `GET /api/training/course3d` | Kurs zum geladenen Training; ohne Wahl → 404 „Kein 3D-Kurs gewählt“ |
+| `POST /api/training/route_choice` `{node_id, edge_id}` | Wahl an der **nächsten** Kreuzung des Wegenetzes (Klaus Island fest, siehe [3D.md](3D.md#h11--wegenetz)) → `{ok, choice: {node_id, edge_id, distance_m}}`. **400** bei ungültigen Angaben (unbekannter Knoten/Kante, Kante geht nicht vom Knoten ab, Knoten ohne Auswahl); **409** ohne Training/3D-Kurs, bei Kursen ohne Wegenetz, nach Trainingsende und bei **zu später** bzw. zu früher Wahl (nicht die nächste Kreuzung; die Wahl wirkt nie rückwirkend). Reine Anzeige, kein Befehl ans Laufband |
 
 `course3d.kind` beim Laden: `island_fixed`, `island_follow`, `track_400` (feste Kurse), `workout_generated` (aus Workout
 und Nutzer erzeugt), `loop_adapted` (`loop_km` 1 bis 50 Pflicht; solange der Generator fehlt → 409 „noch nicht
 verfügbar“). Der Kurs wird beim Laden einmal erzeugt und bis zum nächsten Laden gehalten. Der Snapshot enthält dann
 `scene3d` (Beispiel in [3D.md](3D.md#h7--server-und-auswahl)); `summary.json` vermerkt `course3d {kind, id, loop_km}`.
+Mit Wegenetz (H11) enthält `scene3d` zusätzlich `edge_id`, `edge_offset_m`, `route_distance_m` und – höchstens 200 m vor
+einer Kreuzung – `next_junction {node_id, name, distance_m, options: [{edge_id, name, length_m, direction}], default_edge_id,
+chosen_edge_id?}`; `summary.json` speichert unter `course3d.route` die gewählte Kantenfolge mit Startdistanz, `samples.csv` die
+Spalte `course_edge_id`.
 
 ### Kalendertraining
 

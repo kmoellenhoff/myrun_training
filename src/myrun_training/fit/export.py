@@ -197,7 +197,8 @@ def build_fit(summary: dict, samples: list[dict], *, serial_number: int | None =
 
     # Lage je aktivem Punkt: Strecke + Versatz (virtueller Kurs) bzw. Lage auf dem 3D-Kurs (course_progress_m)
     val_of: dict[int, float] = {}
-    has_progress = course3d is not None and any(p.progress_m is not None for p in active)
+    routed = course3d is not None and getattr(course3d, "route", None) is not None     # Wegenetz (H11): Lage = Distanz
+    has_progress = course3d is not None and not routed and any(p.progress_m is not None for p in active)
     last_val: float | None = None
     for p in active:
         if course3d is None:
@@ -205,8 +206,8 @@ def build_fit(summary: dict, samples: list[dict], *, serial_number: int | None =
         elif has_progress:                  # gezeigte Lage; Lücken: letzte bekannte, am Anfang aus der Distanz
             last_val = p.progress_m if p.progress_m is not None else last_val
             val = last_val if last_val is not None else course3d.progress_from_distance(dist_of[id(p)])
-        else:                               # Lauf ohne Spalte: distanzgenau
-            val = course3d.progress_from_distance(dist_of[id(p)])
+        else:                               # Lauf ohne Spalte (bzw. mit Wegenetz): distanzgenau
+            val = course3d.progress_from_distance(dist_of[id(p)] + (dist0 if routed else 0.0))
         val_of[id(p)] = val
 
     def pos_at(value: float) -> tuple[float, float] | None:

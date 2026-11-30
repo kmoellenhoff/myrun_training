@@ -4,6 +4,7 @@
 // nachgezogen. Ohne scene3d (kein Training/kein Kurs) fliegt die Kamera langsam im Leerlauf entlang des Wegs.
 import { THREE } from './engine.js';
 import { clamp } from './noise.js';
+import { createRouteTrack } from './route.js';      // H11: Wegenetz
 
 const STALE_S = 3.5;           // so lange gilt ein Snapshot als frisch (danach keine Extrapolation)
 const JUMP_M = 30;             // ab hier schnelles Nachziehen
@@ -12,25 +13,32 @@ const IDLE_SPEED = 9;          // Leerlauf-Rundflug (m/s)
 
 export function createMotion({ engine, course, avatar, camera }) {
   const L = course.length, closed = course.closed;
+  const net = course.network ? createRouteTrack(course.network) : null;     // H11: Kantenfolge statt Runde
+  let useNet = false;
   const figure = new THREE.Vector3(), dirV = new THREE.Vector3(), backP = new THREE.Vector3(), aheadP = new THREE.Vector3(), tmp = new THREE.Vector3();
   const focus = new THREE.Vector3();
   let p = 0, have = false, tgt = 0, tgtT = 0, prevTgt = null, prevT = 0, vProg = 0, moving = false, speedKmh = 0, mode = 'idle', yaw = 0, yawInit = false;
   let idleD = 0, y = 0, yInit = false, lastSnapT = 0;
   const now = () => performance.now() / 1000;
-  const wrapSigned = (d) => (closed ? ((((d + L / 2) % L) + L) % L) - L / 2 : d);
-  const clampP = (v) => (closed ? ((v % L) + L) % L : clamp(v, 0, L));
+  const wrapSigned = (d) => (closed && !useNet ? ((((d + L / 2) % L) + L) % L) - L / 2 : d);
+  const clampP = (v) => (useNet ? Math.max(0, v) : closed ? ((v % L) + L) % L : clamp(v, 0, L));
+  const posAt = (d, out) => (useNet ? net.positionAt(d, out) : course.positionAt(d, out));
+  const tanAt = (d, out) => (useNet ? net.tangentAt(d, out) : course.tangentAt(d, out));
 
   function update(snapshot) {
     const sc = snapshot && snapshot.scene3d;
     if (!sc || sc.course_id !== course.id || !Number.isFinite(sc.course_progress_m)) {
       if (mode !== 'idle') { mode = 'idle'; camera.snap(); }
+      useNet = false;
       return;
     }
     const t = now(), tel = snapshot.telemetry || {};
     speedKmh = Number.isFinite(tel.speed_meas_kmh) ? tel.speed_meas_kmh : (Number.isFinite(tel.speed_set_kmh) ? tel.speed_set_kmh : 0);
     moving = snapshot.state === 'running' && speedKmh > 0.3;
-    const g = sc.course_progress_m;
-    if (mode === 'idle' || !have) { p = g; have = true; if (mode === 'idle') camera.snap(); mode = 'run'; }
+    const netOk = !!net && net.sync(sc);             // H11: Position = Distanz entlang der gewählten Kantenfolge
+    if (netOk !== useNet) { useNet = netOk; have = false; }
+    const g = netOk ? sc.route_distance_m : sc.course_progress_m;
+    if (mode === 'idle' || !have) { p = g; have = true; prevTgt = null; if (mode === 'idle') camera.snap(); mode = 'run'; }
     if (prevTgt != null && t - prevT > 0.25) {
       const dv = wrapSigned(g - prevTgt) / (t - prevT);
       vProg = moving ? vProg + (clamp(dv, 0, 40) - vProg) * 0.6 : 0;
@@ -42,11 +50,11 @@ export function createMotion({ engine, course, avatar, camera }) {
   }
 
   function placeFigure(dt, d) {
-    course.positionAt(d, figure);
+    posAt(d, figure);
     if (!yInit) { y = figure.y; yInit = true; }
     y += (figure.y - y) * Math.min(1, dt / 0.15 || 1);
     figure.y = Math.abs(figure.y - y) > 4 ? figure.y : y;
-    course.tangentAt(d, dirV); course.tangentAt(d + 5, tmp); dirV.add(tmp).normalize();
+    tanAt(d, dirV); tanAt(d + 5, tmp); dirV.add(tmp).normalize();
     const ty = Math.atan2(dirV.x, dirV.z);
     if (!yawInit) { yaw = ty; yawInit = true; }
     let dy = ty - yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
@@ -69,7 +77,7 @@ export function createMotion({ engine, course, avatar, camera }) {
       p = clampP(p + v * dt);
       avatar.setSpeed(speedKmh, moving && fresh); avatar.update(dt);
       placeFigure(dt, p);
-      course.positionAt(p - camera.backM, backP); course.positionAt(p + camera.aheadM, aheadP);
+      posAt(p - camera.backM, backP); posAt(p + camera.aheadM, aheadP);
       camera.follow(dt, { figure, back: backP, ahead: aheadP, dir: dirV });
       focus.copy(figure);
     } else {
@@ -89,7 +97,7 @@ export function createMotion({ engine, course, avatar, camera }) {
     update, tick,
     setCameraMode(m) { camera.setMode(m); },
     get focus() { return focus; },
-    debug() { return { mode, progress: p, target: tgt, vProg, moving, speedKmh, x: figure.x, y: figure.y, z: figure.z }; },
+    debug() { return { mode, progress: p, target: tgt, vProg, moving, speedKmh, x: figure.x, y: figure.y, z: figure.z, network: useNet, edge: useNet ? net.edgeAt(p) : null }; },
     dispose() { /* nichts freizugeben: Figur und Kamera gehören view.js */ },
   };
 }

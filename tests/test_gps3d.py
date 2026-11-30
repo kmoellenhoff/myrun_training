@@ -136,7 +136,7 @@ def test_choice_without_length_falls_back():
 
 # ------------------------------------------------------------------ Aufzeichnung
 def test_recorder_column_and_old_csv_readable(tmp_path):
-    assert SAMPLE_COLUMNS[-1] == "course_progress_m"
+    assert SAMPLE_COLUMNS[-2:] == ("course_progress_m", "course_edge_id")        # H10, H11
     rec = Recorder()
     rec.add_sample(elapsed_s=1.0, state="running", course_progress_m=12.5)
     rec.add_sample(elapsed_s=2.0, state="running")
@@ -147,7 +147,7 @@ def test_recorder_column_and_old_csv_readable(tmp_path):
     assert rows[0]["course_progress_m"] == "12.5" and rows[1]["course_progress_m"] == ""
     # alte CSV ohne Spalte: weiterhin lesbar, Export ohne Positionen
     summary, samples = synthetic_run()
-    old_cols = SAMPLE_COLUMNS[:-1]
+    old_cols = SAMPLE_COLUMNS[:-2]
     d = hs.run_dir("anna", rid)
     with open(d / "samples.csv", "w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=old_cols)

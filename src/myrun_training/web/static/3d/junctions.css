@@ -1,0 +1,24 @@
+/* Kreuzungsauswahl (H11): unten mittig zwischen Höhenprofil (links) und Werkzeugleiste (rechts) */
+.s3d-junc {
+  position: absolute; z-index: 2; left: 50%; bottom: 12px; transform: translateX(-50%);
+  width: min(560px, 46%); box-sizing: border-box; padding: 9px 10px;
+  border: 1px solid rgba(219, 236, 250, .2); border-radius: 12px; background: rgba(11, 16, 24, .9);
+  color: var(--text, #f4f7fa); font: 600 14px/1.25 system-ui, sans-serif; text-align: center;
+}
+.s3d-junc[hidden] { display: none; }
+.s3d-junc-title { font-size: 1.05em; margin-bottom: 7px; }
+.s3d-junc-options { display: flex; gap: 8px; justify-content: center; }
+.s3d-junc-btn {
+  flex: 1 1 0; min-width: 0; min-height: 64px; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto;
+  column-gap: 8px; align-items: center; text-align: left; padding: 6px 10px; cursor: pointer;
+  color: inherit; font: inherit; border: 2px solid rgba(219, 236, 250, .22); border-radius: 10px; background: rgba(255, 255, 255, .06);
+}
+.s3d-junc-btn:hover, .s3d-junc-btn:focus-visible { border-color: var(--accent, #4cc2ff); outline: none; }
+.s3d-junc-btn.is-active { border-color: var(--accent, #4cc2ff); background: rgba(76, 194, 255, .18); }
+.s3d-junc-arrow { grid-row: 1 / span 2; font-size: 2rem; line-height: 1; color: var(--accent, #4cc2ff); }
+.s3d-junc-name { font-weight: 700; overflow-wrap: anywhere; }
+.s3d-junc-len { font-size: .8em; font-weight: 500; color: #c6d1db; }
+.s3d-junc-tag { grid-column: 2; justify-self: start; margin-top: 2px; padding: 0 7px; border-radius: 999px; font-size: .7em; background: rgba(255, 255, 255, .14); }
+.s3d-junc-hint { margin-top: 6px; font-size: .75em; font-weight: 500; color: #c6d1db; }
+.s3d-junc-hint.is-error { color: #ff9f9f; }
+@media (max-width: 1100px) { .s3d-junc { width: min(560px, 92%); bottom: 64px; } }
