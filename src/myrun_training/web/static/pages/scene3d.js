@@ -8,6 +8,7 @@ import { detectDevice } from '../3d/device.js';
 import { createHud } from '../3d/hud.js';
 import { createJunctions } from '../3d/junctions.js';      // H11
 import { createIslandSwitch } from '../island-mode.js';      // H11b
+import { createGhostBadge } from '../3d/ghost.js';      // H12
 
 const KEY_PHONE = 'myrun3d.phone_active';
 const KEY_QUALITY = 'myrun3d.quality';
@@ -109,6 +110,20 @@ export function mount(view, { query } = {}) {
   }
   // ===== H11b Ende =====
 
+  // ===== H12 Anfang: Abstand zum Geist (eigenes Feld oben mittig; die Geistfigur selbst steckt in 3d/view.js) =====
+  let ghostBadge = null, offGhost = null;
+  function startGhostBadge(host) {
+    host.append(h('link', { rel: 'stylesheet', href: new URL('../3d/ghost.css', import.meta.url) }));
+    ghostBadge = createGhostBadge(host);
+    offGhost = ctx.on((c) => { if (ghostBadge) ghostBadge.update(c.snap); });
+    ghostBadge.update(ctx.snap);
+  }
+  function stopGhostBadge() {
+    if (offGhost) { offGhost(); offGhost = null; }
+    if (ghostBadge) { ghostBadge.dispose(); ghostBadge = null; }
+  }
+  // ===== H12 Ende =====
+
   // ===== Vollbild Anfang: 3D-Ansicht ohne Kopfzeile/Menü; die STOP-Leiste bleibt immer sichtbar. Fullscreen-API, wo
   // vorhanden (iPhone-Safari kann es für Seiten nicht: dort nur die Kopfzeile ausblenden) =====
   let fsBtn = null;
@@ -140,6 +155,7 @@ export function mount(view, { query } = {}) {
   function teardown() {
     sceneVersion += 1;
     stopIslandSwitch();                     // H11b
+    stopGhostBadge();                       // H12
     stopFullscreen();                       // Vollbild
     stopCourseView();                       // H5/H6
     stopJunctions();                        // H11
@@ -197,6 +213,7 @@ export function mount(view, { query } = {}) {
     startCourseView(engine, quality, viewMod, cameraBtn);       // H5/H6
     startJunctions(box);                                        // H11
     startIslandSwitch(box);                                     // H11b
+    startGhostBadge(box);                                       // H12
     startFullscreen(tools);                                     // Vollbild
     engine.onContextLost(() => {
       teardown();

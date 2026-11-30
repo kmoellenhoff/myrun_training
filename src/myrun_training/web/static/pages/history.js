@@ -5,6 +5,7 @@ import { runChart, legend } from '../chart.js';
 import { h, clear, num, dur, km, dateTime, store, UPLOAD_TEXT } from '../util.js';
 import { courseSketch } from '../course-map.js';
 import { lapTable, zoneBar, imageBlock } from '../overview.js';
+import { ghostSummaryText } from '../ghost-ui.js';      // H12
 
 const IMAGE_TEXT = { pending: 'werden angehängt', ok: 'angehängt', failed: 'fehlgeschlagen', skipped: 'übersprungen' };
 const OUTCOME = { finished: 'beendet', aborted: 'abgebrochen' };
@@ -55,6 +56,7 @@ export async function mount(view, { args }) {
       list.append(h('a', { class: 'card', href: `#/historie/${encodeURIComponent(userId)}/${encodeURIComponent(r.run_id)}`, style: 'display:block;color:inherit;text-decoration:none' },
         h('strong', null, r.workout_name || r.workout_id || r.run_id), h('span', { class: 'muted' }, `  ${dateTime(r.start)}`), h('br'),
         h('span', { class: 'num' }, `${dur(r.elapsed_s)} · ${km(r.distance_m)} km${r.ascent_m != null ? ` · ↑ ${r.ascent_m} m` : ''} · ${OUTCOME[r.outcome] || r.outcome || '–'}`),
+        ghostSummaryText(r.ghost) ? h('span', { class: 'muted', style: 'margin-left:8px' }, ghostSummaryText(r.ghost)) : null,
         r.upload ? h('span', { class: `upstate ${r.upload}`, style: 'margin-left:8px' }, `Garmin: ${UPLOAD_TEXT[r.upload] || r.upload}`) : null,
         r.error ? h('span', { class: 'err' }, ` ${r.error}`) : null));
     }
@@ -75,6 +77,7 @@ export async function mount(view, { args }) {
         stat('Ø km/h', num(t.avg_speed_kmh)), stat('Pause', dur(t.paused_s)),
         t.ascent_m != null ? stat('Höhenmeter ↑', String(t.ascent_m)) : null, t.descent_m ? stat('Höhenmeter ↓', String(t.descent_m)) : null,
         t.avg_hr_bpm != null ? stat('Ø HF', num(t.avg_hr_bpm, 0)) : null, t.max_hr_bpm != null ? stat('Max. HF', num(t.max_hr_bpm, 0)) : null),
+      ghostSummaryText(s.ghost) ? h('p', { class: 'num', id: 'ghost-result' }, ghostSummaryText(s.ghost)) : null,
       h('h2', null, 'Verlauf'), chartBox, legendBox);
     try {
       const csv = await api.samplesText(userId, runId);

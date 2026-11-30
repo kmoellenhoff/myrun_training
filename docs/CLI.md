@@ -92,7 +92,7 @@ Nach dem Verbinden erscheinen Sicherheitshinweis und aktive Grenzen. Befehle:
 | `start` | Band starten (Bestätigung mit `ja`); Anlauf mit ca. 1,2 km/h |
 | `speed 2.5` | Tempo setzen (begrenzt und gemeldet, wenn über der Grenze) |
 | `incline 1.5` | Steigung setzen (nur bei laufendem Band) |
-| `+` / `-` | Tempo ±0,1 km/h |
+| `+` / `-` | Tempo ±0,5 km/h |
 | `stop` | STOP (Steigung zuerst auf 0 %) |
 | `status` | Telemetrie: Zustand, Soll-/Ist-Tempo, Steigung, Distanz |
 | `errorlog` | Fehlerspeicher lesen, neue Einträge seit dem Start markieren |
@@ -124,7 +124,7 @@ Eingaben (Zeile + Enter):
 |---|---|
 | `p` | Pause (= STOP) bzw. Fortsetzen (wartet auf Stillstand, dann START, Sollwerte neu) |
 | `n` | nächster Schritt (im letzten Schritt: Ende) |
-| `+` / `-` | Tempo-Versatz ±0,1 km/h, **bis zum Trainingsende** (auch über Schrittwechsel) |
+| `+` / `-` | Tempo-Versatz ±0,5 km/h, **bis zum Trainingsende** (auch über Schrittwechsel) |
 | `u` / `d` | Steigungs-Versatz ±0,5 %, bis zum Trainingsende |
 | `r` | Versatz zurücksetzen (Tempo und Steigung) |
 | `e` | ERG-Modus aus (sofort) bzw. an (Rückfrage, `ja` bestätigt; setzt Plan + Versatz). Aus: keine Tempo-/Steigungsbefehle, Steuerung über die Konsole, Aufzeichnung läuft weiter |

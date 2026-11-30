@@ -118,7 +118,7 @@ Herzfrequenz (mit Zone). Dazu den aktuellen und nächsten Schritt, ein Profil mi
 |---|---|
 | **Pause** | Das Band **wird gestoppt** (STOP). Zeit und Plan stehen still. |
 | **Fortsetzen** | Wartet, bis das Band ganz steht, **startet es neu** (Anlauf mit ca. 1,2 km/h) und setzt Tempo und Steigung des aktuellen Schritts wieder. Das kann bis ca. 20 Sekunden dauern; der Knopf zeigt „Band läuft an …“. |
-| **Tempo −0,2 / +0,2** | Tempo-**Versatz bis zum Trainingsende** (bleibt in allen folgenden Schritten; Soll = Plan + Versatz, gekappt an der Grenze) |
+| **Tempo −0,5 / +0,5** | Tempo-**Versatz bis zum Trainingsende** (bleibt in allen folgenden Schritten; Soll = Plan + Versatz, gekappt an der Grenze) |
 | **Steigung −0,5 / +0,5** | Steigungs-Versatz bis zum Trainingsende |
 | **Versatz zurücksetzen** | Tempo- und Steigungsversatz auf 0, der Plan-Sollwert wird gesendet |
 | **ERG-Modus an/aus** | Aus: die Software sendet kein Tempo/keine Steigung mehr, du steuerst am Laufband; der Plan läuft weiter und das Training wird aufgezeichnet. Wieder an: nach Rückfrage („Tempo wird auf X km/h gesetzt“) wird Plan + Versatz gesendet. |
@@ -197,6 +197,17 @@ die Szene neu. **ERG aus:** der Umschalter bleibt bedienbar, es werden aber kein
 Steigungsbefehle“); die Insel wird nur abgelaufen, die Steigung stellst du an der Konsole ein.
 
 Die **Höhe in der FIT-Datei** kommt immer aus der tatsächlichen Bandsteigung, nie aus dem Gelände.
+
+### Geister-Läufer (Tempomacher)
+
+Beim Laden (Seite **Training**) wählst du den **Geister-Läufer**: *Aus*, *Bester Lauf* oder *Letzter Lauf* (jeweils derselbe Nutzer auf
+derselben 3D-Strecke, mindestens 500 m) oder *Feste Pace* (mm:ss, 2:30 bis 15:00 min/km; geht auch ohne 3D-Strecke). Die Auswahl wird
+je Nutzer gemerkt; unter dem Feld steht, welcher frühere Lauf gemeint ist. Gibt es noch keinen passenden Lauf, läuft das Training
+ohne Geist (Hinweis „Noch kein früherer Lauf auf dieser Strecke“).
+
+Der Geist läuft nur als **Anzeige**: In der 3D-Ansicht als durchscheinende Figur mit Schild („Geist · +12 m“) und oben mittig
+„Geist: 12 m hinter dir · 3 s“ (grün = du bist vorn, orange = Geist vorn), auf der Live-Seite als Kachel „Geist“. Er läuft nur, wenn
+du läufst (Pause hält ihn an) und steuert das Laufband nie. In der Historie steht am Ende z. B. „Geist (Pace 6:00 min/km): 120 m voraus“.
 
 ## 7. Historie und FIT-Download
 

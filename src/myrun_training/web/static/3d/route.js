@@ -5,6 +5,7 @@
 // Stimmt die Vorhersage nicht, baut der nächste Snapshot die Folge neu auf. Reine Anzeige.
 
 const STRAIGHT_DEG = 20, SPAN_M = 12;
+const BACK_KEEP_M = 1500;      // so weit hinter der Figur bleibt die Kantenfolge erhalten (H12: der Geist kann hinter dir laufen)
 
 // Laufrichtung (Radiant) am Anfang bzw. Ende einer Kante, aus den ersten/letzten ~12 m des Pfads
 function heading(edge, atEnd) {
@@ -74,7 +75,7 @@ export function createRouteTrack(net) {
       const i = segs.findIndex((s) => s.id === sc.edge_id && Math.abs(s.u0 - u0) < 3);
       if (i >= 0) { segs.length = i + 1; segs[i].u0 = u0; segs[i].u1 = u0 + e.len; }
       else { segs = segs.filter((s) => s.u1 <= u0 + 1); segs.push({ id: sc.edge_id, u0, u1: u0 + e.len }); }
-      while (segs.length > 1 && segs[1].u0 < sc.route_distance_m - 400) segs.shift();
+      while (segs.length > 1 && segs[1].u0 < sc.route_distance_m - BACK_KEEP_M) segs.shift();
       extend(sc.route_distance_m + 600);
       return true;
     },

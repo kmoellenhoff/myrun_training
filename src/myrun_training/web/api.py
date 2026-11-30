@@ -23,8 +23,9 @@ from ..courses.course3d import Course3DError
 from ..courses.network import RouteChoiceError
 from ..virtual_course import list_courses, load_course
 from ..engine import EngineError
-from ..engine.runner import ACTIVE, ConfirmRequired, EngineState
+from ..engine.runner import (ACTIVE, GHOST_MODES, GHOST_PACE_MAX_S, GHOST_PACE_MIN_S, ConfirmRequired, EngineState)
 from ..fit.garmin import list_devices, packages_status, resolve_device
+from ..history import RUN_ID_RE, ghost_course_key
 from ..safety import effective_limits
 from ..users import (REFERENCE_KEYS, GarminSettings, HrSensorSettings, UserError, UserProfile, format_pace,
                      parse_pace, pace_to_speed_kmh)
@@ -295,6 +296,71 @@ def parse_course3d_choice(data: dict) -> dict | None:
             raise err(400, f"course3d.loop_km: Zahl von {LOOP_KM_MIN:g} bis {LOOP_KM_MAX:g} erwartet")
         return {"kind": kind, "loop_km": float(loop_km)}
     return {"kind": kind, "loop_km": None}
+
+
+def parse_ghost(data: dict) -> dict | None:
+    """Prüft `ghost` aus dem Ladevorgang: {mode: off|best|last|pace, pace_s_per_km?, run_id?}; None = aus (Standard)."""
+    raw = data.get("ghost")
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise err(400, "ghost: Objekt {mode, pace_s_per_km?, run_id?} erwartet")
+    mode = raw.get("mode", "off")
+    if mode != "off" and mode not in GHOST_MODES:
+        raise err(400, "ghost.mode: off, " + ", ".join(GHOST_MODES) + " erwartet")
+    pace, run_id = raw.get("pace_s_per_km"), raw.get("run_id")
+    if mode == "pace":
+        if (isinstance(pace, bool) or not isinstance(pace, (int, float)) or not math.isfinite(pace)
+                or not GHOST_PACE_MIN_S <= pace <= GHOST_PACE_MAX_S):
+            raise err(400, f"ghost.pace_s_per_km: Zahl von {GHOST_PACE_MIN_S:g} bis {GHOST_PACE_MAX_S:g} (Sekunden je km) "
+                           "erwartet")
+    elif pace is not None:
+        raise err(400, "ghost.pace_s_per_km: nur bei mode pace möglich")
+    if run_id is not None:
+        if mode not in ("best", "last"):
+            raise err(400, "ghost.run_id: nur bei best oder last möglich")
+        if not isinstance(run_id, str) or not RUN_ID_RE.match(run_id):
+            raise err(400, "ghost.run_id: gültige Lauf-ID erwartet")
+    if mode == "off":
+        return None
+    return {"mode": mode, "pace_s_per_km": float(pace) if mode == "pace" else None, "run_id": run_id}
+
+
+def _ghost_label(mode: str, run: dict) -> str:
+    when = str(run.get("start") or "")[:10]
+    pace = run.get("pace_s_per_km")
+    text = "Bester Lauf" if mode == "best" else "Letzter Lauf"
+    if when:
+        text += f" {when[8:10]}.{when[5:7]}.{when[0:4]}"
+    return text + (f" ({format_pace(pace)} min/km)" if pace else "")
+
+
+def resolve_ghost(st: AppState, user: UserProfile, workout: Workout, ghost: dict, course3d: dict | None,
+                  course: dict | None) -> tuple[dict | None, str | None]:
+    """Wählt den Geist (blockierend, im Thread aufrufen): (Vorgabe für `engine.set_ghost` oder None, Hinweis). Kein passender
+    früherer Lauf ist kein Fehler: Geist aus mit Hinweis."""
+    if ghost["mode"] == "pace":
+        pace = ghost["pace_s_per_km"]
+        return {"mode": "pace", "pace_s_per_km": pace, "label": f"Pace {format_pace(pace)} min/km"}, None
+    if course3d is None or course is None:
+        return None, "Ohne 3D-Strecke gibt es keinen Vergleichslauf (nur feste Pace). Geist aus."
+    key = ghost_course_key({**course3d, "id": course["id"]}, workout.id)
+    run = None
+    if ghost.get("run_id"):
+        run = next((r for r in st.history.ghost_candidates(user.id, key) if r["run_id"] == ghost["run_id"]), None)
+    else:
+        run = st.history.ghost_pick(user.id, key, ghost["mode"])
+    if run is None:
+        return None, "Noch kein früherer Lauf auf dieser Strecke. Geist aus."
+    try:
+        series = st.history.ghost_series(user.id, run["run_id"])
+        if len(series) < 2:
+            raise ValueError("zu wenige Daten")
+    except Exception:       # noqa: BLE001 - ohne lesbare Daten bleibt der Geist aus, das Training läuft normal
+        log.warning("Geist: Zeitreihe des Laufs %s nicht lesbar", run["run_id"])
+        return None, "Der frühere Lauf ist nicht lesbar. Geist aus."
+    return {"mode": ghost["mode"], "label": _ghost_label(ghost["mode"], run), "series": series,
+            "source_run_id": run["run_id"]}, None
 
 
 def build_course3d(choice: dict, user: UserProfile, workout: Workout) -> dict:
@@ -716,6 +782,27 @@ async def history_list(request: Request, user_id: str):
     return S(request).history.list(user_id)
 
 
+@router.get("/history/{user_id}/ghost_candidates")
+async def history_ghost_candidates(request: Request, user_id: str, kind: str, id: str | None = None,
+                                   route_id: str | None = None, workout_id: str | None = None,
+                                   loop_km: float | None = None):
+    """H12: bester und letzter frühere Lauf des Nutzers auf demselben Kurs (Schlüssel wie beim Laden mit `ghost`);
+    `best`/`last` sind None ohne passenden Lauf (kein Fehler). `id` entfällt, wo sie aus `kind` folgt."""
+    if kind not in COURSE3D_KINDS:
+        raise err(400, "kind: " + ", ".join(COURSE3D_KINDS) + " erwartet")
+    if loop_km is not None and not math.isfinite(loop_km):
+        raise err(400, "loop_km: Zahl erwartet")
+    if id is None:      # Kurs-ID, wo sie aus der Auswahl folgt
+        id = KIND_COURSE_IDS.get(kind) or (f"workout_{workout_id}" if kind == "workout_generated" and workout_id else None)
+    if not id:
+        raise err(400, "id: Kurs-ID erwartet")
+    st = S(request)
+    key = ghost_course_key({"kind": kind, "id": id, "route_id": route_id, "loop_km": loop_km}, workout_id)
+    rows = await asyncio.to_thread(st.history.ghost_candidates, user_id, key)
+    best = max(rows, key=lambda r: (r["avg_speed_kmh"], r["run_id"])) if rows else None
+    return {"count": len(rows), "best": best, "last": rows[0] if rows else None}
+
+
 @router.get("/history/{user_id}/{run_id}/track")
 async def history_track(request: Request, user_id: str, run_id: str):
     """Gelaufene Strecke auf dem virtuellen Kurs; `null`, wenn der Lauf ohne Kurs aufgezeichnet wurde."""
@@ -891,8 +978,9 @@ async def training_get(request: Request):
 
 
 async def prepare_workout(st: AppState, user: UserProfile, workout: Workout, *, require_load_id: bool = False,
-                          course3d: dict | None = None) -> dict:
-    """Lädt und bereitet ein Training unter der Lebenszyklus-Sperre vor. `course3d`: geprüfte Auswahl oder None."""
+                          course3d: dict | None = None, ghost: dict | None = None) -> dict:
+    """Lädt und bereitet ein Training unter der Lebenszyklus-Sperre vor. `course3d`: geprüfte Auswahl oder None.
+    `ghost`: geprüfte Geist-Vorgabe (H12) oder None; reine Anzeige."""
     if st.engine_busy():
         raise err(409, "Es läuft bereits ein Training - zuerst beenden")
     blocked = st.band_observed_running()
@@ -901,8 +989,15 @@ async def prepare_workout(st: AppState, user: UserProfile, workout: Workout, *, 
     course = None
     if course3d is not None:        # Kurs vor dem Austausch der Engine erzeugen: Fehler lassen das alte Training stehen
         course = await asyncio.to_thread(build_course3d, course3d, user, workout)
+    ghost_spec = ghost_note = None
+    if ghost is not None:           # H12: Zeitreihe vor dem Austausch der Engine lesen
+        ghost_spec, ghost_note = await asyncio.to_thread(resolve_ghost, st, user, workout, ghost, course3d, course)
     eng = await st.replace_engine(require_load_id=require_load_id)
     eng.load(workout, user)
+    if ghost_spec is not None:
+        eng.set_ghost(ghost_spec)
+    elif ghost_note:
+        eng._hint(ghost_note)
     if course is not None:
         info = {"kind": course3d["kind"], "id": course["id"], "loop_km": course3d["loop_km"]}
         if course3d.get("route_id") is not None:
@@ -919,7 +1014,10 @@ async def prepare_workout(st: AppState, user: UserProfile, workout: Workout, *, 
         raise
     except Exception as e:      # noqa: BLE001
         raise err(503, f"Laufband nicht erreichbar: {e or type(e).__name__}") from e
-    return {"snapshot": snap(st), "prepare": dataclasses.asdict(rep)}
+    out = {"snapshot": snap(st), "prepare": dataclasses.asdict(rep)}
+    if ghost is not None:
+        out["ghost"] = {"mode": ghost["mode"], "active": ghost_spec is not None, "note": ghost_note}
+    return out
 
 
 @router.post("/training/load")
@@ -930,9 +1028,10 @@ async def training_load(request: Request):
     if not isinstance(user_id, str) or not isinstance(workout_id, str):
         raise err(400, "user und workout (IDs) erforderlich")
     choice = parse_course3d_choice(data)
+    ghost = parse_ghost(data)
     async with st.lock:
         user, workout = st.users.get(user_id), st.library.get(workout_id)
-        return await prepare_workout(st, user, workout, course3d=choice)
+        return await prepare_workout(st, user, workout, course3d=choice, ghost=ghost)
 
 
 @router.post("/training/start")

@@ -47,6 +47,8 @@ from .stability import StabilityTest, summary_text, write_results
 from .workouts.library import WorkoutLibrary, default_examples_dir
 from .workouts.model import resolve, summary
 
+SPEED_STEP_KMH = 0.5        # Schrittweite der Tempo-Tasten (manuell und im Training), einheitlich mit der Weboberfläche
+
 RC_OK, RC_DECLINED, RC_ARGS, RC_INTERNAL, RC_START, RC_FAULT, RC_STOP, RC_INT = 0, 1, 2, 3, 4, 5, 6, 130
 
 UPLOAD_TEXT = {"pending": "läuft", "ok": "hochgeladen", "duplicate": "bereits vorhanden", "failed": "fehlgeschlagen",
@@ -402,7 +404,7 @@ Befehle:
   start          Band starten (mit Bestätigung)
   speed <km/h>   Tempo setzen (z. B. speed 2.5)
   incline <%>    Steigung setzen (nur bei laufendem Band)
-  +  /  -        Tempo um 0,1 km/h erhöhen / senken
+  +  /  -        Tempo um 0,5 km/h erhöhen / senken
   stop           Band stoppen (Steigung zuerst auf 0)
   status         aktueller Stand (Telemetrie)
   errorlog       Fehlerspeicher lesen, neue Einträge anzeigen
@@ -531,7 +533,7 @@ async def _console_command(s: Session, reader: StdinReader, cmd: str) -> bool:
         if cur is None or cur <= 0:
             out("Aktuelles Soll-Tempo unbekannt oder 0 - zuerst start/speed.")
         else:
-            res = await tm.set_speed(round(cur + (0.1 if name == "+" else -0.1), 2))
+            res = await tm.set_speed(round(cur + (SPEED_STEP_KMH if name == "+" else -SPEED_STEP_KMH), 2))
             out(f"Tempo {de(res.value)} km/h gesetzt." + (f" ({res.reason})" if res.clamped else ""))
     else:
         out("Unbekannter Befehl. 'help' zeigt die Befehle.")
@@ -702,7 +704,7 @@ TRAIN_HELP = """\
 Eingaben (Zeile + Enter):
   p        Pause (STOP) / Fortsetzen
   n        nächster Schritt
-  + / -    Tempo +0,1 / -0,1 km/h (Versatz bis zum Trainingsende)
+  + / -    Tempo +0,5 / -0,5 km/h (Versatz bis zum Trainingsende)
   u / d    Steigung +0,5 / -0,5 % (Versatz bis zum Trainingsende)
   r        Versatz zurücksetzen (Tempo und Steigung)
   e        ERG-Modus aus / an (aus: keine Tempo-/Steigungsbefehle, Steuerung über die Konsole; an mit Bestätigung „ja“)
@@ -782,7 +784,7 @@ async def _train_command(engine: TrainingEngine, cmd: str) -> None:
     elif c == "n":
         await engine.skip()
     elif c in ("+", "-"):
-        off = await engine.adjust_speed(0.1 if c == "+" else -0.1, "CLI")
+        off = await engine.adjust_speed(SPEED_STEP_KMH if c == "+" else -SPEED_STEP_KMH, "CLI")
         out(f"Tempo-Versatz {de(off, 2)} km/h (bis Trainingsende)")
     elif c in ("u", "d"):
         off = await engine.adjust_incline(0.5 if c == "u" else -0.5, "CLI")

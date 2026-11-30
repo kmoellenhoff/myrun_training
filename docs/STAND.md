@@ -298,3 +298,10 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Playwright prüfte Insel, Stadion und den prozeduralen Ersatz bei einer beschädigten Modelldatei.
   Die Dateien sind im Wheel enthalten. 865 Tests grün.
   [Quellen und Lizenzen](3D_ASSETS.md) · [Insel](img/3d_h4_insel.png) · [Stadion](img/3d_h4_stadion.png)
+- 30.11.2026: H12 fertig (Agent, von Claude geprüft): Geister-Läufer beim Laden wählbar (Aus / bester Lauf / letzter Lauf auf
+  demselben Kurs / **feste Pace** 2:30–15:00 min/km, Pace auch ohne 3D-Strecke). Geist-Zeit = eigene Trainingszeit nur im Zustand
+  „läuft“ (Pause/Verbindungsverlust halten ihn an); durchscheinende Figur auf der eigenen Route, Abstandsanzeige in m und s
+  (3D oben mittig, Live-Kachel), Ergebnis in summary/Historie; `GET /api/history/{user}/ghost_candidates`. Reine Anzeige, keine
+  Befehle. Tempo-Tasten 0,5 km/h (Web und CLI). Kreuzungsfenster in der 3D-Ansicht höher gesetzt (verdeckte die Werkzeugleiste).
+  868 Tests grün. Offen: Kalender-Pfad lädt ohne 3D-Kurs/Geist; Geistfigur in großer Entfernung klein (Schild skaliert).
+  Nächstes laut Plan: H13 (Sprüche), H14, H15, H17a–c, zuletzt H16. Codex: H8 und H4 fertig (Geist nutzt das neue Läufermodell aus H4).

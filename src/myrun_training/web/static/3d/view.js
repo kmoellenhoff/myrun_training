@@ -7,17 +7,19 @@ import { buildCourse } from './scenery.js';
 import { createAvatar } from './avatar.js';
 import { createCameraRig } from './camera.js';
 import { createMotion } from './motion.js';
+import { createGhost } from './ghost.js';      // H12
 
 export function createCourseView(engine, { quality, exag = 3, cameraMode = 'verfolger' } = {}) {
-  let props = null, course = null, avatar = null, rig = null, motion = null, c3d = null, lastSnap = null, mode = cameraMode, gone = false;
+  let props = null, course = null, avatar = null, ghost = null, rig = null, motion = null, c3d = null, lastSnap = null, mode = cameraMode, gone = false;
 
   let assets;
 
   function teardown() {
     if (avatar) { avatar.group.removeFromParent(); avatar.dispose(); }
+    if (ghost) ghost.dispose();
     if (course) course.dispose();
     if (props) props.dispose();
-    props = course = avatar = rig = motion = null;
+    props = course = avatar = ghost = rig = motion = null;
   }
 
   function setCourse(next) {
@@ -29,9 +31,10 @@ export function createCourseView(engine, { quality, exag = 3, cameraMode = 'verf
     course.id = next.id;
     avatar = createAvatar(assets?.runner);
     engine.scene.add(avatar.group);
+    ghost = createGhost(engine, assets?.runner);      // H12: Geist-Tempomacher (reine Anzeige)
     rig = createCameraRig(engine, { style: course.stadium ? 'stadium' : 'island', groundAt: course.groundAt });
     rig.setMode(mode);
-    motion = createMotion({ engine, course, avatar, camera: rig });
+    motion = createMotion({ engine, course, avatar, camera: rig, ghost });
     if (lastSnap) motion.update(lastSnap);
   }
 

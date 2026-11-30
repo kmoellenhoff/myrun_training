@@ -18,16 +18,31 @@ function addGroundShadow(group) {
   return () => { geometry.dispose(); material.dispose(); };
 }
 
-export function createAvatar(asset) {
-  if (!asset) return createFallbackAvatar();
+const GHOST_TINT = new THREE.Color(0x9cc8ff);
+// opts.ghost (H12): durchscheinende, bläuliche Geisterfigur ohne Schatten und Bodenfleck (gleiches Modell, gleiche Animation)
+function ghostMaterial(m) {
+  const g = m.clone();
+  if (g.color) g.color.lerp(GHOST_TINT, 0.65);
+  g.transparent = true; g.opacity = 0.35; g.depthWrite = false;
+  return g;
+}
+
+export function createAvatar(asset, opts = {}) {
+  const ghost = !!opts.ghost;
+  if (!asset) return createFallbackAvatar(ghost);
   const group = new THREE.Group(), model = asset.clone();
   group.add(model);
-  const disposeShadow = addGroundShadow(group);
-  const skeletons = new Set();
+  const disposeShadow = ghost ? () => {} : addGroundShadow(group);
+  const skeletons = new Set(), ghostMats = [];
   model.traverse((object) => {
     if (object.isSkinnedMesh) {
       skeletons.add(object.skeleton);
-      object.castShadow = true;
+      object.castShadow = !ghost;
+    }
+    if (ghost && object.isMesh) {
+      object.castShadow = false;
+      object.material = Array.isArray(object.material) ? object.material.map(ghostMaterial) : ghostMaterial(object.material);
+      ghostMats.push(...[].concat(object.material));
     }
   });
 
@@ -51,20 +66,23 @@ export function createAvatar(asset) {
       mixer.stopAllAction();
       mixer.uncacheRoot(model);
       for (const skeleton of skeletons) skeleton.dispose();
+      for (const m of ghostMats) m.dispose();
       disposeShadow();
     },
   };
 }
 
-function createFallbackAvatar() {
+function createFallbackAvatar(ghost = false) {
   const group = new THREE.Group();
   const root = new THREE.Group(); group.add(root);
-  const lam = (c) => new THREE.MeshLambertMaterial({ color: c, flatShading: true });
+  const lam = (c) => (ghost
+    ? new THREE.MeshLambertMaterial({ color: new THREE.Color(c).lerp(GHOST_TINT, 0.65), flatShading: true, transparent: true, opacity: 0.35, depthWrite: false })
+    : new THREE.MeshLambertMaterial({ color: c, flatShading: true }));
   const M = { shirt: lam(0x2f9de6), shirt2: lam(0xdff3ff), shorts: lam(0x1b2740), skin: lam(0xe9b48b), hair: lam(0x3b2a20), shoe: lam(0xf4f4f4), sole: lam(0xff7a3d), band: lam(0xff4d4d) };
   const geos = [];
   const box = (w, h, d, mat, x, y, z, parent) => {
     const g = new THREE.BoxGeometry(w, h, d); geos.push(g);
-    const m = new THREE.Mesh(g, mat); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m;
+    const m = new THREE.Mesh(g, mat); m.position.set(x, y, z); m.castShadow = !ghost; parent.add(m); return m;
   };
   const hips = new THREE.Group(); hips.position.y = 0.93; root.add(hips);
   box(0.37, 0.2, 0.25, M.shorts, 0, 0, 0, hips);
@@ -73,9 +91,9 @@ function createFallbackAvatar() {
   box(0.1, 0.1, 0.1, M.skin, 0, 0.64, 0, torso);
   const head = new THREE.Group(); head.position.set(0, 0.8, 0.02); head.rotation.x = -0.12; torso.add(head);
   const hg = new THREE.IcosahedronGeometry(0.135, 1); geos.push(hg);
-  const hm = new THREE.Mesh(hg, M.skin); hm.castShadow = true; head.add(hm);
+  const hm = new THREE.Mesh(hg, M.skin); hm.castShadow = !ghost; head.add(hm);
   const hairG = new THREE.SphereGeometry(0.145, 8, 5, 0, Math.PI * 2, 0, Math.PI * 0.55); geos.push(hairG);
-  const hair = new THREE.Mesh(hairG, M.hair); hair.position.set(0, 0.01, -0.02); hair.rotation.x = -0.35; hair.castShadow = true; head.add(hair);
+  const hair = new THREE.Mesh(hairG, M.hair); hair.position.set(0, 0.01, -0.02); hair.rotation.x = -0.35; hair.castShadow = !ghost; head.add(hair);
   const bandG = new THREE.CylinderGeometry(0.142, 0.142, 0.04, 9); geos.push(bandG);
   const band = new THREE.Mesh(bandG, M.band); band.position.y = 0.045; head.add(band);
 
@@ -97,7 +115,7 @@ function createFallbackAvatar() {
   };
   const A = [arm(1), arm(-1)], Lg = [leg(1), leg(-1)];
 
-  const disposeShadow = addGroundShadow(group);
+  const disposeShadow = ghost ? () => {} : addGroundShadow(group);
 
   let phase = 0, moving = 0, speedKmh = 0;
   const api = {

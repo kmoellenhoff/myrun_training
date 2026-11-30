@@ -1,0 +1,107 @@
+// H12: Oberfläche für den Geister-Tempomacher (Auswahl beim Laden, Abstandstext, Historie). Reine Anzeige:
+// der Geist sendet nie etwas ans Laufband; geladen wird er über POST /api/training/load (Feld `ghost`).
+import { api } from './api.js';
+import { h, num, store } from './util.js';
+
+export const GHOST_PACE_MIN_S = 150, GHOST_PACE_MAX_S = 900;     // 2:30 bis 15:00 min/km (wie der Server)
+export const GHOST_MODES = [['off', 'Aus'], ['best', 'Bester Lauf'], ['last', 'Letzter Lauf'], ['pace', 'Feste Pace']];
+
+// "6:00" oder "6:05" → Sekunden je km; ungültig oder außerhalb 2:30–15:00 → null
+export function parsePaceInput(text) {
+  const m = /^\s*(\d{1,2}):([0-5]\d)\s*$/.exec(String(text || ''));
+  if (!m) return null;
+  const s = Number(m[1]) * 60 + Number(m[2]);
+  return s >= GHOST_PACE_MIN_S && s <= GHOST_PACE_MAX_S ? s : null;
+}
+export const formatPace = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+
+// Abstand zum Geist als Text und Vorzeichen: gap_m > 0 heißt „du bist vorn“. { text, short, ahead, even }
+export function ghostGap(g) {
+  if (!g || !Number.isFinite(g.gap_m)) return null;
+  const m = Math.round(Math.abs(g.gap_m)), even = m < 1;
+  const sec = Number.isFinite(g.gap_s) ? Math.round(Math.abs(g.gap_s)) : null;
+  const ahead = g.gap_m >= 0;
+  const tail = sec != null && !even ? ` · ${sec} s` : '';
+  const text = even ? 'Geist: gleichauf' : `Geist: ${m} m ${ahead ? 'hinter dir' : 'vor dir'}${tail}`;
+  const short = even ? 'gleichauf' : `${m} m ${ahead ? 'vorn' : 'zurück'}${tail}`;
+  return { text: g.finished ? `${text} (Geist im Ziel)` : text, short, ahead, even };
+}
+
+// Historie: „Geist: 120 m voraus“ aus summary.ghost
+export function ghostSummaryText(g) {
+  if (!g || !Number.isFinite(g.final_gap_m)) return null;
+  const m = Math.round(Math.abs(g.final_gap_m));
+  const sec = Number.isFinite(g.final_gap_s) ? ` (${Math.round(Math.abs(g.final_gap_s))} s)` : '';
+  const what = m < 1 ? 'gleichauf' : g.final_gap_m > 0 ? `${m} m voraus${sec}` : `${m} m zurück${sec}`;
+  return `Geist (${g.label || g.mode}): ${what}`;
+}
+
+const key = (user) => `myrun.ghost.${user}`;
+const dateDe = (iso) => (iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}` : '');
+const paceOf = (c) => (c.pace_s_per_km ? `${formatPace(c.pace_s_per_km)} min/km` : '');
+
+// Auswahl „Geister-Läufer“; je Nutzer gemerkt (myrun.ghost.<user>). getCourse() liefert die gewählte 3D-Strecke (oder null),
+// getWorkout() die Workout-ID. Feste Pace geht auch ohne 3D-Strecke.
+export function createGhostChooser(getUser, getCourse, getWorkout) {
+  const select = h('select', { id: 'ghost-mode' }, GHOST_MODES.map(([v, t]) => h('option', { value: v }, t)));
+  const paceInput = h('input', { id: 'ghost-pace', type: 'text', inputmode: 'numeric', placeholder: 'mm:ss', value: '6:00',
+    size: '6', class: 'num', 'aria-label': 'Pace des Geists in Minuten pro Kilometer' });
+  const paceRow = h('label', { for: 'ghost-pace' }, 'Pace (min/km) ', paceInput);
+  const info = h('p', { class: 'muted', role: 'status' });
+  const box = h('div', { class: 'card ghost-choice' }, h('label', { for: 'ghost-mode' }, 'Geister-Läufer'), select, paceRow, info,
+    h('p', { class: 'muted' }, 'Der Geist läuft nur als Anzeige mit (3D-Ansicht und Live-Seite); das Laufband steuert er nie.'));
+  let seq = 0;
+
+  function save() {
+    store(key(getUser()), JSON.stringify({ mode: select.value, pace: paceInput.value }));
+  }
+  function restore() {
+    let saved = null;
+    try { saved = JSON.parse(store(key(getUser())) || 'null'); } catch (e) { saved = null; }
+    select.value = GHOST_MODES.some(([v]) => v === saved?.mode) ? saved.mode : 'off';
+    if (parsePaceInput(saved?.pace)) paceInput.value = saved.pace;
+    sync();
+  }
+  function candidateParams() {
+    const c = getCourse();
+    if (!c) return null;
+    const p = { kind: c.kind };
+    if (c.route_id) p.route_id = c.route_id;
+    if (c.loop_km != null) p.loop_km = String(c.loop_km);
+    const w = getWorkout();
+    if (w) p.workout_id = w;
+    return p;
+  }
+  async function refreshInfo() {
+    const mode = select.value, mine = ++seq;
+    paceRow.hidden = mode !== 'pace';
+    info.textContent = '';
+    if (mode === 'pace') {
+      info.textContent = parsePaceInput(paceInput.value) ? '' : 'Pace als mm:ss von 2:30 bis 15:00 eingeben.';
+    } else if (mode === 'best' || mode === 'last') {
+      const params = candidateParams();
+      if (!params) { info.textContent = 'Ohne 3D-Strecke gibt es keinen Vergleichslauf – bitte eine 3D-Strecke oder „Feste Pace“ wählen.'; return; }
+      if ((params.kind === 'workout_generated' || params.kind === 'loop_adapted') && !params.workout_id) { info.textContent = ''; return; }
+      try {
+        const res = await api.ghostCandidates(getUser(), params);
+        if (mine !== seq) return;
+        const c = mode === 'best' ? res.best : res.last;
+        info.textContent = c ? `${mode === 'best' ? 'Bester' : 'Letzter'} Lauf auf dieser Strecke: ${dateDe(c.start)}, ${num(c.distance_m / 1000, 2)} km, ${paceOf(c)}`
+          : 'Noch kein früherer Lauf auf dieser Strecke – das Training läuft ohne Geist.';
+      } catch (e) { if (mine === seq) info.textContent = ''; }
+    }
+  }
+  function sync() { refreshInfo(); }
+  select.addEventListener('change', () => { save(); sync(); });
+  paceInput.addEventListener('input', () => { save(); sync(); });
+  sync();
+  return {
+    box, restore, refresh: sync,
+    // Wert für POST /api/training/load oder null (aus bzw. ungültige Pace)
+    value() {
+      if (select.value === 'off') return null;
+      if (select.value === 'pace') { const s = parsePaceInput(paceInput.value); return s ? { mode: 'pace', pace_s_per_km: s } : null; }
+      return { mode: select.value };
+    },
+  };
+}

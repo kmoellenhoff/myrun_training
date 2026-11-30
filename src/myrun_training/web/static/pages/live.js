@@ -7,7 +7,9 @@ import { h, clear, num, dur, km, pace, store, ACTIVE_STATES, UPLOAD_TEXT } from 
 import { wake } from '../wake.js';
 import { overviewBox } from '../overview.js';
 import { createIslandSwitch } from '../island-mode.js';      // H11b
+import { ghostGap } from '../ghost-ui.js';      // H12
 
+const SPEED_STEP_KMH = 0.5;      // Schrittweite der Tempo-Tasten (einheitlich 0,5 km/h)
 const sg = (v, d = 1) => (v > 0 ? '+' : '') + num(v, d);   // Zahl mit Vorzeichen (+0,4)
 
 const IMAGE_TEXT = { pending: 'werden angehängt', ok: 'angehängt', failed: 'fehlgeschlagen', skipped: 'übersprungen' };
@@ -46,7 +48,8 @@ export function mount(view) {
   const suggestions = h('section', { class: 'card today-runs hidden' }, h('h2', null, 'Heute geplant'), R.today);
   const values = h('div', { class: 'values' },
     cell('speed', 'Tempo km/h', 'wide speed'), cell('pace', 'Pace min/km', 'mmss'), cell('incline', 'Steigung %'),
-    cell('hr', 'Herzfrequenz', 'hr'), cell('remain', 'Restzeit Intervall', 'mmss'), cell('dist', 'Distanz km', 'span'));
+    cell('hr', 'Herzfrequenz', 'hr'), cell('remain', 'Restzeit Intervall', 'mmss'), cell('dist', 'Distanz km', 'span'),
+    cell('ghost', 'Geist', 'span ghostcell hidden'));      // H12: nur mit Geist sichtbar
   R.stepcur = h('div', { class: 'cur' }, '');
   R.stepnext = h('div', { class: 'muted' }, '');
   R.bar = h('i');
@@ -63,8 +66,8 @@ export function mount(view) {
     if (s === 'paused') { resuming = true; paint(); run(() => api.resume()).finally(() => { resuming = false; paint(); }); } else run(() => api.pause());
   });
   R.skip = mk('Überspringen', () => api.skip());
-  R.vm = mk('Tempo −0,2', () => api.adjust({ speed_delta_kmh: -0.2 }));
-  R.vp = mk('Tempo +0,2', () => api.adjust({ speed_delta_kmh: 0.2 }));
+  R.vm = mk(`Tempo −${num(SPEED_STEP_KMH, 1)}`, () => api.adjust({ speed_delta_kmh: -SPEED_STEP_KMH }));
+  R.vp = mk(`Tempo +${num(SPEED_STEP_KMH, 1)}`, () => api.adjust({ speed_delta_kmh: SPEED_STEP_KMH }));
   R.im = mk('Steigung −0,5', () => api.adjust({ incline_delta_pct: -0.5 }));
   R.ip = mk('Steigung +0,5', () => api.adjust({ incline_delta_pct: 0.5 }));
   R.pause.classList.add('full');
@@ -167,6 +170,14 @@ export function mount(view) {
     const dm = s && active || (s && s.distance_m > 0) ? s.distance_m : tel.distance_m;
     R.dist.textContent = km(dm);
     R.dists.textContent = s && s.elapsed_s != null && (active || s.elapsed_s > 0) ? `Zeit ${dur(s.elapsed_s)}` + (s.remaining_est_s != null && active ? ` · Rest ca. ${dur(s.remaining_est_s)}` : '') : '';
+    // H12: Geist (Abstand in m und s; grün = vorn, orange = hinten)
+    const gg = s && s.ghost && active ? ghostGap(s.ghost) : null;
+    R.ghost.parentElement.classList.toggle('hidden', !gg);
+    if (gg) {
+      R.ghost.textContent = gg.short;
+      R.ghost.className = 'v num ' + (gg.even ? '' : gg.ahead ? 'ghost-ahead' : 'ghost-behind');
+      R.ghosts.textContent = s.ghost.label + (s.ghost.finished ? ' – im Ziel' : '');
+    }
     const hv = hrView(s && s.hr, connected);
     R.hr.textContent = hv.value;
     R.hr.className = 'v num' + (hv.zone ? ` zone${hv.zone}` : '');

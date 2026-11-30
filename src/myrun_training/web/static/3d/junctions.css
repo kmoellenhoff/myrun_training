@@ -1,6 +1,6 @@
 /* Kreuzungsauswahl (H11): unten mittig zwischen Höhenprofil (links) und Werkzeugleiste (rechts) */
 .s3d-junc {
-  position: absolute; z-index: 2; left: 50%; bottom: 12px; transform: translateX(-50%);
+  position: absolute; z-index: 2; left: 50%; bottom: 64px; transform: translateX(-50%);   /* über der Werkzeugleiste */
   width: min(560px, 46%); box-sizing: border-box; padding: 9px 10px;
   border: 1px solid rgba(219, 236, 250, .2); border-radius: 12px; background: rgba(11, 16, 24, .9);
   color: var(--text, #f4f7fa); font: 600 14px/1.25 system-ui, sans-serif; text-align: center;

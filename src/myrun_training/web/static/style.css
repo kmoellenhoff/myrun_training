@@ -92,6 +92,8 @@ th { color: var(--muted); font-weight: 600; }
 .val.wide { grid-column: 1 / -1; }
 .val.span { grid-column: 1 / -1; }
 .val.span .v { font-size: clamp(2.4rem, 11vw, 3.6rem); }
+.val .v.ghost-ahead { color: var(--ok); } .val .v.ghost-behind { color: #ff9f1c; }      /* H12: Geist-Abstand */
+.ghost-choice input[type=text] { width: 6em; }
 .val .v.zone1 { color: #9ad7ff; } .val .v.zone2 { color: var(--ok); } .val .v.zone3 { color: #ffd23f; }
 .val .v.zone4 { color: #ff9f1c; } .val .v.zone5 { color: #ff5a5f; }
 .val.wide .v { font-size: clamp(4rem, 24vw, 8.5rem); }

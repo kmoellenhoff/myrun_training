@@ -104,8 +104,10 @@ export const api = {
   connect: () => request('POST', '/api/treadmill/connect', {}),
   disconnect: () => request('POST', '/api/treadmill/disconnect', {}),
   errorlog: () => request('GET', '/api/treadmill/errorlog', undefined, 15000),
-  load: (user, workout, course3d = null) => request('POST', '/api/training/load',
-    course3d ? { user, workout, course3d } : { user, workout }, 60000),
+  load: (user, workout, course3d = null, ghost = null) => request('POST', '/api/training/load',
+    { user, workout, ...(course3d ? { course3d } : {}), ...(ghost ? { ghost } : {}) }, 60000),
+  // H12: bester/letzter frühere Lauf auf demselben Kurs (für die Auswahl „Geister-Läufer“); params: kind, route_id?, workout_id?, loop_km?
+  ghostCandidates: (user, params) => request('GET', `/api/history/${q(user)}/ghost_candidates?${new URLSearchParams(params)}`),
   courses3d: () => request('GET', '/api/courses3d'),
   course3d: () => request('GET', '/api/training/course3d', undefined, 30000),          // H5/H6: Kurs des geladenen Trainings
   routeChoice: (nodeId, edgeId) => request('POST', '/api/training/route_choice', { node_id: nodeId, edge_id: edgeId }, 10000),   // H11: Wahl an der nächsten Kreuzung (Anzeige)

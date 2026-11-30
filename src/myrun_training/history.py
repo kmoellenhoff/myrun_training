@@ -31,6 +31,27 @@ log = logging.getLogger(__name__)
 IMAGE_NAMES = {"overview": "overview.png", "charts": "charts.png"}
 
 
+GHOST_MIN_DISTANCE_M = 500.0        # H12: kürzere Läufe taugen nicht als Geist
+GHOST_STEP_S = 5.0                  # H12: Abstand der Stützpunkte der Geist-Zeitreihe (Trainingszeit)
+GHOST_KEY_FIELDS = ("kind", "id", "route_id", "workout_id", "loop_km")
+GHOST_WORKOUT_KINDS = ("workout_generated", "loop_adapted")     # Strecke hängt vom Workout ab
+
+
+def ghost_course_key(course3d: dict | None, workout_id: str | None) -> dict | None:
+    """H12: Schlüssel „derselbe Kurs“ aus der 3D-Auswahl (`course3d` im summary.json bzw. der Engine): kind, id, route_id;
+    bei `workout_generated`/`loop_adapted` zusätzlich Workout-ID und loop_km (die Strecke hängt vom Workout ab).
+    None ohne 3D-Kurs (dann gibt es nur den Geist mit fester Pace)."""
+    if not isinstance(course3d, dict) or not course3d.get("kind") or not course3d.get("id"):
+        return None
+    key = {"kind": str(course3d["kind"]), "id": str(course3d["id"]), "route_id": course3d.get("route_id") or None,
+           "workout_id": None, "loop_km": None}
+    if key["kind"] in GHOST_WORKOUT_KINDS:
+        key["workout_id"] = workout_id or None
+        lk = course3d.get("loop_km")
+        key["loop_km"] = round(float(lk), 3) if isinstance(lk, (int, float)) and not isinstance(lk, bool) else None
+    return key
+
+
 def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
@@ -109,6 +130,7 @@ class HistoryStore:
                          "workout_name": s.get("workout", {}).get("name"), "outcome": s.get("outcome"),
                          "reason": s.get("reason"), "elapsed_s": t.get("elapsed_s"),
                          "distance_m": t.get("distance_m"), "ascent_m": t.get("ascent_m"),
+                         "ghost": s.get("ghost"),
                          "fit": (s.get("fit") or {}).get("state"),
                          "upload": (s.get("upload") or {}).get("state")})
         return rows
@@ -125,6 +147,73 @@ class HistoryStore:
             with open(d / "samples.csv", newline="", encoding="utf-8") as fh:
                 s["samples"] = list(csv.DictReader(fh))
         return s
+
+    # ------------------------------------------------------------------ Geist (H12)
+    def ghost_candidates(self, user_id: str, key: dict | None) -> list[dict]:
+        """Frühere Läufe des Nutzers auf demselben Kurs (Schlüssel siehe `ghost_course_key`) mit mindestens 500 m,
+        neueste zuerst. Je Eintrag: run_id, start, workout_name, distance_m, elapsed_s, avg_speed_kmh, pace_s_per_km."""
+        if key is None:
+            return []
+        udir = self._user_dir(user_id)
+        rows: list[dict] = []
+        if not udir.is_dir():
+            return rows
+        for d in sorted(udir.iterdir(), reverse=True):
+            if not d.is_dir() or not RUN_ID_RE.match(d.name):
+                continue
+            try:
+                s = json.loads((d / "summary.json").read_text(encoding="utf-8"))
+                if ghost_course_key(s.get("course3d"), (s.get("workout") or {}).get("id")) != key:
+                    continue
+                t = s.get("totals") or {}
+                dist, el = float(t.get("distance_m") or 0.0), float(t.get("elapsed_s") or 0.0)
+            except (OSError, ValueError, TypeError, json.JSONDecodeError, AttributeError):
+                continue
+            if dist < GHOST_MIN_DISTANCE_M or el <= 0 or not (d / "samples.csv").is_file():
+                continue
+            rows.append({"run_id": d.name, "start": s.get("start"), "workout_name": (s.get("workout") or {}).get("name"),
+                         "distance_m": round(dist, 1), "elapsed_s": round(el, 1),
+                         "avg_speed_kmh": round(dist / el * 3.6, 2), "pace_s_per_km": round(el / dist * 1000.0, 1)})
+        return rows
+
+    def ghost_pick(self, user_id: str, key: dict | None, mode: str) -> dict | None:
+        """`best` (höchste Durchschnittsgeschwindigkeit) oder `last` (neuester) unter den Kandidaten; None ohne Treffer."""
+        rows = self.ghost_candidates(user_id, key)
+        if not rows:
+            return None
+        return rows[0] if mode == "last" else max(rows, key=lambda r: (r["avg_speed_kmh"], r["run_id"]))
+
+    def ghost_series(self, user_id: str, run_id: str) -> list[tuple[float, float]]:
+        """Zeitreihe (Trainingszeit ohne Pausen, Distanz ab Start) eines Laufs für den Geist: nur Zustand `running`,
+        Pausen und `listen_only` zählen nicht zur Zeit, monoton, alle ~5 s ein Stützpunkt, Endpunkt immer dabei."""
+        pts: list[tuple[float, float]] = []
+        t = 0.0
+        prev_running, prev_e, d0, last_d = False, 0.0, None, 0.0
+        with open(self.samples_path(user_id, run_id), newline="", encoding="utf-8") as fh:
+            for row in csv.DictReader(fh):
+                running = row.get("state") == "running"
+                try:
+                    e, d = float(row.get("elapsed_s") or ""), float(row.get("distance_m") or "")
+                except ValueError:
+                    prev_running = False
+                    continue
+                if not (e == e and d == d):
+                    prev_running = False
+                    continue
+                if running:
+                    if d0 is None:
+                        d0 = d
+                    if prev_running and e > prev_e:
+                        t += e - prev_e
+                    last_d = max(last_d, d - d0)
+                    if not pts or t - pts[-1][0] >= GHOST_STEP_S:
+                        pts.append((round(t, 1), round(last_d, 1)))
+                prev_running, prev_e = running, e
+        if pts and (pts[-1][0] != round(t, 1) or pts[-1][1] != round(last_d, 1)):
+            pts.append((round(t, 1), round(last_d, 1)))
+        if pts and pts[0] != (0.0, 0.0):
+            pts.insert(0, (0.0, 0.0))
+        return pts
 
     def delete(self, user_id: str, run_id: str) -> None:
         d = self._run_dir(user_id, run_id)

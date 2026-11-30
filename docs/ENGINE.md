@@ -44,7 +44,7 @@ wird nur im Zustand `running` angerechnet; `summary.json` weist `elapsed_s` (Tra
 - **Steigung:** wird erst gesendet, wenn das Band läuft (Zustand `QSRunning*`, Ist-Tempo > 0,2 km/h);
   lehnt die Laufband-Schicht ab (`InclineNotAllowed`), versucht es der nächste Tick erneut. Beim Ende setzt
   `treadmill.stop()` die Steigung zuerst auf 0.
-- **Handversatz** (`adjust_speed` ±0,1/±0,2 km/h, `adjust_incline` ±0,5 %, Quelle App/CLI/Konsole): ein
+- **Handversatz** (`adjust_speed` ±0,5 km/h (UI und CLI), `adjust_incline` ±0,5 %, Quelle App/CLI/Konsole): ein
   **globaler Versatz bis zum Trainingsende**. Er bleibt über Schrittwechsel und `skip` erhalten; Soll = Plan
   (durch die Grenzen gekappt) + Versatz, das Ergebnis läuft durch Guard und Grenzen (Mindesttempo 0,8 km/h,
   Steigung ≥ 0, Phase-0-, Nutzer-, globale Grenze). Wird begrenzt, passt sich der Versatz an die Grenze an (kein

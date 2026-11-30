@@ -15,6 +15,7 @@ ein während der Trennung angeforderter STOP wird immer gesendet (Laufband-Schic
 from __future__ import annotations
 
 import asyncio
+import bisect
 import logging
 import math
 import time
@@ -60,6 +61,8 @@ RESUMED_ALARM_S = 15.0          # Trainingszeit, nach der der Hinweis „Trainin
 LISTEN_IDLE_TICKS = 3           # so viele Ticks in Folge ohne laufendes Band: aus listen_only wird paused
 CONSOLE_LAP = "Konsole"
 OFFSET_SOURCES = ("App", "CLI", "Konsole")
+GHOST_MODES = ("best", "last", "pace")      # H12: Geister-Tempomacher (bester/letzter Lauf, feste Pace); sonst aus
+GHOST_PACE_MIN_S, GHOST_PACE_MAX_S = 150.0, 900.0      # 2:30 bis 15:00 min/km
 
 HR_ZONE_LIMITS = (0.60, 0.70, 0.80, 0.90)      # Obergrenzen der Zonen 1-4 (Anteil von HFmax)
 
@@ -78,6 +81,58 @@ def hr_zone(bpm: int | None, hr_max: int | None) -> int | None:
 def _sg(value: float, digits: int = 1) -> str:
     """Zahl mit Vorzeichen und deutschem Dezimalkomma (+0,4 / -0,2 / 0,0)."""
     return ("+" if round(value, digits) > 0 else "") + de(value, digits)
+
+
+class GhostRunner:
+    """H12: Geist-Läufer als reine Rechengröße (keine Befehle, keine Ein-/Ausgabe). Zeitbasis ist die eigene Trainingszeit
+    ohne Pausen (`t`, vom Aufrufer nur im Zustand running erhöht). `pace`: feste Pace; sonst Zeitreihe [(t, d), ...]
+    eines früheren Laufs (monoton, bei t = 0 beginnend), linear interpoliert, nach dem Ende bleibt der Geist stehen."""
+
+    def __init__(self, mode: str, label: str, *, pace_s_per_km: float | None = None,
+                 series: list | None = None, source_run_id: str | None = None) -> None:
+        self.mode, self.label, self.source_run_id = mode, label, source_run_id
+        self.pace_s_per_km = pace_s_per_km
+        self.series: list[tuple[float, float]] = []
+        if pace_s_per_km is None:
+            pts: list[tuple[float, float]] = []
+            for t, d in series or []:
+                t, d = float(t), float(d)
+                if not (math.isfinite(t) and math.isfinite(d)):
+                    continue
+                if pts and (t < pts[-1][0] or d < pts[-1][1]):
+                    continue        # nur monotone Punkte
+                pts.append((t, d))
+            if len(pts) < 2 or pts[-1][1] <= 0:
+                raise EngineError("Geist: Zeitreihe unbrauchbar")
+            self.series = pts
+            self._ts = [p[0] for p in pts]
+            self._ds = [p[1] for p in pts]
+
+    def distance_at(self, t: float) -> float:
+        t = max(0.0, t)
+        if self.pace_s_per_km is not None:
+            return t * 1000.0 / self.pace_s_per_km
+        if t >= self._ts[-1]:
+            return self._ds[-1]
+        i = bisect.bisect_right(self._ts, t)
+        t0, t1, d0, d1 = self._ts[i - 1], self._ts[i], self._ds[i - 1], self._ds[i]
+        return d0 if t1 <= t0 else d0 + (d1 - d0) * (t - t0) / (t1 - t0)
+
+    def time_at(self, d: float) -> float | None:
+        """Zeit, zu der der Geist bei Distanz `d` war bzw. sein wird; None jenseits seines Endpunkts."""
+        d = max(0.0, d)
+        if self.pace_s_per_km is not None:
+            return d * self.pace_s_per_km / 1000.0
+        if d > self._ds[-1]:
+            return None
+        i = bisect.bisect_left(self._ds, d)
+        if i == 0:
+            return self._ts[0]
+        d0, d1, t0, t1 = self._ds[i - 1], self._ds[i], self._ts[i - 1], self._ts[i]
+        return t1 if d1 <= d0 else t0 + (t1 - t0) * (d - d0) / (d1 - d0)
+
+    def finished_at(self, t: float) -> bool:
+        return self.pace_s_per_km is None and t >= self._ts[-1]
 
 
 class EngineError(MyRunError):
@@ -221,6 +276,8 @@ class TrainingEngine:
         self._listen_idle = 0
         self._listen_reason: str | None = None      # reconnect_long | status_stale
         self._resumed_at: float | None = None
+        self._ghost: GhostRunner | None = None     # H12: wird mit load() verworfen, danach `set_ghost()`
+        self._ghost_t = 0.0                 # H12: Geist-Zeit = Trainingszeit nur im Zustand running
 
     @property
     def state(self) -> EngineState:
@@ -364,6 +421,10 @@ class TrainingEngine:
         except Exception:       # noqa: BLE001 - die Anzeige darf das Training nie stören
             log.exception("scene3d konnte nicht berechnet werden")
             return None
+        try:        # H12: Geist auf dem Kurs; Fehler lassen nur diese Felder weg
+            out.update(self._ghost_scene(c, positioning))
+        except Exception:       # noqa: BLE001
+            log.exception("Geist konnte nicht auf dem Kurs platziert werden")
         rt = self._route
         if rt is not None:
             try:        # Wegenetz (H11): Fehler lassen nur diese Felder weg
@@ -385,6 +446,64 @@ class TrainingEngine:
         except Exception:       # noqa: BLE001 - die Aufzeichnung darf nie an der Anzeige scheitern
             log.exception("course_edge_id konnte nicht berechnet werden")
             return None
+
+    # ------------------------------------------------------------------ Geist (H12)
+    def set_ghost(self, spec: dict | None) -> None:
+        """Geister-Tempomacher setzen (nach `load()`); nur Anzeige, sendet nie etwas ans Laufband. `spec`:
+        {mode: best|last|pace, label, pace_s_per_km (nur pace), series: [(t, d), ...] (best/last), source_run_id?}.
+        None schaltet den Geist aus. Die Zeitreihe wird hier übergeben, während des Laufs werden keine Dateien gelesen."""
+        if spec is None:
+            self._ghost = None
+            return
+        mode = spec.get("mode")
+        if mode not in GHOST_MODES:
+            raise EngineError("Geist: Modus best, last oder pace erwartet")
+        if mode == "pace":
+            pace = spec.get("pace_s_per_km")
+            if (isinstance(pace, bool) or not isinstance(pace, (int, float)) or not math.isfinite(pace)
+                    or not GHOST_PACE_MIN_S <= pace <= GHOST_PACE_MAX_S):
+                raise EngineError("Geist: Pace von 2:30 bis 15:00 min/km erwartet")
+            self._ghost = GhostRunner(mode, str(spec.get("label") or f"Pace {format_pace(float(pace))} min/km"),
+                                      pace_s_per_km=float(pace))
+        else:
+            self._ghost = GhostRunner(mode, str(spec.get("label") or "Früherer Lauf"), series=spec.get("series"),
+                                      source_run_id=spec.get("source_run_id"))
+        self._ghost_t = 0.0
+
+    def _ghost_state(self) -> dict | None:
+        g = self._ghost
+        if g is None:
+            return None
+        t = self._ghost_t
+        gd = g.distance_at(t)
+        tg = g.time_at(self._distance)
+        return {"mode": g.mode, "label": g.label, "distance_m": round(gd, 1),
+                "gap_m": round(self._distance - gd, 1),
+                "gap_s": None if tg is None else round(tg - t, 1),      # positiv: du bist vorn (Geist braucht noch so lange)
+                "finished": g.finished_at(t)}
+
+    def _ghost_course_position(self, c: dict, positioning: str, gd: float) -> float:
+        """Lage des Geists auf dem 3D-Kurs. Distanzgenau wie die eigene Figur; bei intervallgenauer Positionierung wird
+        die Geist-Distanz über die geplanten Schrittdistanzen den Kursabschnitten zugeordnet (wie bei der eigenen Figur)."""
+        if positioning == "interval" and len(c.get("steps") or []) == len(self.steps) and self.steps:
+            cum = 0.0
+            for k, st in enumerate(self.steps):
+                dist = st.est_distance_m if st.est_distance_m is not None else (st.distance_m or 0.0)
+                if dist > 0 and gd < cum + dist:
+                    return interval_position(c, k, (gd - cum) / dist, finished=False)
+                cum += dist
+            return interval_position(c, 0, 0.0, finished=True)
+        return distance_position(c, gd)
+
+    def _ghost_scene(self, c: dict, positioning: str) -> dict:
+        g = self._ghost
+        if g is None:
+            return {}
+        gd = g.distance_at(self._ghost_t)
+        out = {"ghost_progress_m": round(self._ghost_course_position(c, positioning, gd), 1)}
+        if self._route is not None:
+            out["ghost_route_distance_m"] = round(gd, 1)    # folgt der eigenen Kantenfolge (Wahlen werden nicht verbraucht)
+        return out
 
     # ------------------------------------------------------------------ Insel-Modus (H11b)
     def _island_mode(self) -> str | None:
@@ -633,6 +752,7 @@ class TrainingEngine:
                 self._hr_track(dt, bpm)
                 self._elapsed += dt
                 self._step_elapsed += dt
+                self._ghost_t += dt         # H12: Geist läuft nur mit dem eigenen Lauf (nicht in listen_only/Pause)
                 self._dist_integral += speed / 3.6 * dt
                 self.recorder.accumulate(dt, speed, bpm)
             self._update_distance()
@@ -1506,6 +1626,12 @@ class TrainingEngine:
             "erg_off_periods": self._erg_periods_final(),
             "incline_source_periods": self._source_periods_final(),
         }
+        ghost = self._ghost_state()
+        if ghost is not None:       # H12: Endstand gegen den Geist
+            out["ghost"] = {"mode": ghost["mode"], "label": ghost["label"], "final_gap_m": ghost["gap_m"],
+                            "final_gap_s": ghost["gap_s"]}
+            if self._ghost.source_run_id:
+                out["ghost"]["source_run_id"] = self._ghost.source_run_id
         vc = self.user.virtual_course if self.user is not None else None
         if vc is not None and vc.enabled:
             out["virtual_course"] = {"course": vc.course, "start_offset_m": vc.start_offset_m}
@@ -1665,6 +1791,9 @@ class TrainingEngine:
                                  and not (self._listen_reason == "status_stale" and self.tm.status_is_stale)),
             "takeover": self._step_targets() if self._state == S.listen_only else None,
         }
+        ghost = self._ghost_state()
+        if ghost is not None:
+            out["ghost"] = ghost
         scene = self._scene3d()
         if scene is not None:
             out["scene3d"] = scene

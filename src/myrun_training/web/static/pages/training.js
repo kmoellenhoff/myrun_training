@@ -5,6 +5,7 @@ import { workoutLaunch } from '../workout-launch.js';
 import { ctx } from '../ctx.js';
 import { h, clear, dur, km, store } from '../util.js';
 import { savedStrength, strengthKey } from '../island-mode.js';      // H11b
+import { createGhostChooser } from '../ghost-ui.js';      // H12
 
 const ISLAND_KINDS = ['island_fixed', 'island_follow', 'island_terrain'];
 const COURSE3D_OPTIONS = [
@@ -103,7 +104,9 @@ export function mount(view, { query }) {
   const ready = h('div');
   const launch = workoutLaunch({ preview, loadBox, ready, allowExisting: (snap) => snap.user?.id === userId });
   const course3d = courseChooser(() => userId);
-  const details = h('div', { class: 'workout-details' }, preview, course3d.box, loadBox, h('h2', null, 'Start'), ready);
+  const ghost = createGhostChooser(() => userId, () => course3d.choice(), () => selectedWorkout);      // H12: Geister-Läufer
+  course3d.box.addEventListener('change', () => ghost.refresh());
+  const details = h('div', { class: 'workout-details' }, preview, course3d.box, ghost.box, loadBox, h('h2', null, 'Start'), ready);
   const library = h('div', null, h('h2', null, 'Bibliothek'), list, details);
 
   view.append(h('h1', null, 'Training wählen'),
@@ -119,6 +122,7 @@ export function mount(view, { query }) {
     userSelect.value = userId;
     userSelect.disabled = !users.length;
     course3d.restore();
+    ghost.restore();
     refresh();
   }).catch((error) => {
     if (initial === revision) clear(today).append(h('p', { class: 'muted' }, error.message));
@@ -128,6 +132,7 @@ export function mount(view, { query }) {
     userId = userSelect.value;
     store('myrun.user', userId);
     course3d.restore();
+    ghost.restore();
     selectedWorkout = '';
     refresh();
   });
@@ -201,7 +206,8 @@ export function mount(view, { query }) {
     resetEventButton();
     library.append(details);
     const user = userId;
-    launch.select({ preview: () => api.resolved(id, user), load: () => api.load(user, id, course3d.choice()) });
+    ghost.refresh();
+    launch.select({ preview: () => api.resolved(id, user), load: () => api.load(user, id, course3d.choice(), ghost.value()) });
   }
 
   function drawList() {
