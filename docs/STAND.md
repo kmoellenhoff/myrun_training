@@ -389,3 +389,5 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   neue versteckte Gummiente, Abzeichen „Kraterrand erreicht“/„Lavafeld-Läufer“, Musikstimmung Vulkan, GPS 15 km westlich von
   Klaus Island (geprüft). Anleger-Knoten für H16a vorbereitet. Karten in Vulkanfarben (Claude). 1040 Tests grün.
   Offen: Sprüche für Vulkan-Orte, Lavarisse nah am Weg kräftiger. Nächstes: H16a Fähre/Archipel.
+- 30.11.2026: H16a (Archipel und Fähre) gestartet (Agent, Zwischenstand in /tmp/myrun_h16a_stand.md). Bei Unterbrechung durch
+  das Nutzungslimit setzt Claude um 23:40 (Europe/Berlin) selbst fort (geplante Erinnerung).
