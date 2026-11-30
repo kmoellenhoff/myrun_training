@@ -33,7 +33,9 @@ Historie baut die Datei mit denselben Einstellungen neu.
   GPS-Strecke wie ein Outdoor-Lauf behandelt: Bestzeiten auf Segmenten, Outdoor-Bestleistungen und Rekorde würden
   durch Laufbandläufe auf einer erfundenen Strecke verfälscht (und die Positionen im Meer fielen auf).
 - **Höhe** kommt weiter aus der Laufbandsteigung × Strecke (siehe [GARMIN.md](GARMIN.md)), **nicht** aus dem Kurs: Die
-  Insel ist eine Wasserfläche auf Meereshöhe, das Höhenprofil ist das des Trainings.
+  Insel ist eine Wasserfläche auf Meereshöhe, das Höhenprofil ist das des Trainings. Das gilt auch im Modus „Insel steuert
+  Steigung“ (H11b): Das Gelände bestimmt dort die Bandsteigung, **in die FIT-Datei geht aber immer die tatsächliche
+  Bandsteigung**, nie das Geländeprofil oder ein GPX-Höhenprofil.
 - Ohne die Option bleibt alles unverändert: `sub_sport = treadmill` (bzw. nach Konfiguration), keine Positionen.
 
 > **3D-Strecken:** Wird ein Training mit einer 3D-Strecke gelaufen (Seite „Strecke 3D“), hat diese **Vorrang** vor der Option

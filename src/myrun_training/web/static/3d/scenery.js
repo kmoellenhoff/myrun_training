@@ -169,6 +169,7 @@ export function buildCourse(engine, course, props, opts = {}) {
   const ribbon = stadium ? null : createRibbon(model, root, { colA: th.walkway, colB: th.walkwayEdge });
   // H11: Abzweige als etwas schmalere Wege (die Standardroute liegt im Haupt-Band)
   const branchRibbons = branchModels.map((m) => createRibbon(m, root, { width: 2.5, colA: th.walkway, colB: th.walkwayEdge, lift: 0.05 }));
+  const ribbonOf = new Map(branchModels.map((m, i) => [m, branchRibbons[i]]));
 
   // ---- Platzierungshilfen
   const lateral = (dist, lat) => {                    // lat > 0: landeinwärts
@@ -348,8 +349,45 @@ export function buildCourse(engine, course, props, opts = {}) {
 
   // ---- follow_incline: Höhe live aus dem Verlauf der Steigung
   const live = { lastFrac: null, lastH: 0, slope: 0, dirty: false, lastRebuild: -9, i0: 0, i1: 0, dist: 0 };
+  // H11b: „Weg folgt Band“ mit Wegenetz: die live aufsummierte Höhe liegt auf der tatsächlich gelaufenen Kantenfolge
+  // (net.track.segments(), Distanz entlang der Route); alle anderen Kanten bleiben flach auf der Grundhöhe. Kanten der
+  // Standardroute werden zusätzlich in das Haupt-Band (Ring) gespiegelt, das sie darstellt.
+  const defStart = new Map();
+  if (net) { let acc = 0; for (const id of net.data.default_route) { defStart.set(id, acc); acc += net.edges.get(id).len; } }
+  const netLive = { lastU: null, lastH: 0, slope: 0, dirty: new Map(), ring: null };
+  function setLiveNet({ dist, alt, incline }) {
+    const segs = net.track.segments(), hNow = model.heightOfAlt(alt), n = model.count;
+    // schreibt fn(u, aktuell) in alle Stützpunkte der Kantenfolge mit u0 ≤ u ≤ u1
+    const apply = (u0, u1, fn) => {
+      for (const sg of segs) {
+        if (sg.u1 < u0 || sg.u0 > u1) continue;
+        const e = net.edges.get(sg.id), m = e.model, k = e.len / m.polyLen * m.ds;      // m Kante je Stützpunkt
+        const iA = Math.max(0, Math.ceil((u0 - sg.u0) / k)), iB = Math.min(m.count - 1, Math.floor((u1 - sg.u0) / k));
+        if (iB < iA) continue;
+        for (let i = iA; i <= iB; i++) {
+          const u = sg.u0 + i * k, v = Math.max(model.minY, fn(u, m.hs[i]));
+          m.hs[i] = v;
+          if (defStart.has(sg.id)) {
+            const ri = Math.round(model.fracOf(defStart.get(sg.id) + i * k)) % n;
+            model.hs[ri] = v; netLive.ring = netLive.ring ? [Math.min(netLive.ring[0], ri), Math.max(netLive.ring[1], ri)] : [ri, ri];
+          }
+        }
+        const d = netLive.dirty.get(m); netLive.dirty.set(m, d ? [Math.min(d[0], iA), Math.max(d[1], iB)] : [iA, iB]);
+      }
+    };
+    netLive.slope = netLive.lastU == null ? (incline || 0) : netLive.slope + ((incline || 0) - netLive.slope) * 0.5;
+    const last = netLive.lastU;
+    if (last != null && dist > last && dist - last < 200) apply(last, dist, (u) => netLive.lastH + (hNow - netLive.lastH) * ((u - last) / (dist - last)));
+    else apply(dist - 1, dist + 1, () => hNow);
+    const AHEAD = 150, BLEND = 300, perM = (netLive.slope / 100) * model.factor;
+    const hEnd = Math.max(model.minY, hNow + AHEAD * perM);
+    apply(dist, dist + AHEAD, (u) => hNow + (u - dist) * perM);
+    apply(dist + AHEAD, dist + AHEAD + BLEND, (u, cur) => { const w = (u - dist - AHEAD) / BLEND; return hEnd + (cur - hEnd) * w; });
+    netLive.lastU = dist; netLive.lastH = hNow; live.dirty = true; live.dist = dist;
+  }
   function setLive({ dist, alt, incline }) {
     if (!model.follow || !Number.isFinite(dist) || !Number.isFinite(alt)) return;
+    if (net && net.track && net.track.ready) { setLiveNet({ dist, alt, incline }); return; }
     const n = model.count, ds = model.ds, hs = model.hs, wrap = (i) => (closed ? ((i % n) + n) % n : clamp(i, 0, n - 1));
     const hNow = model.heightOfAlt(alt), f = model.fracOf(dist);
     live.slope = live.lastFrac == null ? (incline || 0) : live.slope + ((incline || 0) - live.slope) * 0.5;
@@ -384,7 +422,11 @@ export function buildCourse(engine, course, props, opts = {}) {
     if (waveAcc > 0.05) { waveAcc = 0; water.userData.update(t, focus.x, focus.z); }
     if (live.dirty && t - live.lastRebuild > 1.2) {
       live.dirty = false; live.lastRebuild = t;
-      ribbon?.rebuild(live.i0, live.i1);
+      if (netLive.dirty.size || netLive.ring) {          // H11b: Wegenetz bei „Weg folgt Band“
+        if (netLive.ring && ribbon) { ribbon.rebuild(netLive.ring[0] - 2, netLive.ring[1] + 2); }
+        for (const [m, r] of netLive.dirty) ribbonOf.get(m)?.rebuild(r[0] - 2, r[1] + 2);
+        netLive.dirty.clear(); netLive.ring = null;
+      } else ribbon?.rebuild(live.i0, live.i1);
       terrain.invalidate(focus.x, focus.z, 200);
     }
     terrain.update(focus.x, focus.z);

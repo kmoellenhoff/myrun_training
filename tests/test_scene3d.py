@@ -23,7 +23,8 @@ def test_catalog_list_and_get_validated():
     kinds = {c["id"]: c["kind"] for c in items}
     assert kinds["klaus_island"] == "island_fixed" and kinds["klaus_island_follow"] == "island_follow"
     assert kinds["track_400"] == "track_400"
-    assert all(set(c) == {"id", "name", "kind", "length_m"} for c in items)
+    assert all(set(c) - {"routes"} == {"id", "name", "kind", "length_m"} for c in items)
+    assert {r["id"] for r in next(c for c in items if c["id"] == "klaus_island")["routes"]} >= {"kuestenrunde"}
     for cid in ids:
         validate_course3d(catalog.get_course(cid))
     assert catalog.get_course("klaus_island") is catalog.get_course("klaus_island")      # einmal je Prozess

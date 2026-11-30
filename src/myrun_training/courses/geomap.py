@@ -130,9 +130,9 @@ def course_from_choice(choice: dict, total_distance_m: float = 0.0) -> dict:
     from .generate import DEFAULT_SEED, _coastal_geometry
     kind = str(choice.get("kind"))
     seed = choice.get("seed") if type(choice.get("seed")) is int else DEFAULT_SEED
-    if kind in ("island_fixed", "island_follow", "track_400"):
+    if kind in ("island_fixed", "island_follow", "island_terrain", "track_400"):
         cid = str(choice.get("id") or {"island_fixed": "klaus_island", "island_follow": "klaus_island_follow",
-                                        "track_400": "track_400"}[kind])
+                                        "island_terrain": "klaus_island", "track_400": "track_400"}[kind])
         return catalog.get_course(cid)
     length = choice.get("length_m")
     if kind == "loop_adapted" and not isinstance(length, (int, float)) and choice.get("loop_km"):
@@ -156,7 +156,9 @@ def geo_track_for_choice(choice: dict, total_distance_m: float = 0.0) -> GeoTrac
     course = course_from_choice(choice, total_distance_m)
     track = build_geo_track(course)
     route = choice.get("route")
-    if isinstance(route, dict) and route.get("deviates") and route.get("edges") and course.get("network"):
-        # H11: gewählte Kantenfolge statt der Standardrunde (ohne Abweichung bleibt es bei der Runde: Läufe wie bisher)
+    if (isinstance(route, dict) and route.get("edges") and course.get("network")
+            and (route.get("deviates") or route.get("route_id") or choice.get("route_id"))):
+        # H11/H11b: gewählte Kantenfolge statt der Standardrunde (ohne Abweichung und ohne vorab gewählte Route bleibt es
+        # bei der Runde: Läufe wie bisher; `deviates` gilt gegenüber der gewählten Route)
         track.route = RouteGeometry(course["network"], [(str(e["edge_id"]), float(e["start_m"])) for e in route["edges"]])
     return track

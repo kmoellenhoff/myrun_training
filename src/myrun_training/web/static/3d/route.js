@@ -37,6 +37,7 @@ export function directions(incoming, outs) {
 export function createRouteTrack(net) {
   let segs = [], chosen = new Map();
   const found = {};
+  let self = null;       // H11b: scenery.js liest die Kantenfolge über net.track (Höhen bei „Weg folgt Band“)
 
   function nextEdge(id) {
     const node = net.edges.get(id).to, pick = chosen.get(node);
@@ -64,7 +65,7 @@ export function createRouteTrack(net) {
     return null;
   }
 
-  return {
+  self = {
     // sc = snapshot.scene3d (mit edge_id, edge_offset_m, route_distance_m); false, wenn die Angaben fehlen
     sync(sc) {
       if (!sc || !net.edges.has(sc.edge_id) || !Number.isFinite(sc.route_distance_m) || !Number.isFinite(sc.edge_offset_m)) return false;
@@ -93,4 +94,6 @@ export function createRouteTrack(net) {
     edgeAt(u) { const s = locate(u); return s ? { edge_id: s.id, offset: u - s.u0 } : null; },
     segments() { return segs.map((s) => ({ ...s })); },
   };
+  net.track = self;
+  return self;
 }

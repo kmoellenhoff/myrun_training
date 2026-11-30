@@ -50,7 +50,7 @@ def mutated(island, fn):
 
 # ------------------------------------------------------------------ Validator
 def test_course_without_network_stays_valid_and_unchanged():
-    for cid in ("track_400", "klaus_island_follow", "beispiel_insel_fest"):
+    for cid in ("track_400", "beispiel_insel_fest"):
         assert "network" not in catalog.get_course(cid)
 
 
@@ -171,8 +171,10 @@ def test_network_is_deterministic():
     assert klaus_island_course3d("island_fixed")["network"] == klaus_island_course3d("island_fixed")["network"]
 
 
-def test_follow_variant_has_no_network():
-    assert "network" not in klaus_island_course3d("island_follow")
+def test_follow_variant_has_the_same_network():
+    follow = klaus_island_course3d("island_follow")
+    assert follow["elevation"]["mode"] == "follow_incline" and follow["elevation"]["profile"] == []
+    assert follow["network"] == klaus_island_course3d("island_fixed")["network"]
 
 
 # ------------------------------------------------------------------ Routenführung
@@ -355,8 +357,8 @@ def test_route_choice_api(client):
     r = client.post("/api/training/route_choice", json={"node_id": "n_dorf_ab", "edge_id": "dorf_a"})
     assert r.status_code == 409 and "Wegenetz" in r.json()["detail"]    # Kurs ohne Netz
     r = load_with(client, {"kind": "island_follow"})
-    assert r.status_code == 200
-    assert client.post("/api/training/route_choice", json={"node_id": "n_dorf_ab", "edge_id": "dorf_a"}).status_code == 409
+    assert r.status_code == 200                                         # H11b: auch „Weg folgt Band“ hat das Netz
+    assert client.post("/api/training/route_choice", json={"node_id": "n_dorf_ab", "edge_id": "dorf_a"}).status_code == 200
     r = load_with(client, {"kind": "island_fixed"})
     assert r.status_code == 200, r.text
     sc = training(client)["scene3d"]

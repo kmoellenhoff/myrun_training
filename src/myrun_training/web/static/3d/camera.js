@@ -3,6 +3,7 @@
 import { THREE } from './engine.js';
 
 export const CAMERA_MODES = ['verfolger', 'ego'];
+export const EGO_AHEAD_M = 0.3;     // Ego: Kamera so weit vor der Figurmitte
 
 export function createCameraRig(engine, { style = 'island', groundAt = null } = {}) {
   const cam = engine.camera;
@@ -27,7 +28,8 @@ export function createCameraRig(engine, { style = 'island', groundAt = null } = 
     // Verfolger: Kamera hinter der Figur auf dem Weg (back) und erhöht; Ego: Augenhöhe an der Figur. ahead = Blickpunkt auf dem Weg.
     follow(dt, { figure, back, ahead, dir }) {
       if (mode === 'ego') {
-        want.copy(figure).addScaledVector(dir, 0.12); want.y += 1.62;
+        // Augen knapp vor der Figur und ohne Nachlauf: sonst ragt die Figur beim Laufen ins Bild (Figur ist ausgeblendet)
+        want.copy(figure).addScaledVector(dir, EGO_AHEAD_M); want.y += 1.62;
         wantLook.copy(ahead); wantLook.y += 1.3;
       } else {
         want.copy(back); want.y += P.up;
@@ -37,7 +39,8 @@ export function createCameraRig(engine, { style = 'island', groundAt = null } = 
       if (first) { pos.copy(want); look.copy(wantLook); first = false; }
       else {
         const k = 1 - Math.exp(-dt / (mode === 'ego' ? 0.12 : 0.38)), k2 = 1 - Math.exp(-dt / 0.3);
-        pos.lerp(want, k); look.lerp(wantLook, k2);
+        if (mode === 'ego') pos.copy(want); else pos.lerp(want, k);
+        look.lerp(wantLook, k2);
       }
       cam.position.copy(pos); cam.lookAt(look); applyFov(dt);
     },

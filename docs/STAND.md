@@ -271,3 +271,13 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Laden wählen; Wegenetz auch bei „Weg folgt Band“; neuer Modus „Insel steuert Steigung“ (Bandsteigung aus dem Inselgelände,
   bergab 0 %, Stärkeregler 0–100 %, höchstens alle 5 s, Stufen 0,5 %, nur über SafetyGuard); Umschalten während des Laufs mit
   Bestätigung. FIT-Höhe bleibt immer aus der echten Bandsteigung. Codex: H8, H4 (Dateien siehe Auftrag, nicht anfassen).
+- 30.11.2026: H11b fertig (Agent, von Claude geprüft): Route beim Laden wählbar (6 Routen, Kreuzungsvorgabe folgt der Route,
+  Abweichen möglich, GPS folgt der Route); Wegenetz auch bei „Weg folgt Band“ (gelaufene Kanten folgen live der Bandhöhe);
+  neuer Modus „Insel steuert Steigung“ (`island_terrain`: Steigung aus dem Gelände 40 m voraus, bergab 0 %, Stärke 0–100 %,
+  0,5-%-Stufen, höchstens alle 5 s, nur über `_apply_targets`/SafetyGuard, nur bei laufendem Band und ERG an);
+  `POST /api/training/island_mode` zum Umschalten während des Laufs (409 mit Vorschau „Steigung wird auf x % gesetzt“, dann
+  `confirm`); Umschalter auf der Live-Seite und zugeklappt in der 3D-Ansicht. FIT-Höhe bleibt aus der echten Bandsteigung.
+  Dazu: Ego-Kamera blendet die eigene Figur aus und sitzt 0,3 m davor ohne Nachlauf (Wunsch des Nutzers). 827 Tests grün
+  (Garmin-Extras in der Prüfumgebung nicht installiert → übersprungen). Screenshots `docs/img/3d_h11b_*.png`.
+  Offen: Bestätigung nur bei laufendem Band mit ERG an (in Pause/bereit wird ohne Rückfrage gewechselt; die Steigung wird erst
+  nach START/Fortsetzen gesetzt). Wegweiser/Palmen folgen bei „Weg folgt Band“ nicht der live gehobenen Höhe.

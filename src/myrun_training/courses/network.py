@@ -121,19 +121,35 @@ class RouteTracker:
     """Führt die gewählte Kantenfolge eines Trainings. `advance(distance)` verlängert sie bis zur Distanz; Wahlen
     werden erst an der Kreuzung verbraucht. Distanzen sind monoton (die Distanz des Trainings wächst nur)."""
 
-    def __init__(self, network: Network) -> None:
+    def __init__(self, network: Network, route_id: str | None = None) -> None:
         self.net = network
+        self.route_id = route_id
+        self._prefer: dict[str, str] = {}               # Knoten -> bevorzugte Ausgangskante der gewählten Route
         first = network.default_route[0]
+        if route_id is not None:
+            route = next((r for r in network.routes if r.get("id") == route_id), None)
+            if route is None or not route.get("edges"):
+                raise RouteChoiceError("Unbekannte Route")
+            for edge_id in route["edges"]:
+                self._prefer.setdefault(network.edges[edge_id]["from"], edge_id)
+            first = route["edges"][0]
         self.segments: list[Segment] = [Segment(first, 0.0, network.length(first))]
         self.pending: dict[str, str] = {}               # Knoten -> gewählte Kante (für die nächste Passage)
         self.taken: list[dict] = []                     # tatsächlich verwendete Wahlen
         self.deviates = False                           # irgendwo vom Standardweg abgewichen
 
+    def default_edge(self, node_id: str) -> str | None:
+        """Vorgabe am Knoten: Kante der gewählten Route, sonst `Network.default_out` (Standardweg)."""
+        pref = self._prefer.get(node_id)
+        if pref is not None and pref in self.net.out.get(node_id, ()):
+            return pref
+        return self.net.default_out(node_id)
+
     # ---- Fortschreiben
     def _append_next(self) -> None:
         last = self.segments[-1]
         node = self.net.edges[last.edge_id]["to"]
-        default = self.net.default_out(node)
+        default = self.default_edge(node)
         edge_id = self.pending.pop(node, None)
         if edge_id is None or edge_id not in self.net.out[node]:
             edge_id = default
@@ -162,6 +178,29 @@ class RouteTracker:
         return self.segments[max(0, bisect_right(starts, d) - 1)]
 
     # ---- Abfragen
+    def edges_ahead(self, distance_m: float, ahead_m: float) -> list[tuple[str, float]]:
+        """Kanten (ID, Startdistanz) von der Kante unter `distance_m` bis mindestens `ahead_m` voraus. Verändert nichts:
+        gesetzte Wahlen (`pending`) bleiben unverbraucht, jenseits der bekannten Folge gilt die Wahl bzw. Vorgabe."""
+        seg = self.segment_at(distance_m)
+        i = self.segments.index(seg)
+        out = [(s.edge_id, s.start_m) for s in self.segments[i:]]
+        end = self.segments[-1].end_m
+        edge_id = self.segments[-1].edge_id
+        limit = max(0.0, float(distance_m)) + max(0.0, float(ahead_m))
+        for _ in range(10_000):
+            if end > limit:
+                break
+            node = self.net.edges[edge_id]["to"]
+            nxt = self.pending.get(node)
+            if nxt is None or nxt not in self.net.out[node]:
+                nxt = self.default_edge(node)
+            if nxt is None:
+                break
+            out.append((nxt, end))
+            end += self.net.length(nxt)
+            edge_id = nxt
+        return out
+
     def position(self, distance_m: float) -> tuple[str, float]:
         """(Kanten-ID, Versatz in m auf der Kante)."""
         seg = self.segment_at(distance_m)
@@ -176,7 +215,7 @@ class RouteTracker:
             outs = self.net.out[node]
             if len(outs) >= 2:
                 return node, edge_id, remaining
-            nxt = self.net.default_out(node)
+            nxt = self.default_edge(node)
             if nxt is None:
                 return None
             edge_id = nxt
@@ -195,7 +234,7 @@ class RouteTracker:
         order = {"links": 0, "geradeaus": 1, "rechts": 2}
         options.sort(key=lambda o: order[o["direction"]])
         out = {"node_id": node, "name": net.nodes[node]["name"], "distance_m": round(remaining, 1),
-               "options": options, "default_edge_id": net.default_out(node)}
+               "options": options, "default_edge_id": self.default_edge(node)}
         if node in self.pending:
             out["chosen_edge_id"] = self.pending[node]
         return out
@@ -224,7 +263,7 @@ class RouteTracker:
         segs = [s for s in self.segments if s.start_m <= d or s is self.segments[0]]
         return {"edges": [{"edge_id": s.edge_id, "start_m": round(s.start_m, 3),
                            "length_m": round(s.end_m - s.start_m, 3)} for s in segs],
-                "choices": list(self.taken), "deviates": self.deviates}
+                "choices": list(self.taken), "deviates": self.deviates, "route_id": self.route_id}
 
 
 class RouteGeometry:

@@ -173,7 +173,8 @@ export function createEdgeModel(edge, main) {
     const f = (a - cum[seg]) / ((cum[seg + 1] - cum[seg]) || 1);
     xs[i] = mix(P[seg][0], P[seg + 1][0], f); ys[i] = mix(P[seg][1], P[seg + 1][1], f);
     const alt = edgeHeightAt(edge.elevation, a * edge.length_m / polyLen);
-    hs[i] = Math.max(main.minY, main.baseY + (alt - main.pmin) * main.factor);
+    // H11b: bei follow_incline liegen alle Kanten zunächst flach auf der Grundhöhe (scenery.js hebt die gelaufene Folge live an)
+    hs[i] = main.follow ? main.baseY : Math.max(main.minY, main.baseY + (alt - main.pmin) * main.factor);
   }
   xs[0] = P[0][0]; ys[0] = P[0][1]; xs[count - 1] = P[P.length - 1][0]; ys[count - 1] = P[P.length - 1][1];
   for (let i = 0; i < count; i++) {

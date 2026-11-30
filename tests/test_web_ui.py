@@ -125,3 +125,11 @@ def test_h56_modules_wired_and_free_of_external_urls():
     assert "buildCourse" in scenery and "theme.js" in scenery and "Intervall" in scenery
     motion = (STATIC_DIR / "3d/motion.js").read_text(encoding="utf-8")
     assert "course_progress_m" in motion and "createMotion" in motion
+
+
+def test_ego_camera_hides_own_figure():
+    """Ego-Ansicht: eigene Figur ausgeblendet, Kamera knapp davor und ohne Nachlauf (keine Figurteile im Bild)."""
+    motion = (STATIC_DIR / "3d/motion.js").read_text(encoding="utf-8")
+    assert "avatar.group.visible = camera.mode !== 'ego'" in motion
+    camera = (STATIC_DIR / "3d/camera.js").read_text(encoding="utf-8")
+    assert "EGO_AHEAD_M" in camera and "if (mode === 'ego') pos.copy(want)" in camera

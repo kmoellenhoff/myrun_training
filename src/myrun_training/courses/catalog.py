@@ -83,9 +83,13 @@ def get_course(course_id: str) -> dict:
 
 
 def list_courses() -> list[dict]:
-    """Kurzliste: id, name, kind, length_m (erzeugt Klaus Island beim ersten Aufruf)."""
+    """Kurzliste: id, name, kind, length_m und ggf. routes (erzeugt Klaus Island beim ersten Aufruf)."""
     out = []
     for cid in course_ids():
         c = get_course(cid)
-        out.append({"id": c["id"], "name": c["name"], "kind": c["kind"], "length_m": c["length_m"]})
+        item = {"id": c["id"], "name": c["name"], "kind": c["kind"], "length_m": c["length_m"]}
+        routes = (c.get("network") or {}).get("routes")
+        if routes:      # H11b: wählbare Routen des Wegenetzes (ohne den ganzen Kurs zu laden)
+            item["routes"] = [{"id": r["id"], "name": r["name"], "length_m": r["length_m"]} for r in routes]
+        out.append(item)
     return out

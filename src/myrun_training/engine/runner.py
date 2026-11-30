@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import time
 from collections.abc import Callable
 from dataclasses import asdict
@@ -26,6 +27,7 @@ from typing import TYPE_CHECKING
 from ..ble import protocol as P
 from ..ble.treadmill import MyRunTreadmill, PrepareReport, TreadmillEvent
 from ..courses.network import Network, RouteChoiceError, RouteTracker
+from ..courses.terrain_incline import band_incline_pct, raw_slope_pct
 from ..courses.scene3d import distance_position, interval_position, positioning_for, scene_state
 from ..elevation import ascent_descent, relative_altitudes
 from ..errors import (CommandNotAllowed, CommandRejected, InclineNotAllowed, LimitViolation, MyRunError,
@@ -46,6 +48,11 @@ MAX_CMD_FAILURES = 3            # so viele abgelehnte Befehle in Folge, dann Abb
 SPEED_EPS = 0.004               # Tempo-Unterschied (km/h), ab dem neu gesendet wird
 INCLINE_EPS = 0.05
 INCLINE_RAMP_MIN_DELTA = 0.1
+TERRAIN_STEP_S = 5.0            # H11b: Engine-Zeit (mit time_scale) zwischen zwei Änderungen der Geländesteigung
+TERRAIN_MIN_DELTA_PCT = 0.5     # H11b: kleinere Änderungen der Geländesteigung werden nicht gesendet
+INCLINE_SOURCES = ("plan", "terrain")
+ISLAND_MODES = ("scenery", "follow", "terrain")      # H11b: Kulisse | Weg folgt Band | Insel steuert Steigung
+ISLAND_MODE_KINDS = {"scenery": "island_fixed", "follow": "island_follow", "terrain": "island_terrain"}
 SNAPSHOT_PUSH_S = 1.0           # Echtzeit zwischen Schnappschüssen für Abonnenten
 MAX_HINTS = 5
 HR_LOSS_NOTICE_S = 10.0         # Trainingszeit ohne HF-Wert, ab der ein Hinweis erscheint
@@ -75,6 +82,14 @@ def _sg(value: float, digits: int = 1) -> str:
 
 class EngineError(MyRunError):
     """Bedienung im aktuellen Zustand nicht möglich (deutsche Meldung für den Nutzer)."""
+
+
+class ConfirmRequired(EngineError):
+    """H11b: Der Wechsel des Insel-Modus ändert die Bandsteigung und braucht eine Bestätigung; `preview` zeigt sie."""
+
+    def __init__(self, message: str, preview: dict) -> None:
+        super().__init__(message)
+        self.preview = preview
 
 
 class EngineState(str, Enum):
@@ -175,6 +190,13 @@ class TrainingEngine:
         self._erg = True                    # ERG an: die Engine sendet Tempo/Steigung; aus: nur Konsole, Aufzeichnung läuft
         self._erg_off_since: float | None = None
         self._erg_off_periods: list[dict] = []
+        self._incline_source = "plan"       # H11b: Quelle der Basissteigung: Plan oder Gelände („Insel steuert Steigung“)
+        self._terrain_strength = 100.0      # H11b: Stärke der Geländesteigung in %
+        self._terrain_raw: float | None = None      # Geländesteigung roh (Fenster voraus), nur Anzeige
+        self._terrain_base: float | None = None     # gehaltene Basissteigung (Stärke, Stufung, Ratenbegrenzung)
+        self._terrain_t = 0.0
+        self._source_since: float | None = None
+        self._source_periods: list[dict] = []
         self._force_speed = False           # nächster Tempo-Sollwert wird auch ohne Änderung gesendet (Grenze kappen)
         self._force_incline = False
         self._last_sent_speed: float | None = None
@@ -276,18 +298,28 @@ class TrainingEngine:
         self._state = S.idle
         self._push_snapshot()
 
-    def set_course3d(self, course: dict, choice: dict) -> None:
-        """3D-Kurs zum geladenen Training (reine Anzeige, ohne Wirkung auf die Steuerung). Nach `load()` aufrufen."""
+    def set_course3d(self, course: dict, choice: dict, *, incline_source: str = "plan",
+                     terrain_strength_pct: float = 100.0) -> None:
+        """3D-Kurs zum geladenen Training. Nach `load()` aufrufen. Ohne `incline_source="terrain"` reine Anzeige ohne
+        Wirkung auf die Steuerung; mit „terrain“ (H11b) kommt die Basissteigung aus dem Gelände des Wegenetzes."""
+        if incline_source not in INCLINE_SOURCES:
+            raise EngineError("Steigungsquelle: plan oder terrain erwartet")
+        if incline_source == "terrain" and not isinstance(course.get("network"), dict):
+            raise EngineError("Der Modus „Insel steuert Steigung“ braucht einen Kurs mit Wegenetz")
         # Geometrie-Angaben für den späteren FIT-/Historien-Nachbau (H10), ohne den Kurs selbst zu speichern
-        info = {"name": course.get("name"), "length_m": course.get("length_m"), "closed": bool(course.get("closed")),
-                "seed": (course.get("scenery") or {}).get("seed")}
+        info = self._info_of(course)
         self.course3d, self.course3d_choice, self._alt_cache = course, {**choice, **info}, None
         self._route = None
         if isinstance(course.get("network"), dict):
             try:
-                self._route = RouteTracker(Network(course["network"]))
+                self._route = RouteTracker(Network(course["network"]), choice.get("route_id"))
             except Exception:       # noqa: BLE001 - ohne gültiges Wegenetz bleibt die Strecke eine einfache Runde
                 log.exception("Wegenetz des 3D-Kurses nicht nutzbar")
+        if incline_source == "terrain":
+            if self._route is None:
+                raise EngineError("Das Wegenetz des Kurses ist nicht nutzbar")
+            self._terrain_strength = self._clean_strength(terrain_strength_pct)
+            self._set_incline_source("terrain")
 
     def _follow_altitude(self) -> float:
         """Aus der echten Steigung aufsummierte Höhe (wie in summary/FIT, inkl. Ausreißerfilter), je Probenzahl gemerkt."""
@@ -353,6 +385,101 @@ class TrainingEngine:
         except Exception:       # noqa: BLE001 - die Aufzeichnung darf nie an der Anzeige scheitern
             log.exception("course_edge_id konnte nicht berechnet werden")
             return None
+
+    # ------------------------------------------------------------------ Insel-Modus (H11b)
+    def _island_mode(self) -> str | None:
+        c = self.course3d
+        if c is None or self._route is None or c.get("kind") not in ("island_fixed", "island_follow"):
+            return None
+        if c["kind"] == "island_follow":
+            return "follow"
+        return "terrain" if self._incline_source == "terrain" else "scenery"
+
+    def _island_state(self) -> dict:
+        active = self._terrain_active()
+        return {"island_mode": self._island_mode(), "incline_source": self._incline_source,
+                "terrain_strength_pct": self._terrain_strength,
+                "terrain_raw_pct": self._terrain_raw if active else None,
+                "terrain_incline_pct": self._terrain_base if active else None,
+                "terrain_sent_pct": self._last_sent_incline if active else None}
+
+    def _plan_incline_base(self, step: ResolvedStep) -> float:
+        return step.incline_start_pct + (step.incline_end_pct - step.incline_start_pct) * self._progress(step)
+
+    def _guarded_incline(self, base: float) -> float:
+        v = round(base + self._off_incline, 1)
+        try:
+            return self.guard.check_incline(v, True).value
+        except (LimitViolation, InclineNotAllowed):
+            return v
+
+    def island_mode_preview(self, mode: str, strength: float | None = None) -> dict:
+        """Steigung, die beim Wechsel in `mode` (mit `strength`) gesetzt würde, im Vergleich zur jetzigen
+        (`incline_pct`, `current_pct`, `changes` ab 0,5 %). Ändert nichts."""
+        step = self._step()
+        if mode == "terrain":
+            st = self._terrain_strength if strength is None else self._clean_strength(strength)
+            new = self._guarded_incline(band_incline_pct(raw_slope_pct(self._route, self._distance), st))
+        else:
+            new = self._guarded_incline(self._plan_incline_base(step))
+        cur = self._guarded_incline(self._incline_base(step))
+        return {"incline_pct": new, "current_pct": cur, "changes": abs(new - cur) >= TERRAIN_MIN_DELTA_PCT - 1e-9}
+
+    async def set_island_mode(self, mode: str, course: dict, *, strength: float | None = None,
+                              confirm: bool = False) -> dict:
+        """Insel-Modus wechseln (Kulisse | Weg folgt Band | Insel steuert Steigung), auch während des Trainings. Der
+        `RouteTracker` (Position, Wahlen) bleibt erhalten; `course` ist der Kurs des neuen Modus (gleiches Wegenetz).
+        Ändert der Wechsel die Bandsteigung bei laufendem Training mit ERG an, braucht er `confirm` (sonst
+        `ConfirmRequired` mit Vorschau). Die Steigung geht nur über `_apply_targets` ans Band."""
+        if mode not in ISLAND_MODES:
+            raise EngineError("Insel-Modus: scenery, follow oder terrain erwartet")
+        if self.workout is None or self._state not in (S.ready, S.running, S.paused):
+            raise EngineError(f"Insel-Modus im Zustand „{STATE_TEXT[self._state]}“ nicht umschaltbar")
+        current = self._island_mode()
+        if current is None or self.course3d_choice is None:
+            raise EngineError("Kein Insel-Kurs mit Wegenetz geladen")
+        new_strength = self._terrain_strength if strength is None else self._clean_strength(strength)
+        if mode == current and (mode != "terrain" or new_strength == self._terrain_strength):
+            return self.island_mode_preview(mode)
+        want_kind = ISLAND_MODE_KINDS[mode]
+        want_course_kind = "island_follow" if mode == "follow" else "island_fixed"
+        if course.get("kind") != want_course_kind or not isinstance(course.get("network"), dict):
+            raise EngineError("Der Kurs passt nicht zum Insel-Modus")
+        if set(Network(course["network"]).edges) != set(self._route.net.edges):
+            raise EngineError("Das Wegenetz des neuen Kurses passt nicht zum laufenden Training")
+        preview = self.island_mode_preview(mode, new_strength)
+        if not confirm and self._erg and self._state == S.running and preview["changes"]:
+            raise ConfirmRequired(f"Die Steigung wird auf {de(preview['incline_pct'])} % gesetzt - bitte bestätigen",
+                                  preview)
+        async with self._cmd_lock:
+            self.course3d, self._alt_cache = course, None
+            self.course3d_choice = {**self.course3d_choice, "kind": want_kind, "id": course["id"],
+                                    **self._info_of(course)}
+            if self._incline_source == "terrain":
+                self._set_incline_source("plan")        # schließt den Zeitraum mit der bisherigen Stärke ab
+            if mode == "terrain":
+                self._terrain_strength = new_strength
+            self._set_incline_source("terrain" if mode == "terrain" else "plan")
+            self._terrain_reset()
+            if self._erg:
+                self._force_incline = True
+            text = {"scenery": "Insel-Modus: Kulisse (Steigung aus dem Plan)",
+                    "follow": "Insel-Modus: Weg folgt Band (Steigung aus dem Plan)",
+                    "terrain": f"Insel-Modus: Insel steuert Steigung (Gelände, Stärke {de(self._terrain_strength, 0)} %)"
+                    }[mode]
+            if not self._erg:
+                text += " - ERG aus, keine Steigungsbefehle"
+            self._event(text)
+            self.recorder.event("incline_source", text, self._elapsed)
+            self._push_snapshot()
+        if self._state == S.running and self._erg:
+            await self._apply_targets()
+        return preview
+
+    @staticmethod
+    def _info_of(course: dict) -> dict:
+        return {"name": course.get("name"), "length_m": course.get("length_m"), "closed": bool(course.get("closed")),
+                "seed": (course.get("scenery") or {}).get("seed")}
 
     def route_choice(self, node_id: str, edge_id: str) -> dict:
         """Wahl für die nächste Kreuzung des Wegenetzes (nur Anzeige und Aufzeichnung, keine Wirkung auf das Band).
@@ -594,7 +721,74 @@ class TrainingEngine:
             return round(base, 2)
         return round(min(base, self.guard.limits.max_speed_kmh) + self._off_speed, 2)
 
+    # ------------------------------------------------------------------ Gelände als Steigungsquelle (H11b)
+    @staticmethod
+    def _clean_strength(value: float) -> float:
+        try:
+            v = float(value)
+        except (TypeError, ValueError):
+            raise EngineError("Stärke: Zahl von 0 bis 100 erwartet") from None
+        if not math.isfinite(v) or not 0.0 <= v <= 100.0:
+            raise EngineError("Stärke: Zahl von 0 bis 100 erwartet")
+        return round(v, 1)
+
+    def _terrain_active(self) -> bool:
+        return self._incline_source == "terrain" and self._route is not None
+
+    def _terrain_compute(self, strength: float | None = None) -> tuple[float, float]:
+        """(Geländesteigung roh, Basissteigung) an der aktuellen Distanz; ohne Wirkung auf den Zustand."""
+        raw = raw_slope_pct(self._route, self._distance)
+        return raw, band_incline_pct(raw, self._terrain_strength if strength is None else strength)
+
+    def _terrain_refresh(self) -> None:
+        """Pro Tick (Zustand running): Basissteigung nachführen. Erster Wert sofort; danach höchstens alle
+        `TERRAIN_STEP_S` Engine-Sekunden und nur bei einer Änderung ab `TERRAIN_MIN_DELTA_PCT`."""
+        if not self._terrain_active():
+            return
+        try:
+            raw, base = self._terrain_compute()
+        except Exception:       # noqa: BLE001 - Fehler im Gelände: Basis bleibt auf dem letzten Wert
+            log.exception("Geländesteigung konnte nicht berechnet werden")
+            return
+        self._terrain_raw = round(raw, 2)
+        now = self._clock()
+        if self._terrain_base is None:
+            self._terrain_base, self._terrain_t = base, now
+        elif ((now - self._terrain_t) * self.time_scale >= TERRAIN_STEP_S
+              and abs(base - self._terrain_base) >= TERRAIN_MIN_DELTA_PCT - 1e-9):
+            self._terrain_base, self._terrain_t = base, now
+
+    def _terrain_reset(self) -> None:
+        """Nächster Wert wird sofort neu berechnet (Umschalten, Stärke, ERG an)."""
+        self._terrain_base = self._terrain_raw = None
+
+    def _set_incline_source(self, source: str) -> None:
+        if source == self._incline_source:
+            return
+        if self._incline_source == "terrain" and self._source_since is not None:
+            self._source_periods.append({"source": "terrain", "strength_pct": self._terrain_strength,
+                                         "from_s": round(self._source_since, 1), "to_s": round(self._elapsed, 1)})
+        self._source_since = self._elapsed if source == "terrain" else None
+        self._incline_source = source
+        self._terrain_reset()
+
+    def _source_periods_final(self) -> list[dict]:
+        out = list(self._source_periods)
+        if self._incline_source == "terrain" and self._source_since is not None:
+            out.append({"source": "terrain", "strength_pct": self._terrain_strength,
+                        "from_s": round(self._source_since, 1), "to_s": round(self._elapsed, 1)})
+        return out
+
     def _incline_base(self, step: ResolvedStep) -> float:
+        if self._terrain_active():
+            if self._terrain_base is None:
+                try:
+                    self._terrain_raw, self._terrain_base = self._terrain_compute()
+                    self._terrain_t = self._clock()
+                except Exception:       # noqa: BLE001
+                    log.exception("Geländesteigung konnte nicht berechnet werden")
+                    return 0.0
+            return self._terrain_base
         return step.incline_start_pct + (step.incline_end_pct - step.incline_start_pct) * self._progress(step)
 
     def _step_done(self, step: ResolvedStep) -> bool:
@@ -631,6 +825,7 @@ class TrainingEngine:
                 await self._end("finished", "Workout abgeschlossen")
                 return
             self._advance("fertig", carry)
+        self._terrain_refresh()
         await self._apply_targets()
 
     def _sample(self) -> None:
@@ -732,6 +927,8 @@ class TrainingEngine:
             send = False
         elif first or self._force_incline:
             send = True
+        elif self._terrain_active():
+            send = True                     # Basis ist schon ratenbegrenzt (_terrain_refresh), Änderungen sofort senden
         elif ramp:
             due = (self._clock() - self._last_incline_cmd_t) * self.time_scale >= self.ramp_step_s
             send = due and abs(eff - last) >= INCLINE_RAMP_MIN_DELTA - 1e-9
@@ -1054,6 +1251,7 @@ class TrainingEngine:
         self._last_sent_speed = None
         self._last_sent_incline = None
         self._speed_sent_for_step = self._incline_sent_for_step = False
+        self._terrain_reset()
         self._event("ERG an")
         self.recorder.event("erg", "ERG an", self._elapsed)
         self._push_snapshot()
@@ -1306,6 +1504,7 @@ class TrainingEngine:
                        "speed_limit_source": lim.speed_limit_source},
             "hints": list(self.hints),
             "erg_off_periods": self._erg_periods_final(),
+            "incline_source_periods": self._source_periods_final(),
         }
         vc = self.user.virtual_course if self.user is not None else None
         if vc is not None and vc.enabled:
@@ -1458,6 +1657,7 @@ class TrainingEngine:
             "manual_offsets": {"speed_kmh": self._off_speed, "incline_pct": self._off_incline},
             "erg_enabled": self._erg,
             "erg_resume": None if self._erg else self.erg_preview(),
+            **self._island_state(),
             "outcome": self._outcome, "reason": self._reason, "run_id": self.run_id,
             "reconnect": dict(self._reconnect) if self._reconnect else None,
             "listen_reason": self._listen_reason if self._state == S.listen_only else None,

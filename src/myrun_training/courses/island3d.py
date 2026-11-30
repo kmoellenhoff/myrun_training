@@ -196,7 +196,7 @@ def klaus_island_course3d(mode: str = "island_fixed") -> dict:
     """Liefert Klaus Island als gültigen `course3d` (10 km, geschlossen).
 
     `island_fixed`: feste Hügel als statisches Höhenprofil, dazu das Wegenetz `network` (courses/island_network.py).
-    `island_follow`: gleicher Weg, Höhe folgt live der Bandsteigung (Profil leer).
+    `island_follow`: gleicher Weg und gleiches Wegenetz, Höhe folgt live der Bandsteigung (Profil leer).
     Die Ausgabe ist deterministisch (fester Seed).
     """
     if mode not in MODES:
@@ -227,8 +227,9 @@ def klaus_island_course3d(mode: str = "island_fixed") -> dict:
                     "land": _land(frame), "objects": objects},
         "markers": markers,
     }
-    if fixed:       # Wegenetz (H11) nur bei festen Hügeln: bei `island_follow` folgt die Höhe live dem Band
-        from .island_network import build_network
-        course["network"] = build_network(list(path), course["elevation"]["profile"], frame)
+    # Wegenetz (H11/H11b) auch bei `island_follow`: die statischen Kantenprofile sind dieselben (Gelände für den Modus
+    # „Insel steuert Steigung“); die Anzeige ersetzt sie bei `follow_incline` live durch die Bandsteigung
+    from .island_network import build_network
+    course["network"] = build_network(list(path), _profile(SEED), frame)
     validate_course3d(course)
     return course

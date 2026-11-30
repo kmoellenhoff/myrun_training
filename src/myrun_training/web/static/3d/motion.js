@@ -60,6 +60,7 @@ export function createMotion({ engine, course, avatar, camera }) {
     let dy = ty - yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
     yaw += dy * Math.min(1, dt / 0.12 || 1);
     avatar.group.position.copy(figure); avatar.group.rotation.y = yaw;
+    avatar.group.visible = camera.mode !== 'ego';        // Ego-Ansicht: eigene Figur ausblenden (keine Teile im Bild)
   }
 
   let lastTick = 0;

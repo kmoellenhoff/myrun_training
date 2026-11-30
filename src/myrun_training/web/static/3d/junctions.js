@@ -51,10 +51,10 @@ export function createJunctions(container, { onChoose } = {}) {
         h('span', { class: 's3d-junc-arrow', 'aria-hidden': 'true' }, ARROWS[o.direction] || '↑'),
         h('span', { class: 's3d-junc-name' }, o.name),
         h('span', { class: 's3d-junc-len' }, `${o.direction} · ${fmtLength(o.length_m)}`),
-        !sel && o.edge_id === def ? h('span', { class: 's3d-junc-tag' }, 'Standard') : null);
+        !sel && o.edge_id === def ? h('span', { class: 's3d-junc-tag' }, 'Vorgabe') : null);
       }));
     }
-    hint.textContent = error || 'Antippen oder ← ↑ → – ohne Wahl geht es auf dem Standardweg weiter';
+    hint.textContent = error || 'Antippen oder ← ↑ → – ohne Wahl geht es auf der gewählten Route (Vorgabe) weiter';
     hint.classList.toggle('is-error', !!error);
     root.hidden = false;
   }

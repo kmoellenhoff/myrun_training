@@ -23,7 +23,7 @@ from ..courses.course3d import Course3DError
 from ..courses.network import RouteChoiceError
 from ..virtual_course import list_courses, load_course
 from ..engine import EngineError
-from ..engine.runner import ACTIVE, EngineState
+from ..engine.runner import ACTIVE, ConfirmRequired, EngineState
 from ..fit.garmin import list_devices, packages_status, resolve_device
 from ..safety import effective_limits
 from ..users import (REFERENCE_KEYS, GarminSettings, HrSensorSettings, UserError, UserProfile, format_pace,
@@ -190,8 +190,11 @@ async def courses_get(course_id: str):
 
 
 # --------------------------------------------------------------------------- 3D-Strecken (nur Daten, reine Anzeige)
-COURSE3D_KINDS = ("island_fixed", "island_follow", "workout_generated", "loop_adapted", "track_400")
-KIND_COURSE_IDS = {"island_fixed": "klaus_island", "island_follow": "klaus_island_follow", "track_400": "track_400"}
+COURSE3D_KINDS = ("island_fixed", "island_follow", "island_terrain", "workout_generated", "loop_adapted", "track_400")
+KIND_COURSE_IDS = {"island_fixed": "klaus_island", "island_follow": "klaus_island_follow",
+                   "island_terrain": "klaus_island", "track_400": "track_400"}
+ISLAND_KINDS = ("island_fixed", "island_follow", "island_terrain")
+ISLAND_MODE_COURSE_IDS = {"scenery": "klaus_island", "follow": "klaus_island_follow", "terrain": "klaus_island"}
 LOOP_KM_MIN, LOOP_KM_MAX = 1.0, 50.0
 
 
@@ -257,7 +260,9 @@ async def training_route_choice(request: Request):
 
 
 def parse_course3d_choice(data: dict) -> dict | None:
-    """Prüft `course3d` aus dem Ladevorgang: {kind, loop_km?}; None = keine Auswahl."""
+    """Prüft `course3d` aus dem Ladevorgang: {kind, loop_km?, route_id?, terrain_strength_pct?}; None = keine Auswahl.
+    `route_id` nur bei Insel-Kursen (die Prüfung gegen die Routen des Netzes macht `build_course3d`),
+    `terrain_strength_pct` (0-100) nur bei `island_terrain`."""
     raw = data.get("course3d")
     if raw is None:
         return None
@@ -266,7 +271,24 @@ def parse_course3d_choice(data: dict) -> dict | None:
     kind = raw.get("kind")
     if kind not in COURSE3D_KINDS:
         raise err(400, "course3d.kind: " + ", ".join(COURSE3D_KINDS) + " erwartet")
+    route_id, strength = raw.get("route_id"), raw.get("terrain_strength_pct")
+    if route_id is not None:
+        if kind not in ISLAND_KINDS:
+            raise err(400, "course3d.route_id: nur bei Klaus Island möglich")
+        if not isinstance(route_id, str) or not route_id or len(route_id) > 64:
+            raise err(400, "course3d.route_id: nichtleerer Text erwartet")
+    if strength is not None:
+        if kind != "island_terrain":
+            raise err(400, "course3d.terrain_strength_pct: nur bei island_terrain möglich")
+        if (isinstance(strength, bool) or not isinstance(strength, (int, float)) or not math.isfinite(strength)
+                or not 0 <= strength <= 100):
+            raise err(400, "course3d.terrain_strength_pct: Zahl von 0 bis 100 erwartet")
     loop_km = raw.get("loop_km")
+    if kind in ISLAND_KINDS:
+        out = {"kind": kind, "loop_km": None, "route_id": route_id}
+        if kind == "island_terrain":
+            out["terrain_strength_pct"] = 100.0 if strength is None else float(strength)
+        return out
     if kind == "loop_adapted":
         if (isinstance(loop_km, bool) or not isinstance(loop_km, (int, float)) or not math.isfinite(loop_km)
                 or not LOOP_KM_MIN <= loop_km <= LOOP_KM_MAX):
@@ -280,7 +302,13 @@ def build_course3d(choice: dict, user: UserProfile, workout: Workout) -> dict:
     kind = choice["kind"]
     try:
         if kind in KIND_COURSE_IDS:
-            return catalog3d.get_course(KIND_COURSE_IDS[kind])
+            course = catalog3d.get_course(KIND_COURSE_IDS[kind])
+            route_id = choice.get("route_id")
+            if route_id is not None and route_id not in {r["id"] for r in (course.get("network") or {}).get("routes", [])}:
+                raise err(400, "course3d.route_id: unbekannte Route")
+            if kind == "island_terrain" and not course.get("network"):
+                raise err(400, "course3d: der Modus „Insel steuert Steigung“ braucht ein Wegenetz")
+            return course
         if kind == "workout_generated":
             from ..courses.generate import generate_workout_course
             return generate_workout_course(workout, user)
@@ -876,7 +904,14 @@ async def prepare_workout(st: AppState, user: UserProfile, workout: Workout, *, 
     eng = await st.replace_engine(require_load_id=require_load_id)
     eng.load(workout, user)
     if course is not None:
-        eng.set_course3d(course, {"kind": course3d["kind"], "id": course["id"], "loop_km": course3d["loop_km"]})
+        info = {"kind": course3d["kind"], "id": course["id"], "loop_km": course3d["loop_km"]}
+        if course3d.get("route_id") is not None:
+            info["route_id"] = course3d["route_id"]
+        if course3d["kind"] == "island_terrain":
+            eng.set_course3d(course, info, incline_source="terrain",
+                             terrain_strength_pct=course3d.get("terrain_strength_pct", 100.0))
+        else:
+            eng.set_course3d(course, info)
     await st.hr_start(user)     # HF-Gurt des Nutzers verbinden (nur Anzeige; Fehler stören nie)
     try:
         rep = await eng.prepare()
@@ -972,6 +1007,35 @@ async def training_erg(request: Request):
     if enabled and data.get("confirm") is not True:
         raise err(400, "Bestätigung fehlt: {\"confirm\": true} (das Tempo wird am Band gesetzt)")
     await need_engine(st).set_erg(enabled, confirm=data.get("confirm") is True)
+    return snap(st)
+
+
+@router.post("/training/island_mode")
+async def training_island_mode(request: Request):
+    """H11b: Insel-Modus während des Trainings wechseln: `{"mode": "scenery"|"follow"|"terrain", "confirm": bool,
+    "terrain_strength_pct"?: 0-100}`. Ändert der Wechsel die Bandsteigung (ERG an, Band läuft), antwortet der Server
+    ohne `confirm` mit 409 und `preview` {incline_pct, current_pct}; mit `confirm: true` wird gewechselt. Die Steigung
+    geht danach nur über den Engine-Pfad (SafetyGuard) ans Band; Tempo bleibt unverändert."""
+    st = S(request)
+    data = await body_json(request)
+    mode, strength = data.get("mode"), data.get("terrain_strength_pct")
+    if mode not in ISLAND_MODE_COURSE_IDS:
+        raise err(400, "mode: scenery, follow oder terrain erwartet")
+    if strength is not None and (isinstance(strength, bool) or not isinstance(strength, (int, float))
+                                 or not math.isfinite(strength) or not 0 <= strength <= 100):
+        raise err(400, "terrain_strength_pct: Zahl von 0 bis 100 erwartet")
+    confirm = data.get("confirm")
+    if confirm is not None and not isinstance(confirm, bool):
+        raise err(400, "confirm: true oder false erwartet")
+    eng = need_engine(st)
+    try:
+        course = await asyncio.to_thread(catalog3d.get_course, ISLAND_MODE_COURSE_IDS[mode])
+    except Course3DError as e:
+        raise err(500, "Insel-Kurs nicht verfügbar") from e
+    try:
+        await eng.set_island_mode(mode, course, strength=strength, confirm=confirm is True)
+    except ConfirmRequired as e:
+        return JSONResponse({"detail": str(e), "needs_confirm": True, "preview": e.preview}, status_code=409)
     return snap(st)
 
 

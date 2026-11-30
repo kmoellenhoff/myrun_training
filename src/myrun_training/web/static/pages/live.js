@@ -6,6 +6,7 @@ import { profileChart, legend } from '../chart.js';
 import { h, clear, num, dur, km, pace, store, ACTIVE_STATES, UPLOAD_TEXT } from '../util.js';
 import { wake } from '../wake.js';
 import { overviewBox } from '../overview.js';
+import { createIslandSwitch } from '../island-mode.js';      // H11b
 
 const sg = (v, d = 1) => (v > 0 ? '+' : '') + num(v, d);   // Zahl mit Vorzeichen (+0,4)
 
@@ -72,6 +73,7 @@ export function mount(view) {
   R.ergconfirm = h('div', { class: 'card ergconfirm hidden', role: 'alertdialog', 'aria-label': 'ERG einschalten' });
   R.offsetline = h('p', { class: 'offsetline hidden', role: 'status' });
   R.controls = h('div', { class: 'controls' }, R.pause, R.vm, R.vp, R.im, R.ip, R.skip, R.reset, R.erg);
+  const island = createIslandSwitch();       // H11b: Insel-Modus (nur bei Klaus Island sichtbar)
   let askErg = false;
   function ergClick() {
     const s = ctx.snap;
@@ -96,7 +98,7 @@ export function mount(view) {
       h('div', null, values),
       h('div', null,
         h('div', { class: 'stepbox' }, R.stepcur, h('div', { class: 'progressbar' }, R.bar), R.stepnext),
-        R.controls, R.ergconfirm, R.offsetline, R.end, R.overview,
+        R.controls, R.ergconfirm, island.el, R.offsetline, R.end, R.overview,
         h('h3', null, 'Verlauf des Workouts'), R.chartBox, legend([['#4cc2ff', 'Tempo km/h'], ['#ffb000', 'Steigung %', true], ['#ffffff', 'aktuelle Position']]),
         R.hints)));
 
@@ -213,6 +215,8 @@ export function mount(view) {
       if (ovk) { ovHandle = overviewBox(s.user.id, s.run_id); R.overview.append(h('h2', null, 'Übersicht'), ovHandle.el); }
     }
     R.overview.classList.toggle('hidden', !ovk);
+
+    island.update(s);       // H11b
 
     // Versatz und ERG
     const offs = mo.speed_kmh || mo.incline_pct;

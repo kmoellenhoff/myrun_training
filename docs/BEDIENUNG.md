@@ -174,6 +174,30 @@ den Wert als Versatz bis zum Trainingsende (Hinweis „Konsole: Tempo 10,4 km/h 
 dagegen an. Bei ERG aus wird nichts übernommen. Ob das MyRun solche Eingaben im Training annimmt und meldet, ist
 am Gerät noch zu prüfen.
 
+### Klaus Island: Route, Insel-Modus und Gelände (3D-Strecke)
+
+Beim Laden eines Trainings (Seite **Training**) wählst du die **3D-Strecke**. Bei den Klaus-Island-Arten erscheint zusätzlich das
+Feld **Route** (z. B. Küstenrunde, Dorfrunde, Gipfelrunde, Große Inselrunde, mit Länge); die Wahl wird je Nutzer gemerkt. An jeder
+Kreuzung ist der Weg der gewählten Route vorausgewählt („Vorgabe“); du kannst im 3D-Overlay trotzdem abbiegen, an der nächsten
+Kreuzung gilt wieder die Route. Auch „Weg folgt Band“ hat jetzt Kreuzungen und Routen.
+
+| Insel-Modus | Steigung am Band |
+|---|---|
+| **Kulisse** (`island_fixed`) | aus dem Workout (+ Versatz), feste Hügel |
+| **Weg folgt Band** (`island_follow`) | aus dem Workout (+ Versatz) bzw. von Hand, der Weg hebt sich live mit der echten Bandsteigung |
+| **Gelände** („Insel steuert Steigung“, `island_terrain`) | aus dem **Gelände**: Steigung des Wegs ca. 40 m voraus, bergab 0 %, in 0,5-%-Stufen, höchstens alle 5 s geändert (+ Versatz); Tempo bleibt aus dem Workout |
+
+Beim Modus Gelände stellst du die **Gelände-Steigung 0–100 %** ein (Stärke; 100 % = echte Geländesteigung, 0 % = flach). Die
+Höchststeigung deines Profils und alle Sicherheitsgrenzen gelten weiter; die Steigung wird nur bei laufendem Band gesetzt.
+
+**Umschalten während des Laufs:** Auf der Live-Seite und in der 3D-Ansicht gibt es den Umschalter **Insel-Modus** (Kulisse / Weg
+folgt Band / Gelände) mit dem Regler für die Stärke. Ändert der Wechsel die Bandsteigung, fragt die Oberfläche vorher: „Steigung wird
+auf x % gesetzt“ – erst nach **Wechseln** wird gesendet. Position und gewählte Wege bleiben beim Wechsel erhalten, die 3D-Ansicht lädt
+die Szene neu. **ERG aus:** der Umschalter bleibt bedienbar, es werden aber keine Steigungsbefehle gesendet (Hinweis „ERG aus – keine
+Steigungsbefehle“); die Insel wird nur abgelaufen, die Steigung stellst du an der Konsole ein.
+
+Die **Höhe in der FIT-Datei** kommt immer aus der tatsächlichen Bandsteigung, nie aus dem Gelände.
+
 ## 7. Historie und FIT-Download
 
 Unter **Historie** erscheinen die Läufe je Nutzer, neueste zuerst, mit Ergebnis (beendet/abgebrochen), Dauer,

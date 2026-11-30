@@ -7,6 +7,7 @@ import { api } from '../api.js';        // H5/H6: Kurs vom Server laden (nur les
 import { detectDevice } from '../3d/device.js';
 import { createHud } from '../3d/hud.js';
 import { createJunctions } from '../3d/junctions.js';      // H11
+import { createIslandSwitch } from '../island-mode.js';      // H11b
 
 const KEY_PHONE = 'myrun3d.phone_active';
 const KEY_QUALITY = 'myrun3d.quality';
@@ -80,8 +81,37 @@ export function mount(view, { query } = {}) {
   }
   // ===== H11 Ende =====
 
+  // ===== H11b Anfang: Insel-Modus umschalten (Kulisse | Weg folgt Band | Gelände) mit Bestätigungsdialog; der Kurswechsel
+  // lädt die Szene über wantedCourse() (course_id im Snapshot) von selbst neu =====
+  let islandSwitch = null, offIsland = null;
+  function startIslandSwitch(host) {
+    islandSwitch = createIslandSwitch();
+    // zugeklappt nur eine kleine Zeile („Insel: Gelände“), damit die Szene frei bleibt; aufgeklappt der volle Umschalter
+    const label = { scenery: 'Kulisse', follow: 'Weg folgt Band', terrain: 'Gelände' };
+    const summary = h('summary', { class: 'btn small' }, 'Insel-Modus');
+    const box = h('details', { class: 's3d-island hidden' }, summary, islandSwitch.el);
+    box.style.cssText = 'position:absolute;left:8px;bottom:8px;max-width:min(92%,360px);z-index:5;';
+    islandSwitch.box = box;
+    host.append(box);
+    const paint = (s) => {
+      if (!islandSwitch) return;
+      islandSwitch.update(s);
+      box.classList.toggle('hidden', islandSwitch.el.classList.contains('hidden'));
+      const m = s && s.island_mode;
+      summary.textContent = m ? `Insel: ${label[m] || m}${m === 'terrain' && s.terrain_incline_pct != null ? ` · ${String(s.terrain_incline_pct).replace('.', ',')} %` : ''}` : 'Insel-Modus';
+    };
+    offIsland = ctx.on((c) => paint(c.snap));
+    paint(ctx.snap);
+  }
+  function stopIslandSwitch() {
+    if (offIsland) { offIsland(); offIsland = null; }
+    if (islandSwitch) { islandSwitch.box.remove(); islandSwitch = null; }
+  }
+  // ===== H11b Ende =====
+
   function teardown() {
     sceneVersion += 1;
+    stopIslandSwitch();                     // H11b
     stopCourseView();                       // H5/H6
     stopJunctions();                        // H11
     clearInterval(fitTimer); fitTimer = null;
@@ -133,6 +163,7 @@ export function mount(view, { query } = {}) {
     engine = THREE_.createEngine(canvas, { quality });
     startCourseView(engine, quality, viewMod, cameraBtn);       // H5/H6
     startJunctions(box);                                        // H11
+    startIslandSwitch(box);                                     // H11b
     engine.onContextLost(() => {
       teardown();
       R.root.append(message('3D-Ansicht angehalten', h('p', null, 'Der Browser hat die Grafik freigegeben (zu wenig Speicher). Die Seite neu laden, um sie wieder zu starten.'), liveLink()));

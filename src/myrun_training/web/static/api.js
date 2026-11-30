@@ -3,7 +3,7 @@
 import { wake } from './wake.js';
 
 export class ApiError extends Error {
-  constructor(status, detail) { super(detail); this.status = status; this.detail = detail; }
+  constructor(status, detail, data = null) { super(detail); this.status = status; this.detail = detail; this.data = data; }
 }
 
 async function request(method, path, body, timeoutMs = 30000) {
@@ -30,7 +30,7 @@ async function request(method, path, body, timeoutMs = 30000) {
   }
   if (!res.ok) {
     const d = data && typeof data.detail === 'string' ? data.detail : `Fehler ${res.status}`;
-    throw new ApiError(res.status, d);
+    throw new ApiError(res.status, d, data);
   }
   return data;
 }
@@ -109,6 +109,9 @@ export const api = {
   courses3d: () => request('GET', '/api/courses3d'),
   course3d: () => request('GET', '/api/training/course3d', undefined, 30000),          // H5/H6: Kurs des geladenen Trainings
   routeChoice: (nodeId, edgeId) => request('POST', '/api/training/route_choice', { node_id: nodeId, edge_id: edgeId }, 10000),   // H11: Wahl an der nächsten Kreuzung (Anzeige)
+  // H11b: Insel-Modus wechseln (scenery | follow | terrain); ohne confirm kommt bei Steigungsänderung 409 mit data.preview
+  islandMode: (mode, { confirm = false, strength = null } = {}) => request('POST', '/api/training/island_mode',
+    { mode, confirm, ...(strength != null ? { terrain_strength_pct: strength } : {}) }, 30000),
   course3dById: (id) => request('GET', `/api/courses3d/${q(id)}`, undefined, 30000),
   start: (loadId) => (gesture(), request('POST', '/api/training/start', { confirm: true, load_id: loadId }, 60000)),
   pause: () => request('POST', '/api/training/pause', {}, 60000),
