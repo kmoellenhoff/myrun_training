@@ -360,3 +360,5 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Mittel ≥ Soll − 0,3 km/h, überholt dich, Abstand wächst, im Ziel); 155 eigene Sprüche in `3d/sprueche.json` (+ `sprueche.js`,
   Gleichheit per Test). Sprechblase in 3D, Zeile auf der Live-Seite, Menü „Sprüche“ (an/aus, selten/normal/oft, Kapitän).
   Keine Sprachausgabe (kommt mit H15). 931 Tests grün. Offen: wachsender eigener Vorsprung ohne Spruch.
+- 30.11.2026: H14 (Schatzkarte, Abzeichen, goldene Truhe) beauftragt ([Auftrag](auftraege/H14_SCHATZKARTE_ABZEICHEN.md), Claude-Agent).
+  Codex: Kalender-Pfad (Kalender-Training mit 3D-Strecke und Geist) und Spruch für wachsenden eigenen Vorsprung.
