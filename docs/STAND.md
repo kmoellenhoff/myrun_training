@@ -498,3 +498,10 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   mit Rückfall für ältere Daten. 18 gezielte Tests bestanden (`test_x3_sketch.py`, `test_history.py`, `test_photo_map.py`,
   `test_images.py`). Playwright prüfte zwei gespeicherte Testläufe mit Kursgenerator und Archipel-Tracker samt Fähre,
   ohne JavaScript- oder CSP-Fehler: [Offene Strecke](img/x3_offene_strecke.png) · [Archipel](img/x3_archipel.png).
+- 01.12.2026: X4 verbessert die Sichtbarkeit des Geists: Ab 14 m Kameraabstand wächst die Figur stufenlos bis Faktor 2,5;
+  das Schild bleibt über ihr und im Nahbereich bleibt die Darstellung unverändert. Zwei statische X4-Tests bestanden.
+  Playwright/SwiftShader zeigte im Klaus-Island-Lauf bei 2,8 km/h und aktiver Phase-0-Sperre Figur, Schild und HUD bei rund 30 m:
+  [Geist in der Ferne](img/3d_x4_geist_ferne.png). Stadion-Gegenprobe bei 43 m: Schild sichtbar, Figur vor der Tribüne in
+  der Kurve kontrastärmer. Keine JavaScript- oder CSP-Fehler. 41 H12-/X4-Tests bestanden (einschließlich der zwei statischen),
+  zusätzlich der dynamische Node-Test (1 bestanden, in der Vollsuite enthalten). Vollsuite: 1216 bestanden, 1 optionaler
+  Geografietest ohne `global_land_mask` übersprungen, 1 bestehende Starlette-Warnung, 315,23 s.

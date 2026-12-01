@@ -126,9 +126,15 @@ export function createGhost(engine, asset = null) {
       avatar.setSpeed(vProg * 3.6, moving && fresh); avatar.update(dt);
       // Schild: Text, immer zur Kamera (Sprite), mit der Entfernung mitwachsend, damit es lesbar bleibt
       sign.set(text); sign.sprite.visible = !!text;
-      const k = clamp(engine.camera.position.distanceTo(avatar.group.position) / 14, 1, 7);
-      sign.sprite.scale.set(SIGN_W * k, SIGN_H * k, 1);
-      sign.sprite.position.y = SIGN_Y + (k - 1) * 0.25;
+      const distance = engine.camera.position.distanceTo(avatar.group.position);
+      const k = clamp(distance / 14, 1, 7);
+      // In der Ferne bleibt die Figur erkennbar; in der Nähe ist sie unverändert.
+      const figureScale = 1 + 1.5 * clamp((distance - 14) / 80, 0, 1);
+      avatar.group.scale.setScalar(figureScale);
+      // Das Schild ist Kind der Figur: deren Skalierung für Größe und Höhe ausgleichen.
+      sign.sprite.scale.set(SIGN_W * k / figureScale, SIGN_H * k / figureScale, 1);
+      const signY = Math.max(SIGN_Y + (k - 1) * 0.25, 2.1 * figureScale + SIGN_H * k / 2);
+      sign.sprite.position.y = signY / figureScale;
     },
     debug() { return { active, progress: p, target: tgt, vProg, text, x: pos.x, y: pos.y, z: pos.z }; },
     dispose() { avatar.group.removeFromParent(); avatar.dispose(); sign.dispose(); },

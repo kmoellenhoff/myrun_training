@@ -281,7 +281,8 @@ frühere Lauf gemeint ist. Gibt es noch keinen passenden Lauf, zeigt die App ein
 
 Der Geist läuft nur als **Anzeige**: In der 3D-Ansicht als durchscheinende Figur mit Schild („Geist · +12 m“) und oben mittig
 „Geist: 12 m hinter dir · 3 s“ (grün = du bist vorn, orange = Geist vorn), auf der Live-Seite als Kachel „Geist“. Er läuft nur, wenn
-du läufst (Pause hält ihn an) und steuert das Laufband nie. In der Historie steht am Ende z. B. „Geist (Pace 6:00 min/km): 120 m voraus“.
+du läufst (Pause hält ihn an) und steuert das Laufband nie. In größerer Entfernung wird die Figur für bessere Sichtbarkeit
+allmählich vergrößert; das Schild bleibt über ihr. In der Historie steht am Ende z. B. „Geist (Pace 6:00 min/km): 120 m voraus“.
 
 ### Sprüche und Laufduell
 
