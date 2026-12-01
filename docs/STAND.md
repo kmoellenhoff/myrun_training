@@ -536,3 +536,7 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
 - 01.12.2026: Garmin-Bilder: Aktivitäts-ID fehlt oft in der Upload-Antwort (Garmin verarbeitet asynchron, HTTP 202).
   Jetzt Nachschlagen über `get_activities` (5 × 4 s, Startzeit ±120 s und Dauer/Distanz plausibel, bei Mehrdeutigkeit
   keine ID). „Bilder erneut anhängen“ in der Historie schlägt ebenfalls nach. Am echten Konto noch ungeprüft.
+- 01.12.2026: BLE-Adresse merken: nach dem ersten Fund per Namen in `<data_dir>/treadmill.json` (600). Reihenfolge
+  config.toml-Adresse → gemerkte Adresse (max. 8 s) → Namenssuche (Rest des Timeouts). Laufband-Seite zeigt sie mit
+  „Vergessen“, API `GET/DELETE /api/treadmill/known`, CLI `treadmill info|forget`. Simulator merkt nichts. 1286 Tests grün.
+  Danach: C6 (Gelände bei „Weg folgt Band“) fortsetzen.

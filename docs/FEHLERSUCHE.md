@@ -36,7 +36,11 @@ Symptom: „Laufband nicht erreichbar“ (503), `scan` listet kein MyRun, Verbin
    „MyRun“). Adresse **nie ins Repository** schreiben.
 5. **Zu weit weg oder abgeschirmt.** Pi nicht hinter oder unter dem Band verstecken, Abstand wenige Meter, kein Metall
    dazwischen.
-6. **BlueZ hängt.** `sudo systemctl restart bluetooth`, danach den Dienst neu starten.
+6. **Neues oder getauschtes Band.** Der Dienst merkt sich die Adresse des zuerst gefundenen Bands
+   (`<data_dir>/treadmill.json`). Wird es nicht mehr gefunden, sucht er automatisch per Namen und aktualisiert die
+   Adresse; hilft das nicht, in der Weboberfläche **Laufband → Vergessen** (oder `myrun-training treadmill forget`)
+   und neu verbinden. Eine Adresse in `config.toml` hat immer Vorrang und muss dann stimmen.
+7. **BlueZ hängt.** `sudo systemctl restart bluetooth`, danach den Dienst neu starten.
 
 ## START wird verweigert
 

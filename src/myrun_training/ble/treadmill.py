@@ -84,18 +84,41 @@ class TreadmillEvent:
 ClientFactory = Callable[[TreadmillConfig, Callable], "Awaitable | object"]
 
 
-async def default_client_factory(config: TreadmillConfig, disconnected_callback):
-    """Sucht das Laufband (Adresse, sonst Namensteil) und liefert einen noch nicht verbundenen BleakClient."""
+KNOWN_ADDRESS_TIMEOUT_S = 8.0   # Suche nach der gemerkten Adresse: ein anwesendes Band wirbt in wenigen Sekunden
+
+
+async def default_client_factory(config: TreadmillConfig, disconnected_callback, store=None):
+    """Sucht das Laufband und liefert einen noch nicht verbundenen BleakClient.
+
+    Reihenfolge: Adresse aus config.toml (hat immer Vorrang, es wird nichts gemerkt) -> gemerkte Adresse
+    (`store`, kürzerer Timeout) -> Suche nach dem Namensteil. Wird per Namen gefunden und steht keine Adresse in
+    config.toml, wird die Adresse gemerkt bzw. aktualisiert. Die Gesamtdauer bleibt bei etwa `connect_timeout_s`:
+    die gemerkte Adresse bekommt höchstens die Hälfte davon (max. KNOWN_ADDRESS_TIMEOUT_S), die Namenssuche den Rest."""
     from bleak import BleakClient, BleakScanner      # erst bei Bedarf (Tests/Simulator ohne Adapter)
 
     timeout = float(config.connect_timeout_s)
+    name_timeout = timeout
     dev = None
     if config.address:
         dev = await BleakScanner.find_device_by_address(config.address, timeout=timeout)
+        remember = False
+    else:
+        remember = store is not None
+        known = store.load() if store is not None else None
+        if known is not None:
+            t_known = min(KNOWN_ADDRESS_TIMEOUT_S, timeout / 2)
+            dev = await BleakScanner.find_device_by_address(known.address, timeout=t_known)
+            if dev is None:
+                log.info("Gemerkte Adresse %s nicht gefunden - suche per Namen", known.address)
+                name_timeout = max(timeout - t_known, 1.0)
     if dev is None:
         needle = config.name.lower()
         dev = await BleakScanner.find_device_by_filter(
-            lambda d, ad: needle in (d.name or ad.local_name or "").lower(), timeout=timeout)
+            lambda d, ad: needle in (d.name or ad.local_name or "").lower(), timeout=name_timeout)
+        if dev is not None and remember:
+            known = store.load()
+            if known is None or known.address != dev.address:
+                store.save(dev.address, dev.name or config.name)
     if dev is None:
         raise NotConnected("MyRun nicht gefunden (eingeschaltet? andere BLE-Apps getrennt?)")
     return BleakClient(dev, disconnected_callback=disconnected_callback, timeout=timeout)

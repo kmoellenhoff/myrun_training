@@ -106,6 +106,8 @@ export const api = {
   treadmill: () => request('GET', '/api/treadmill'),
   connect: () => request('POST', '/api/treadmill/connect', {}),
   disconnect: () => request('POST', '/api/treadmill/disconnect', {}),
+  treadmillKnown: () => request('GET', '/api/treadmill/known'),
+  treadmillForget: () => request('DELETE', '/api/treadmill/known'),
   errorlog: () => request('GET', '/api/treadmill/errorlog', undefined, 15000),
   load: (user, workout, course3d = null, ghost = null) => request('POST', '/api/training/load',
     { user, workout, ...(course3d ? { course3d } : {}), ...(ghost ? { ghost } : {}) }, 60000),

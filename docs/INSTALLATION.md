@@ -152,7 +152,7 @@ Die Datei gehört nur auf den Pi, **nie in ein Repository** (sie enthält die Ad
 
 | Schlüssel | Standard | Bedeutung |
 |---|---|---|
-| `address` | `""` | BLE-Adresse des Laufbands. Leer = Suche nach dem Namensteil `name`. Mit Adresse verbindet der Dienst schneller und eindeutiger. |
+| `address` | `""` | BLE-Adresse des Laufbands. Leer = Suche nach dem Namensteil `name`. Mit Adresse verbindet der Dienst schneller und eindeutiger. Eine hier gesetzte Adresse hat immer Vorrang; dann wird nichts gemerkt (siehe [Adresse merken](#adresse-merken)). |
 | `name` | `"MyRun"` | Namensteil für die Suche (Groß-/Kleinschreibung egal). |
 | `byte_delay` | `0.04` | Pause in Sekunden zwischen den Einzelbytes des Textkanals (laut Protokoll ca. 0,04). Nur ändern, wenn du weißt, was du tust. |
 | `status_interval_s` | `2.0` | Abstand der `@STATUS#`-Abfrage in Sekunden (0,5 bis 60). Bestimmt auch den Watchdog für veralteten Status. |
@@ -225,6 +225,23 @@ Mit `sudo` aufrufen, weil die Konfigurationsdatei nur für root und den Dienstnu
 Danach in der Weboberfläche unter **Laufband → Verbinden** prüfen, dass die Verbindung klappt. Der erste Test
 am Gerät ist ein reiner Statusabruf ohne START: `sudo /opt/myrun_training/venv/bin/myrun-training status`
 (Dienst vorher anhalten).
+
+### Adresse merken
+
+Du musst die Adresse nicht eintragen: Lässt du `[treadmill] address` leer, sucht der Dienst das Band per Namen
+(`name`) und **merkt sich die gefundene Adresse** in `<data_dir>/treadmill.json` (Standard
+`/var/lib/myrun_training/treadmill.json`, Rechte 600; der Dienst darf `/etc` nicht schreiben, deshalb nicht in
+`config.toml`). Die Datei enthält die Adresse deines Geräts und gehört nie in ein Repository.
+
+Reihenfolge beim Verbinden: **Adresse aus `config.toml`** (Vorrang, es wird nichts gemerkt) → **gemerkte Adresse**
+(Suche höchstens 8 s bzw. die Hälfte von `connect_timeout_s`) → **Suche nach dem Namen** (restliche Zeit; die
+Gesamtdauer bleibt etwa `connect_timeout_s`). Wird das Band per Namen unter einer anderen Adresse gefunden, wird
+die gemerkte Adresse aktualisiert. Eine unlesbare Datei wird mit Warnung im Log ignoriert. Der Simulator merkt
+nichts. Das Verhalten bei Verbindungsverlust im Training ist davon nicht betroffen.
+
+Anzeigen und löschen: Weboberfläche **Laufband → Vergessen** (nur ohne aktives Training) oder
+`myrun-training treadmill info` / `treadmill forget`. Bei einem neuen Band (oder wenn die Suche hängt) einmal
+„Vergessen“, dann wird neu gesucht und die neue Adresse gemerkt.
 
 ### Vorsichtig beginnen (Empfehlung bis zum Abbruchtest)
 

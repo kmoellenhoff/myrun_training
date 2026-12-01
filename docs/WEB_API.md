@@ -88,6 +88,8 @@ Nutzer/Workout existiert), **413** zu groß, **503** Laufband nicht erreichbar. 
 | `DELETE /api/history/{user}/{run}` | Lauf löschen |
 | `GET /api/treadmill` | verbunden?, Telemetrie, letzter Status, Fehler |
 | `POST /api/treadmill/connect`, `/disconnect` | Verbindung (Trennen nur ohne aktives Training) |
+| `GET /api/treadmill/known` | gemerkte BLE-Adresse: `{sim, config_address, remembered, address, name, learned_at}` (`config_address`: config.toml setzt eine Adresse, diese hat Vorrang; Platzhalter-Beispiel `AA:BB:CC:DD:EE:FF`) |
+| `DELETE /api/treadmill/known` | gemerkte Adresse vergessen (löscht `<data_dir>/treadmill.json`, idempotent; Origin-Prüfung wie andere schreibende Endpunkte); 409 bei aktivem Training und im Simulator; Antwort wie GET |
 | `GET /api/treadmill/errorlog` | Fehlerspeicher (`@RERRORLOG#`) |
 | `POST /api/training/load` `{user, workout, course3d?}` | Engine anlegen, verbinden, vorbereiten → `{snapshot, prepare}`. Optional `course3d: {kind, loop_km?}` wählt eine 3D-Strecke (siehe [3D-Strecken](#3d-strecken)); ungültig → 400 |
 | `POST /api/training/start` `{"confirm": true, "load_id": "…"}` | START; ohne `confirm: true` → 400. Die `load_id` aus dem Snapshot ist für Kalendereinheiten Pflicht und wird, falls angegeben, auch bei Workouts aus der Bibliothek geprüft. Bei fehlender oder abweichender Pflicht-ID → 409 |

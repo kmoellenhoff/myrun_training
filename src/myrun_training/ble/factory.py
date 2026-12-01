@@ -4,14 +4,16 @@
 from __future__ import annotations
 
 import dataclasses
+import functools
 from collections.abc import Callable
 
 from ..config import Config
 from ..safety import SafetyGuard
 from .heartrate import HeartRateMonitor, scan_hr_devices
+from .known_device import KnownTreadmillStore
 from .sim_device import SimulatedMyRunDevice, sim_client_factory
 from .sim_hr import SimulatedHrDevice, sim_hr_client_factory, sim_scan_hr_devices
-from .treadmill import MyRunTreadmill
+from .treadmill import MyRunTreadmill, default_client_factory
 
 
 def build_treadmill(cfg: Config, guard: SafetyGuard, *, sim: bool = False, time_scale: float | None = None,
@@ -35,8 +37,11 @@ def build_treadmill(cfg: Config, guard: SafetyGuard, *, sim: bool = False, time_
         if sim_running:
             device.start_running()
         factory = sim_client_factory(device)
-    elif byte_delay is not None:
-        tcfg.byte_delay = byte_delay
+    else:
+        if byte_delay is not None:
+            tcfg.byte_delay = byte_delay
+        # Echtes Band: Adresse nach dem Fund per Namen merken (<data_dir>/treadmill.json); der Simulator merkt nichts
+        factory = functools.partial(default_client_factory, store=KnownTreadmillStore(cfg.data_path))
     return MyRunTreadmill(tcfg, guard, client_factory=factory, time_scale=scale), device, scale
 
 

@@ -63,6 +63,7 @@ Globale Optionen stehen **vor** dem Unterbefehl.
 
 ```bash
 myrun-training scan                         # BLE-Geräte 10 s suchen (Name, Adresse, RSSI)
+myrun-training treadmill info|forget            # gemerkte BLE-Adresse des Laufbands anzeigen / löschen (ohne Verbindung)
 myrun-training status                       # verbinden, Firmware, Fehlerspeicher, Zustand; kein START
 myrun-training serve [--host H] [--port P] [--sim-running]   # Weboberfläche/API (siehe WEB_API.md; kein Zugriffsschutz)
 myrun-training console                      # interaktive Steuerung

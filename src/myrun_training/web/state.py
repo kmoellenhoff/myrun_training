@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from .. import __version__
+from ..ble.known_device import KnownTreadmillStore
 from ..ble.factory import build_hr_backend, build_treadmill
 from ..ble.heartrate import HeartRateMonitor, HrEvent
 from ..ble.treadmill import MyRunTreadmill, TreadmillEvent
@@ -47,6 +48,8 @@ class AppState:
         self.tm: MyRunTreadmill
         self.tm, self.sim_device, self.time_scale = build_treadmill(
             config, self.guard, sim=sim, time_scale=time_scale, sim_running=sim_running)
+        # Gemerkte Laufband-Adresse (nur echtes Band; der Simulator merkt nichts)
+        self.known_treadmill = None if sim else KnownTreadmillStore(paths["data"])
         self.users = UserStore(paths["data"])
         self.library = WorkoutLibrary(paths["workouts"])
         self.history = HistoryStore(paths["data"], fit_options=dataclasses.asdict(config.fit))

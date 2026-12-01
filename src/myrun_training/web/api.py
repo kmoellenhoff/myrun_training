@@ -1053,6 +1053,32 @@ async def treadmill_disconnect(request: Request):
         return telemetry_json(st)
 
 
+def known_treadmill_json(st: AppState) -> dict:
+    """Gemerkte Laufband-Adresse (Anzeige in der Oberfläche); `config_address`: config.toml setzt eine Adresse (hat Vorrang)."""
+    k = st.known_treadmill.load() if st.known_treadmill is not None else None
+    return {"sim": st.sim, "config_address": bool(st.config.treadmill.address),
+            "remembered": k is not None, "address": k.address if k else None,
+            "name": (k.name or None) if k else None, "learned_at": (k.learned_at or None) if k else None}
+
+
+@router.get("/treadmill/known")
+async def treadmill_known_get(request: Request):
+    return known_treadmill_json(S(request))
+
+
+@router.delete("/treadmill/known")
+async def treadmill_known_forget(request: Request):
+    """Gemerktes Laufband vergessen (löscht <data_dir>/treadmill.json); nicht während eines Trainings."""
+    st = S(request)
+    async with st.lock:
+        if st.known_treadmill is None:
+            raise err(409, "Der Simulator merkt sich kein Laufband")
+        if st.engine_busy():
+            raise err(409, "Vergessen nicht möglich: ein Training ist aktiv")
+        await asyncio.to_thread(st.known_treadmill.forget)
+        return known_treadmill_json(st)
+
+
 @router.get("/treadmill/errorlog")
 async def treadmill_errorlog(request: Request):
     st = S(request)

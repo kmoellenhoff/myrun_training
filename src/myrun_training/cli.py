@@ -1091,6 +1091,20 @@ def _garmin_service(cfg: Config) -> tuple[GarminService, HistoryStore, UserStore
     return GarminService(paths["data"], hs, us, software_version=__version__), hs, us
 
 
+def cmd_treadmill(args, cfg: Config) -> int:
+    """Gemerktes Laufband (<data_dir>/treadmill.json): info | forget. Keine Verbindung, keine Befehle ans Laufband."""
+    from .ble.known_device import KnownTreadmillStore
+    store = KnownTreadmillStore(resolve_paths(cfg)["data"])
+    if args.action == "forget":
+        out("Gemerktes Laufband vergessen." if store.forget() else "Es war kein Laufband gemerkt.")
+        return RC_OK
+    k = store.load()
+    out(f"Laufband gemerkt: {k.address} ({k.name or '?'}, seit {k.learned_at or '?'})" if k else "Noch kein Laufband gemerkt.")
+    if cfg.treadmill.address:
+        out("Hinweis: In der Konfiguration (config.toml) ist eine Adresse gesetzt - diese hat Vorrang.")
+    return RC_OK
+
+
 def cmd_badges(args, cfg: Config) -> int:
     """H14: Schatzkarte und Abzeichen (reine Auswertung der Historie, keine Befehle ans Laufband)."""
     from . import badges
@@ -1340,6 +1354,10 @@ def build_parser() -> argparse.ArgumentParser:
     ud = usub.add_parser("delete", help="Nutzer löschen")
     ud.add_argument("id")
     ud.add_argument("--yes", action="store_true", help="ohne Rückfrage löschen")
+    tm_ = sub.add_parser("treadmill", help="gemerktes Laufband (info, forget)")
+    tmsub = tm_.add_subparsers(dest="action", required=True)
+    tmsub.add_parser("info", help="gemerkte BLE-Adresse anzeigen")
+    tmsub.add_parser("forget", help="gemerkte BLE-Adresse löschen (z. B. nach Austausch des Bands)")
     cs = sub.add_parser("courses", help="virtuelle Kurse (list, export als GPX)")
     csub = cs.add_subparsers(dest="action", required=True)
     csub.add_parser("list", help="Kurse auflisten")
@@ -1443,9 +1461,9 @@ def main(argv: list[str] | None = None) -> int:
         except MyRunError as e:
             out(f"Fehler: {e}")
             return RC_INTERNAL
-    if args.command in ("users", "workouts", "history", "fit", "garmin", "courses", "badges"):
+    if args.command in ("users", "workouts", "history", "fit", "garmin", "courses", "badges", "treadmill"):
         try:
-            return {"users": cmd_users, "workouts": cmd_workouts, "history": cmd_history, "fit": cmd_fit,
+            return {"treadmill": cmd_treadmill, "users": cmd_users, "workouts": cmd_workouts, "history": cmd_history, "fit": cmd_fit,
                     "garmin": cmd_garmin, "courses": cmd_courses, "badges": cmd_badges}[args.command](args, cfg)
         except MyRunError as e:
             out(f"Fehler: {e}")
