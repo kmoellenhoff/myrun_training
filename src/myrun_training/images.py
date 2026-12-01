@@ -263,6 +263,44 @@ def _course_sketch(cv: Canvas, box, course, track):
     cv.text((x1 - 14, y1 - 12), f"{course.name} (fiktiv)", 18, MUTED, anchor="rb")
 
 
+def _badge_icon(cv: Canvas, x: float, y: float, icon: str) -> None:
+    """Kleine, eigene Piktogramme in der Bildsprache der Schatzkarte."""
+    gold, sea, green = "#f2b632", "#4cc2d0", "#70c779"
+    cv.ellipse(x, y, 23, "#25313b", "#586877", 2)
+    if icon in ("kompass", "karte", "strecke"):
+        cv.poly([(x, y-17), (x+7, y+5), (x, y+2), (x-7, y+5)], "#ef6659")
+        cv.poly([(x, y+17), (x-7, y+5), (x, y+2), (x+7, y+5)], "#eae6d5")
+    elif icon in ("truhe", "truhe_gold"):
+        cv.rect((x-15, y-7, x+15, y+12), fill=gold, outline="#795318", radius=4, width=2)
+        cv.line([(x-15, y), (x+15, y)], "#795318", 2)
+        cv.rect((x-3, y-3, x+3, y+5), fill="#fff0ad", radius=1)
+    elif icon == "ente":
+        cv.ellipse(x-3, y+3, 11, "#ffd60a")
+        cv.ellipse(x+7, y-7, 7, "#ffd60a")
+        cv.poly([(x+12, y-7), (x+19, y-4), (x+12, y-2)], "#ff8c00")
+        cv.ellipse(x+8, y-9, 1, BG)
+    elif icon in ("gipfel", "krater", "lava"):
+        cv.poly([(x-17, y+13), (x-2, y-14), (x+17, y+13)], "#a5a9ae")
+        cv.poly([(x-7, y-5), (x-2, y-14), (x+4, y-5)], "#ff873a" if icon != "gipfel" else "#fff")
+    elif icon in ("faehre", "nebelboot", "geisterschiff", "riff", "delfin", "steg", "bruecke", "sandbank", "pfahl"):
+        cv.line([(x-17, y+12), (x-8, y+10), (x, y+12), (x+8, y+10), (x+17, y+12)], sea, 3)
+        cv.poly([(x-14, y+2), (x+15, y+2), (x+10, y+9), (x-9, y+9)], "#e9d8b7")
+        cv.line([(x, y+2), (x, y-13)], gold, 2)
+        cv.poly([(x+2, y-12), (x+2, y), (x+12, y)], "#d2edf4")
+    elif icon == "geist":
+        cv.ellipse(x, y-3, 12, "#eaf6ff")
+        cv.rect((x-12, y-3, x+12, y+12), fill="#eaf6ff")
+        cv.ellipse(x-4, y-4, 2, BG); cv.ellipse(x+4, y-4, 2, BG)
+    elif icon in ("leuchtturm", "feuer", "kapelle", "dorf"):
+        cv.poly([(x-11, y+13), (x-7, y-7), (x+7, y-7), (x+11, y+13)], "#e4e6df")
+        cv.poly([(x-9, y-8), (x, y-17), (x+9, y-8)], "#e46f4d")
+        cv.rect((x-3, y+3, x+3, y+13), fill="#5b7080")
+    else:
+        cv.ellipse(x, y-3, 9, gold)
+        cv.poly([(x-9, y+4), (x-16, y+16), (x-3, y+11)], green)
+        cv.poly([(x+9, y+4), (x+16, y+16), (x+3, y+11)], green)
+
+
 # --------------------------------------------------------------------------- Übersicht
 def render_overview(data: dict, course=None, track=None) -> bytes:
     """Hochformat 1080 px breit (mindestens 1350 hoch): Titel, Kennwerte, HF-Zonen, Diagramme, Kurs, Runden."""
@@ -271,7 +309,13 @@ def render_overview(data: dict, course=None, track=None) -> bytes:
     more = len(data["laps"]) - len(laps)
     stats = data["stats"]
     rows_stats = math.ceil(len(stats) / 3)
-    y_stats = 190
+    badges = data.get("badges_earned") or []
+    location = data.get("course3d") or {}
+    context_lines = [location.get("name"), location.get("route_name")]
+    context_lines = [line for line in context_lines if line]
+    context_h = 40 * len(context_lines)
+    badge_h = 58 + math.ceil(len(badges) / 2) * 70 if badges else 0
+    y_stats = 190 + context_h + badge_h
     y_zones = y_stats + rows_stats * 118 + 14
     zones = data.get("zones") or []
     y_charts = y_zones + (112 if zones else 0)
@@ -290,6 +334,20 @@ def render_overview(data: dict, course=None, track=None) -> bytes:
     oc = OK if data["outcome"] == "finished" else "#ff8a86"
     cv.text((M, 128), data["outcome_text"] + (f": {data['reason']}" if data["reason"] else ""), 22, oc, bold=True,
             maxw=W - 2 * M)
+
+    y_extra = 174
+    for line in context_lines:
+        cv.text((M, y_extra), line, 25, ACCENT, bold=True, maxw=W - 2 * M)
+        y_extra += 40
+    if badges:
+        cv.text((M, y_extra), "Neu erhalten", 25, MUTED, bold=True)
+        y_extra += 44
+        for i, badge in enumerate(badges):
+            bx = M + (i % 2) * ((W - 2 * M) / 2)
+            by = y_extra + (i // 2) * 70
+            _badge_icon(cv, bx + 25, by + 23, badge.get("icon", ""))
+            cv.text((bx + 60, by + 9), badge.get("name", ""), 22, TEXT, bold=True,
+                    maxw=(W - 2 * M) / 2 - 68)
 
     # Kennwerte (3 Spalten)
     tw = (W - 2 * M - 2 * 14) / 3

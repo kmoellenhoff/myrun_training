@@ -113,3 +113,32 @@ def test_images_created_at_training_end_and_served(client):
     assert client.get("/api/history/anna/20260101_000000_x/overview").status_code == 404
     assert client.post("/api/history/anna/20260101_000000_x/images").status_code == 404
     assert client.post(f"/api/history/anna/{run}/garmin_images").status_code in (409, 503)   # nicht angemeldet / kein Paket
+
+
+def test_overview_badges_location_and_legacy():
+    summary, samples = synthetic_run()
+    summary["course3d"] = {"id": "klaus_island", "name": "Klaus Island", "route_id": "dorfrunde"}
+    summary["badges_earned"] = ["dist_1k", "goldene_truhe", "dist_1k", "unbekannt"]
+    d = build_overview(summary, samples, "Läufer A")
+    assert [b["name"] for b in d["badges_earned"]] == ["Erster Kilometer", "Goldene Truhe"]
+    assert d["course3d"] == {"name": "Klaus Island", "route_name": "Dorfrunde"}
+    assert "gummiente" not in [b["id"] for b in d["badges_earned"]]
+    with_badges = png_size(render_overview(d))
+    without_badges = png_size(render_overview({**d, "badges_earned": []}))
+    assert with_badges[0] == 1080 and with_badges[1] > without_badges[1]
+    summary["badges_earned"] = ["gummiente"]
+    assert build_overview(summary, samples, "x")["badges_earned"][0]["name"] == "Gummiente gefunden"
+    summary["course3d"] = {"id": "fehlender_kurs"}
+    summary.pop("badges_earned")
+    d = build_overview(summary, [], "x")
+    assert d["badges_earned"] == [] and d["course3d"] is None
+    assert png_size(render_overview(d))[0] == 1080
+
+
+def test_overview_default_and_archipelago_routes():
+    summary, samples = synthetic_run()
+    summary["course3d"] = {"id": "klaus_island"}
+    d = build_overview(summary, samples, "x")
+    assert d["course3d"]["name"] and d["course3d"]["route_name"]
+    summary["course3d"].update(archipelago=True, route_id="faehre_vulkaninsel")
+    assert build_overview(summary, samples, "x")["course3d"]["route_name"] == "Fähre zur Vulkaninsel"

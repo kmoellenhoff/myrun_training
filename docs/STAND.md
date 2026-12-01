@@ -488,3 +488,8 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   (80 Sprüche insgesamt).
   Zusammenhängende Kanten zählen als eine Passage; Überfahrten bleiben beim Inselwechsel anhand ihrer ID erkennbar.
   22 H13-Tests bestanden; [Papagei beim Nebelboot im Simulator](img/3d_x1_inselspruch.png).
+- 01.12.2026: X2 ergänzt Insel und Route sowie neu erhaltene Abzeichen in der Historien-Übersicht und im Übersichtsbild;
+  vorhandene Bilder lassen sich in der Historie neu erzeugen. Playwright prüfte die Historien-API und fünf Abzeichen mit Symbolen
+  sowie Klaus Island/Küstenrunde an einem synthetischen 10-km-Lauf, ohne JavaScript- oder CSP-Fehler:
+  [Historie](img/x2_historie_abzeichen.png) · [Übersichtsbild](img/x2_uebersicht_abzeichen.png). 42 gezielte Tests bestanden
+  (`test_images.py`, `test_h14.py`).

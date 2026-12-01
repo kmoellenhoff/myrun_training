@@ -73,7 +73,8 @@ Nach jedem Training entstehen mit Pillow und der mitgelieferten Schrift DejaVu S
   alle Kennwerte (Dauer, Trainingszeit, Distanz, Ø/max. Tempo und Pace, Höhenmeter, Ø/max. Herzfrequenz), bei
   gesetztem Maximalpuls die Herzfrequenz-Zonen-Anteile, Ergebnis/Abbruchgrund, kleine Diagramme (Tempo/Pace,
   Herzfrequenz, Steigung/Höhe), bei aktivem virtuellem Kurs die Inselskizze mit der gelaufenen Strecke und die
-  Rundentabelle (Schritt, Zeit, Strecke, Ø Pace, Ø HF, Steigung; ab 24 Runden gekürzt).
+  Rundentabelle (Schritt, Zeit, Strecke, Ø Pace, Ø HF, Steigung; ab 24 Runden gekürzt). Insel und Route sowie die im
+  gespeicherten Lauf neu erhaltenen Abzeichen erscheinen mit Namen, die Abzeichen auch mit Symbolen.
 - `charts.png` (Querformat 1600 × 900): Tempo/Pace, Herzfrequenz und Steigung/Höhe übereinander.
 
 Die Bilder enthalten außer dem Namen des Nutzerprofils keine persönlichen Daten. Fehler beim Erzeugen stehen in

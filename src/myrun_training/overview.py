@@ -66,6 +66,44 @@ def _thin(rows: list, n: int = MAX_POINTS) -> list:
     return [rows[round(i * step)] for i in range(n)]
 
 
+def _run_context(summary: dict) -> tuple[list[dict], dict | None]:
+    """Nur im Lauf erhaltene Abzeichen und belegte Kurs-/Routennamen."""
+    ids = summary.get("badges_earned")
+    badges = []
+    if isinstance(ids, list) and ids:
+        from .badges import badge_catalog
+        catalog = {b["id"]: b for b in badge_catalog()}
+        seen = set()
+        for i in ids:
+            if isinstance(i, str) and i in catalog and i not in seen:
+                badges.append(catalog[i])
+                seen.add(i)
+    c = summary.get("course3d")
+    if not isinstance(c, dict):
+        return badges, None
+    name = c.get("name") if isinstance(c.get("name"), str) else None
+    rid = c.get("route_id")
+    route_name = None
+    try:
+        from .courses import archipelago, catalog
+        from .errors import MyRunError
+        cid = c.get("id")
+        course = catalog.get_course(cid) if isinstance(cid, str) else None
+        if course:
+            name = name or course.get("name")
+            routes = (course.get("network") or {}).get("routes") or []
+            if rid is None and routes:
+                rid = routes[0].get("id")
+            route_name = next((r.get("name") for r in routes if r.get("id") == rid), None)
+            if not route_name and c.get("archipelago") and isinstance(rid, str):
+                options = archipelago.route_options(catalog.get_course)
+                route_name = next((r.get("name") for o in options for r in o.get("archipelago_routes", [])
+                                   if r.get("id") == rid), None)
+    except (MyRunError, KeyError, TypeError, ValueError, OSError):
+        pass
+    return badges, {"name": name, "route_name": route_name} if name or route_name else None
+
+
 def build_overview(summary: dict, samples: list[dict], user_name: str, hr_max: int | None = None) -> dict:
     """Übersicht eines gespeicherten Laufs. `samples`: Zeilen aus samples.csv (Strings) oder Zahlen."""
     totals = summary.get("totals") or {}
@@ -146,6 +184,7 @@ def build_overview(summary: dict, samples: list[dict], user_name: str, hr_max: i
         "incline_pct": [None if incline[i] is None else round(incline[i], 1) for i in pts],
         "altitude_m": [round(alt[i], 1) for i in pts],
     }
+    badges, course3d = _run_context(summary)
     outcome = summary.get("outcome")
     vc = summary.get("virtual_course")
     return {
@@ -159,5 +198,6 @@ def build_overview(summary: dict, samples: list[dict], user_name: str, hr_max: i
         "series": series,
         "lap_marks_s": [round(m, 1) for m in (_f(lap.get("start_elapsed_s")) for lap in (summary.get("laps") or [])[1:])
                         if m is not None],
+        "badges_earned": badges, "course3d": course3d,
         "course": {"id": vc["course"]} if isinstance(vc, dict) and vc.get("course") else None,
     }
