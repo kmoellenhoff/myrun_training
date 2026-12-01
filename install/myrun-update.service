@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: EUPL-1.2
+# Führt ein per Weboberfläche angefordertes Update aus ("check" oder "update"); läuft als root, wird aber nur
+# von myrun-update.path gestartet. @REPO_DIR@ ersetzt install.sh durch den Pfad des Git-Checkouts.
+[Unit]
+Description=myrun_training - Update aus der Weboberfläche (prüfen/aktualisieren)
+Documentation=https://github.com/kmoellenhoff/myrun_training
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/bin/bash @REPO_DIR@/install/web-update.sh
+# Update samt Neuinstallation und Gesundheitsprüfung mit Zurückrollen braucht Zeit.
+TimeoutStartSec=1200
+PrivateTmp=yes

@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: EUPL-1.2
+# Löst das Update aus der Weboberfläche aus: sobald der Webdienst (ohne Rechte) die Anforderungsdatei anlegt,
+# startet systemd myrun-update.service (root). Abschalten: sudo systemctl disable --now myrun-update.path
+[Unit]
+Description=myrun_training - Update-Anforderung aus der Weboberfläche
+Documentation=https://github.com/kmoellenhoff/myrun_training
+
+[Path]
+PathExists=/var/lib/myrun_training/update-request
+Unit=myrun-update.service
+
+[Install]
+WantedBy=multi-user.target

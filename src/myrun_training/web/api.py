@@ -37,6 +37,7 @@ from ..workouts.intervals import CalendarError, read_api_key, running_events
 from ..workouts.library import parse_workout
 from ..workouts.model import FORMAT, VERSION, Segment, Workout, WorkoutError, profile_points, resolve, slugify, summary
 from ..workouts.zwo import MAX_BYTES
+from . import sysupdate
 from .state import AppState, limits_dict
 
 log = logging.getLogger("myrun_training.web")
@@ -96,6 +97,56 @@ async def info(request: Request):
             "limits": limits_dict(st.guard.limits),
             "config_limits": {"max_speed_kmh": c.max_speed_kmh, "max_incline_pct": c.max_incline_pct},
             "safety_notice": SAFETY_NOTICE}
+
+
+# --------------------------------------------------------------------------- Software-Update
+def update_overview(st: AppState) -> dict:
+    return sysupdate.overview(st.config.data_path, st.sim, st.engine_busy(), __version__)
+
+
+@router.get("/system/update")
+async def system_update_get(request: Request):
+    st = S(request)
+    return await asyncio.to_thread(update_overview, st)
+
+
+async def request_update(st: AppState, action: str) -> JSONResponse:
+    """Legt die Anforderungsdatei an. Der Webdienst führt nichts aus: die root-Unit myrun-update.service entscheidet."""
+    data_dir = st.config.data_path
+    async with st.lock:
+        reason = sysupdate.unavailable_reason(st.sim)
+        if reason:
+            raise err(409, sysupdate.REASON_TEXT[reason])
+        if action == "update":
+            if st.engine_busy():
+                raise err(409, "Update nicht möglich: ein Training ist aktiv")
+            if st.tm.connected and st.tm.believed_running():
+                raise err(409, "Update nicht möglich: das Band läuft – erst stoppen")
+        ov = await asyncio.to_thread(update_overview, st)
+        if ov["running"]:
+            raise err(409, "Es läuft bereits ein Update oder eine Prüfung")
+        if ov["request_pending"]:
+            await asyncio.to_thread(sysupdate.clear_request, data_dir)     # unbearbeitete, hängende Anforderung ersetzen
+        try:
+            await asyncio.to_thread(sysupdate.write_request, data_dir, action)
+        except OSError as e:
+            log.warning("Update-Anforderung nicht geschrieben: %s", e)
+            raise err(500, "Anforderung konnte nicht geschrieben werden (Rechte im Datenverzeichnis?)") from e
+    log.info("Software-Update angefordert: %s", action)
+    return JSONResponse(await asyncio.to_thread(update_overview, st), status_code=202)
+
+
+@router.post("/system/update/check")
+async def system_update_check(request: Request):
+    return await request_update(S(request), "check")
+
+
+@router.post("/system/update")
+async def system_update_run(request: Request):
+    data = await body_json(request)
+    if data.get("confirm") is not True:
+        raise err(400, "Bestätigung fehlt: {\"confirm\": true} senden")
+    return await request_update(S(request), "update")
 
 
 # --------------------------------------------------------------------------- Nutzer

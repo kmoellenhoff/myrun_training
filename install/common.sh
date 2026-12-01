@@ -10,7 +10,13 @@ APP_USER=myrun
 APP_DIR=/opt/myrun_training
 CONF_DIR=/etc/myrun_training
 DATA_DIR=/var/lib/myrun_training
-UNIT_PATH=/etc/systemd/system/${SERVICE}
+UNIT_DIR=/etc/systemd/system
+UNIT_PATH=${UNIT_DIR}/${SERVICE}
+# Web-Update (Weboberfläche): root-Units, die nur auf eine Anforderungsdatei im Datenverzeichnis reagieren.
+UPDATE_PATH_UNIT=myrun-update.path
+UPDATE_SERVICE_UNIT=myrun-update.service
+# Marker, den nur install.sh (root) schreibt; der Webdienst darf ihn lesen, aber nicht anlegen (/etc ist für ihn read-only).
+WEB_UPDATE_MARKER="${WEB_UPDATE_MARKER:-$CONF_DIR/web-update-enabled}"
 DEFAULT_PORT=8080
 
 DRY_RUN=0
@@ -176,6 +182,69 @@ render_unit() {
     else
         sed '/^SupplementaryGroups=bluetooth$/d' "$SCRIPT_DIR/myrun-training.service"
     fi
+}
+
+# ------------------------------------------------------------------ Web-Update-Units
+
+# Sperre gegen gleichzeitige Updates (update.sh, web-update.sh); der Dateideskriptor 9 bleibt bis zum Ende offen.
+UPDATE_LOCK="${UPDATE_LOCK:-/run/myrun-update.lock}"
+acquire_update_lock() {
+    exec 9> "$UPDATE_LOCK"
+    flock -n 9 || die "Ein anderes Update läuft bereits (Sperre ${UPDATE_LOCK})."
+}
+
+# Gibt eine Update-Unit so aus, wie sie installiert würde (Platzhalter @REPO_DIR@ = Pfad des Checkouts).
+render_update_unit() {
+    sed "s|@REPO_DIR@|${REPO_DIR}|g" "$SCRIPT_DIR/$1"
+}
+
+install_update_unit() {
+    run install -m 644 "$SCRIPT_DIR/$1" "$UNIT_DIR/$1"
+    run sed -i "s|@REPO_DIR@|${REPO_DIR}|g" "$UNIT_DIR/$1"
+}
+
+# Installierte Units mit dem Stand im Checkout abgleichen und bei Änderung ersetzen (update.sh, web-update.sh).
+# Die Update-Units werden nur erneuert, wenn sie bereits installiert sind (sonst hat install.sh sie nicht eingerichtet).
+refresh_units() {
+    local changed=0 path_changed=0 u
+    if [ -f "$SCRIPT_DIR/myrun-training.service" ] && ! render_unit | cmp -s - "$UNIT_PATH"; then
+        info "== systemd-Unit aktualisieren"
+        install_unit
+        changed=1
+    fi
+    if [ -e "$UNIT_DIR/$UPDATE_PATH_UNIT" ]; then
+        for u in "$UPDATE_SERVICE_UNIT" "$UPDATE_PATH_UNIT"; do
+            if [ -f "$SCRIPT_DIR/$u" ] && ! render_update_unit "$u" | cmp -s - "$UNIT_DIR/$u"; then
+                info "== systemd-Unit ${u} aktualisieren"
+                install_update_unit "$u"
+                changed=1
+                [ "$u" != "$UPDATE_PATH_UNIT" ] || path_changed=1
+            fi
+        done
+    fi
+    [ "$changed" -eq 0 ] || run systemctl daemon-reload
+    [ "$path_changed" -eq 0 ] || run systemctl try-restart "$UPDATE_PATH_UNIT"
+    return 0
+}
+
+# Zustand des Trainings laut lokaler API: Zustandsname (z. B. idle, running), "unreachable" (Dienst antwortet nicht)
+# oder "unknown" (Antwort ohne lesbaren Zustand). Es zählt das erste "state" der Antwort (oberste Ebene).
+training_state() {
+    local body state
+    if body=$(curl -fsS --max-time 5 "http://127.0.0.1:$(configured_port)/api/training" 2> /dev/null); then
+        state=$(printf '%s' "$body" | grep -o '"state"[[:space:]]*:[[:space:]]*"[a-z_]*"' | head -n 1 | sed 's/.*"\([a-z_]*\)"$/\1/')
+        printf '%s' "${state:-unknown}"
+    else
+        printf 'unreachable'
+    fi
+}
+
+# Läuft in diesem Zustand ein Training (Band darf nicht angefasst werden)?
+training_state_active() {
+    case "$1" in
+        starting | running | pausing | paused | resuming | connection_lost | finishing) return 0 ;;
+    esac
+    return 1
 }
 
 # uv: Bootstrap-venv (Debian) oder Systempaket (Fedora).

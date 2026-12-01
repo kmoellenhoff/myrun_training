@@ -76,6 +76,7 @@ Der Checkout muss für `update.sh` später erhalten bleiben (Ordner nicht lösch
 | `--dry-run` | zeigt nur, was getan würde (Befehle mit `+`); ändert nichts, kein root nötig |
 | `--with-garmin` | installiert zusätzlich das Extra `garmin` (Fit File Faker, garminconnect) für den Garmin-Upload; dafür wird ein C-Compiler gebraucht (`bitstruct` gibt es nur als Quellpaket), das Skript installiert ihn mit |
 | `--no-service` | richtet **keinen** systemd-Dienst ein (Notebook zum Testen: Start von Hand) |
+| `--no-web-update` | richtet das [Update aus der Weboberfläche](#web-update) **nicht** ein (und schaltet ein vorhandenes ab) |
 | `--python X.Y` | Python-Version, mindestens 3.12 (Standard: 3.13 auf Debian/Pi OS, 3.14 auf Fedora) |
 | `--os debian\|fedora` | Systemerkennung übersteuern (Tests, Trockenläufe) |
 | `--port N` | Port der Weboberfläche, **nur für eine neue Konfiguration** (Standard 8080) |
@@ -111,7 +112,9 @@ unverändert. Es führt kein `curl | sh` aus.
    `/etc/myrun_training`.
 9. **Dienst** (entfällt mit `--no-service`): Unit nach `/etc/systemd/system/myrun-training.service`
    (ohne Gruppe `bluetooth` wird die Zeile `SupplementaryGroups=bluetooth` weggelassen, sonst startet der Dienst
-   nicht; die Datei im Repo bleibt Vorlage), `daemon-reload`, `enable --now`.
+   nicht; die Datei im Repo bleibt Vorlage), `daemon-reload`, `enable --now`. Dazu kommen die beiden Units für das
+   [Web-Update](#web-update) (`myrun-update.path`, `myrun-update.service`) und die Markierungsdatei
+   `/etc/myrun_training/web-update-enabled` (entfällt mit `--no-web-update`).
 
 Am Ende nennt das Skript die Adresse, z. B. `http://myrun.local:8080`. Läuft der Dienst bei einem erneuten
 Aufruf schon, startet `install.sh` ihn nicht neu (das macht `update.sh`, das ein laufendes Training prüft).
@@ -307,7 +310,60 @@ den Quellcode und das Paket; ein laufendes Programm ist dann von Hand neu zu sta
 den neuen Stand (mit den Rechten des Checkout-Besitzers), installiert das Paket neu (das Extra `garmin` bleibt,
 wenn es schon installiert ist), erneuert bei Änderung die systemd-Unit und startet den Dienst neu. Dabei wird ein
 noch laufendes Band gestoppt. Konfiguration und Daten bleiben unverändert; neue Konfigurationsschlüssel stehen in
-`install/config.example.toml` und haben Standardwerte.
+`install/config.example.toml` und haben Standardwerte. Das Update geht auch aus der Weboberfläche: siehe
+[Web-Update](#web-update).
+
+### Web-Update
+
+In der Weboberfläche (Seite **Laufband**, Bereich **Software-Update**) lässt sich der Stand prüfen und die Software
+aktualisieren, ohne SSH. Der Webdienst bekommt dafür **keine zusätzlichen Rechte** und keine sudoers-Regel:
+
+1. Der Dienst (Nutzer `myrun`, `ProtectSystem=strict`) legt nur die Datei `/var/lib/myrun_training/update-request`
+   an, Inhalt `check` oder `update`. Er ruft nichts auf; es gibt keine Parameter und keine URL aus dem Web.
+2. `myrun-update.path` (systemd) beobachtet diese Datei und startet `myrun-update.service` (**root**, `Type=oneshot`),
+   das `install/web-update.sh` aus dem Checkout ausführt. Das Skript liest die Anforderung, löscht sie sofort und
+   akzeptiert nur die Wörter `check` und `update`. Eine gleichzeitige zweite Ausführung wird per `flock`
+   (`/run/myrun-update.lock`, auch gegen ein von Hand gestartetes `update.sh`) ausgesperrt.
+3. **Prüfen (`check`):** `git fetch origin` im Checkout (mit den Rechten des Checkout-Besitzers), danach Stand,
+   Abstand zum Upstream und die Titel der neuen Commits (höchstens 20). Am Programm ändert sich nichts. Auch während
+   eines Trainings erlaubt.
+4. **Aktualisieren (`update`):** wie `update.sh`, aber strenger: nur bei **keinem aktiven Training** (Prüfung gegen
+   `/api/training`, vor dem Neustart noch einmal), nur als **Fast-Forward** des Upstream (muss auf `origin` liegen);
+   lokale Änderungen oder ein abweichender Stand brechen mit einer Meldung ab. Danach wird das Paket neu installiert
+   (das Extra `garmin` bleibt), geänderte systemd-Units werden erneuert und der Dienst neu gestartet. Ein noch laufendes Band
+   wird dabei gestoppt (Alarm in der Oberfläche), wie bei jedem Neustart.
+5. **Zurückrollen:** Ist der Dienst nach dem Neustart nicht innerhalb von 60 s gesund (`systemctl is-active` **und**
+   Antwort von `GET /api/info` auf dem lokalen Port) oder scheitert die Installation, setzt das Skript den Checkout mit
+   `git reset --hard <alter Commit>` zurück (nur in diesem Checkout), installiert den alten Stand neu und startet den
+   Dienst erneut. Der Status lautet dann „zurückgerollt“ mit Log-Auszug. Schlägt auch das fehl (`rollback_failed`),
+   ist Eingreifen nötig: `journalctl -u myrun-update -u myrun-training`.
+6. **Status:** `/var/lib/myrun_training/update-status.json` (Rechte 644, vom Skript atomar geschrieben): Aktion, Phase,
+   Ergebnis (`ok`, `up_to_date`, `updates_available`, `rolled_back`, `rollback_failed`, `aborted`, `error`), Commits
+   vorher/nachher, neue Commits, Zeiten und die letzten 50 Logzeilen. Zugangsdaten in URLs werden im Log maskiert
+   (`https://***@host`). Die Oberfläche zeigt das an und verbindet sich nach dem Neustart selbst wieder.
+
+**Einrichten:** `sudo install/install.sh` einmal erneut ausführen (ändert Konfiguration und Daten nicht; das laufende
+Programm startet dabei nicht neu). Danach existieren `/etc/systemd/system/myrun-update.{path,service}` (der Pfad des
+Checkouts ist darin eingetragen – der Checkout darf nicht verschoben werden; sonst `install.sh` erneut) und die
+Markierungsdatei `/etc/myrun_training/web-update-enabled`. Ohne diese Markierung (und im Simulator) lehnt die API
+mit 409 ab und die Oberfläche zeigt den Hinweis „sudo install/install.sh erneut ausführen“.
+`update.sh` (von Hand) erneuert die Units bei Änderungen ebenfalls, sofern sie installiert sind.
+
+**Abschalten:**
+
+```bash
+sudo systemctl disable --now myrun-update.path
+sudo rm /etc/myrun_training/web-update-enabled      # dann zeigt die Oberfläche „nicht eingerichtet“
+```
+
+Dauerhaft ohne Web-Update installieren: `sudo install/install.sh --no-web-update`. `uninstall.sh` entfernt die Units
+und Dateien ebenfalls.
+
+**Hinweise:** Das Skript läuft als root aus dem Checkout; wer den Checkout beschreiben kann, kann damit root-Code
+ausführen lassen – genau wie bei `sudo install/update.sh`. Der Checkout gehört deshalb einem vertrauenswürdigen Nutzer
+und `origin` einem vertrauenswürdigen Repo. Auf Fedora mit SELinux (enforcing) kann der Start einer Unit aus dem
+Home-Verzeichnis verweigert werden; dann zeigt `journalctl -u myrun-update` einen Fehler beim Start, und der Checkout
+liegt besser außerhalb von `/home` (oder `update.sh` von Hand verwenden).
 
 ## 7. Deinstallation
 

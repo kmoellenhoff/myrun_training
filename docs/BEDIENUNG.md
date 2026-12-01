@@ -28,6 +28,17 @@ Nach dem ersten Fund merkt er sich die Adresse des Bands (Karte „Laufband geme
 verbindet er künftig schneller. Bei einem **neuen Band** dort **Vergessen** drücken (nur ohne aktives Training, mit
 Rückfrage). Steht in `config.toml` eine Adresse, ist diese aktiv und es wird nichts gemerkt. Hilfe bei Problemen: [FEHLERSUCHE.md](FEHLERSUCHE.md).
 
+### Software-Update
+
+Unten auf der Seite **Laufband** steht der Bereich **Software-Update**: Version und aktueller Commit,
+**Auf Updates prüfen** (holt die neuen Commits und listet ihre Titel) und **Aktualisieren**. Letzteres fragt nach,
+ist erst nach einer Prüfung mit neuen Commits freigegeben und **während eines Trainings gesperrt**. Beim
+Aktualisieren startet der Dienst neu (ein noch laufendes Band wird gestoppt); die Seite verbindet sich von selbst
+wieder und zeigt das Ergebnis: „Update erfolgreich“, „Zurückgerollt“ (der neue Stand wurde nicht gesund, der alte läuft
+wieder, mit Log-Auszug) oder einen Fehler. Steht dort „Web-Update nicht eingerichtet“, einmal am Pi
+`sudo install/install.sh` erneut ausführen. Einzelheiten und Abschalten: [INSTALLATION.md](INSTALLATION.md#web-update).
+Eine Seite, die vor dem Update geladen wurde, bitte neu laden.
+
 ## 2. Nutzer anlegen
 
 **Nutzer → Neuer Nutzer.**

@@ -152,6 +152,27 @@ immer auf dem Pi und lässt sich per „FIT herunterladen“ von Hand bei Garmin
 7. **Fehlermeldung 403 beim Speichern/Starten:** Die Anfrage kam von einer anderen Herkunft (Origin) als der
    Seitenadresse. Die Seite unter genau der Adresse öffnen, mit der du sie bedienst (nicht `localhost` und IP gemischt).
 
+## Software-Update aus der Weboberfläche
+
+- **„Web-Update nicht eingerichtet“ / 409:** Die Markierung `/etc/myrun_training/web-update-enabled` fehlt. Einmal
+  `sudo install/install.sh` erneut ausführen (ändert Konfiguration und Daten nicht). Im Simulator gibt es kein Update.
+- **„Die Update-Anforderung wird nicht bearbeitet“:** `systemctl status myrun-update.path myrun-update.service`.
+  Ist der Path-Unit nicht aktiv: `sudo systemctl enable --now myrun-update.path`. Liegt die Datei
+  `/var/lib/myrun_training/update-request` dauerhaft, `journalctl -u myrun-update -n 50` lesen (auf Fedora mit
+  SELinux ggf. `sudo ausearch -m avc -ts recent`; der Checkout in `/home` kann für systemd gesperrt sein).
+- **Ergebnis „Abgebrochen“:** meist ein aktives Training, ein lokal geänderter Checkout oder ein abweichender Stand
+  (kein Fast-Forward). Meldung und Log-Auszug stehen in der Oberfläche; im Checkout `git status` und
+  `git log --oneline origin/main..HEAD` prüfen.
+- **„git fetch fehlgeschlagen“:** kein Netz oder kein Zugriff auf `origin` für den Besitzer des Checkouts
+  (`sudo -u <Besitzer> git -C <Checkout> fetch origin`).
+- **„Zurückgerollt“:** Der neue Stand wurde nicht innerhalb von 60 s gesund; der alte läuft wieder. Ursache im
+  Log-Auszug bzw. `journalctl -u myrun-training --since "10 min ago"`. Bei „Zurückrollen fehlgeschlagen“ von Hand
+  `git reset --hard <before_commit>` (steht in `update-status.json`), `sudo install/update.sh` und
+  `sudo systemctl restart myrun-training`.
+- **Status ist „kaputt“ oder hängt auf „läuft“:** `/var/lib/myrun_training/update-status.json` kann gefahrlos gelöscht
+  werden; ein „läuft“ ohne Lebenszeichen (> 30 min) gilt automatisch als abgebrochen.
+- Abschalten: [INSTALLATION.md](INSTALLATION.md#web-update).
+
 ## Logs
 
 ```bash

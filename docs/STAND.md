@@ -544,3 +544,7 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Wegbetthöhe, Smoothstep-Übergang 20–120 m je nach Hub; Stadionfläche mit adaptiver Flanke; Wasser bleibt, Land knapp
   über dem Meer gedämpft; Neuaufbau nur betroffener Kacheln). Kulisse unverändert. FPS im Rahmen der Messschwankung.
   1289 Tests grün. Restpunkte-Plan: C1–C4, C6 erledigt; C5 (weitere Inseln) nur auf Wunsch.
+- 01.12.2026: Web-Update: Laufband-Seite „Software-Update“ (prüfen, aktualisieren mit Rückfrage, gesperrt im Training).
+  Webdienst schreibt nur `<data_dir>/update-request`; `myrun-update.path` startet `myrun-update.service` (root) mit
+  `install/web-update.sh`: Fast-Forward von origin, Neuinstallation, Neustart, Gesundheitsprüfung 60 s, sonst Zurückrollen.
+  Einmalig auf dem Pi `sudo install/install.sh` erneut ausführen. Offen: Test auf echtem systemd/Pi, SELinux auf Fedora.

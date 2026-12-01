@@ -30,6 +30,7 @@ while [ $# -gt 0 ]; do
 done
 
 require_root "$@"
+[ "$DRY_RUN" -eq 1 ] || acquire_update_lock
 detect_os
 [ -n "$OS_FAMILY" ] || { warn "Systemfamilie nicht erkannt (ID=${OS_ID:-unbekannt}); Update läuft trotzdem"; OS_FAMILY=debian; }
 info "System: ${OS_PRETTY:-${OS_ID:-unbekannt}} (Familie ${OS_FAMILY})"
@@ -42,20 +43,17 @@ if [ ! -x "$APP_DIR/venv/bin/python" ]; then
 fi
 
 # ------------------------------------------------------------------ Training aktiv?
-port=$(configured_port)
-url="http://127.0.0.1:${port}/api/training"
-if body=$(curl -fsS --max-time 5 "$url" 2> /dev/null); then
-    state=$(printf '%s' "$body" | sed -n 's/.*"state"[[:space:]]*:[[:space:]]*"\([a-z_]*\)".*/\1/p' | head -n 1)
-    case "$state" in
-        starting | running | pausing | paused | resuming | connection_lost | finishing)
+state=$(training_state)
+case "$state" in
+    unreachable) info "Dienst nicht erreichbar – es läuft vermutlich kein Training." ;;
+    unknown) die "Zustand des Trainings nicht lesbar – Update vorsichtshalber abgebrochen" ;;
+    *)
+        if training_state_active "$state"; then
             die "Es läuft ein Training (Zustand: ${state}). Update erst nach dem Training ausführen."
-            ;;
-        "") die "Zustand des Trainings nicht lesbar (${url}) – Update vorsichtshalber abgebrochen" ;;
-        *) info "Kein Training aktiv (Zustand: ${state})." ;;
-    esac
-else
-    info "Dienst nicht erreichbar (${url}) – es läuft vermutlich kein Training."
-fi
+        fi
+        info "Kein Training aktiv (Zustand: ${state})."
+        ;;
+esac
 
 # ------------------------------------------------------------------ Update
 info "== Quellcode aktualisieren"
@@ -82,17 +80,13 @@ if [ ! -e "$UNIT_PATH" ] && [ "$DRY_RUN" -eq 0 ]; then
     exit 0
 fi
 
-if [ -f "$SCRIPT_DIR/myrun-training.service" ] && ! render_unit | cmp -s - "$UNIT_PATH"; then
-    info "== systemd-Unit aktualisieren"
-    install_unit
-    run systemctl daemon-reload
-fi
+refresh_units
 
 info "== Dienst neu starten"
 run systemctl restart "$SERVICE"
 if [ "$DRY_RUN" -eq 0 ]; then
     for _ in $(seq 1 30); do
-        curl -fsS --max-time 2 "$url" > /dev/null 2>&1 && { info "Dienst antwortet wieder."; break; }
+        curl -fsS --max-time 2 "http://127.0.0.1:$(configured_port)/api/info" > /dev/null 2>&1 && { info "Dienst antwortet wieder."; break; }
         sleep 1
     done
 fi

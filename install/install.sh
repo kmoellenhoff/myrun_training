@@ -3,7 +3,7 @@
 # Installation von myrun_training auf einem Raspberry Pi (Raspberry Pi OS/Debian) oder einem Fedora-Notebook.
 # Das System wird automatisch erkannt (/etc/os-release).
 # Aufruf aus dem Repo-Checkout:
-#   sudo install/install.sh [--dry-run] [--with-garmin] [--no-service] [--port N] [--python X.Y] [--os debian|fedora] [--yes]
+#   sudo install/install.sh [--dry-run] [--with-garmin] [--no-service] [--no-web-update] [--port N] [--python X.Y] [--os debian|fedora] [--yes]
 set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -13,6 +13,7 @@ REPO_DIR=$(dirname "$SCRIPT_DIR")
 
 WITH_GARMIN=0
 NO_SERVICE=0
+NO_WEB_UPDATE=0
 PORT=""
 PY_VERSION=""
 
@@ -23,6 +24,7 @@ Aufruf: sudo install/install.sh [Optionen]
   --dry-run       nur anzeigen, was getan würde (ändert nichts, kein root nötig)
   --with-garmin   Extra "garmin" mitinstallieren (Fit File Faker, garminconnect; braucht einen C-Compiler)
   --no-service    keinen systemd-Dienst einrichten (z. B. Notebook zum Testen; Start von Hand)
+  --no-web-update kein Update aus der Weboberfläche einrichten (sonst: root-Units myrun-update.path/.service)
   --port N        Port der Weboberfläche für eine NEUE Konfiguration (Standard ${DEFAULT_PORT})
   --python X.Y    Python-Version (mindestens 3.${PY_MIN_MINOR}); Standard: 3.13 (Debian/Pi OS), 3.14 (Fedora)
   --os FAMILIE    Systemerkennung übersteuern: debian oder fedora (für Tests und Trockenläufe)
@@ -36,6 +38,7 @@ while [ $# -gt 0 ]; do
         --dry-run) DRY_RUN=1 ;;
         --with-garmin) WITH_GARMIN=1 ;;
         --no-service) NO_SERVICE=1 ;;
+        --no-web-update) NO_WEB_UPDATE=1 ;;
         --port)
             [ $# -ge 2 ] || die "--port braucht eine Zahl"
             PORT="$2"
@@ -63,6 +66,9 @@ done
 require_root "$@"
 [ -f "$REPO_DIR/pyproject.toml" ] || die "pyproject.toml nicht gefunden – install.sh muss im Repo-Checkout liegen"
 [ -f "$SCRIPT_DIR/myrun-training.service" ] || die "install/myrun-training.service fehlt"
+for f in web-update.sh myrun-update.path myrun-update.service; do
+    [ -f "$SCRIPT_DIR/$f" ] || die "install/$f fehlt"
+done
 [ -f "$SCRIPT_DIR/config.example.toml" ] || die "install/config.example.toml fehlt"
 
 [ "$DRY_RUN" -eq 1 ] && info "TROCKENLAUF (--dry-run): es wird nichts geändert; Befehle erscheinen mit '+'."
@@ -226,6 +232,20 @@ else
     else
         run systemctl enable --now "$SERVICE"
     fi
+    if [ "$NO_WEB_UPDATE" -eq 1 ]; then
+        info "Update aus der Weboberfläche: übersprungen (--no-web-update)"
+        run rm -f "$WEB_UPDATE_MARKER"
+        if [ -e "$UNIT_DIR/$UPDATE_PATH_UNIT" ]; then
+            run systemctl disable --now "$UPDATE_PATH_UNIT"
+        fi
+    else
+        info "Update aus der Weboberfläche: root-Units ${UPDATE_PATH_UNIT} und ${UPDATE_SERVICE_UNIT} (reagieren nur auf ${DATA_DIR}/update-request)"
+        install_update_unit "$UPDATE_SERVICE_UNIT"
+        install_update_unit "$UPDATE_PATH_UNIT"
+        run systemctl daemon-reload
+        run systemctl enable --now "$UPDATE_PATH_UNIT"
+        run install -m 644 /dev/null "$WEB_UPDATE_MARKER"
+    fi
 fi
 
 # ------------------------------------------------------------------ Abschluss
@@ -241,6 +261,11 @@ if [ "$NO_SERVICE" -eq 1 ]; then
                   (Einzelheiten: docs/FEDORA_NOTEBOOK.md)"
 else
     service_info="  Dienst:         systemctl status ${SERVICE}   |   journalctl -u ${SERVICE} -f"
+    if [ "$NO_WEB_UPDATE" -eq 0 ]; then
+        service_info="${service_info}
+  Web-Update:     Weboberfläche, Seite Laufband, Bereich Software-Update (Units ${UPDATE_PATH_UNIT}/${UPDATE_SERVICE_UNIT};
+                  abschalten: sudo systemctl disable --now ${UPDATE_PATH_UNIT} && sudo rm ${WEB_UPDATE_MARKER})"
+    fi
 fi
 suffix=""
 [ "$DRY_RUN" -eq 1 ] && suffix=" (Trockenlauf, nichts geändert)"

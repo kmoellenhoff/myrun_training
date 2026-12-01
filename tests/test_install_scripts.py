@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 INSTALL = Path(__file__).resolve().parents[1] / "install"
-SCRIPTS = ["install.sh", "update.sh", "uninstall.sh", "common.sh"]
+SCRIPTS = ["install.sh", "update.sh", "uninstall.sh", "common.sh", "web-update.sh"]
 pytestmark = pytest.mark.skipif(shutil.which("bash") is None, reason="bash fehlt")
 
 
@@ -234,3 +234,56 @@ def test_render_unit_without_bluetooth_group():
     with_group = bash("-c", base + "MYRUN_BT_GROUP=1; render_unit").stdout
     assert "SupplementaryGroups" not in without and "SupplementaryGroups=bluetooth" in with_group
     assert with_group.replace("SupplementaryGroups=bluetooth\n", "") == without
+
+
+# ------------------------------------------------------------------ Web-Update (root-Units, Marker)
+
+@pytest.mark.parametrize("family", ["debian", "fedora"])
+def test_dry_run_installs_web_update_units(family):
+    out = dry_install("--os", family, env={"MYRUN_BT_GROUP": "0"})
+    for needle in ("install -m 644 " + str(INSTALL) + "/myrun-update.service /etc/systemd/system/myrun-update.service",
+                   "install -m 644 " + str(INSTALL) + "/myrun-update.path /etc/systemd/system/myrun-update.path",
+                   "sed -i s|@REPO_DIR@|" + str(INSTALL.parent) + "|g /etc/systemd/system/myrun-update.service",
+                   "systemctl enable --now myrun-update.path",
+                   "install -m 644 /dev/null /etc/myrun_training/web-update-enabled"):
+        assert needle in out, needle
+    assert out.index("myrun-update.service /etc/systemd") < out.index("enable --now myrun-update.path")
+
+
+def test_dry_run_no_web_update_and_no_service():
+    out = dry_install("--os", "debian", "--no-web-update")
+    assert "übersprungen (--no-web-update)" in out
+    assert "enable --now myrun-update.path" not in out and "/dev/null" not in out
+    assert "rm -f /etc/myrun_training/web-update-enabled" in out
+    out = dry_install("--os", "fedora", "--no-service", env={"MYRUN_BT_GROUP": "0"})
+    assert "myrun-update.path" not in out and "web-update-enabled" not in out
+
+
+def test_uninstall_removes_web_update_units():
+    r = bash(str(INSTALL / "uninstall.sh"), "--dry-run")
+    assert r.returncode == 0
+    assert "systemctl disable --now myrun-update.path" in r.stdout
+    assert "rm -f /etc/systemd/system/myrun-update.path /etc/systemd/system/myrun-update.service /etc/myrun_training/web-update-enabled" in r.stdout
+    assert "update-request" in r.stdout and "update-status.json" in r.stdout
+
+
+def test_update_dry_run_keeps_lock_free_and_refreshes_units():
+    r = bash(str(INSTALL / "update.sh"), "--dry-run")
+    assert r.returncode == 0, r.stderr
+    assert "myrun-training.service" in r.stdout
+
+
+def test_training_state_reads_top_level_state(tmp_path):
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    curl = fake / "curl"
+    curl.write_text("#!/bin/sh\nprintf '%s' \"$FAKE_BODY\"\n", encoding="utf-8")
+    curl.chmod(0o755)
+    base = f'. "{INSTALL}/common.sh"; CONF_DIR="{tmp_path}"; '
+    env = {"PATH": f"{fake}:{os.environ['PATH']}"}
+    r = bash("-c", base + "training_state", env={**env, "FAKE_BODY": '{"state":"idle","telemetry":{"state":"running"}}'})
+    assert r.stdout == "idle"
+    r = bash("-c", base + "training_state", env={**env, "FAKE_BODY": '{"x":1}'})
+    assert r.stdout == "unknown"
+    r = bash("-c", base + "training_state_active paused && echo ja; training_state_active idle || echo nein")
+    assert r.stdout.split() == ["ja", "nein"]

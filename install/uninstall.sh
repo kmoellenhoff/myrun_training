@@ -31,6 +31,12 @@ if [ "$PURGE" -eq 1 ]; then
     confirm "Wirklich alles löschen?" || die "abgebrochen"
 fi
 
+info "== Web-Update-Units entfernen"
+run systemctl disable --now "$UPDATE_PATH_UNIT" || warn "${UPDATE_PATH_UNIT} war nicht aktiv"
+run systemctl stop "$UPDATE_SERVICE_UNIT" || true
+run rm -f "$UNIT_DIR/$UPDATE_PATH_UNIT" "$UNIT_DIR/$UPDATE_SERVICE_UNIT" "$WEB_UPDATE_MARKER"
+run rm -f "$DATA_DIR/update-request" "$DATA_DIR/update-status.json" "$DATA_DIR/update-status.json.new"
+
 info "== Dienst entfernen"
 # Beim Stoppen (SIGTERM) sendet der Dienst STOP an das Band und speichert ein laufendes Training.
 run systemctl disable --now "$SERVICE" || warn "Dienst war nicht aktiv"
