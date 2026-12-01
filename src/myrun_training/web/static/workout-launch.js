@@ -145,9 +145,9 @@ export function workoutLaunch({ preview, loadBox, ready, getUser, allowExisting 
         h('a', { class: 'btn primary', href: '#/live' }, 'Zur Live-Seite')));
       return;
     }
-    if (snap?.course_walk && snap.state === 'ready') {      // Strecke ablaufen: kein START der App (Start an der Konsole)
+    if (snap?.course_walk && snap.state === 'ready') {      // Strecke ablaufen: „Start“ steht im Bereich „Strecke ablaufen“ bzw. auf der Live-Seite
       confirmedLoad = null;
-      ready.append(h('div', { class: 'card' }, h('p', null, h('strong', null, 'Strecke ablaufen ist geladen.'), ' Das Band wird an der Konsole gestartet; die App sendet keinen START.'),
+      ready.append(h('div', { class: 'card' }, h('p', null, h('strong', null, 'Strecke ablaufen ist geladen.'), ' Mit „Start“ (Live-Seite oder Bereich „Strecke ablaufen“) das Band starten.'),
         h('a', { class: 'btn primary', href: '#/live' }, 'Zur Live-Seite')));
       return;
     }

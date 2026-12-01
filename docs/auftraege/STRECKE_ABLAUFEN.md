@@ -52,3 +52,23 @@ Am echten Gerät offen: Nimmt der MyRun FTMS-Steigungsbefehle an, wenn das Band 
   Konsolen-Änderungen werden weiter übernommen (App und Konsole gleichberechtigt; letzter Wert gilt).
 - **Pace überall neben dem Tempo:** bei aktueller und bei Durchschnittsgeschwindigkeit zusätzlich die Pace anzeigen
   (Live-Seite, 3D-Einblendung, Trainingsende/Übersicht, wo Tempo-Werte stehen).
+
+## Nachtrag „Start per App“ (Nutzer, 01.12.2026, nach dem Gerätetest)
+- **Grund:** Nach dem FTMS-Init (die App meldet sich als Fernsteuerung an, Gerät im Zustand `QSWaitForStartRC`) ignoriert die
+  MyRun-Konsole die Starttaste, das Band läuft nicht an. Die Festlegung „kein START der App“ oben gilt daher nicht mehr.
+- **Start:** `start()` ist im Modus erlaubt und nutzt denselben Pfad wie Workouts (`tm.start` → 0x07 über SafetyGuard, Zustand
+  `starting` → Band läuft → `running`; Fehler- und STOP-Rennen wie bisher). Danach **kein Tempo-Befehl** (Band läuft mit dem
+  Starttempo des Geräts); Tempo per App (±0,5, Schnellwahl 10/12/15 km/h über `set_walk_speed`) oder Konsole; Steigung weiter aus
+  dem Gelände; Kappung über der Grenze bleibt.
+- **Pause:** STOP-Knopf (App) oder Stop an der Konsole. **Weiter per App:** `resume()` wie bei Workouts (warten, bis das Band steht,
+  START, Band läuft → `running`), danach **kein Wiederherstellen des letzten Tempos** (Sicherheit: kein ungewolltes Hochfahren),
+  Hinweis „Tempo per App oder Konsole einstellen“.
+- **Rückfall:** Erkennt die Engine in „bereit“ bzw. Pause ein laufendes Band (Start an der Konsole, falls ein Gerät es zulässt),
+  beginnt/setzt sie fort wie bisher (`_cw_begin`/`_cw_follow`). Kein Doppelstart: Ist das Band beim Klick auf „Start“ schon an
+  (oder meldet der START-Vorabtest `QSRunning*`), sendet die App kein zweites 0x07; ein zweiter „Start“ im Zustand `starting`/`running`
+  ist ein stiller No-op.
+- **Ende** unverändert nur über „Training beenden“ mit Rückfrage in der Pause. Befehle weiter nur START 0x07, Tempo 0x02,
+  Steigung 0x03, STOP 0x08; SafetyGuard, Whitelist, BLE-Schicht und Verbindungsverlust-Verhalten unverändert.
+- **Oberfläche:** bereit → „Start“ (mit Sicherheitshäkchen, Trainings- und Live-Seite), Pause → „Weiter“ + „Training beenden“.
+- **Simulator:** nach dem FTMS-Init ignoriert `console_start` den Start (Rückgabe `False`); `console_start_after_init=True`
+  (Attribut/Parameter, in der API `works_after_init`) erlaubt ihn für Fallback-Tests.

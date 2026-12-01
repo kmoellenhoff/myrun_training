@@ -107,6 +107,7 @@ class UserProfile:
     virtual_course: VirtualCourseSettings = field(default_factory=VirtualCourseSettings)
     avatar: str = DEFAULT_AVATAR
     photos: PhotoSettings = field(default_factory=PhotoSettings)
+    auto_3d_on_start: bool = False   # Beim Trainingsstart automatisch zur 3D-Ansicht wechseln (reine Anzeige, Standard aus)
 
     def validate(self) -> None:
         if not isinstance(self.id, str) or not SLUG_RE.match(self.id):
@@ -128,6 +129,8 @@ class UserProfile:
             raise UserError("Höchsttempo muss zwischen 1 und 25 km/h liegen")
         if self.max_incline_pct is not None and not 0 <= _num(self.max_incline_pct, "Höchststeigung") <= 15:
             raise UserError("Höchststeigung muss zwischen 0 und 15 % liegen")
+        if not isinstance(self.auto_3d_on_start, bool):
+            raise UserError("auto_3d_on_start muss true/false sein")
         photos = self.photos
         if not isinstance(photos.enabled, bool) or not isinstance(photos.upload_garmin, bool):
             raise UserError("photos.enabled und photos.upload_garmin müssen true/false sein")
@@ -165,7 +168,7 @@ class UserProfile:
             "ref_paces_s_per_km": {k: self.ref_paces_s_per_km[k] for k in REFERENCE_KEYS
                                    if k in self.ref_paces_s_per_km},
             "max_speed_kmh": self.max_speed_kmh, "max_incline_pct": self.max_incline_pct,
-            "hr_max": self.hr_max, "avatar": self.avatar,
+            "hr_max": self.hr_max, "avatar": self.avatar, "auto_3d_on_start": self.auto_3d_on_start,
             "garmin": {"upload_enabled": self.garmin.upload_enabled, "device": self.garmin.device,
                        "serial_number": self.garmin.serial_number, "upload_images": self.garmin.upload_images},
             "photos": {"enabled": self.photos.enabled, "max_count": self.photos.max_count,
@@ -189,6 +192,7 @@ class UserProfile:
                 ref_paces_s_per_km=dict(d.get("ref_paces_s_per_km") or {}),
                 max_speed_kmh=d.get("max_speed_kmh"), max_incline_pct=d.get("max_incline_pct"),
                 hr_max=d.get("hr_max"), avatar=d.get("avatar", DEFAULT_AVATAR),
+                auto_3d_on_start=d.get("auto_3d_on_start", False),      # fehlend (ältere Profile) = aus
                 garmin=GarminSettings(bool(g.get("upload_enabled", False)), str(g.get("device", "")),
                                       g.get("serial_number"), g.get("upload_images", True)),
                 photos=PhotoSettings(photos.get("enabled", True), photos.get("max_count", 12),

@@ -43,7 +43,7 @@ Gemeinsame Dateien (`docs/STAND.md`, `docs/3D.md`): bei Konflikten beide Einträ
 ## Checkliste Gerätetests (Nutzer, später)
 1. **Phase-0-BLE-Abbruchtest** (`tools/phase0_ble_abbruchtest.py`, Ergebnis in STAND.md). Die Sperre ist auf Wunsch des Nutzers bereits entfernt (01.12.2026); bis zum Test eine vorsichtige Nutzergrenze im Profil setzen.
 2. Raspberry Pi 4 Model B (statt Pi 5, Nutzer 01.12.2026): Installation (`install/install.sh`, 64-bit OS) und 60-Minuten-Stabilitätstest.
-3. „Strecke ablaufen“: Start/Stop an der Konsole, Tempo per App (±0,5, 10/12/15 km/h), Steigung aus dem Gelände.
+3. „Strecke ablaufen“: **Start per App** („Start“, danach „Weiter“ nach Pause; die Konsole ignoriert die Starttaste im Fernsteuer-Modus), Stop an App oder Konsole, Tempo per App (±0,5, 10/12/15 km/h) oder Konsole, Steigung aus dem Gelände. Zusätzlich prüfen: „Beim Trainingsstart automatisch zur 3D-Ansicht“ (Profil).
 4. „STOP / Pause“: Pause, Fortsetzen, „Training beenden“; Tempo-Grenze bei „ERG aus“.
 5. „Steigung aus dem Gelände“ auf Gipfelrunde und Vulkan-Serpentinen (zuerst Stärke 50 %).
 6. Garmin/Strava mit echtem Konto: Fotos und Karte an der Aktivität, virtuelle Strecke, GPS-Pause bei Fähre/Brücke,

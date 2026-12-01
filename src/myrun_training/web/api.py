@@ -162,6 +162,7 @@ async def users_put(request: Request, user_id: str):
     current = st.users.get(user_id)       # 404, wenn unbekannt
     data.setdefault("avatar", current.avatar)    # ältere Clients senden die Figur nicht
     data.setdefault("photos", current.to_dict()["photos"])  # ältere Clients senden keine Fotoeinstellungen
+    data.setdefault("auto_3d_on_start", current.auto_3d_on_start)   # ältere Clients kennen die Einstellung nicht
     u = user_from_body(data, user_id)
     if st.engine_busy() and st.engine.user is not None and st.engine.user.id == user_id:
         raise err(409, "Das Profil kann während des Trainings nicht geändert werden")
@@ -1459,7 +1460,9 @@ async def sim_console(request: Request):
 @sim_router.post("/console_belt")
 async def sim_console_belt(request: Request):
     """Nur mit `--sim`: Start oder Stopp an der Konsole des simulierten Laufbands (`{"action": "start"|"stop",
-    "speed_kmh"?}`), ohne dass die App einen Befehl sendet. Für Tests und Screenshots des Modus „Strecke ablaufen“."""
+    "speed_kmh"?, "works_after_init"?}`), ohne dass die App einen Befehl sendet. Wie am echten Gerät ignoriert der
+    Simulator den Konsolenstart nach dem FTMS-Init der App (409); `works_after_init: true` schaltet das für den Fallback-Test
+    ein (Start an der Konsole wird dann trotzdem angenommen)."""
     st = S(request)
     data = await body_json(request)
     action = data.get("action")
@@ -1470,8 +1473,11 @@ async def sim_console_belt(request: Request):
     if dev is None:
         raise err(409, "Kein Simulator aktiv")
     if action == "start":
+        if data.get("works_after_init") is True:
+            dev.console_start_after_init = True
         if not dev.console_start(v):
-            raise err(409, "Das Band steht nicht in QSWaitForStart*")
+            raise err(409, "Das Band steht nicht in QSWaitForStart* oder die Konsole ignoriert den Start "
+                           "(Fernsteuerung durch die App aktiv)")
     elif not dev.console_stop():
         raise err(409, "Das Band läuft nicht")
     return {"state": dev.state, "speed_kmh": dev.speed_set}

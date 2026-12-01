@@ -53,7 +53,7 @@ def test_store_roundtrip_multiple_users(tmp_path):
     assert not list((tmp_path / "users").glob("*.tmp"))
     data = json.loads((tmp_path / "users" / "anna.json").read_text(encoding="utf-8"))
     assert set(data) == {"id", "name", "ref_paces_s_per_km", "max_speed_kmh", "max_incline_pct", "hr_max",
-                         "garmin", "hr_sensor", "virtual_course", "avatar", "photos"}
+                         "garmin", "hr_sensor", "virtual_course", "avatar", "photos", "auto_3d_on_start"}
     assert data["avatar"] == "classic"
     st.delete("anna")
     assert [u.id for u in st.list()] == ["ben"]
@@ -105,3 +105,22 @@ def test_photo_settings_defaults_roundtrip_and_legacy(tmp_path):
 def test_invalid_photo_settings(photos):
     with pytest.raises(UserError, match="photos"):
         UserProfile.from_dict({**make().to_dict(), "photos": photos})
+
+
+def test_auto_3d_on_start_default_off_roundtrip_and_legacy(tmp_path):
+    store = UserStore(tmp_path)
+    profile = make()
+    assert profile.auto_3d_on_start is False and profile.to_dict()["auto_3d_on_start"] is False
+    profile.auto_3d_on_start = True
+    store.save(profile)
+    assert store.get(profile.id).auto_3d_on_start is True
+    legacy = profile.to_dict()
+    del legacy["auto_3d_on_start"]
+    (store.dir / f"{profile.id}.json").write_text(json.dumps(legacy), encoding="utf-8")
+    assert store.get(profile.id).auto_3d_on_start is False          # fehlend (altes Profil) = aus
+
+
+@pytest.mark.parametrize("value", [None, 1, "true", [], {}])
+def test_invalid_auto_3d_on_start(value):
+    with pytest.raises(UserError, match="auto_3d_on_start"):
+        UserProfile.from_dict({**make().to_dict(), "auto_3d_on_start": value})

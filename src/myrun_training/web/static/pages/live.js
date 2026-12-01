@@ -91,9 +91,9 @@ export function mount(view) {
     run(() => api.erg(false));
   }
 
-  // ===== Strecke ablaufen Anfang: Start, Stop und Tempo an der Konsole; „Training beenden“ nur in der Pause mit Rückfrage =====
+  // ===== Strecke ablaufen Anfang: Start/Weiter per App, Tempo per App oder Konsole; „Training beenden“ nur in der Pause mit Rückfrage =====
   R.walkbox = h('section', { class: 'card walkbox hidden', 'aria-label': 'Strecke ablaufen' });
-  let askFinish = false;
+  let askFinish = false, cwConfirm = false;
   const walkSpeed = createWalkSpeed({ idPrefix: 'walk' });
   // „Training beenden“ mit Rückfrage (alle Modi, nur in der Pause bei stehendem Band)
   function finishBlock(s) {
@@ -120,23 +120,28 @@ export function mount(view) {
       return;
     }
     const lim = ctx.limits();
-    R.speeds.textContent = 'an Konsole oder per App eingestellt' + (lim ? ` (Grenze ${num(lim.max_speed_kmh)} km/h)` : '');
+    R.speeds.textContent = 'per App oder Konsole eingestellt' + (lim ? ` (Grenze ${num(lim.max_speed_kmh)} km/h)` : '');
     R.paces.textContent = '';
     R.inclines.textContent = s.terrain_incline_pct != null && s.erg_enabled !== false ? `Gelände ${num(s.terrain_incline_pct)} %` : (s.erg_enabled === false ? 'ERG aus' : '');
     R.stepcur.textContent = s.workout ? s.workout.name : 'Strecke ablaufen';
     if (st === 'ready') {
-      clear(R.idle).append(h('strong', null, 'Band an der Konsole starten.'),
-        h('p', null, 'Sobald das Band läuft, beginnt die Aufzeichnung automatisch. Die App sendet keinen START; Start und Stop stellst du an der Konsole ein, das Tempo an der Konsole oder (bei laufendem Band) in der App. Die Steigung kommt aus dem Gelände der Route.'));
-    }
-    if (st === 'paused') R.pause.textContent = 'Weiter: Start an der Konsole';
-    else if (st === 'running') R.pause.textContent = 'Pause (STOP)';
-    if (st === 'paused') R.pause.disabled = true;
+      const startBtn = h('button', { class: 'btn go workout-start', type: 'button', id: 'walk-start', disabled: !cwConfirm || busy || ctx.link !== 'up',
+        onclick: () => { if (cwConfirm) run(() => api.start(s.load_id)); } }, 'Start');
+      const confirm = h('input', { type: 'checkbox', id: 'walk-confirm', checked: cwConfirm, disabled: busy });
+      confirm.addEventListener('change', () => { cwConfirm = confirm.checked; startBtn.disabled = !cwConfirm || busy || ctx.link !== 'up'; });
+      clear(R.idle).append(h('strong', null, 'Strecke ablaufen: mit „Start“ das Band starten.'),
+        h('p', null, 'Tempo per App oder Konsole, Steigung aus dem Gelände. Das Band läuft mit dem Starttempo des Geräts an; die Konsole ignoriert die Starttaste, solange die App das Laufband steuert.'),
+        h('label', { class: 'check', for: 'walk-confirm' }, confirm, h('span', null, 'Das Band ist frei, niemand steht darauf, und der Not-Stopp-Schlüssel ist befestigt (in Reichweite).')),
+        startBtn);
+    } else cwConfirm = false;
+    if (st === 'running') R.pause.textContent = 'Pause (STOP)';
+    else if (st === 'paused' && !resuming) R.pause.textContent = 'Weiter';
     if (st !== 'paused' && st !== 'connection_lost') askFinish = false;
     clear(R.walkbox);
     if (st === 'paused') {
-      R.walkbox.append(h('p', null, h('strong', null, 'Pause. '), 'Zum Weiterlaufen das Band an der Konsole starten (die App sendet keinen START). Oder das Training beenden.'), ...finishBlock(s));
+      R.walkbox.append(h('p', null, h('strong', null, 'Pause. '), '„Weiter“ startet das Band neu (mit dem Starttempo des Geräts; das letzte Tempo wird nicht wiederhergestellt – Tempo per App oder Konsole einstellen). Oder das Training beenden.'), ...finishBlock(s));
     } else if (st === 'running') {
-      R.walkbox.append(h('p', null, h('strong', null, 'Strecke ablaufen läuft. '), 'Start und Stop an der Konsole, das Tempo an der Konsole oder hier. „Pause (STOP)“ hält das Band an; beendet wird erst nach einer Pause.'), walkSpeed.el);
+      R.walkbox.append(h('p', null, h('strong', null, 'Strecke ablaufen läuft. '), 'Tempo per App oder Konsole, Steigung aus dem Gelände. „Pause (STOP)“ hält das Band an (auch Stop an der Konsole); beendet wird erst nach einer Pause.'), walkSpeed.el);
       walkSpeed.update(s);
     } else if (st === 'connection_lost') {
       R.walkbox.append(h('p', null, h('strong', null, 'Verbindung verloren. '), 'Band physisch prüfen (Not-Stopp-Schlüssel). Kommt die Verbindung zurück, geht ein gemerkter STOP sofort raus. Das Training kann auch jetzt beendet werden.'), ...finishBlock(s));

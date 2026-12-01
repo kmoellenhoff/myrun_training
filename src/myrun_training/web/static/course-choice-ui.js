@@ -124,7 +124,7 @@ export function createCourseChooser(getUser, onCatalog, opts = {}) {
 
   const box = h('div', { class: 'card course3d-choice' }, h('h3', null, walk ? 'Strecke' : '3D-Strecke'), q1, ...(walk ? [q2] : [q2, q3]),
     h('p', { class: 'muted' }, walk
-      ? 'Die Steigung kommt aus dem Gelände der Route (bergab 0 %, nur bei laufendem Band, mit Begrenzung). Start, Stop und Tempo stellst du an der Konsole des Laufbands ein.'
+      ? 'Die Steigung kommt aus dem Gelände der Route (bergab 0 %, nur bei laufendem Band, mit Begrenzung). Das Band startest du mit „Start“, das Tempo stellst du per App oder an der Konsole ein.'
       : 'Anzeige auf der Seite Strecke 3D. Die Steuerung des Laufbands bleibt unverändert, außer bei „aus dem Gelände der Insel“ (Steigung wie bisher begrenzt und nur bei laufendem Band).'));
   if (walk) {       // Strecke ablaufen: nur Inseln und Archipel; Steigung fest aus dem Gelände (nur der Stärke-Regler)
     for (const c of [cWorkout, cNone, cInclWork, cInclTerr]) c.label.classList.add('hidden');

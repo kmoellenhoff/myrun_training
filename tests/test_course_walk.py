@@ -11,6 +11,7 @@ from test_h11b import island_choice, start_of  # noqa: F401
 from test_web import client, make_config, training, wait  # noqa: F401
 
 from myrun_training.ble import protocol as P
+from myrun_training.ble.sim_device import START_SPEED_KMH
 from myrun_training.courses import catalog
 from myrun_training.engine import EngineError
 from myrun_training.users import UserProfile
@@ -52,7 +53,9 @@ async def er_cap(tmp_path):
     await r.close()
 
 
-async def load_walk(er, island, *, route="gipfelrunde", user=USER, strength=100.0, prepare=True):
+async def load_walk(er, island, *, route="gipfelrunde", user=USER, strength=100.0, prepare=True, console=True):
+    """`console=True`: der Simulator nimmt den Konsolenstart trotzdem an (Fallback-Tests); False = wie das echte Gerät."""
+    er.sim.console_start_after_init = console
     choice = island_choice(route=route)
     wk = course_walk_workout(island, choice)
     er.engine.load(wk, user)
@@ -91,15 +94,138 @@ async def test_ready_waits_and_sends_nothing(er, island):
     eng = er.engine
     snap = eng.snapshot()
     assert snap["state"] == "ready" and snap["course_walk"]["phase"] == "wait_start"
-    assert any("Band an der Konsole starten" in h for h in snap["hints"])
+    assert any("mit „Start“ das Band starten" in h for h in snap["hints"])
     assert all(w[0] not in (P.OP_START, P.OP_SET_SPEED, P.OP_SET_INCLINE) for w in er.sim.ftms_writes)
-    assert START not in er.sim.ftms_writes
-    with pytest.raises(EngineError, match="Konsole"):
-        await eng.start()
+    assert START not in er.sim.ftms_writes          # bis zum Klick auf „Start“ sendet die App nichts
     assert eng.state == S.ready
 
 
-# --------------------------------------------------------------------------- Start an der Konsole
+# --------------------------------------------------------------------------- Start per App (Normalfall am Gerät)
+async def test_sim_console_start_is_ignored_after_ftms_init(er, island):
+    await load_walk(er, island, console=False)      # wie das echte Gerät: Konsole ignoriert den Start (Fernsteuerung)
+    assert er.sim.state == "QSWaitForStartRC"
+    assert er.sim.console_start(2.0) is False
+    await asyncio.sleep(0.4)
+    assert er.sim.state == "QSWaitForStartRC" and er.sim.meas_speed == 0.0
+    assert er.engine.state == S.ready and START not in er.sim.ftms_writes
+
+
+async def test_start_by_app_sends_start_and_no_speed_command(er, island):
+    await load_walk(er, island, console=False)
+    eng = er.engine
+    await eng.start()
+    await er.until(S.running, timeout=5)
+    assert er.sim.ftms_writes.count(START) == 1
+    assert eng.snapshot()["course_walk"]["phase"] == "running"
+    snap = eng.snapshot()
+    assert not any("mit „Start“ das Band starten" in h for h in snap["hints"])
+    assert any("Tempo per App oder Konsole" in h for h in snap["hints"])
+    await wait_until(lambda: eng.snapshot()["distance_m"] > 5, what="Distanz")
+    await asyncio.sleep(0.5)
+    assert speeds(er.sim) == []                     # das Band läuft mit dem Starttempo des Geräts
+    assert er.sim.speed_set == pytest.approx(START_SPEED_KMH)
+    assert eng.snapshot()["manual_offsets"]["speed_kmh"] == 0.0
+    er.assert_whitelist()
+    ev = [e["message"] for e in eng.recorder.events]
+    assert any(m == "Training gestartet" for m in ev)
+
+
+async def test_start_by_app_incline_from_terrain_and_speed_via_app(er, island):
+    await load_walk(er, island, console=False)
+    eng = er.engine
+    await eng.start()
+    await er.until(S.running, timeout=5)
+    eng._distance = start_of(island, "gipfelrunde", "gipfel_a") + 500.0
+    await wait_until(lambda: er.sim.incline_set > 4.0, what="Gipfelsteigung aus dem Gelände")
+    assert speeds(er.sim) == []
+    await eng.set_walk_speed(speed_kmh=10)
+    assert speeds(er.sim) == [10.0] and er.sim.speed_set == pytest.approx(10.0)
+
+
+async def test_start_by_app_over_limit_is_capped(er_cap, island):
+    await load_walk(er_cap, island, console=False)
+    eng = er_cap.engine
+    await eng.start()
+    await er_cap.until(S.running, timeout=5)
+    er_cap.sim.console_set_speed(9.0)               # Konsole bei laufendem Band: über der globalen Grenze (3 km/h)
+    await wait_until(lambda: er_cap.sim.speed_set <= 3.0 + 1e-9, what="Kappung")
+    assert all(v <= 3.0 + 1e-9 for v in speeds(er_cap.sim))
+
+
+async def test_double_start_sends_one_start(er, island):
+    await load_walk(er, island, console=False)
+    eng = er.engine
+    await asyncio.gather(eng.start(), eng.start())
+    await er.until(S.running, timeout=5)
+    await eng.start()                               # läuft schon: kein Fehler, kein zweites 0x07
+    assert er.sim.ftms_writes.count(START) == 1
+    assert eng.state == S.running
+
+
+async def test_start_button_after_console_start_sends_no_second_start(er, island):
+    await load_walk(er, island)                     # Fallback: dieses Gerät erlaubt den Konsolenstart
+    eng = er.engine
+    assert er.sim.console_start(2.0)
+    await eng.start()                               # Start-Knopf, Band läuft schon: kein 0x07
+    await er.until(S.running, timeout=5)
+    await asyncio.sleep(0.4)
+    assert START not in er.sim.ftms_writes
+    assert er.sim.ftms_writes.count(START) == 0 and eng.state == S.running
+    await eng.start()
+    assert START not in er.sim.ftms_writes
+
+
+async def test_stop_pauses_then_resume_by_app_without_speed_restore(er, island):
+    await load_walk(er, island, console=False)
+    eng = er.engine
+    await eng.start()
+    await er.until(S.running, timeout=5)
+    await eng.set_walk_speed(speed_kmh=12)
+    assert await eng.stop()
+    await er.until(S.paused, timeout=5)
+    await wait_until(lambda: er.sim.state == "QSWaitForStartRC", what="Band steht")
+    n_speed = len(speeds(er.sim))
+    await eng.resume()
+    await er.until(S.running, timeout=5)
+    assert er.sim.ftms_writes.count(START) == 2     # Start + Weiter, jeweils über den START-Pfad
+    await asyncio.sleep(0.5)
+    assert len(speeds(er.sim)) == n_speed           # kein Wiederherstellen des letzten Tempos (12 km/h)
+    assert er.sim.speed_set != pytest.approx(12.0)
+    assert any("Tempo per App oder Konsole" in h for h in eng.snapshot()["hints"])
+    er.assert_whitelist()
+
+
+async def test_console_stop_pauses_then_resume_by_app(er, island):
+    await load_walk(er, island, console=False)
+    eng = er.engine
+    await eng.start()
+    await er.until(S.running, timeout=5)
+    await console_halt(er)
+    assert eng.snapshot()["course_walk"]["phase"] == "paused"
+    await wait_until(lambda: er.sim.state == "QSWaitForStartRC", what="Band steht")
+    await eng.resume()
+    await er.until(S.running, timeout=5)
+    assert er.sim.ftms_writes.count(START) == 2
+    assert speeds(er.sim) == []
+
+
+async def test_finish_needs_pause_after_app_start(er, island):
+    await load_walk(er, island, console=False)
+    eng = er.engine
+    await eng.start()
+    await er.until(S.running, timeout=5)
+    with pytest.raises(EngineError):
+        await eng.finish()                          # laufend: kein Ende
+    await eng.stop()
+    await er.until(S.paused, timeout=5)
+    await wait_until(lambda: not eng._belt_running_now(), what="Band steht")
+    await asyncio.sleep(0.3)
+    assert eng.state == S.paused                    # kein automatisches Ende
+    assert await eng.finish()
+    assert eng.snapshot()["outcome"] == "finished"
+
+
+# --------------------------------------------------------------------------- Start an der Konsole (Fallback)
 async def test_console_start_begins_training_without_start_or_speed_commands(er, island):
     await load_walk(er, island)
     await console_run(er, 2.0)
@@ -253,14 +379,16 @@ async def test_stop_button_sends_stop_and_pauses_not_ends(er, island):
     assert er.sim.ftms_writes[n:].count(STOP) == 1 and eng.state == S.paused
 
 
-async def test_pause_button_and_resume_over_api_are_handled(er, island):
+async def test_pause_button_then_resume_by_app_after_console_start(er, island):
     await load_walk(er, island)
     await console_run(er, 2.0)
     await er.engine.pause()
     assert er.engine.state == S.paused
-    with pytest.raises(EngineError, match="Konsole"):
-        await er.engine.resume()
-    assert er.engine.state == S.paused and START not in er.sim.ftms_writes
+    await er.engine.resume()                        # Weiter per App: START über den Workout-Pfad
+    await er.until(S.running, timeout=5)
+    assert er.sim.ftms_writes.count(START) == 1 and speeds(er.sim) == []
+    with pytest.raises(EngineError):
+        await er.engine.resume()                    # nur aus der Pause
 
 
 async def test_unconfirmed_stop_keeps_training_and_alarm(er, island):
@@ -402,15 +530,21 @@ def test_web_load_course_flow(client):
     assert d["snapshot"]["workout"]["name"] == "Strecke ablaufen: Gipfelrunde"
     assert d["snapshot"]["course_walk"]["phase"] == "wait_start"
     assert d["snapshot"]["limits"]["max_speed_kmh"] == 3.0
-    # START der App gibt es nicht
-    r = client.post("/api/training/start", json={"confirm": True})
-    assert r.status_code == 409 and "Konsole" in r.json()["detail"]
     dev = client.app_state.sim_device
+    # Wie am Gerät: die Konsole ignoriert den Start, solange die App ferngesteuert hat
+    r = client.post("/api/sim/console_belt", json={"action": "start", "speed_kmh": 2.0})
+    assert r.status_code == 409 and dev.state == "QSWaitForStartRC"
+    assert client.post("/api/training/start", json={}).status_code == 400              # Sicherheitsbestätigung fehlt
     assert P.start_payload() not in dev.ftms_writes
-    # Konsole startet
-    assert client.post("/api/sim/console_belt", json={"action": "start", "speed_kmh": 2.0}).status_code == 200
+    # Start per App (derselbe Pfad wie bei Workouts), danach kein Tempo-Befehl
+    r = client.post("/api/training/start", json={"confirm": True, "load_id": d["snapshot"]["load_id"]})
+    assert r.status_code == 200, r.text
     wait(lambda: training(client)["state"] == "running", what="running")
-    assert client.post("/api/training/resume", json={}).status_code == 409
+    assert dev.ftms_writes.count(P.start_payload()) == 1
+    assert not [w for w in dev.ftms_writes if w[0] == P.OP_SET_SPEED]
+    assert client.post("/api/training/start", json={"confirm": True}).status_code == 200      # läuft schon: kein zweiter START
+    assert dev.ftms_writes.count(P.start_payload()) == 1
+    assert client.post("/api/training/resume", json={}).status_code == 409                    # nur aus der Pause
     assert client.post("/api/training/skip", json={}).status_code == 409
     assert client.post("/api/training/finish", json={}).status_code == 400               # Bestätigung fehlt
     assert client.post("/api/training/finish", json={"confirm": True}).status_code == 409      # Band läuft
@@ -421,9 +555,18 @@ def test_web_load_course_flow(client):
     assert training(client)["outcome"] is None
     wait(lambda: dev.state.startswith("QSWaitForStart"), what="Band steht")
     wait(lambda: training(client)["course_walk"]["can_finish"], what="can_finish")
-    # Weiter an der Konsole, wieder Pause über die Konsole
-    assert client.post("/api/sim/console_belt", json={"action": "start"}).status_code == 200
+    # Weiter per App (kein Tempo wiederhergestellt)
+    assert client.post("/api/training/resume", json={}).status_code == 200
     wait(lambda: training(client)["state"] == "running", what="running 2")
+    assert dev.ftms_writes.count(P.start_payload()) == 2
+    assert not [w for w in dev.ftms_writes if w[0] == P.OP_SET_SPEED]
+    # Fallback: Gerät, das den Konsolenstart erlaubt (Schalter im Simulator)
+    assert client.post("/api/sim/console_belt", json={"action": "stop"}).status_code == 200
+    wait(lambda: training(client)["state"] == "paused", what="paused 1b")
+    wait(lambda: dev.state.startswith("QSWaitForStart"), what="Band steht 2")
+    assert client.post("/api/sim/console_belt", json={"action": "start", "works_after_init": True}).status_code == 200
+    wait(lambda: training(client)["state"] == "running", what="running 3")
+    assert dev.ftms_writes.count(P.start_payload()) == 2                                        # kein zusätzlicher START
     assert client.post("/api/sim/console_belt", json={"action": "stop"}).status_code == 200
     wait(lambda: training(client)["state"] == "paused", what="paused 2")
     wait(lambda: training(client)["course_walk"]["can_finish"], what="can_finish 2")
@@ -434,7 +577,7 @@ def test_web_load_course_flow(client):
     assert run_id
     runs = client.get("/api/history/anna").json()
     assert runs and "Strecke ablaufen: Gipfelrunde" in str(runs[0])
-    assert P.start_payload() not in dev.ftms_writes and not [w for w in dev.ftms_writes if w[0] == P.OP_SET_SPEED]
+    assert dev.ftms_writes.count(P.start_payload()) == 2 and not [w for w in dev.ftms_writes if w[0] == P.OP_SET_SPEED]
 
 
 def test_web_sim_console_belt_validates(client):
@@ -540,7 +683,8 @@ def test_web_set_speed_endpoint(client):
     assert client.post("/api/training/load_course", json=walk_body()).status_code == 200
     dev = client.app_state.sim_device
     assert client.post("/api/training/set_speed", json={"speed_kmh": 10}).status_code == 409      # nicht running
-    assert client.post("/api/sim/console_belt", json={"action": "start", "speed_kmh": 2.0}).status_code == 200
+    assert client.post("/api/sim/console_belt", json={"action": "start", "speed_kmh": 2.0,
+                                                      "works_after_init": True}).status_code == 200
     wait(lambda: training(client)["state"] == "running", what="running")
     for bad in ({}, {"speed_kmh": 10, "delta_kmh": 0.5}, {"speed_kmh": "x"}, {"speed_kmh": 11}, {"delta_kmh": 2}):
         assert client.post("/api/training/set_speed", json=bad).status_code in (400, 409), bad

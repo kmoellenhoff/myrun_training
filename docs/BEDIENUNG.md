@@ -41,6 +41,12 @@ Der Dienst verbindet sich meist schon beim Start von selbst. Hilfe bei Problemen
   umschalten und per Ziehen, Wischen oder Pfeiltasten drehen. Ohne WebGL 2 lässt sich die Figur über
   die Bildliste wählen. Die Auswahl gilt beim nächsten Laden eines Trainings. [Figurenvergleich](3D_FIGUREN.md)
 
+- **Anzeige → „Beim Trainingsstart automatisch zur 3D-Ansicht“** (Standard aus): Sobald ein Training mit 3D-Kurs wirklich läuft
+  (Workout mit Insel-/3D-Kurs oder „Strecke ablaufen“, auch bei Start an der Konsole), wechselt die Oberfläche **einmal** zur
+  3D-Ansicht. Nicht nach Pause/Weiter, nicht bei Trainings ohne 3D-Kurs, nicht nach einem Neuladen mitten im Lauf und nur, wenn
+  gerade **Live** oder **Training** offen ist (wer in dem Moment Editor, Profil, Historie usw. bedient, wird nicht
+  weggeschaltet). Reine Anzeige; die STOP-Leiste bleibt sichtbar.
+
 Nach dem Speichern erscheinen die Abschnitte für den Brustgurt und für Garmin.
 
 ## 3. Herzfrequenz-Gurt koppeln (optional)
@@ -240,23 +246,30 @@ Steigungsbefehle“); die Insel wird nur abgelaufen, die Steigung stellst du an 
 
 Die **Höhe in der FIT-Datei** kommt immer aus der tatsächlichen Bandsteigung, nie aus dem Gelände.
 
-### Strecke ablaufen (Start und Stop an der Konsole, Tempo an Konsole oder App)
+### Strecke ablaufen (Start per App, Tempo an App oder Konsole)
 
 Auf der Seite „Training“ gibt es neben „Workout“ die Wahl **„Strecke ablaufen“**: kein Workout, sondern Insel und Route
 (z. B. Klaus Island, Gipfelrunde), optional ein Geist. Die Steigung kommt immer aus dem Gelände der Route (Stärke-Regler);
-Start und Stop bedienst du **an der Konsole des Laufbands**, das Tempo an der Konsole **oder in der App**.
+das Band startest du **mit „Start“ in der App**, das Tempo stellst du danach in der App **oder** an der Konsole ein.
+(Grund, Gerätetest 01.12.2026: Sobald sich die App als Fernsteuerung angemeldet hat, ignoriert die Konsole des MyRun die
+Starttaste. Der Start an der Konsole bleibt nur als Rückfall, falls ein Gerät ihn doch zulässt.)
 
-1. „Laden und Laufband vorbereiten“. Die Live-Seite zeigt **„Band an der Konsole starten“**. Die App sendet keinen START.
-2. Startest du das Band an der Konsole, beginnt die Aufzeichnung automatisch (Zustand „läuft“). Die App setzt nur die
-   Steigung nach dem Gelände (nur bei laufendem Band, mit den üblichen Grenzen). Das Tempo bestimmst du an der Konsole; liegt es
-   über der wirksamen Grenze (Nutzer, global), setzt die App es auf die Grenze zurück und weist darauf hin.
+1. „Laden und Laufband vorbereiten“. Die Seite zeigt **„Strecke ablaufen: mit „Start“ das Band starten. Tempo per App oder
+   Konsole, Steigung aus dem Gelände.“** Häkchen „Das Band ist frei …“ setzen, dann **Start** (Trainingsseite oder Live-Seite) –
+   derselbe START wie bei Workouts (Sicherheitsprüfung, Anlaufen, dann „läuft“).
+2. Nach dem Anlaufen sendet die App **keinen Tempo-Befehl**: Das Band läuft mit dem Starttempo des Geräts. Die App setzt nur die
+   Steigung nach dem Gelände (nur bei laufendem Band, mit den üblichen Grenzen). Liegt das Tempo (Konsole) über der wirksamen
+   Grenze (Nutzer, global), setzt die App es auf die Grenze zurück und weist darauf hin.
    **Tempo in der App** (Live-Seite und kompakt in der 3D-Ansicht, nur bei laufendem Band, Zustand „läuft“ und ERG an):
    „Tempo −0,5“ / „Tempo +0,5“ ändern das Soll am Band um 0,5 km/h, die Schnellwahl setzt **10 km/h · 6:00 min/km**,
    **12 km/h · 5:00 min/km** oder **15 km/h · 4:00 min/km**. Alles läuft über die Sicherheitsprüfung: Über der wirksamen
    Grenze (Nutzer, global) sind die Knöpfe deaktiviert („Grenze <Wert> km/h“); der
    Server kappt zusätzlich auf die Grenze. Konsole und App sind gleichberechtigt, der letzte Wert gilt.
-3. **Stopp an der Konsole = Pause** (Zeit und Distanz halten an). Weiter durch erneuten Start an der Konsole. Der rote
-   STOP-Knopf („STOP / Pause“) und „Pause (STOP)“ senden STOP wie immer und führen ebenfalls nur in die Pause (wie in jedem Training).
+3. **Pause:** der rote STOP-Knopf („STOP / Pause“), „Pause (STOP)“ oder Stop an der Konsole (Zeit und Distanz halten an).
+   **Weiter** mit dem Knopf **„Weiter“** (die App wartet, bis das Band steht, sendet START, das Band läuft an). Das zuletzt
+   eingestellte Tempo wird **nicht** wiederhergestellt (Sicherheit: kein ungewolltes Hochfahren): Hinweis „Tempo per App oder Konsole
+   einstellen“. Erkennt die App in „bereit“ oder Pause ein laufendes Band (Start an der Konsole, falls das Gerät es zulässt),
+   beginnt bzw. setzt sie das Training ohne eigenen START fort; ein „Start“-Klick in diesem Moment sendet keinen zweiten START.
 4. **Beenden** nur in der Pause über „Training beenden“ mit Rückfrage; der Lauf wird dann gespeichert. Es gibt kein
    Zeitlimit und kein automatisches Ende (auch nicht nach langem Stillstand oder am Routenende, Runden laufen weiter).
 5. „ERG aus“ heißt hier: keine Steigungsbefehle und keine Tempo-Tasten mehr; nur die Kappung eines Konsolen-Tempos über der Grenze bleibt (wie in allen Modi mit ERG-Schalter).

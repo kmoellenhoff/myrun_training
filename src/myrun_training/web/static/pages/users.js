@@ -73,6 +73,10 @@ export function mount(view) {
     const vc = u.virtual_course || { enabled: false, course: 'klaus_island', start_offset_m: 0 };
     const courseBox = courseSection(vc);
     const photoBox = photoSection(u.photos || { enabled: true, max_count: 12, upload_garmin: true });
+    const auto3d = h('input', { type: 'checkbox', id: 'auto-3d-on-start', checked: u.auto_3d_on_start === true });
+    const displayBox = h('div', { class: 'card' }, h('h3', null, 'Anzeige'),
+      h('label', { class: 'switch', for: 'auto-3d-on-start' }, auto3d, h('span', null, 'Beim Trainingsstart automatisch zur 3D-Ansicht')),
+      h('p', { class: 'muted' }, 'Sobald ein Training mit 3D-Kurs läuft, öffnet sich einmal die 3D-Ansicht (nicht nach einer Pause, nur auf der Live- bzw. Trainingsseite). Reine Anzeige; die STOP-Leiste bleibt sichtbar.'));
     const preview = createFigurePreview(u.avatar);
     figurePreview = preview;
     form.append(h('div', { class: 'card' },
@@ -82,7 +86,7 @@ export function mount(view) {
       h('h3', null, 'Persönliche Grenzen (nur strenger als global)'),
       h('div', { class: 'grid2' }, L('Höchsttempo km/h', f.maxv), L('Höchststeigung %', f.maxi)),
       L('Maximalpuls (optional, für die Zonen)', f.hrmax),
-      hrBox, garminBox, courseBox.el, photoBox.el,
+      hrBox, garminBox, courseBox.el, photoBox.el, displayBox,
       h('div', { class: 'row' }, h('button', { class: 'btn go', type: 'button', onclick: save }, 'Speichern'),
         h('button', { class: 'btn', type: 'button', onclick: closeForm }, 'Abbrechen'))));
     f.name.scrollIntoView?.({ block: 'center' });
@@ -95,7 +99,7 @@ export function mount(view) {
         const body = { ...u, id: id || f.id.value.trim(), name: f.name.value.trim(), ref_paces: paces,
           max_speed_kmh: numOrNull(f.maxv, 'Höchsttempo'), max_incline_pct: numOrNull(f.maxi, 'Höchststeigung'),
           hr_max: f.hrmax.value.trim() ? Math.round(numOrNull(f.hrmax, 'Maximalpuls')) : null,
-          virtual_course: courseBox.value(), photos: photoBox.value(), avatar: preview.value() };
+          virtual_course: courseBox.value(), photos: photoBox.value(), avatar: preview.value(), auto_3d_on_start: auto3d.checked };
         delete body.ref_paces_s_per_km; delete body.ref_speeds_kmh;
         if (id) await api.userSave(id, body); else await api.userCreate(body);
         ctx.notify('Nutzer gespeichert.', 'ok');

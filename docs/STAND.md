@@ -528,3 +528,8 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   entfernen); Löschen eines Laufs rechnet die Wege-Karte sofort neu (im Thread); beim App-Start additive Neuberechnung für
   alle Nutzer im Hintergrund (wartet bei laufendem Training); Knopf „Neu berechnen“ entfernt, API/CLI `badges rebuild`
   additiv. Siehe [3D.md](3D.md) Abschnitt C4. Nächster Schritt laut Restpunkte-Plan: C6 (Codex), C5 nur auf Wunsch.
+- 01.12.2026: „Strecke ablaufen“ – Start per App (Gerätetest: nach dem FTMS-Init ignoriert die Konsole die Starttaste,
+  Zustand QSWaitForStartRC). START/Weiter über denselben Pfad wie Workouts (0x07, SafetyGuard), danach kein Tempo-Befehl
+  und kein Wiederherstellen des letzten Tempos; Konsolenstart bleibt als Fallback. Simulator ignoriert Konsolenstart nach
+  Init (Schalter `console_start_after_init`). Neue Profileinstellung `auto_3d_on_start` (Standard aus): einmal je Training
+  zur 3D-Ansicht, nur von Live-/Trainingsseite. 1228 Tests grün. Offen am Gerät: Start/Weiter im Fernsteuer-Modus.

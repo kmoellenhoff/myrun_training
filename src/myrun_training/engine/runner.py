@@ -696,8 +696,10 @@ class TrainingEngine:
 
     # ------------------------------------------------------------------ Start
     async def start(self) -> None:
-        if self._course_walk:
-            raise EngineError("Strecke ablaufen: Das Band wird an der Konsole gestartet - die App sendet keinen START")
+        if self._course_walk and self._state in (S.starting, S.running):
+            return                          # Strecke ablaufen: läuft schon (Doppelklick / Start an der Konsole erkannt)
+        if self._course_walk and self._state == S.ready and self._belt_running_now():
+            return                          # Band läuft schon (Start an der Konsole): `_cw_loop` beginnt, kein zweiter START
         if self._state != S.ready:
             raise EngineError(f"Start nur im Zustand „bereit“ möglich (aktuell: {STATE_TEXT[self._state]})")
         self._t0 = self._clock()
@@ -711,6 +713,8 @@ class TrainingEngine:
                 return
             self._t0 = None                 # nichts gesendet: zurück auf bereit
             self._set_state(S.ready)
+            if self._course_walk and (self.tm.telemetry.state or "").startswith(P.RUNNING_STATE_PREFIX):
+                return                      # Start an der Konsole kam zuvor: `_cw_loop` beginnt, kein zweiter START
             raise
         except Exception as e:      # noqa: BLE001 - unklar, ob START ankam: STOP und Historie
             self._alarm("start_failed", f"START fehlgeschlagen: {e}", "critical")
@@ -720,6 +724,10 @@ class TrainingEngine:
             await self._safe_stop()
             return
         self._loop_task = asyncio.get_running_loop().create_task(self._run_loop())
+        if self._course_walk:
+            if self.CW_START_HINT in self.hints:
+                self.hints.remove(self.CW_START_HINT)
+            self._hint(self.CW_TEMPO_HINT)  # Das Band läuft mit dem Starttempo des Geräts: kein Tempo-Befehl der App
 
     async def _wait_belt_running(self, timeout_s: float, state: EngineState) -> bool:
         """Wartet (Echtzeit), bis das Band läuft. False bei Zeitüberschreitung, Fehler oder Zustandswechsel."""
@@ -1196,8 +1204,6 @@ class TrainingEngine:
 
     async def resume(self) -> None:
         """Fortsetzen: warten, bis das Band steht (QSWaitForStart*), dann START und Sollwerte neu setzen."""
-        if self._course_walk:
-            raise EngineError("Strecke ablaufen: Weiter nur durch Start an der Konsole - die App sendet keinen START")
         self._require_state("Fortsetzen", S.paused)
         self._begin_op()
         async with self._op_lock:
@@ -1240,6 +1246,10 @@ class TrainingEngine:
             self._set_state(S.running)
             self._last_acct = self._clock()
             self._event("Fortgesetzt (START)")
+            if self._course_walk:           # kein automatisches Wiederherstellen des letzten Tempos (Sicherheit)
+                for h in [h for h in self.hints if h.startswith("Band gestoppt (Pause)")]:
+                    self.hints.remove(h)
+                self._hint(self.CW_TEMPO_HINT)
         await self._apply_targets()
 
     # ------------------------------------------------------------------ nur beobachten (listen_only)
@@ -1569,16 +1579,23 @@ class TrainingEngine:
             self._spawn(self._apply_targets())
 
     # ---- Strecke ablaufen
-    # Modus „Strecke ablaufen“ (Entscheidung des Nutzers, 01.12.2026, docs/auftraege/STRECKE_ABLAUFEN.md): Start, Stop und
-    # Tempo kommen von der Konsole des Laufbands, die Steigung aus dem Gelände der gewählten Route (H11b-Pfad). Intern ist
+    # Modus „Strecke ablaufen“ (Entscheidung des Nutzers, 01.12.2026, docs/auftraege/STRECKE_ABLAUFEN.md): Start per App
+    # (siehe Nachtrag unten), Stop an App oder Konsole, Tempo per App oder Konsole, die Steigung aus dem Gelände der gewählten Route (H11b-Pfad). Intern ist
     # das ein einziges offenes Workout (ein Schritt, kein Tempo, 1000 km Distanz als Platzhalter), das nie endet; die Engine
     # läuft im Modus `_course_walk` und folgt dem Band. Befehle der App in diesem Modus:
-    #   - kein START (0x07), kein Tempo-Befehl - Ausnahme: Kappung (0x02) auf die wirksame Grenze, wenn das Konsolen-Tempo
+    #   - START (0x07) nur durch `start()`/`resume()` (wie Workouts), danach kein Tempo-Befehl - Ausnahme: Kappung (0x02) auf die wirksame Grenze, wenn das Konsolen-Tempo
     #     darüber liegt (Nutzergrenze, global; nur bei ERG an);
     #   - Steigung nur über `_apply_targets` -> `_apply_incline` -> `tm.set_incline` (SafetyGuard, nur bei laufendem Band);
     #   - STOP (08 01) nur durch den STOP-Knopf/Pause-Knopf, nach Verbindungsverlust und beim Ende (`finish`).
     # Zustände folgen dem Band: ready (wartet) -> running (Band läuft) <-> paused (Band steht); Ende nur durch `finish()`.
-    CW_START_HINT = "Strecke ablaufen: Band an der Konsole starten. Tempo, Start und Stop kommen von der Konsole."
+    # Nachtrag (Nutzer, 01.12.2026, Gerätetest): Nach dem FTMS-Init (App = Fernsteuerung, Zustand QSWaitForStartRC) ignoriert
+    # die Konsole die Starttaste. Daher startet die App das Band selbst (`start()`/`resume()`, derselbe Pfad wie bei
+    # Workouts: START 0x07 über SafetyGuard). Danach kein Tempo-Befehl und kein Wiederherstellen des letzten Tempos (das Band
+    # läuft mit dem Starttempo des Geräts; Tempo per App oder Konsole). Fallback: erkennt die Engine bereit/Pause ein
+    # laufendes Band (Start an der Konsole, falls ein Gerät das erlaubt), beginnt/fortsetzt das Training wie zuvor.
+    CW_START_HINT = ("Strecke ablaufen: mit „Start“ das Band starten. Tempo per App oder Konsole, Steigung aus dem "
+                     "Gelände.")
+    CW_TEMPO_HINT = "Strecke ablaufen: Tempo per App oder Konsole einstellen."
 
     def set_course_walk(self) -> None:
         """Modus „Strecke ablaufen“ einschalten (nach `load()` und `set_course3d(..., incline_source="terrain")`)."""
@@ -1628,11 +1645,13 @@ class TrainingEngine:
 
     async def _cw_loop(self) -> None:
         try:
-            while self._state == S.ready:
+            began = False
+            while self._state in (S.ready, S.starting):     # `starting`: Start per App, dann übernimmt `_run_loop`
                 await asyncio.sleep(self._real(self.tick_s))
                 if self._state == S.ready and self._cw_live() and self._belt_running_now():
                     self._cw_begin()
-            if self._state != S.running:
+                    began = True
+            if not began or self._state != S.running:
                 return
             while self._state not in ENDED:
                 await asyncio.sleep(self._real(self.tick_s))
@@ -1673,7 +1692,8 @@ class TrainingEngine:
             if self._cw_idle >= COURSE_WALK_STOP_TICKS and self.tm.connected:
                 self._cw_idle = 0
                 self._event("Pause: Band an der Konsole gestoppt")
-                self._hint("Band gestoppt (Pause). Weiter: Band an der Konsole starten. Ende: „Training beenden“.")
+                self._hint("Band gestoppt (Pause). Weiter: Knopf „Weiter“ (oder Start an der Konsole, falls das Gerät es "
+                           "erlaubt). Ende: „Training beenden“.")
                 self._set_state(S.paused)
             return
         # paused: Weiter, sobald das Band (nach einem Stillstand) wieder läuft
@@ -2126,7 +2146,8 @@ class TrainingEngine:
             remaining = max(0.0, remaining) + sum(x.est_duration_s for x in self.steps[self._step_idx + 1:])
         out = {
             "state": self._state.value, "state_text": STATE_TEXT[self._state],
-            "user": {"id": self.user.id, "name": self.user.name, "avatar": self.user.avatar} if self.user else None,
+            "user": ({"id": self.user.id, "name": self.user.name, "avatar": self.user.avatar,
+                     "auto_3d_on_start": self.user.auto_3d_on_start} if self.user else None),
             "workout": {"id": self.workout.id, "name": self.workout.name} if self.workout else None,
             "step_index": (self._step_idx + 1) if (self.steps and self._state in ACTIVE) else 0,
             "step_count": len(self.steps),

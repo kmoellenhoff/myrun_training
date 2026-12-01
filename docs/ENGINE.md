@@ -144,7 +144,7 @@ ab, gilt wieder `connection_lost`; nach der Wiederverbindung läuft die Entschei
 - Unverändert: Whitelist, SafetyGuard, `_stop_seq`-Prüfung vor dem Schreiben, Koordinator-Vorrang,
   Tempo-/Steigungsgrenzen. Der systemd-Watchdog (Neustart bei hängender Ereignisschleife) bleibt.
 
-## Strecke ablaufen (Konsolen-Modus)
+## Strecke ablaufen (Start per App, Tempo App oder Konsole)
 
 Eigener Modus der Engine (`set_course_walk()`, Abschnitt „Strecke ablaufen“ in `runner.py`; Laden über
 `POST /api/training/load_course`, Ende über `POST /api/training/finish`). Intern ist es ein offenes „Workout“ (ein Schritt,
@@ -157,20 +157,28 @@ Workouts, weil Historie, FIT, Geist und Aufzeichnung unverändert laufen und nur
   `running`, Band läuft, ERG an, sonst `EngineError` (HTTP 409) und kein Befehl; andere Werte 400/409. Gesendet wird ausschließlich
   `tm.set_speed` (0x02, SafetyGuard): über der wirksamen Grenze (Nutzer, global) wird gekappt mit Hinweis. Kein START,
   keine neue Befehlsart, kein Versatz; Konsolen-Tempo wird weiter übernommen (letzter Wert gilt), die Kappung im Tick bleibt.
-- **Befehle der App:** kein START, sonst Tempo nur wie vorstehend. Ausnahme: liegt das Konsolen-Tempo (`speed_set`) über der wirksamen
+- **Start per App (Nachtrag 01.12.2026):** Nach dem FTMS-Init ignoriert die Konsole die Starttaste (Gerätetest). Darum ist `start()`
+  hier erlaubt und nutzt denselben Pfad wie Workouts (0x07 über `tm.start`/SafetyGuard, `starting` -> `running`); danach kein
+  Tempo-Befehl (Starttempo des Geräts, Hinweis „Tempo per App oder Konsole einstellen“). `resume()` ebenfalls wie bei Workouts
+  (warten bis Band steht, START), **ohne** Wiederherstellen des letzten Tempos. Läuft das Band schon (Start an der Konsole) oder
+  meldet der START-Vorabtest `QSRunning*`, sendet `start()` kein 0x07 (der Beobachter `_cw_loop` beginnt); Start im Zustand
+  `starting`/`running` ist ein No-op. Der Konsolen-Rückfall (`_cw_begin`/`_cw_follow`) bleibt.
+- **Befehle der App:** START nur über `start()`/`resume()`, sonst Tempo nur wie vorstehend. Ausnahme: liegt das Konsolen-Tempo (`speed_set`) über der wirksamen
   Grenze (Nutzer, global, `_cap_speed`, höchstens alle 3 s; auch bei ERG aus), wird per 0x02 auf die Grenze gesetzt. Steigung nur über
   `_apply_targets` -> `set_incline` (SafetyGuard, nur bei laufendem Band). STOP (08 01): STOP-/Pause-Knopf, nach
   Verbindungsverlust und beim Ende.
-- **Zustände folgen dem Band:** `ready` (wartet; Hinweis „Band an der Konsole starten“) -> `running` sobald das Band läuft
-  (kein `starting`) <-> `paused`, wenn der Gerätezustand nicht mehr `QSRunning*` ist bzw. das Ist-Tempo 3 Takte <= 0,2 km/h
-  bleibt (ohne Befehl). Zurück nach `running`, wenn das Band wieder läuft, nachdem es einmal stand (oder nach 10 Takten
-  Weiterlauf trotz STOP). `resume()`/`start()` sind gesperrt.
+- **Zustände:** `ready` (Hinweis „mit „Start“ das Band starten“) -> `starting` -> `running`; erkennt die Engine ein von der Konsole
+  gestartetes Band, geht `ready` direkt nach `running` <-> `paused`, wenn der Gerätezustand nicht mehr `QSRunning*` ist bzw. das Ist-Tempo 3 Takte <= 0,2 km/h
+  bleibt (ohne Befehl). Zurück nach `running` per `resume()` oder, wenn das Band an der Konsole wieder anläuft, nachdem es einmal stand (oder nach 10 Takten
+  Weiterlauf trotz STOP).
 - **STOP-Knopf:** `stop()` sendet STOP und pausiert, beendet nie (in diesem Modus ist auch ein nicht bestätigter STOP kein Abbruch: Alarm, Pause). Snapshot: bei offenem Workout `current_step.open = true`, `remaining_m`/`distance_m` leer (kein Platzhalter „noch 999967 m“).
 - **Ende:** nur `finish()` (nur `paused`, Band steht, `confirm` in der API), Ergebnis `finished`, `summary.json` mit
   `course_walk: true`.
 - Abgelehnte Steigungsbefehle brechen nicht ab (dreimal in Folge: keine weiteren Steigungsbefehle, Hinweis).
 - Verbindungsverlust-Logik unverändert (`on_reconnect`, `listen_only`, STOP nach Wiederverbindung).
-- Simulator: `POST /api/sim/console_belt` (`{"action": "start"|"stop", "speed_kmh"?}`, nur `--sim`).
+- Simulator: `POST /api/sim/console_belt` (`{"action": "start"|"stop", "speed_kmh"?, "works_after_init"?}`, nur `--sim`). Wie am Gerät ignoriert
+  er den Konsolenstart nach dem FTMS-Init (`console_start_after_init=False`); `True` erlaubt ihn für Fallback-Tests.
+- Snapshot `user.auto_3d_on_start` (Profilfeld, nur Anzeige in der Weboberfläche).
 
 ## Distanzmessung
 

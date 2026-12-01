@@ -52,7 +52,8 @@ class SimulatedMyRunDevice:
                  allow_reconnect: bool = True, runner_detection: bool = True,
                  text_latency_s: float = 0.01, ftms_latency_s: float = 0.01,
                  stop_on_disconnect: bool = False, require_init: bool = True,
-                 address: str = "SIM-00-00-01", name: str = "MyRun SIM"):
+                 address: str = "SIM-00-00-01", name: str = "MyRun SIM",
+                 console_start_after_init: bool = False):
         self.time_scale = float(time_scale)
         self.address = address
         self.name = name
@@ -64,6 +65,9 @@ class SimulatedMyRunDevice:
         self.ftms_latency_s = ftms_latency_s
         self.stop_on_disconnect = stop_on_disconnect
         self.require_init = require_init
+        # Wie das echte Gerät (Gerätetest 01.12.2026): Nach dem FTMS-Init (App = Fernsteuerung, Zustand *RC) ignoriert die
+        # Konsole die Starttaste. Mit True nimmt der Simulator den Konsolenstart trotzdem an (Tests des Fallbacks).
+        self.console_start_after_init = console_start_after_init
         self.reject_next_stop = False
         self.text_silence = False
         self.corrupt_replies_left = 0       # beschädigt die nächsten n Textantworten (siehe inject_corrupt_replies)
@@ -234,8 +238,12 @@ class SimulatedMyRunDevice:
 
     def console_start(self, kmh: float | None = None) -> bool:
         """Start an der Konsole des Geräts (Taste START, kein FTMS-Befehl der App): das Band läuft an. Liefert False, wenn
-        es nicht in QSWaitForStart* steht. Nur für Simulator und Tests (Modus „Strecke ablaufen“)."""
+        es nicht in QSWaitForStart* steht - oder, wie am echten Gerät, nach dem FTMS-Init der App (Fernsteuerung) ignoriert
+        wird (Band bleibt stehen), außer `console_start_after_init` ist gesetzt. Nur für Simulator und Tests."""
         if self.state not in P.SAFE_START_STATES:
+            return False
+        if self._inited and not self.console_start_after_init:
+            log.info("Simulator: Start an der Konsole ignoriert (Fernsteuerung durch die App aktiv)")
             return False
         self.state = "QSRunningRC"
         self.speed_set = START_SPEED_KMH if kmh is None else round(float(kmh), 2)

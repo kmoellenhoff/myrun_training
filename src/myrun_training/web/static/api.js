@@ -111,7 +111,7 @@ export const api = {
     { user, workout, ...(course3d ? { course3d } : {}), ...(ghost ? { ghost } : {}) }, 60000),
   // H12: bester/letzter frühere Lauf auf demselben Kurs (für die Auswahl „Geister-Läufer“); params: kind, route_id?, workout_id?, loop_km?
   ghostCandidates: (user, params) => request('GET', `/api/history/${q(user)}/ghost_candidates?${new URLSearchParams(params)}`),
-  // ===== Strecke ablaufen Anfang: Laden ohne Workout (kein START der App), Beenden mit Bestätigung in der Pause =====
+  // ===== Strecke ablaufen Anfang: Laden ohne Workout, Beenden mit Bestätigung in der Pause =====
   loadCourse: (user, course3d, ghost = null) => request('POST', '/api/training/load_course',
     { user, course3d, ...(ghost ? { ghost } : {}) }, 60000),
   finish: () => request('POST', '/api/training/finish', { confirm: true }, 30000),

@@ -72,7 +72,7 @@ export function createIslandSwitch() {
     strengthRow.classList.toggle('hidden', (pending ? pending.mode : select.value) !== 'terrain');
     select.disabled = busy; range.disabled = busy;
     const shown = pending ? pending.mode : select.value;
-    clear(note).append(s.course_walk ? 'Die Insel steuert die Steigung (bergab = 0 %); das Tempo stellst du an der Konsole ein.' : (MODE_NOTE[shown] || ''));
+    clear(note).append(s.course_walk ? 'Die Insel steuert die Steigung (bergab = 0 %); das Tempo stellst du per App oder an der Konsole ein.' : (MODE_NOTE[shown] || ''));
     if (s.erg_enabled === false) note.append(' ERG aus – keine Steigungsbefehle.');
     else if (mode === 'terrain' && s.terrain_incline_pct != null) note.append(` Gelände jetzt ${num(s.terrain_incline_pct)} %.`);
     clear(confirmBox);

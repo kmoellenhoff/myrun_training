@@ -27,11 +27,22 @@ Start: `myrun-training serve --host 0.0.0.0 --port 8080` (Simulator: `--sim`), d
 Bedienung am Telefon: Menü-Knopf oben rechts. Bedienflächen sind mindestens 48 px hoch; Hoch- und
 Querformat werden unterstützt, es gibt keine horizontale Scrollleiste.
 
+## Automatisch zur 3D-Ansicht (Nutzereinstellung)
+
+Profilfeld `auto_3d_on_start` (Seite „Nutzer“, Abschnitt „Anzeige“, Standard aus; `auto-3d.js`, eingebunden in `app.js`). Der Snapshot
+liefert `user.auto_3d_on_start`. Beim Übergang bereit/Start → läuft, den dieser Browser miterlebt (auch Start an der Konsole), wechselt
+die Oberfläche einmal je Training (`load_id`) zu `#/3d` – nur wenn `scene3d` im Snapshot vorhanden ist (Training mit 3D-Kurs) und
+gerade `#/live` oder `#/training` offen ist. Kein Wechsel nach Pause/Weiter, nach Neuladen mitten im Lauf, aus anderen Seiten
+(Editor, Nutzer, Historie, Laufband, Kalender, Bibliothek, Karte) oder wenn die 3D-Ansicht schon offen ist; es wird auch nicht
+nachgeholt. Reine Anzeige, die STOP-Leiste bleibt. Test: `tests/auto3d.test.mjs`, `tests/test_auto3d.py`.
+
 ## Strecke ablaufen
 
 Seite „Training“: Umschalter „Workout“ | „Strecke ablaufen“ (`course-walk-launch.js`, nutzt `course-choice-ui.js` mit
-`courseWalk` und den Geist-Auswahl). Live-Seite (Abschnitt „Strecke ablaufen“ in `pages/live.js`): Hinweis „Band an der
-Konsole starten“, Tempo-Tasten „Tempo −0,5/+0,5“ und Schnellwahl 10/12/15 km/h mit Pace (`walk-speed-ui.js`, `api.setWalkSpeed`;
+`courseWalk` und den Geist-Auswahl). Bereit: Häkchen „Das Band ist frei …“ und Knopf **„Start“** (Trainingsseite `course-walk-launch.js`
+und Live-Seite, `api.start`; die Konsole ignoriert die Starttaste im Fernsteuer-Modus), in der Pause **„Weiter“** (`api.resume`, kein
+Wiederherstellen des Tempos) und „Training beenden“. Live-Seite (Abschnitt „Strecke ablaufen“ in `pages/live.js`): Hinweis „Strecke
+ablaufen: mit „Start“ das Band starten. Tempo per App oder Konsole, Steigung aus dem Gelände.“, Tempo-Tasten „Tempo −0,5/+0,5“ und Schnellwahl 10/12/15 km/h mit Pace (`walk-speed-ui.js`, `api.setWalkSpeed`;
 in der 3D-Ansicht als einklappbare Spalte am rechten Rand über der Werkzeugleiste (Knopf „Tempo“; verdeckt weder Kreuzungsauswahl noch HUD noch die Mitte des Wegs; Block „Strecke ablaufen“ von `pages/scene3d.js`); über der wirksamen Grenze deaktiviert mit Hinweis), kein Überspringen, „Pause (STOP)“, statt der Restdistanz „offen“ (auch in der 3D-Einblendung), in der Pause „Training beenden“ mit Rückfrage
 (`api.finish`). Bilder: `img/strecke_ablaufen_*.png`. Details: [BEDIENUNG.md](BEDIENUNG.md), [ENGINE.md](ENGINE.md).
 Pace (min/km) steht neben Tempo und Ø-Tempo in Live-Seite, 3D-Einblendung (Pace-Kachel), Historie, Laufband-Seite, Beobachten und Übersicht.

@@ -125,11 +125,28 @@ def test_avatar_profile_and_loaded_user_snapshot(client):
     assert {u["id"]: u["avatar"] for u in client.get("/api/users").json()}[runner["id"]] == "classic"
 
     loaded = setup_training(client, user=runner)
-    expected = {"id": runner["id"], "name": runner["name"], "avatar": "classic"}
+    expected = {"id": runner["id"], "name": runner["name"], "avatar": "classic", "auto_3d_on_start": False}
     assert loaded["snapshot"]["user"] == training(client)["user"] == expected
     with client.websocket_connect("/ws") as ws:
         assert ws.receive_json()["data"]["user"] == expected
     assert setup_training(client)["snapshot"]["user"]["avatar"] == "classic"      # Standardfigur
+
+
+def test_auto_3d_on_start_profile_field(client):
+    assert client.post("/api/users", json=USER).json()["auto_3d_on_start"] is False        # Standard: aus
+    url = f"/api/users/{USER['id']}"
+    r = client.put(url, json={**USER, "auto_3d_on_start": True})
+    assert r.status_code == 200 and r.json()["auto_3d_on_start"] is True
+    assert client.get(url).json()["auto_3d_on_start"] is True
+    # ältere Clients senden das Feld nicht: der gespeicherte Wert bleibt
+    r = client.put(url, json={k: v for k, v in USER.items() if k != "auto_3d_on_start"})
+    assert r.status_code == 200 and r.json()["auto_3d_on_start"] is True
+    for bad in ("ja", 1, None):
+        assert client.put(url, json={**USER, "auto_3d_on_start": bad}).status_code == 400
+    assert client.put(url, json={**USER, "auto_3d_on_start": False}).json()["auto_3d_on_start"] is False
+    r = client.put(url, json={**USER, "auto_3d_on_start": True})
+    loaded = setup_training(client, user={**USER, "auto_3d_on_start": True})
+    assert loaded["snapshot"]["user"]["auto_3d_on_start"] is True
 
 
 def test_json_content_type_required(client):

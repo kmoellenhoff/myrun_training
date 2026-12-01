@@ -465,7 +465,7 @@ async def test_snapshot_is_json_and_complete(er):
     for k in ("state", "user", "workout", "step_index", "step_count", "current_step", "next_step", "elapsed_s",
               "remaining_est_s", "distance_m", "telemetry", "hr", "alarms", "hints", "profile", "manual_offsets"):
         assert k in snap
-    assert snap["user"] == {"id": "anna", "name": "Anna", "avatar": "classic"}
+    assert snap["user"] == {"id": "anna", "name": "Anna", "avatar": "classic", "auto_3d_on_start": False}
     assert snap["step_count"] == 2 and snap["hr"] is None
     assert snap["current_step"]["target_speed"]["pace"] == "12:00" and snap["next_step"]["label"] == "b"
     assert len(snap["profile"]) == 2

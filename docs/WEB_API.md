@@ -29,7 +29,9 @@ und WebSocket), dazu `no_connection_on_start` (Verbindungsversuche alle 5 s weit
 `POST /api/sim/disconnect {"seconds": n}` (Verbindungsabbruch von n Sekunden Simulationszeit, höchstens 120; im
 echten Betrieb nicht registriert); er dient Tests und Screenshots. Ebenfalls nur mit `--sim`:
 `POST /api/sim/console {"speed_kmh"?, "incline_pct"?}` bildet eine Eingabe an der Konsole des Laufbands nach (Sollwert
-ändert sich, das Gerät meldet ihn über 0x2ADA/0x2ACD; nur bei laufendem Band, sonst 409).
+ändert sich, das Gerät meldet ihn über 0x2ADA/0x2ACD; nur bei laufendem Band, sonst 409). `POST /api/sim/console_belt
+{"action": "start"|"stop", "speed_kmh"?, "works_after_init"?}`: Start/Stopp an der Konsole des Simulators; wie am echten Gerät
+ignoriert der Simulator den Konsolenstart nach dem FTMS-Init der App (409), `works_after_init: true` erlaubt ihn für Fallback-Tests.
 Mit systemd (`$NOTIFY_SOCKET`) sendet der Dienst `READY=1` und alle 10 s `WATCHDOG=1`. Ctrl+C beendet den Server sauber:
 Ein laufendes Training wird mit STOP beendet und in der Historie gespeichert, danach wird getrennt (ohne
 Verbindung: bis zu `reconnect_timeout_s` auf Wiederverbindung warten, dann STOP; sonst Warnung im Log).
@@ -105,6 +107,12 @@ Das Nutzerprofil enthält `avatar` mit einem der Werte `runner`, `classic`, `ken
 `runner` als Vorgabe. Ein PUT ohne `avatar` behält die gespeicherte Figur. Ungültige Werte ergeben
 HTTP 400. Die Trainings-Snapshots in REST und WebSocket liefern die Figur des geladenen Profils
 als `user.avatar`. Sie wird beim nächsten Laden des Trainings übernommen.
+
+### Anzeige-Einstellung im Nutzerprofil
+
+`auto_3d_on_start` (Boolean, Standard `false`; fehlend in älteren Profil-Dateien = `false`): „Beim Trainingsstart automatisch zur
+3D-Ansicht“, reine Anzeige in der Weboberfläche. Ein PUT ohne das Feld behält den gespeicherten Wert, Nicht-Boolesches ergibt HTTP
+400. Der Trainings-Snapshot liefert `user.auto_3d_on_start`.
 
 ### 3D-Strecken
 

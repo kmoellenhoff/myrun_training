@@ -5,6 +5,7 @@ import { connectLive } from './ws.js';
 import { sound } from './sound.js';
 import { wake } from './wake.js';
 import { mountObserve } from './observe.js';
+import { createAuto3d } from './auto-3d.js';
 import { h, clear, num, ACTIVE_STATES } from './util.js';
 
 const ROUTES = {
@@ -173,6 +174,9 @@ function start() {
   buildStop();
   mountObserve($('observe'));
   ctx.on(() => { renderLimits(); renderBanners(); wake.sync(); });
+  // Nutzereinstellung „Beim Trainingsstart automatisch zur 3D-Ansicht“ (reine Anzeige, Regeln in auto-3d.js)
+  const auto3d = createAuto3d({ route: () => parseHash().route, go: () => { location.hash = '#/3d'; } });
+  ctx.on((c) => auto3d.update(c.snap));
   // H15: Klang (Signale, Musik, Vorlesen) – nachgeladen und abgesichert: ein Fehler im Klangmodul darf die Oberfläche
   // (STOP, Alarme) nie verhindern. Registriert sich NACH renderBanners, damit der Alarmstatus aktuell ist.
   import('./klang-ui.js').then((m) => m.initKlang()).catch((e) => console.warn('Klang nicht verfügbar', e));
