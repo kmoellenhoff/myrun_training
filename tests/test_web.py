@@ -132,6 +132,16 @@ def test_avatar_profile_and_loaded_user_snapshot(client):
     assert setup_training(client)["snapshot"]["user"]["avatar"] == "classic"      # Standardfigur
 
 
+def test_auto_3d_setting_applies_to_loaded_training(client):
+    """Schalter im Profil nach dem Laden eines Trainings: wirkt sofort im Snapshot (nicht erst beim nächsten Laden)."""
+    runner = client.post("/api/users", json={**USER, "id": "auto3d", "name": "Auto"}).json()
+    setup_training(client, user=runner)
+    assert training(client)["user"]["auto_3d_on_start"] is False
+    r = client.put(f"/api/users/{runner['id']}", json={**USER, "id": "auto3d", "name": "Auto", "auto_3d_on_start": True})
+    assert r.status_code == 200
+    assert training(client)["user"]["auto_3d_on_start"] is True
+
+
 def test_auto_3d_on_start_profile_field(client):
     assert client.post("/api/users", json=USER).json()["auto_3d_on_start"] is False        # Standard: aus
     url = f"/api/users/{USER['id']}"

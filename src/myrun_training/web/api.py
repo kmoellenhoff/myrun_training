@@ -218,6 +218,10 @@ async def users_put(request: Request, user_id: str):
     if st.engine_busy() and st.engine.user is not None and st.engine.user.id == user_id:
         raise err(409, "Das Profil kann während des Trainings nicht geändert werden")
     st.users.save(u)
+    eng_user = st.engine.user if st.engine is not None else None
+    if eng_user is not None and eng_user.id == user_id:
+        # Reine Anzeige-Einstellung: gilt sofort auch für ein bereits geladenes Training (sonst erst beim nächsten Laden).
+        eng_user.auto_3d_on_start = u.auto_3d_on_start
     return user_json(u)
 
 
