@@ -49,6 +49,7 @@ DEFAULT_DEVICE_ID = 4315                    # Forerunner 965 (steht in der Gerä
 AUTO_MIN_ELAPSED_S, AUTO_MIN_DISTANCE_M = 30.0, 20.0     # darunter wird nicht automatisch hochgeladen
 FFF_CATEGORY_ORDER = {"multisport_watch": 0, "bike_computer": 1, "trainer": 2}
 UPLOAD_STATES = ("pending", "ok", "duplicate", "failed", "skipped")
+GARMIN_IMAGE_BUDGET = 10                    # eigener konservativer Deckel, kein Garmin-Limit
 IMAGE_KINDS = ("overview", "charts")         # Reihenfolge beim Anhängen: erst die Übersicht, dann die Diagramme
 
 
@@ -709,7 +710,18 @@ class GarminService:
             return self._set_upload(user_id, run_id, state, message)
         activity_id = self.extract_activity_id(resp)
         if not profile.garmin.upload_images:
-            return self._set_upload(user_id, run_id, state, message, **({"activity_id": activity_id} if activity_id else {}))
+            try:
+                from ..photos import activity_photo_paths
+                has_photos = (getattr(getattr(profile, "photos", None), "upload_garmin", False)
+                              and bool(activity_photo_paths(self.history.run_dir(user_id, run_id))))
+            except Exception as e:      # noqa: BLE001 - FIT-Upload ist bereits erfolgreich
+                log.warning("Fotos nicht abrufbar: %s", type(e).__name__)
+                return self._set_upload(user_id, run_id, "ok", message,
+                                        **({"activity_id": activity_id} if activity_id else {}),
+                                        images={"state": "failed", "message": "Fotos nicht abrufbar"})
+            if not has_photos:
+                return self._set_upload(user_id, run_id, state, message,
+                                        **({"activity_id": activity_id} if activity_id else {}))
         self._set_upload(user_id, run_id, "ok", message, **({"activity_id": activity_id} if activity_id else {}),
                          images={"state": "pending", "message": "Bilder werden angehängt"})
         try:
@@ -757,23 +769,58 @@ class GarminService:
                             return got
         return valid(body.get("activityId")) or valid(body.get("internalId"))
 
-    def _attach_images(self, client, profile: UserProfile, user_id: str, run_id: str, activity_id: int | None) -> dict:
-        """Hängt Übersichts- und Diagrammbild an die Garmin-Aktivität. Liefert {state, message, count, ids}; wirft
-        nur bei Programmfehlern (der Aufrufer fängt sie ab). Fehlt die ID, werden keine Bilder angehängt."""
+    def _attach_images(self, client, profile: UserProfile, user_id: str, run_id: str,
+                       activity_id: int | None, retained_ids: list[str] | None = None,
+                       regenerate: bool = False) -> dict:
+        """Hängt ausgewählte Bilder innerhalb des gemeinsamen Budgets an."""
+        retained_ids = list(retained_ids or [])
         if not activity_id:
             return {"state": "skipped", "message": "Aktivitäts-ID nicht in der Antwort von Garmin - keine Bilder "
-                    "angehängt (Bilder liegen lokal in der Historie)"}
+                    "angehängt (Bilder liegen lokal in der Historie)", "ids": retained_ids}
         if not hasattr(client, "upload_activity_image"):
-            return {"state": "skipped", "message": "garminconnect kann keine Bilder anhängen (Version zu alt)"}
+            return {"state": "skipped", "message": "garminconnect kann keine Bilder anhängen (Version zu alt)",
+                    "ids": retained_ids}
         d = self.history.run_dir(user_id, run_id)
-        paths = [d / IMAGE_NAMES[k] for k in IMAGE_KINDS]
-        if not all(p.is_file() for p in paths):
+        paths = []
+        render_error = False
+        photo_error = False
+        if profile.garmin.upload_images or regenerate:
+            paths = [d / IMAGE_NAMES[k] for k in IMAGE_KINDS]
+            if regenerate or not all(p.is_file() for p in paths):
+                try:
+                    self.history.make_images(user_id, run_id, profile.name, profile.hr_max)
+                except Exception as e:      # noqa: BLE001
+                    log.warning("Standardbilder nicht erzeugt: %s", type(e).__name__)
+                    render_error = True
+                    paths = []
+        if getattr(getattr(profile, "photos", None), "upload_garmin", False):
             try:
-                self.history.make_images(user_id, run_id, profile.name, profile.hr_max)
+                from ..photos import activity_photo_paths
+                paths.extend(activity_photo_paths(d))
+            except Exception as e:      # noqa: BLE001 - Standardbilder bleiben unabhängig
+                log.warning("Aktivitätsfotos nicht abrufbar: %s", type(e).__name__)
+                photo_error = True
+        # Ohne die neuere Abfrage bleibt das bisherige Verhalten erhalten; bekannte,
+        # nicht entfernte eigene Bilder werden aber ebenfalls gezählt.
+        occupied = len(retained_ids)
+        if callable(getattr(client, "get_activity_images", None)):
+            try:
+                existing = client.get_activity_images(activity_id)
+                if not isinstance(existing, list):
+                    raise ValueError("Ungültige Bildliste")
+                existing_ids = {item["imageId"] for item in existing
+                                if isinstance(item, dict) and isinstance(item.get("imageId"), str)
+                                and item["imageId"]}
+                anonymous = sum(not isinstance(item, dict) or not isinstance(item.get("imageId"), str)
+                                or not item["imageId"] for item in existing)
+                occupied = len(existing_ids | set(retained_ids)) + anonymous
             except Exception as e:      # noqa: BLE001
-                return {"state": "failed", "message": f"Bilder nicht erzeugt ({type(e).__name__})"}
-        ids, errors = [], 0
-        for p in paths:
+                log.warning("Garmin-Bildbestand nicht abrufbar: %s", type(e).__name__)
+                return {"state": "failed", "message": "Garmin-Bildbestand nicht abrufbar - später erneut versuchen",
+                        "ids": retained_ids}
+        selected = paths[:max(0, GARMIN_IMAGE_BUDGET - occupied)]
+        ids, errors = retained_ids, 0
+        for p in selected:
             try:
                 res = client.upload_activity_image(activity_id, str(p))
             except Exception as e:      # noqa: BLE001
@@ -784,16 +831,23 @@ class GarminService:
                 continue
             if isinstance(res, dict) and isinstance(res.get("imageId"), str):
                 ids.append(res["imageId"])
-            else:
-                ids.append("")
-        ok = len(paths) - errors
+        ok = len(selected) - errors
+        if render_error:
+            return {"state": "failed", "message": f"Standardbilder nicht erzeugt; {ok} Fotos angehängt",
+                    "count": ok, "ids": ids}
+        if photo_error:
+            return {"state": "failed", "message": f"Aktivitätsfotos nicht abrufbar; {ok} Bilder angehängt",
+                    "count": ok, "ids": ids}
         if errors == 0:
-            return {"state": "ok", "message": f"{ok} Bilder angehängt", "count": ok, "ids": [i for i in ids if i]}
+            message = f"{ok} Bilder angehängt"
+            if len(selected) < len(paths):
+                message += " (Bildlimit erreicht)"
+            return {"state": "ok", "message": message, "count": ok, "ids": ids}
         if ok == 0:
             return {"state": "failed", "message": "Bilder konnten nicht angehängt werden - später erneut versuchen",
-                    "count": 0}
-        return {"state": "failed", "message": f"Nur {ok} von {len(paths)} Bildern angehängt - später erneut versuchen",
-                "count": ok, "ids": [i for i in ids if i]}
+                    "count": 0, "ids": ids}
+        return {"state": "failed", "message": f"Nur {ok} von {len(selected)} Bildern angehängt - später erneut versuchen",
+                "count": ok, "ids": ids}
 
     def schedule_images(self, user_id: str, run_id: str) -> dict:
         """„Bilder erneut anhängen“: im Hintergrund neu rendern und an die beim Upload ermittelte Aktivität hängen.
@@ -869,23 +923,22 @@ class GarminService:
         if not activity_id:
             return fail("Keine Garmin-Aktivität bekannt")
         try:
-            self.history.make_images(user_id, run_id, profile.name, profile.hr_max)
-        except Exception as e:      # noqa: BLE001
-            return fail(f"Bilder nicht erzeugt ({type(e).__name__})")
-        try:
             client = self._token_client(user_id)
         except GarminError as e:
             return fail(str(e))
         try:
-            for image_id in (up.get("images") or {}).get("ids") or []:      # eigene frühere Bilder entfernen (best effort)
+            retained_ids = []
+            for image_id in (up.get("images") or {}).get("ids") or []:      # nur eigene frühere Bilder
                 try:
                     client.delete_activity_image(activity_id, image_id)
                 except Exception as e:      # noqa: BLE001
+                    retained_ids.append(image_id)
                     log.info("Altes Garmin-Bild nicht entfernt: %s", type(e).__name__)
-            info = self._attach_images(client, profile, user_id, run_id, activity_id)
+            info = self._attach_images(client, profile, user_id, run_id, activity_id, retained_ids, regenerate=True)
         except Exception as e:      # noqa: BLE001
             log.warning("Garmin-Bilder fehlgeschlagen: %s: %s", type(e).__name__, _safe_msg(e))
-            info = {"state": "failed", "message": f"Bilder nicht angehängt ({type(e).__name__})"}
+            info = {"state": "failed", "message": f"Bilder nicht angehängt ({type(e).__name__})",
+                    "ids": retained_ids}
         finally:
             self._persist_refreshed_token(user_id, client)
         self._set_images(user_id, run_id, info)
