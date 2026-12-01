@@ -336,7 +336,10 @@ Die Karte zählt nicht zur gewählten Höchstzahl der Fotos. [Technische Einzelh
 Unter **Historie** erscheinen die Läufe je Nutzer, neueste zuerst, mit Ergebnis (beendet/abgebrochen), Dauer,
 Distanz und Garmin-Status. Ein Lauf zeigt das Diagramm (Tempo Ist/Soll, Steigung, Herzfrequenz), Runden je
 Schritt, Alarme und neue Einträge des Fehlerspeichers. Die Übersicht zeigt auch Insel und Route sowie neu erhaltene Abzeichen.
-Diese stehen mit Symbol und Namen auch im Übersichtsbild. Möglich sind:
+Diese stehen mit Symbol und Namen auch im Übersichtsbild.
+
+Die Streckenskizze in Historie und Übersichtsbild schließt nur geschlossene Kursumrisse; die gelaufene Spur bleibt offen.
+Möglich sind:
 
 - **CSV herunterladen** (Rohdaten je Sekunde),
 - **FIT herunterladen** (`activity.fit`, Standardformat für Trainingsdaten),

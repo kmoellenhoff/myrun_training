@@ -112,7 +112,9 @@ def render_photo_map(track: dict | None, photos: list[dict]) -> bytes:
             span = math.hypot(max(p[0] for p in shape) - min(p[0] for p in shape),
                               max(p[1] for p in shape) - min(p[1] for p in shape))
             # Nur erkennbar geschlossene Umrisse als Land füllen.
-            if len(shape) >= 3 and math.dist(shape[0], shape[-1]) <= max(4, span * 0.05):
+            closed = (bool(track.get("outlines")) or track.get("closed") is True or
+                      ("closed" not in track and math.dist(shape[0], shape[-1]) <= max(4, span * 0.05)))
+            if len(shape) >= 3 and closed:
                 c.poly(shape, "#82a96f")
                 c.line(shape + [shape[0]], "#e8d4a0", 3)
             else:

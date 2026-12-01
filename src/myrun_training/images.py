@@ -241,26 +241,41 @@ def render_charts(data: dict) -> bytes:
 def _course_sketch(cv: Canvas, box, course, track):
     x0, y0, x1, y1 = box
     cv.rect(box, fill="#0e2a3d", radius=14)
-    pts = list(course.points)
-    lat0 = sum(p[0] for p in pts) / len(pts)
+    local = isinstance(course, dict)
+    pts = course.get("outline", []) if local else list(course.points)
+    outlines = (course.get("outlines") or [pts]) if local else [pts]
+    outlines = [q for q in outlines if len(q) >= 2]
+    run = (track or {}).get("points") or []
+    all_points = [p for q in outlines for p in q] + run
+    if not all_points:
+        return
+    lat0 = 0 if local else sum(p[0] for p in all_points) / len(all_points)
     kx = math.cos(math.radians(lat0))
-    xs, ys = [p[1] * kx for p in pts], [-p[0] for p in pts]
+    xy = lambda p: (p[0], -p[1]) if local else (p[1] * kx, -p[0])  # noqa: E731
+    xs, ys = zip(*(xy(p) for p in all_points))
     mx0, mx1, my0, my1 = min(xs), max(xs), min(ys), max(ys)
     pad = 24
     sc = min((x1 - x0 - 2 * pad) / ((mx1 - mx0) or 1), (y1 - y0 - 2 * pad) / ((my1 - my0) or 1))
     ox = x0 + ((x1 - x0) - (mx1 - mx0) * sc) / 2
     oy = y0 + ((y1 - y0) - (my1 - my0) * sc) / 2
-    P = lambda p: (ox + (p[1] * kx - mx0) * sc, oy + (-p[0] - my0) * sc)        # noqa: E731
-    shape = [P(p) for p in pts]
-    cv.poly(shape, "#2c4a36")
-    cv.line(shape + [shape[0]], "#e8d9a8", 3)
-    run = (track or {}).get("points") or []
+    def P(p):
+        x, y = xy(p)
+        return (ox + (x - mx0) * sc, oy + (y - my0) * sc)
+    for outline in outlines:
+        shape = [P(p) for p in outline]
+        closed = not local or bool(course.get("outlines")) or course.get("closed", True)
+        if closed and len(shape) >= 3:
+            cv.poly(shape, "#2c4a36")
+            cv.line(shape + [shape[0]], "#e8d9a8", 3)
+        else:
+            cv.line(shape, "#e8d9a8", 3)
     if len(run) > 1:
         rp = [P(p) for p in run]
         cv.line(rp, ACCENT, 6)
         cv.ellipse(*rp[0], 9, OK, BG, 3)
         cv.ellipse(*rp[-1], 9, WARN, BG, 3)
-    cv.text((x1 - 14, y1 - 12), f"{course.name} (fiktiv)", 18, MUTED, anchor="rb")
+    name = course.get("name", "") if local else f"{course.name} (fiktiv)"
+    cv.text((x1 - 14, y1 - 12), name, 18, MUTED, anchor="rb")
 
 
 def _badge_icon(cv: Canvas, x: float, y: float, icon: str) -> None:

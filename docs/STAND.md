@@ -493,3 +493,8 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   sowie Klaus Island/Küstenrunde an einem synthetischen 10-km-Lauf, ohne JavaScript- oder CSP-Fehler:
   [Historie](img/x2_historie_abzeichen.png) · [Übersichtsbild](img/x2_uebersicht_abzeichen.png). 42 gezielte Tests bestanden
   (`test_images.py`, `test_h14.py`).
+- 01.12.2026: X3 zeigt offene Kursumrisse in Historie und Übersichtsbild ohne Schlusslinie; geschlossene Inselumrisse
+  bleiben auch im Archipel geschlossen, die gelaufene Spur offen. Die Fotokarte berücksichtigt denselben `closed`-Wert
+  mit Rückfall für ältere Daten. 18 gezielte Tests bestanden (`test_x3_sketch.py`, `test_history.py`, `test_photo_map.py`,
+  `test_images.py`). Playwright prüfte zwei gespeicherte Testläufe mit Kursgenerator und Archipel-Tracker samt Fähre,
+  ohne JavaScript- oder CSP-Fehler: [Offene Strecke](img/x3_offene_strecke.png) · [Archipel](img/x3_archipel.png).

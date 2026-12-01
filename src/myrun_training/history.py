@@ -282,13 +282,15 @@ class HistoryStore:
             from .images import render_charts, render_overview      # verzögert: Pillow nur hier nötig
             data = self.overview(user_id, run_id, user_name, hr_max)
             course = track = None
-            if data.get("course") and not self._course3d_geo(self.get(user_id, run_id)):
-                try:
+            try:
+                track = self.track(user_id, run_id)
+                if track and track.get("kind") == "course3d":
+                    course = track
+                elif data.get("course"):
                     from .virtual_course import load_course
                     course = load_course(data["course"]["id"])
-                    track = self.track(user_id, run_id)
-                except Exception:       # noqa: BLE001 - ohne Kurskarte weiter
-                    course = track = None
+            except Exception:       # noqa: BLE001 - ohne Kurskarte weiter
+                course = track = None
             blobs = {"overview": render_overview(data, course, track), "charts": render_charts(data)}
             for kind, blob in blobs.items():
                 tmp = d / f".{IMAGE_NAMES[kind]}.tmp"
@@ -432,7 +434,7 @@ class HistoryStore:
             has = any(p is not None for p in progs) and not routed
             out = {"kind": "course3d", "coords": "local", "course": geo.course_id,
                    "name": str(c3.get("name") or (summary.get("workout") or {}).get("name") or geo.course_id),
-                   "start_offset_m": 0.0, "outline": geo.outline(), "points": []}
+                   "start_offset_m": 0.0, "outline": geo.outline(), "closed": geo.closed, "points": []}
             if getattr(geo, "outlines", None) is not None:        # H16a: Archipel, alle Inseln der Skizze
                 out["outlines"] = geo.outlines()
             if include_distances:
