@@ -30,7 +30,11 @@ export function mountUpdate(box, isTrainingActive) {
     try { data = await api.systemUpdate(); offline = false; } catch (e) {
       // Während des Neustarts antwortet der Dienst nicht: kein Fehler, weiter versuchen.
       offline = true;
-      if (!data) data = { error: e.message };
+      // 404: Die Oberfläche ist neuer als der laufende Dienst (Paket installiert, Dienst noch nicht neu gestartet).
+      const msg = e && e.status === 404
+        ? 'Der laufende Dienst kennt das Web-Update noch nicht – einmal neu starten: sudo systemctl restart myrun-training'
+        : e.message;
+      if (!data || data.error) data = { error: msg };
     }
     if (dead) return;
     // Fortschritt zeigen, solange etwas läuft oder der Dienst gerade neu startet; sonst seltener abfragen.
