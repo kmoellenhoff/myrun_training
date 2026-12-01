@@ -55,6 +55,15 @@ Nutzer/Workout existiert), **413** zu groß, **503** Laufband nicht erreichbar. 
 | `POST /api/users/{id}/garmin/login` `{email, password}` | Anmeldung → `{state: "ok"}` oder `{state: "needs_mfa", mfa_id}`; 400 abgelehnt, 429 Rate-Limit, 502 Garmin nicht erreichbar, 503 Pakete fehlen. Das Passwort wird nie gespeichert und nie zurückgegeben |
 | `POST /api/users/{id}/garmin/mfa` `{mfa_id, code}` | MFA-Code → `{state: "ok"}` (Vorgang verfällt nach 10 min / 3 Fehlversuchen) |
 | `DELETE /api/users/{id}/garmin/login` | Token löschen (Abmelden) → Status |
+| `GET /api/strava/app` | Strava-App-Zugangsdaten: nur `{configured, source: "ui"\|"config"\|null}` (nie Client-ID/Secret) |
+| `PUT /api/strava/app` `{client_id, client_secret}` | Zugangsdaten der Strava-API-App ablegen (`<data_dir>/secrets/.strava_app/app.json`, 600); 400 bei ungültigem Format (ohne Wert in der Meldung) → Status |
+| `DELETE /api/strava/app` | Zugangsdaten löschen → Status |
+| `GET /api/users/{id}/strava` | `{app, connected, needs_reconnect, scope_ok, connected_at, post_enabled}` (nie Token) |
+| `PUT /api/users/{id}/strava` `{post_enabled}` | Schalter „Nach dem Lauf bei Strava nachbessern“ (409 während des Trainings des Nutzers) → Status |
+| `POST /api/users/{id}/strava/connect` `{origin}` | OAuth starten → `{authorize_url, redirect_uri}`; `origin` muss zum Host-Header passen (sonst 400); 409 ohne App-Zugangsdaten |
+| `GET /api/strava/callback?state&code&scope` | Ziel der Strava-Weiterleitung: tauscht den Code gegen Tokens (`<data_dir>/secrets/<nutzer>/strava/tokens.json`, 600) und leitet nach `/?strava=ok#/nutzer` um (`error=access_denied` → `strava=denied`); `state` falsch/abgelaufen/wiederverwendet → **400** |
+| `DELETE /api/users/{id}/strava` | Verbindung trennen (Deautorisieren best effort, Tokens löschen) → Status |
+| `POST /api/history/{user}/{run}/strava` | „Bei Strava nachbessern“ im Hintergrund → **202** `{strava: {state: "pending", …}}`; 409 ohne App-Daten/Verbindung oder bei laufender Nachbearbeitung; Status später in `summary.json` (`strava {state: pending/ok/skipped/failed, activity_id, message, t}`). Siehe [STRAVA.md](STRAVA.md) |
 | `GET /api/garmin/devices[?all=1]` | wählbare Geräte aus Fit File Faker: `{devices: [{id, name, product_id, category, description}], packages}`; 503 ohne Paket |
 | `GET/PUT/DELETE /api/users/{id}` | Profil lesen, ändern oder löschen. Paces als `ref_paces` („m:ss“) und `ref_paces_s_per_km`. |
 | `GET /api/hr/scan[?timeout=10]` | HF-Gurte suchen (Heart Rate Service) → `[{name, address, rssi}]`; **409 bei aktivem Training** (die Suche könnte die Laufband-Verbindung stören) oder laufender Suche |

@@ -554,3 +554,7 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   unverändert. 1343 Tests grün.
 - 01.12.2026: App-Symbol „Insel-Band“ (Entscheidung des Nutzers: überall): Favicon, Apple-Touch-Icon, Web-App-Manifest
   (installierbar), Kopfzeile, README; `docs/img/app-icon-512.png` für Strava. Siehe WEB_UI.md.
+- 01.12.2026: Strava-Nachbearbeitung (API v3, kein eigener Upload, keine Fotos): App-Zugangsdaten im Profil → „Strava“
+  (`<data_dir>/secrets/.strava_app/app.json`, 600), OAuth je Nutzer (Tokens 600, state einmalig/10 min), nach
+  Garmin-Upload Strava-Aktivität suchen (10 × 60 s) und Name/Beschreibung/VirtualRun setzen; Knopf in der Historie.
+  Anleitung docs/STRAVA.md. Am echten Konto noch ungeprüft.

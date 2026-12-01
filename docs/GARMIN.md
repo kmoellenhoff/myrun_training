@@ -61,6 +61,8 @@ Davor (immer, unabhängig von Garmin) erzeugt das Training `overview.png` und `c
   `summary.json` und Oberfläche: `pending` (läuft), `ok`, `duplicate` (bei Garmin bereits vorhanden – kein
   Fehler), `failed` (mit Meldung; manuell wiederholbar), `skipped` (Auto-Upload ohne Anmeldung oder bei zu
   kurzem Lauf unter 30 s bzw. 20 m).
+- **Strava:** Garmin reicht die Läufe an Strava weiter; die optionale Nachbearbeitung (Name, Beschreibung,
+  „Virtueller Lauf“) startet nach einem erfolgreichen Upload, siehe [STRAVA.md](STRAVA.md).
 - **Auto-Upload** ist standardmäßig **aus** (`garmin.upload_enabled` am Profil). Manuell: Historie → „Zu Garmin
   hochladen“ / „Erneut hochladen“, `POST /api/history/{user}/{run}/upload`, `myrun-training garmin upload`.
 

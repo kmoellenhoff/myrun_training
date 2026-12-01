@@ -204,6 +204,12 @@ Beim ersten Start werden Beispiel-Workouts in eine leere Bibliothek kopiert.
 | `base_altitude_m` | `100` | Startwert der aus Steigung × Strecke berechneten Höhe in der FIT-Datei (0 bis 5000 m) |
 | `sub_sport` | `"treadmill"` | Sportart in der FIT-Datei: `"treadmill"`, `"indoor_running"` oder `"virtual_activity"` (siehe [GARMIN.md](GARMIN.md)) |
 
+### `[strava]`
+
+| Schlüssel | Standard | Bedeutung |
+|---|---|---|
+| `client_id`, `client_secret` | leer | Optional: Zugangsdaten der Strava-API-App (sonst Eingabe in der Oberfläche, die Vorrang hat). Nur in einer Datei außerhalb des Repos, siehe [STRAVA.md](STRAVA.md) |
+
 ### `[simulator]`
 
 | Schlüssel | Standard | Bedeutung |

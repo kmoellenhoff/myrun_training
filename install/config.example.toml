@@ -72,6 +72,13 @@ base_altitude_m = 100
 # "treadmill" eine Höhenkurve anzeigt, ist offen - zum Vergleichen umstellen und die FIT-Datei neu erzeugen.
 sub_sport = "treadmill"
 
+[strava]
+# Optional: Zugangsdaten der eigenen Strava-API-App (https://www.strava.com/settings/api). Hauptweg ist die
+# Weboberfläche (Nutzer -> Strava); dort gespeicherte Werte haben Vorrang. Diese Datei gehört root:myrun (640);
+# niemals ins Repo. Siehe docs/STRAVA.md.
+# client_id = ""
+# client_secret = ""
+
 [simulator]
 # Zeitraffer des Simulators (1.0 = Echtzeit).
 time_scale = 1.0

@@ -22,6 +22,7 @@ from ..config import Config, resolve_paths
 from ..engine import EngineState, TrainingEngine
 from ..engine.runner import ACTIVE, hr_zone
 from ..fit.garmin import GarminService
+from ..strava import StravaService
 from ..history import HistoryStore
 from ..photos import PhotoSession, _atomic_json, read_manifest
 from ..ble import protocol as P
@@ -55,6 +56,9 @@ class AppState:
         self.history = HistoryStore(paths["data"], fit_options=dataclasses.asdict(config.fit))
         # FIT-Umschreiben, Garmin-Anmeldung und Upload (Hintergrund-Threads, ohne Einfluss auf Laufband/Engine)
         self.garmin = GarminService(paths["data"], self.history, self.users, software_version=__version__)
+        # Strava-Nachbearbeitung nach dem Garmin-Upload (Hintergrund-Threads, nur www.strava.com, ohne Einfluss aufs Band)
+        self.strava = StravaService(paths["data"], self.history, self.users, config=config.strava)
+        self.garmin.on_uploaded = self.strava.on_garmin_uploaded
         self.engine: TrainingEngine | None = None
         self.load_id: str | None = None
         self.require_load_id = False
@@ -300,6 +304,7 @@ class AppState:
             if self._photo_tasks:
                 await asyncio.gather(*self._photo_tasks, return_exceptions=True)
             await asyncio.to_thread(self.garmin.wait, 10.0)       # laufenden Upload kurz abwarten (nie das Band)
+            await asyncio.to_thread(self.strava.shutdown)         # wartende Strava-Suchläufe abbrechen
             await self.hr_stop()
             await self._stop_pump()
             if not tm.connected and tm.telemetry.state and tm.believed_running():

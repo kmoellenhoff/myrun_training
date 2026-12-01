@@ -9,6 +9,7 @@ import { ghostSummaryText } from '../ghost-ui.js';      // H12
 import { activityPhotos, activityPhotoUrl } from '../activity-photos.js';
 import { ensureCss as ensureTreasureCss, newBadgesBox } from '../treasure-ui.js';      // H14
 
+const STRAVA_TEXT = { pending: 'läuft', ok: 'nachgebessert', failed: 'fehlgeschlagen', skipped: 'übersprungen' };
 const IMAGE_TEXT = { pending: 'werden angehängt', ok: 'angehängt', failed: 'fehlgeschlagen', skipped: 'übersprungen' };
 const OUTCOME = { finished: 'beendet', aborted: 'abgebrochen' };
 
@@ -60,6 +61,7 @@ export async function mount(view, { args }) {
         h('span', { class: 'num' }, `${dur(r.elapsed_s)} · ${km(r.distance_m)} km${r.ascent_m != null ? ` · ↑ ${r.ascent_m} m` : ''} · ${OUTCOME[r.outcome] || r.outcome || '–'}`),
         ghostSummaryText(r.ghost) ? h('span', { class: 'muted', style: 'margin-left:8px' }, ghostSummaryText(r.ghost)) : null,
         r.upload ? h('span', { class: `upstate ${r.upload}`, style: 'margin-left:8px' }, `Garmin: ${UPLOAD_TEXT[r.upload] || r.upload}`) : null,
+        r.strava ? h('span', { class: `upstate ${r.strava}`, style: 'margin-left:8px' }, `Strava: ${STRAVA_TEXT[r.strava] || r.strava}`) : null,
         r.error ? h('span', { class: 'err' }, ` ${r.error}`) : null));
     }
   }
@@ -192,7 +194,8 @@ export async function mount(view, { args }) {
           } }, 'FIT-Datei erzeugen')));
       }
       const im = up && up.images;
-      const pending = (up && up.state === 'pending') || (im && im.state === 'pending');
+      const sv = sum.strava;
+      const pending = (up && up.state === 'pending') || (im && im.state === 'pending') || (sv && sv.state === 'pending');
       fitBox.append(h('p', null, 'Garmin-Upload: ', up ? h('span', { class: `upstate ${up.state}` }, UPLOAD_TEXT[up.state] || up.state) : h('span', { class: 'muted' }, 'nicht hochgeladen'),
         up && up.message ? h('span', { class: 'muted' }, ` ${up.message}`) : null),
         h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', disabled: pending || !files.fit, onclick: async () => {
@@ -202,6 +205,12 @@ export async function mount(view, { args }) {
           try { await api.garminImages(userId, runId); ctx.notify('Bilder werden angehängt.', 'ok'); await refreshFit(); } catch (e) { ctx.notify(e.message, 'error'); }
         } }, 'Bilder erneut anhängen') : null),
         im ? h('p', null, 'Garmin-Bilder: ', h('span', { class: `upstate ${im.state}` }, IMAGE_TEXT[im.state] || im.state), im.message ? h('span', { class: 'muted' }, ` ${im.message}`) : null) : null);
+      fitBox.append(h('p', null, 'Strava: ', sv ? h('span', { class: `upstate ${sv.state}` }, STRAVA_TEXT[sv.state] || sv.state) : h('span', { class: 'muted' }, 'nicht nachgebessert'),
+        sv && sv.message ? h('span', { class: 'muted' }, ` ${sv.message}`) : null),
+        h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', disabled: sv && sv.state === 'pending', onclick: async () => {
+          try { await api.stravaPost(userId, runId); ctx.notify('Strava-Nachbearbeitung gestartet (die Aktivität erscheint bei Strava oft erst nach einigen Minuten).', 'ok'); await refreshFit(); } catch (e) { ctx.notify(e.message, 'error'); }
+        } }, 'Bei Strava nachbessern')),
+        h('p', { class: 'muted' }, 'Setzt Name, Beschreibung und „Virtueller Lauf“ der per Garmin bei Strava angekommenen Aktivität (kein eigener Upload, keine Fotos). Einrichtung: Nutzer → Strava.'));
       clearTimeout(pollTimer);
       if (pending) pollTimer = setTimeout(refreshFit, 2000);
     }

@@ -77,6 +77,14 @@ FIT_SUB_SPORTS = ("treadmill", "indoor_running", "virtual_activity")
 
 
 @dataclass
+class StravaConfig:
+    """Optional: Zugangsdaten der Strava-API-App (Datei liegt außerhalb des Repos). Hauptweg ist die Weboberfläche
+    (`<data_dir>/secrets/.strava_app/app.json`); sie hat Vorrang vor diesen Werten."""
+    client_id: str = ""
+    client_secret: str = field(default="", repr=False)
+
+
+@dataclass
 class SimulatorConfig:
     time_scale: float = 1.0
 
@@ -89,6 +97,7 @@ class Config:
     web: WebConfig = field(default_factory=WebConfig)
     simulator: SimulatorConfig = field(default_factory=SimulatorConfig)
     fit: FitConfig = field(default_factory=FitConfig)
+    strava: StravaConfig = field(default_factory=StravaConfig)
     source: Path | None = None      # geladene Datei (None = Standardwerte)
 
     @property
@@ -109,6 +118,7 @@ _SECTIONS = {
     "web": WebConfig,
     "simulator": SimulatorConfig,
     "fit": FitConfig,
+    "strava": StravaConfig,
 }
 
 _NUMBER_TYPES = {"float": float, "int": int}

@@ -70,6 +70,8 @@ export function mount(view) {
       h('p', { class: 'muted' }, 'Ein Brustgurt kann nach dem Speichern des Nutzers gekoppelt werden.'));
     const garminBox = id ? garminSection(u) : h('div', { class: 'card' }, h('h3', null, 'Garmin Connect'),
       h('p', { class: 'muted' }, 'Garmin kann nach dem Speichern des Nutzers eingerichtet werden.'));
+    const stravaBox = id ? stravaSection(u) : h('div', { class: 'card' }, h('h3', null, 'Strava'),
+      h('p', { class: 'muted' }, 'Strava kann nach dem Speichern des Nutzers eingerichtet werden.'));
     const vc = u.virtual_course || { enabled: false, course: 'klaus_island', start_offset_m: 0 };
     const courseBox = courseSection(vc);
     const photoBox = photoSection(u.photos || { enabled: true, max_count: 12, upload_garmin: true });
@@ -86,7 +88,7 @@ export function mount(view) {
       h('h3', null, 'Persönliche Grenzen (nur strenger als global)'),
       h('div', { class: 'grid2' }, L('Höchsttempo km/h', f.maxv), L('Höchststeigung %', f.maxi)),
       L('Maximalpuls (optional, für die Zonen)', f.hrmax),
-      hrBox, garminBox, courseBox.el, photoBox.el, displayBox,
+      hrBox, garminBox, stravaBox, courseBox.el, photoBox.el, displayBox,
       h('div', { class: 'row' }, h('button', { class: 'btn go', type: 'button', onclick: save }, 'Speichern'),
         h('button', { class: 'btn', type: 'button', onclick: closeForm }, 'Abbrechen'))));
     f.name.scrollIntoView?.({ block: 'center' });
@@ -109,6 +111,14 @@ export function mount(view) {
     }
   }
 
+  // Rückkehr vom Strava-Callback: Hinweis anzeigen und die Adresse bereinigen
+  try {
+    const sp = new URLSearchParams(location.search).get('strava');
+    if (sp) {
+      ctx.notify(sp === 'ok' ? 'Mit Strava verbunden.' : 'Strava-Verbindung abgebrochen.', sp === 'ok' ? 'ok' : 'info');
+      history.replaceState(null, '', location.pathname + location.hash);
+    }
+  } catch (e) { /* nur Hinweis */ }
   void refresh();
   return { destroy: closeForm };
 }
@@ -269,6 +279,87 @@ function garminSection(u) {
       if (st.linked) form.append(h('div', { class: 'row' }, h('button', { class: 'btn danger', type: 'button', disabled: busy, onclick: logout }, 'Abmelden (Token löschen)')));
     }
     box.append(form);
+  }
+  paint();
+  load();
+  return box;
+}
+
+// Strava-Nachbearbeitung (kein Upload: die Läufe kommen über Garmin -> Strava). Zwei Teile: (1) Client-ID/-Secret der
+// Strava-API-App, einmal je Installation (Zugangsdaten liegen nur auf dem Pi; hier nach dem Speichern nur „hinterlegt“);
+// (2) Verbinden je Nutzer per OAuth und der Schalter. Hier im Profil, weil die Callback-Domain und der Verbinden-Knopf
+// zusammengehören und die App-Daten nur für das erste Verbinden nötig sind.
+function stravaSection(u) {
+  const box = h('div', { class: 'card stravabox' });
+  const f = {
+    cid: h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'off', placeholder: 'Client-ID (Ziffern)', 'aria-label': 'Strava-Client-ID' }),
+    secret: h('input', { type: 'password', autocomplete: 'new-password', placeholder: 'Client-Secret', 'aria-label': 'Strava-Client-Secret' }),
+    post: h('input', { type: 'checkbox', id: 'strava-post' }),
+  };
+  let st = null, busy = false;
+  const host = location.hostname;
+
+  async function load() {
+    try { st = await api.strava(u.id); } catch (e) { ctx.notify(e.message, 'error'); }
+    if (st) f.post.checked = !!st.post_enabled;
+    paint();
+  }
+  async function act(fn, ok) {
+    if (busy) return;
+    busy = true; paint();
+    try { await fn(); if (ok) ctx.notify(ok, 'ok'); } catch (e) { ctx.notify(e.message, 'error'); } finally { busy = false; await load(); }
+  }
+  const saveApp = () => act(async () => {
+    const cid = f.cid.value.trim(), secret = f.secret.value.trim();
+    f.secret.value = '';                         // Secret sofort aus dem Formular entfernen
+    if (!cid || !secret) throw new Error('Client-ID und Client-Secret eingeben');
+    await api.stravaAppSave({ client_id: cid, client_secret: secret });
+    f.cid.value = '';
+  }, 'Strava-App-Zugangsdaten gespeichert.');
+  const deleteApp = () => act(async () => {
+    if (!confirm('Strava-App-Zugangsdaten löschen? Verbundene Nutzer müssen danach neu verbinden.')) return;
+    await api.stravaAppDelete();
+  }, null);
+  const connect = () => act(async () => {
+    const r = await api.stravaConnect(u.id, location.origin);
+    location.assign(r.authorize_url);            // Weiterleitung zu strava.com; Rückkehr über /api/strava/callback
+  }, null);
+  const disconnect = () => act(async () => {
+    if (!confirm('Strava-Verbindung trennen? Die Tokens auf dem Pi werden gelöscht.')) return;
+    await api.stravaDisconnect(u.id);
+  }, null);
+  const savePost = () => act(async () => { await api.stravaSave(u.id, { post_enabled: f.post.checked }); }, 'Strava-Einstellung gespeichert.');
+
+  function paint() {
+    clear(box);
+    box.append(h('h3', null, 'Strava (Nachbearbeitung)'));
+    if (!st) { box.append(h('p', { class: 'muted' }, 'Status wird geladen …')); return; }
+    const app = st.app || {};
+    box.append(h('p', { class: 'muted' }, 'Kein eigener Upload: Die Läufe kommen über die Verbindung Garmin → Strava. Nach dem Lauf werden Name, Beschreibung und Sportart (Virtueller Lauf) der dort angekommenen Aktivität nachgebessert. Fotos sind über die öffentliche Strava-API nicht möglich.'));
+    box.append(h('p', null, 'Strava-App: ', h('span', { class: 'state ' + (app.configured ? 'ok' : 'warn') }, app.configured ? 'hinterlegt' : 'nicht hinterlegt'),
+      app.configured && app.source === 'config' ? h('span', { class: 'muted' }, ' (aus config.toml)') : null));
+    if (!app.configured) {
+      box.append(h('p', { class: 'muted' }, 'Einmalig je Installation (gilt für alle Nutzer): Auf strava.com/settings/api eine API-App anlegen und deren Client-ID und Client-Secret hier eintragen. Beides wird nur auf dem Pi gespeichert (nur für root/den Dienst lesbar) und nie wieder angezeigt.'),
+        h('label', null, 'Client-ID'), f.cid, h('label', null, 'Client-Secret'), f.secret,
+        h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'button', disabled: busy, onclick: saveApp }, 'App-Zugangsdaten speichern')));
+    } else if (app.source === 'ui') {
+      box.append(h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', disabled: busy, onclick: deleteApp }, 'App-Zugangsdaten löschen')));
+    }
+    const stateText = !st.connected ? 'nicht verbunden' : st.needs_reconnect ? 'abgelehnt – neu verbinden'
+      : !st.scope_ok ? 'Berechtigungen fehlen – neu verbinden' : 'verbunden';
+    box.append(h('p', null, 'Konto: ', h('span', { class: 'state ' + (st.connected && !st.needs_reconnect && st.scope_ok ? 'ok' : 'warn') }, stateText),
+      st.connected && st.connected_at ? h('span', { class: 'muted' }, ` · verbunden ${dateTime(st.connected_at)}`) : null));
+    box.append(h('p', { class: 'banner warn', style: 'margin:8px 0' }, `Callback-Domain: In den Strava-API-Einstellungen unter „Authorization Callback Domain“ muss genau „${host}“ stehen (der Name bzw. die IP, unter der diese Oberfläche geöffnet ist, ohne Port und ohne Protokoll).`));
+    if (!st.connected || st.needs_reconnect || !st.scope_ok) {
+      box.append(h('div', { class: 'row' }, h('button', { class: 'btn go', type: 'button', disabled: busy || !app.configured, onclick: connect }, busy ? 'Einen Moment …' : 'Mit Strava verbinden')),
+        h('p', { class: 'muted' }, 'Auf der Strava-Seite beide Berechtigungen erlauben (Aktivitäten ansehen und ändern).'));
+    }
+    if (st.connected) {
+      box.append(h('div', { class: 'row' }, h('button', { class: 'btn danger', type: 'button', disabled: busy, onclick: disconnect }, 'Trennen (Tokens löschen)')));
+    }
+    box.append(h('label', { class: 'switch', for: 'strava-post' }, f.post, h('span', null, 'Nach dem Lauf bei Strava nachbessern')),
+      h('p', { class: 'muted' }, 'Aus ist der Standard. Greift nach einem erfolgreichen Garmin-Upload; die Aktivität erscheint bei Strava oft erst nach 1–5 Minuten, der Pi sucht sie im Hintergrund (bis zu 10 Minuten). Eine bereits vorhandene Beschreibung bleibt erhalten, unser Text wird darunter ergänzt. Manuell geht es in der Historie.'),
+      h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'button', disabled: busy, onclick: savePost }, 'Strava-Einstellung speichern')));
   }
   paint();
   load();

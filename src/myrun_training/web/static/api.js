@@ -91,6 +91,15 @@ export const api = {
   garminLogin: (user, body) => request('POST', `/api/users/${q(user)}/garmin/login`, body, 90000),
   garminMfa: (user, body) => request('POST', `/api/users/${q(user)}/garmin/mfa`, body, 90000),
   garminLogout: (user) => request('DELETE', `/api/users/${q(user)}/garmin/login`),
+  // Strava-Nachbearbeitung: nur Status (hinterlegt/verbunden), nie Client-Secret oder Tokens zurück
+  stravaApp: () => request('GET', '/api/strava/app'),
+  stravaAppSave: (body) => request('PUT', '/api/strava/app', body),
+  stravaAppDelete: () => request('DELETE', '/api/strava/app'),
+  strava: (user) => request('GET', `/api/users/${q(user)}/strava`),
+  stravaSave: (user, body) => request('PUT', `/api/users/${q(user)}/strava`, body),
+  stravaConnect: (user, origin) => request('POST', `/api/users/${q(user)}/strava/connect`, { origin }),
+  stravaDisconnect: (user) => request('DELETE', `/api/users/${q(user)}/strava`, undefined, 30000),
+  stravaPost: (user, run) => request('POST', `/api/history/${q(user)}/${q(run)}/strava`, {}),
   garminDevices: () => request('GET', '/api/garmin/devices', undefined, 30000),
   samplesUrl: (user, run) => `/api/history/${q(user)}/${q(run)}/samples.csv`,
   samplesText: async (user, run) => {

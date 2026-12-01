@@ -44,6 +44,8 @@ Steigung nach Plan, zeichnet das Training auf und kann es als FIT-Datei an Garmi
 - **Historie** mit Diagramm, Runden, CSV- und **FIT-Download**.
 - **Garmin Connect:** optionaler Upload der Läufe (inoffizielle Schnittstelle, nur das Anmelde-Token wird
   gespeichert, nie das Passwort).
+- **Strava (Nachbearbeitung):** optional bessert der Pi Name, Beschreibung und Sportart der per Garmin zu Strava
+  synchronisierten Aktivität nach (kein eigener Upload, keine Fotos). [Einrichtung](docs/STRAVA.md)
 - **Sicherheitsnetz:** Tempo- und Steigungsgrenzen serverseitig, nur belegte Befehle ans Gerät, Band wird bei
   Verbindungsverlust und beim Neustart des Dienstes nur beobachtet (Popup mit STOP; Entscheidung des Nutzers,
   siehe docs/SICHERHEIT.md).
@@ -128,6 +130,7 @@ läuft er im Zeitraffer. Für die Tests `pip install -e '.[dev]'` und `python -m
 | [docs/VIRTUELLER_KURS.md](docs/VIRTUELLER_KURS.md) | Virtueller Kurs „Klaus Island“: Lage, Prüfung, FIT mit GPS, GPX-Export |
 | [docs/HF.md](docs/HF.md) | Herzfrequenz-Gurt, Stabilitätstest |
 | [docs/GARMIN.md](docs/GARMIN.md) | FIT-Export, Garmin-Upload, Umgang mit Zugangsdaten |
+| [docs/STRAVA.md](docs/STRAVA.md) | Strava-Nachbearbeitung: API-App, Callback-Domain, Verbinden, was geändert wird |
 | [docs/PHASE0_BLE_ABBRUCHTEST.md](docs/PHASE0_BLE_ABBRUCHTEST.md) | Abbruchtest: Was tut das Band bei Verbindungsverlust? |
 | [docs/QZ_KANAELE.md](docs/QZ_KANAELE.md) | Weitere Kommunikationswege zum MyRun (nur Recherche) |
 | [docs/PLAN.md](docs/PLAN.md) | Architektur, Entscheidungen, Phasen |

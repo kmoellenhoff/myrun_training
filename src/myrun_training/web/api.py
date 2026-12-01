@@ -214,6 +214,7 @@ async def users_put(request: Request, user_id: str):
     data.setdefault("avatar", current.avatar)    # ältere Clients senden die Figur nicht
     data.setdefault("photos", current.to_dict()["photos"])  # ältere Clients senden keine Fotoeinstellungen
     data.setdefault("auto_3d_on_start", current.auto_3d_on_start)   # ältere Clients kennen die Einstellung nicht
+    data.setdefault("strava", current.to_dict()["strava"])          # ältere Clients kennen den Strava-Schalter nicht
     u = user_from_body(data, user_id)
     if st.engine_busy() and st.engine.user is not None and st.engine.user.id == user_id:
         raise err(409, "Das Profil kann während des Trainings nicht geändert werden")

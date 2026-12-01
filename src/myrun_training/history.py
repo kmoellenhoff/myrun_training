@@ -147,7 +147,8 @@ class HistoryStore:
                          "distance_m": t.get("distance_m"), "ascent_m": t.get("ascent_m"),
                          "ghost": s.get("ghost"),
                          "fit": (s.get("fit") or {}).get("state"),
-                         "upload": (s.get("upload") or {}).get("state")})
+                         "upload": (s.get("upload") or {}).get("state"),
+                         "strava": (s.get("strava") or {}).get("state")})
         return rows
 
     def get(self, user_id: str, run_id: str, include_samples: bool = False) -> dict:

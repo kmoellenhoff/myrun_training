@@ -98,6 +98,7 @@ _TOKENISH = re.compile(
     r"(\"?\s*[:=]\s*\"?)([^\s\"',;}&]{3,})")
 _SCHEME = re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{6,}")
 _JWT = re.compile(r"eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}(?:\.[A-Za-z0-9_-]*)?")
+_STRAVA_CALLBACK = re.compile(r"(/strava/callback\?)[^\s\"']+")      # OAuth-Code und state im Access-Log
 _secret_lock = threading.Lock()
 _secret_values: dict[str, int] = {}          # Wert -> Zähler (Passwort/E-Mail laufender Anmeldungen)
 
@@ -126,6 +127,7 @@ def redact(text: str) -> str:
         values = sorted(_secret_values, key=len, reverse=True)
     for v in values:
         text = text.replace(v, "***")
+    text = _STRAVA_CALLBACK.sub(lambda m: m.group(1) + "***", text)
     text = _JWT.sub("***", text)
     text = _SCHEME.sub(lambda m: m.group(1) + " ***", text)
     return _TOKENISH.sub(lambda m: f"{m.group(1)}{m.group(2)}***", text)
@@ -305,6 +307,8 @@ class GarminService:
         self._info: dict[tuple[str, str], dict] = {}    # letzter Upload-Status je Lauf (Arbeitsspeicher)
         self._upload_lock = threading.Lock()            # ein Upload zur Zeit (schont die inoffizielle Schnittstelle)
         self._user_locks: dict[str, threading.Lock] = {}
+        # Haken nach erfolgreichem Hintergrund-Upload (user_id, run_id): Strava-Nachbearbeitung (startet nur einen Thread)
+        self.on_uploaded = None
 
     # ------------------------------------------------------------------ Pfade und Rechte
     @property
@@ -672,12 +676,19 @@ class GarminService:
             alive[0].join(min(left, 0.5))
 
     def _run_job(self, user_id: str, run_id: str, auto: bool) -> None:
+        result = None
         try:
             with self._upload_lock:
-                self.upload_run(user_id, run_id, auto=auto)
+                result = self.upload_run(user_id, run_id, auto=auto)
         except Exception as e:      # noqa: BLE001 - der Thread darf nie unbehandelt enden
             log.warning("Garmin-Upload: unerwarteter Fehler: %s: %s", type(e).__name__, _safe_msg(e))
             self._set_upload(user_id, run_id, "failed", f"Unerwarteter Fehler ({type(e).__name__})")
+        hook = self.on_uploaded
+        if hook is not None and isinstance(result, dict) and result.get("state") == "ok":
+            try:
+                hook(user_id, run_id)
+            except Exception as e:      # noqa: BLE001 - Nachbearbeitung darf den Upload nie stören
+                log.warning("Hook nach Upload fehlgeschlagen: %s", _safe_msg(e))
 
     def upload_run(self, user_id: str, run_id: str, auto: bool = False) -> dict:
         """Blockierend: FIT erzeugen/umschreiben, anmelden (Token), hochladen. Setzt den Status im Lauf."""

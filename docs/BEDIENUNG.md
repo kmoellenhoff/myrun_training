@@ -413,6 +413,15 @@ verloren.
 
 Einzelheiten: [GARMIN.md](GARMIN.md).
 
+## 8a. Strava nachbessern (optional)
+
+Kein eigener Upload: Die Läufe erreichen Strava über Garmin. Der Pi kann danach Name, Beschreibung (Insel, Route,
+Distanz, Höhenmeter, neue Abzeichen) und „Virtueller Lauf“ der angekommenen Aktivität setzen. Einmal die Strava-API-App
+einrichten (Client-ID/Secret unter **Nutzer → Bearbeiten → „Strava“**, Callback-Domain beachten), dann **„Mit Strava
+verbinden“** und den Schalter „Nach dem Lauf bei Strava nachbessern“ (Standard aus) einschalten. In der Historie gibt
+es zusätzlich den Knopf „Bei Strava nachbessern“. Fotos sind über die Strava-API nicht möglich.
+Schritt für Schritt: [STRAVA.md](STRAVA.md).
+
 ## Bedienung per Kommandozeile
 
 Ohne Weboberfläche geht es auch im Terminal (am Pi oder per SSH). Aufruf auf dem installierten Pi, Dienst

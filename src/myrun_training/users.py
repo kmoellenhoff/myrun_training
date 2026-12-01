@@ -68,6 +68,12 @@ class GarminSettings:
 
 
 @dataclass
+class StravaSettings:
+    """Nur der Schalter - nie Client-Secret oder Tokens (die liegen unter <data_dir>/secrets/)."""
+    post_enabled: bool = False       # nach dem Lauf Name/Beschreibung der per Garmin synchronisierten Aktivität nachbessern
+
+
+@dataclass
 class PhotoSettings:
     enabled: bool = True
     max_count: int = 12
@@ -103,6 +109,7 @@ class UserProfile:
     max_incline_pct: float | None = None
     hr_max: int | None = None
     garmin: GarminSettings = field(default_factory=GarminSettings)
+    strava: StravaSettings = field(default_factory=StravaSettings)
     hr_sensor: HrSensorSettings = field(default_factory=HrSensorSettings)
     virtual_course: VirtualCourseSettings = field(default_factory=VirtualCourseSettings)
     avatar: str = DEFAULT_AVATAR
@@ -146,6 +153,8 @@ class UserProfile:
         if g.serial_number is not None and (isinstance(g.serial_number, bool) or not isinstance(g.serial_number, int)
                                             or not SERIAL_MIN <= g.serial_number <= SERIAL_MAX):
             raise UserError(f"garmin.serial_number: ganze Zahl zwischen {SERIAL_MIN} und {SERIAL_MAX} oder leer")
+        if not isinstance(self.strava.post_enabled, bool):
+            raise UserError("strava.post_enabled muss true/false sein")
         v = self.virtual_course
         if not isinstance(v.enabled, bool):
             raise UserError("virtual_course.enabled muss true/false sein")
@@ -171,6 +180,7 @@ class UserProfile:
             "hr_max": self.hr_max, "avatar": self.avatar, "auto_3d_on_start": self.auto_3d_on_start,
             "garmin": {"upload_enabled": self.garmin.upload_enabled, "device": self.garmin.device,
                        "serial_number": self.garmin.serial_number, "upload_images": self.garmin.upload_images},
+            "strava": {"post_enabled": self.strava.post_enabled},
             "photos": {"enabled": self.photos.enabled, "max_count": self.photos.max_count,
                        "upload_garmin": self.photos.upload_garmin},
             "hr_sensor": {"address": self.hr_sensor.address, "name": self.hr_sensor.name},
@@ -185,6 +195,9 @@ class UserProfile:
         g, h, vc = d.get("garmin") or {}, d.get("hr_sensor") or {}, d.get("virtual_course") or {}
         if not isinstance(g, dict) or not isinstance(h, dict) or not isinstance(vc, dict):
             raise UserError("garmin/hr_sensor/virtual_course müssen Objekte sein")
+        sv = d.get("strava") or {}
+        if not isinstance(sv, dict):
+            raise UserError("strava muss ein Objekt sein")
         photos = d.get("photos", {})
         if not isinstance(photos, dict):
             raise UserError("photos muss ein Objekt sein")
@@ -195,6 +208,7 @@ class UserProfile:
                 auto_3d_on_start=d.get("auto_3d_on_start", False),      # fehlend (ältere Profile) = aus
                 garmin=GarminSettings(bool(g.get("upload_enabled", False)), str(g.get("device", "")),
                                       g.get("serial_number"), g.get("upload_images", True)),
+                strava=StravaSettings(sv.get("post_enabled", False)),
                 photos=PhotoSettings(photos.get("enabled", True), photos.get("max_count", 12),
                                      photos.get("upload_garmin", True)),
                 hr_sensor=HrSensorSettings(str(h.get("address", "")), str(h.get("name", ""))),
