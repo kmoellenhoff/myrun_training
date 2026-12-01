@@ -10,3 +10,5 @@
    Sicherheitsabfrage wie beim Start), Beenden nur über „Training beenden“ mit Rückfrage. STOP ohne geladenes/aktives Training
    bleibt reiner STOP. Sicherheitsabbrüche (Gerätefehler, Sicherheitsschlüssel, nicht bestätigter STOP, 3 abgelehnte Befehle,
    Band läuft nach START nicht an) bleiben Abbrüche. Verbindungsverlust-Regeln unverändert.
+3. **Beschriftung:** Der globale Knopf heißt künftig **„STOP / Pause“** (Wunsch des Nutzers), überall wo er erscheint
+   (STOP-Leiste, 3D-Einblendung falls dort vorhanden, Doku/Screenshots). Größe/Farbe/Erreichbarkeit unverändert.
