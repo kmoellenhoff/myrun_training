@@ -4,6 +4,7 @@
 // Themen behalten ihre festen Werte); `terrain` sind die Gelände-Farben der Vulkaninsel (volcano.js).
 const VOLCANO_THEME = Object.freeze({
   skyZenith: '#2a1830',
+  look: Object.freeze({ exposure: 1.3, bloom: { strength: 0.9, radius: 0.6, threshold: 0.95, soft: 0.8 }, waterMode: 'sea', waterTint: 0.9, reflect: true }),
   skySunset: '#b4402c',
   skyHorizon: '#f0904e',
   sun: '#ffd2a2',
@@ -31,6 +32,7 @@ const VOLCANO_THEME = Object.freeze({
 // Sandboden der Lagune durchscheinen (Tiefe sichtbar: flach hellgrün, tiefer blaugrün).
 const LAGOON_THEME = Object.freeze({
   skyZenith: '#3d5f9a',
+  look: Object.freeze({ exposure: 0.9, bloom: { strength: 0.3, radius: 0.5, threshold: 1.7, soft: 0.7 }, waterMode: 'lagoon', waterTint: 1.6 }),
   skySunset: '#f3a5a0',
   skyHorizon: '#ffd9a4',
   sun: '#fff2c8',
@@ -59,6 +61,7 @@ const LAGOON_THEME = Object.freeze({
 // = Farben des Mondhofs und der Scheibe im Himmel, `waterSpecular` = kühler Glanz auf dem Wasser, `fogScale` = Nebeldichte gegenüber der Qualitätsstufe.
 const NEBEL_THEME = Object.freeze({
   skyZenith: '#101b3c',
+  look: Object.freeze({ exposure: 1.3, bloom: { strength: 0.5, radius: 0.6, threshold: 1.2, soft: 0.6 }, waterMode: 'night', waterTint: 0.5, reflect: true }),
   skySunset: '#2f4573',
   skyHorizon: '#7b92bb',
   sun: '#dbe6ff',
@@ -91,6 +94,7 @@ const NEBEL_THEME = Object.freeze({
 export const THEMES = Object.freeze({
   tropical: Object.freeze({
     skyZenith: '#534776',
+  look: Object.freeze({ exposure: 1.0, bloom: { strength: 0.3, radius: 0.5, threshold: 1.7, soft: 0.7 }, waterMode: 'sea', waterTint: 0.9 }),
     skySunset: '#E57696',
     skyHorizon: '#FFBD80',
     sun: '#FFF0BB',
@@ -107,6 +111,7 @@ export const THEMES = Object.freeze({
   }),
   stadium: Object.freeze({
     skyZenith: '#5A4A78',
+  look: Object.freeze({ exposure: 1.1, bloom: { strength: 0.25, radius: 0.5, threshold: 1.8, soft: 0.7 }, waterMode: 'sea', waterTint: 0.9 }),
     skySunset: '#E37C80',
     skyHorizon: '#FFC78C',
     sun: '#FFF0BB',

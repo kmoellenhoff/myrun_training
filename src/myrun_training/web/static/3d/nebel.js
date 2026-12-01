@@ -140,7 +140,7 @@ export function createNebelFeatures({ root, course, ground, net, model, quality,
     lampMesh = new THREE.InstancedMesh(nprops.lampGeometry(), keep(new THREE.MeshBasicMaterial({ vertexColors: true })), lampsXZ.length);
     const halo = new Float32Array(lampsXZ.length * 3);
     poolMesh = new THREE.InstancedMesh(keep(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)),
-      keep(new THREE.MeshBasicMaterial({ map: glowTex, color: 0xffc27a, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })), lampsXZ.length);
+      keep(new THREE.MeshBasicMaterial({ map: glowTex, color: new THREE.Color(0xffc27a).multiplyScalar(2.2), transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })), lampsXZ.length);
     const place = () => {
       lampsXZ.forEach((p, i) => {
         lampY[i] = p.y;
@@ -153,7 +153,7 @@ export function createNebelFeatures({ root, course, ground, net, model, quality,
     place();
     lampMesh.frustumCulled = false; poolMesh.frustumCulled = false; poolMesh.renderOrder = 3;
     const hg = keep(new THREE.BufferGeometry()); hg.setAttribute('position', new THREE.BufferAttribute(halo, 3));
-    haloPts = new THREE.Points(hg, keep(new THREE.PointsMaterial({ map: glowTex, color: 0xffd08a, size: 6.5, sizeAttenuation: true, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false })));
+    haloPts = new THREE.Points(hg, keep(new THREE.PointsMaterial({ map: glowTex, color: new THREE.Color(0xffd08a).multiplyScalar(2.2), size: 6.5, sizeAttenuation: true, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false })));
     haloPts.frustumCulled = false;
     group.add(lampMesh, poolMesh, haloPts);
     group.userData.replaceLamps = () => {          // „Weg folgt Band“: die Höhen ändern sich live, die Leuchten gehen mit
@@ -196,7 +196,7 @@ export function createNebelFeatures({ root, course, ground, net, model, quality,
     flyHaloPos = new Float32Array(FMAX * 3); flyHaloCol = new Float32Array(FMAX * 3);
     const fg = keep(new THREE.BufferGeometry());
     fg.setAttribute('position', new THREE.BufferAttribute(flyHaloPos, 3)); fg.setAttribute('color', new THREE.BufferAttribute(flyHaloCol, 3));
-    flyHalo = new THREE.Points(fg, keep(new THREE.PointsMaterial({ map: glowTex, vertexColors: true, size: 1.9, sizeAttenuation: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })));
+    flyHalo = new THREE.Points(fg, keep(new THREE.PointsMaterial({ map: glowTex, vertexColors: true, color: new THREE.Color(3.2, 3.2, 3.2), size: 1.9, sizeAttenuation: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })));
     flyHalo.frustumCulled = false;
     group.add(flies, flyHalo);
   }
@@ -231,7 +231,7 @@ export function createNebelFeatures({ root, course, ground, net, model, quality,
   function addBeacon(obj) {
     const lamp = obj.position.clone(); lamp.y += (obj.userData.lampY || 15) * obj.scale.y;
     const bg = new THREE.Group(); bg.position.copy(lamp);
-    const sprite = new THREE.Sprite(keep(new THREE.SpriteMaterial({ map: glowTex, color: 0xffb860, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false })));
+    const sprite = new THREE.Sprite(keep(new THREE.SpriteMaterial({ map: glowTex, color: new THREE.Color(0xffb860).multiplyScalar(2.6), transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false })));
     sprite.scale.set(24, 24, 1); bg.add(sprite);
     let beams = null;
     if (!low) {

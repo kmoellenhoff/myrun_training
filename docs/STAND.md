@@ -505,3 +505,8 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   der Kurve kontrastärmer. Keine JavaScript- oder CSP-Fehler. 41 H12-/X4-Tests bestanden (einschließlich der zwei statischen),
   zusätzlich der dynamische Node-Test (1 bestanden, in der Vollsuite enthalten). Vollsuite: 1216 bestanden, 1 optionaler
   Geografietest ohne `global_land_mask` übersprungen, 1 bestehende Starlette-Warnung, 315,23 s.
+- 01.12.2026: G1 Grafik Stufe 1 fertig (Agent, von Claude geprüft): ACES-Tone-Mapping und Belichtung je Thema, Bloom für
+  Leuchtendes (Lava, Glühwürmchen, Laternen, Leuchtfeuer, Sonne, Affenaugen), FXAA und Feinschliff nur „hoch“, bewegtes Wasser
+  (Spiegelwasser auf Vulkan- und Nebelinsel), PMREM-Umgebungslicht; three.js-Addons lokal vendort (MIT). „niedrig“ ohne
+  Nachbearbeitung (−11 % FPS), „mittel“ 71 % (SwiftShader, relativ). Vergleich: [GRAFIK_G1.md](GRAFIK_G1.md). 1172 Tests grün.
+  C1 geht an Codex (Prompt beim Nutzer), Claude macht mit C2 weiter.

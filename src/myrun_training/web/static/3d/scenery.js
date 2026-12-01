@@ -11,6 +11,8 @@ import {
 } from './terrain.js';
 import { createSignpost } from './signs.js';          // H11: Wegweiser
 import { directions } from './route.js';
+import { Water } from '../vendor/three/objects/Water.js';      // G1: Spiegelwasser (Stufe hoch)
+import { createWaterNormalMap } from './watertex.js';      // G1
 // ===== H17 Anfang: Piraten-Sportfest im Innenraum der 400-m-Bahn
 import { buildStadiumInfield, STADIUM_TYPES, buildStadiumCrowd, buildGhostShip } from './stadium_props.js';
 import { createStadiumFun, findSeaSpot } from './stadium_fun.js';
@@ -32,22 +34,29 @@ import { createNebelProps } from './nebel_props.js';
 const STADIUM_Y = 1.52;
 
 function makeSky(sunDir, th) {
-  const C = (hex) => new THREE.Vector3(parseInt(hex.slice(1, 3), 16) / 255, parseInt(hex.slice(3, 5), 16) / 255, parseInt(hex.slice(5, 7), 16) / 255);   // roher sRGB-Wert (Shader ohne Farbraumwandlung)
+  // G1: Die Verlaufsfarben bleiben wie bisher in sRGB gemischt (Themenfarben), erst danach wird linearisiert; Sonnenhof und -scheibe kommen
+  // als HDR-Werte in linearem Licht dazu (Bloom). Der Himmel wird in den linearen Puffer gezeichnet, Tone Mapping + sRGB folgen im OutputPass.
+  const C = (hex) => new THREE.Vector3(parseInt(hex.slice(1, 3), 16) / 255, parseInt(hex.slice(3, 5), 16) / 255, parseInt(hex.slice(5, 7), 16) / 255);
+  const Lg = (a, k) => new THREE.Vector3(...a).multiplyScalar(k);
   const cH = C(th.skyHorizon), cS = C(th.skySunset), cZ = C(th.skyZenith);
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: { sun: { value: sunDir.clone().normalize() }, c0: { value: cH }, c1: { value: cH.clone().lerp(cS, 0.5) }, c2: { value: cS }, c3: { value: cS.clone().lerp(cZ, 0.6) }, c4: { value: cZ },
-      g1: { value: new THREE.Vector3(...(th.sunGlow || [1.0, 0.55, 0.25])) }, g2: { value: new THREE.Vector3(...(th.sunGlow2 || [1.0, 0.75, 0.4])) }, disc: { value: new THREE.Vector3(...(th.sunDisc || [1.0, 0.97, 0.86])) } },
+      g1: { value: Lg(th.sunGlow || [1.0, 0.55, 0.25], 1.8) }, g2: { value: Lg(th.sunGlow2 || [1.0, 0.75, 0.4], 2.4) }, disc: { value: Lg(th.sunDisc || [1.0, 0.97, 0.86], th.look?.sunDiscBoost ?? 7) } },
     vertexShader: 'varying vec3 vD; void main(){ vD=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
     fragmentShader: `varying vec3 vD; uniform vec3 sun; uniform vec3 c0; uniform vec3 c1; uniform vec3 c2; uniform vec3 c3; uniform vec3 c4; uniform vec3 g1; uniform vec3 g2; uniform vec3 disc;
       void main(){ float h=vD.y;
         vec3 col=c0;
         col=mix(col,c1,smoothstep(0.0,0.10,h)); col=mix(col,c2,smoothstep(0.08,0.28,h)); col=mix(col,c3,smoothstep(0.26,0.55,h)); col=mix(col,c4,smoothstep(0.5,1.0,h));
+        col=pow(col,vec3(2.2));
         float d=max(dot(normalize(vD),sun),0.);
         col+=g1*pow(d,5.)*0.35; col+=g2*pow(d,40.)*0.55;
         col=mix(col,disc,smoothstep(0.9990,0.9994,d));
-        if(h<0.) col=c0;
-        gl_FragColor=vec4(col,1.); }`,
+        if(h<0.) col=pow(c0,vec3(2.2));
+        gl_FragColor=vec4(col,1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
   });
   const m = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 20), mat);
   m.frustumCulled = false; m.renderOrder = -10;
@@ -84,16 +93,42 @@ function makeClouds(sunDir, rand, palette = null) {
   return g;
 }
 
-function makeWater(waterY, color, size = 2600, calm = false, opacity = 0.8, specular = 0xffd9a8) {
+// G1: Wasser in drei Ausführungen. basic = bisheriges Phong-Wasser mit Wellen (niedrig); normal = zusätzlich bewegte Normalkarte (mittel);
+// reflect = three.js `Water` mit Spiegelung der Szene und Normalkarte (hoch). `th` liefert Farbe, Deckkraft, Glanz und Sonne.
+let sharedNormalMap = null;
+const waterNormals = () => (sharedNormalMap || (sharedNormalMap = createWaterNormalMap()));
+
+function makeWater(waterY, th, { size = 2600, calm = false, mode = 'basic', sunDir = null, sunColor = 0xffffff } = {}) {
+  const color = th.water, opacity = th.waterOpacity ?? 0.8, specular = th.waterSpecular ?? 0xffd9a8;
   const seg = Math.min(110, Math.max(64, Math.round(size / 40))), cell = size / seg;
+  if (mode === 'reflect') {
+    const night = th.look?.waterMode === 'night';
+    const g = new THREE.PlaneGeometry(size, size).rotateX(-Math.PI / 2);
+    const w = new Water(g, { textureWidth: 512, textureHeight: 512, waterNormals: waterNormals(), sunDirection: sunDir.clone(), sunColor: new THREE.Color(sunColor).multiplyScalar(night ? 0.8 : 3.0),
+      waterColor: new THREE.Color(color).multiplyScalar(th.look?.waterTint ?? 0.9), distortionScale: night ? 1.4 : 2.6, alpha: opacity, fog: true });
+    w.material.uniforms.size.value = th.look?.waterSize ?? 2.2;
+    w.material.transparent = opacity < 1; w.material.depthWrite = opacity >= 1;
+    w.renderOrder = 2; w.position.y = waterY;
+    // Die Spiegelung reicht auch alle zwei Bilder (halbe Last); mit Parallelkamera (Übersichtsfoto) entfällt sie.
+    const base = w.onBeforeRender; let n = 0;
+    w.onBeforeRender = function (r, sc, cam, ...rest) { if (cam.isOrthographicCamera || (n++ & 1) && w.userData.mirrored) return; w.userData.mirrored = true; base.call(this, r, sc, cam, ...rest); };
+    w.userData.update = (t, fx, fz) => { w.material.uniforms.time.value = t * 0.9; w.position.x = Math.round(fx / 50) * 50; w.position.z = Math.round(fz / 50) * 50; };
+    return w;
+  }
   const g = new THREE.PlaneGeometry(size, size, seg, seg); g.rotateX(-Math.PI / 2);
-  const mat = new THREE.MeshPhongMaterial({ color, flatShading: true, shininess: calm ? 12 : 70, specular: calm ? 0x1a1410 : specular, transparent: true, opacity, depthWrite: false });      // calm (Karte): kein Sonnenglanz über dem weiten Meer
+  const mat = new THREE.MeshPhongMaterial({ color, flatShading: mode === 'basic', shininess: calm ? 12 : 70, specular: calm ? 0x1a1410 : specular, transparent: true, opacity, depthWrite: false });      // calm (Karte): kein Sonnenglanz über dem weiten Meer
+  let nm = null;
+  if (mode === 'normal') {
+    nm = waterNormals().clone(); nm.needsUpdate = true; nm.repeat.set(size / 36, size / 36);
+    mat.normalMap = nm; mat.normalScale.set(0.55, 0.55);
+  }
   const mesh = new THREE.Mesh(g, mat); mesh.renderOrder = 2; mesh.position.y = waterY;
   const pos = g.attributes.position, bx = new Float32Array(pos.count), bz = new Float32Array(pos.count);
   for (let i = 0; i < pos.count; i++) { bx[i] = pos.getX(i); bz[i] = pos.getZ(i); }
   mesh.userData.update = (t, fx, fz) => {
     const ox = Math.round(fx / cell) * cell, oz = Math.round(fz / cell) * cell;
     mesh.position.x = ox; mesh.position.z = oz;
+    if (nm) { nm.offset.set(t * 0.012 + ox / size * nm.repeat.x, -t * 0.008 - oz / size * nm.repeat.y); }
     for (let i = 0; i < pos.count; i++) {
       const x = bx[i] + ox, z = bz[i] + oz;
       pos.setY(i, Math.sin(x * 0.045 + t * 0.7) * 0.22 + Math.sin(z * 0.06 - t * 0.55) * 0.2 + Math.sin((x + z) * 0.11 + t * 1.1) * 0.08);
@@ -168,7 +203,20 @@ export function buildCourse(engine, course, props, opts = {}) {
   const hemi = new THREE.HemisphereLight(lights.hemiSky ?? 0xffd7bd, lights.hemiGround ?? 0x8a6f78, lights.hemiI ?? 1.6);
   const back = new THREE.DirectionalLight(lights.back ?? 0xffe0cc, lights.backI ?? 1.25);
   root.add(sky, clouds, sun, sun.target, hemi, back, back.target);
-  const water = makeWater(waterY, th.water, opts.waterSize || 2600, !!opts.fineCell, th.waterOpacity ?? 0.8, th.waterSpecular ?? 0xffd9a8);      // opts.waterSize: Inselkarte (Wasser über alle Kacheln)
+  // G1: Belichtung/Bloom je Thema und Umgebungslicht (PMREM aus dem eigenen Himmel, kein externes HDR) ab Stufe „mittel“
+  engine.post?.setLook(th.look);
+  let envTex = null;
+  if (S.post.env && !opts.fineCell) {
+    try {
+      const envScene = new THREE.Scene(), pm = new THREE.PMREMGenerator(engine.renderer);
+      envScene.add(new THREE.Mesh(new THREE.SphereGeometry(1, 24, 12), sky.material));
+      envTex = pm.fromScene(envScene, 0.02, 0.1, 10).texture; pm.dispose();
+      scene.environment = envTex; scene.environmentIntensity = th.look?.envIntensity ?? 0.5;
+    } catch (e) { console.warn('Umgebungslicht nicht verfügbar', e); }
+  }
+  // Spiegelwasser (hoch) nur, wo es zur Stimmung passt (look.reflect: Vulkan, Nebel); Inselkarte: keine Spiegelung (große Fläche)
+  const waterMode = S.post.water === 'reflect' && (opts.fineCell || !th.look?.reflect) ? 'normal' : S.post.water;
+  const water = makeWater(waterY, th, { size: opts.waterSize || 2600, calm: !!opts.fineCell, mode: waterMode, sunDir, sunColor: lights.sun ?? 0xffb36e });      // opts.waterSize: Inselkarte (Wasser über alle Kacheln)
   const deep = new THREE.Mesh(new THREE.PlaneGeometry(7000, 7000).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: th.deepWater ?? 0x16709f }));
   deep.position.y = waterY - SEA_DEPTH - 0.06;
   root.add(water, deep);
@@ -647,6 +695,7 @@ export function buildCourse(engine, course, props, opts = {}) {
         if (m) for (const x of Array.isArray(m) ? m : [m]) { x.map?.dispose?.(); x.dispose?.(); }
         o.shadow?.map?.dispose?.();
       });
+      if (envTex) { if (scene.environment === envTex) scene.environment = null; envTex.dispose(); }
       scene.remove(root);
     },
   };

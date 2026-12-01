@@ -34,3 +34,24 @@ bleibt für dieses Objekt der prozedurale Ersatz verfügbar.
 
 Die drei zusätzlichen Figuren belegen 533.988 Bytes. Zusammen mit fünf lokalen WebP-Vorschaubildern
 sind es 564.660 Bytes zusätzlicher Paketdaten. [Figurenvergleich](3D_FIGUREN.md)
+
+## G1 – Vendorte three.js-Addons (Grafik Stufe 1)
+
+Aus dem npm-Paket `three@0.170.0` (`examples/jsm/`) liegen unverändert (MIT, Lizenz in `vendor/three/LICENSE`) lokal unter
+`web/static/vendor/three/`; nur der Import `from 'three'` wurde auf `../three.module.min.js` umgestellt und Kommentarzeilen mit
+Internetadressen wurden entfernt. Es gibt keinen CDN-Zugriff und keine Import-Map; die CSP bleibt „nur lokale Module“.
+
+| Datei | Zweck |
+|---|---|
+| `postprocessing/EffectComposer.js`, `Pass.js`, `MaskPass.js`, `ShaderPass.js`, `RenderPass.js` | Ablauf der Nachbearbeitung (HDR-Halbfloat-Puffer) |
+| `postprocessing/UnrealBloomPass.js`, `shaders/LuminosityHighPassShader.js` | Bloom (nur Stufen mittel/hoch) |
+| `postprocessing/OutputPass.js`, `shaders/OutputShader.js` | ACES-Filmic-Tone-Mapping und sRGB-Ausgabe |
+| `shaders/FXAAShader.js`, `shaders/CopyShader.js` | Kantenglättung (hoch) und Kopierschritt des Composers |
+| `objects/Sky.js` | Himmelsmodell nach Preetham (vendort, derzeit ungenutzt: der eigene Verlaufshimmel passt besser zu den Themen) |
+| `objects/Water.js` | Wasser mit Spiegelung und Normalkarte (Stufe hoch); **eine lokale Änderung:** der Spiegelpuffer ist `HalfFloatType` (HDR) |
+
+Die Wasser-Normalkarte entsteht prozedural (`3d/watertex.js`, 128 × 128, kachelbar); es gibt keine Bild- oder HDR-Datei.
+Die Umgebungsbeleuchtung (PMREM) wird zur Laufzeit aus dem eigenen Himmel berechnet (`scenery.js`). Erneut vendoren:
+`npm pack three@0.170.0` in einem leeren Verzeichnis außerhalb des Repos, die Dateien der Tabelle kopieren, Importe und die
+Wasser-Änderung wiederholen. Der statische Test `tests/test_g1_grafik.py` prüft, dass alle Dateien vorhanden sind, ihre Importe
+auflösen und keine Internetadressen enthalten.

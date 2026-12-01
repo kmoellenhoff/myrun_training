@@ -122,7 +122,7 @@ export function createProps(quality = 'mittel', assets = {}) {
   const disposables = [];
   const track = (o) => { disposables.push(o); return o; };
   const matLit = track(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }));
-  const matGlow = track(new THREE.MeshBasicMaterial({ vertexColors: true }));
+  const matGlow = track(new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(3, 3, 3) }));      // G1: HDR-Wert über der Bloom-Schwelle (leuchtet nur hier)
   const texCache = new Map();
   const tex = (key, make) => { if (!texCache.has(key)) texCache.set(key, track(make())); return texCache.get(key); };
 

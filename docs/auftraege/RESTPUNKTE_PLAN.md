@@ -8,7 +8,7 @@ eigener, abgeschlossener Schritt mit Tests, Commit und STAND.md-Eintrag.
 
 | Nr. | Inhalt | Dateien (Claude-Bereich) |
 |---|---|---|
-| **C1** | „Weg folgt Band“: kein Höhensprung am Stadioneingang (Zufahrt/Bahn/Rückweg weich an die Live-Höhe anschließen); Wegweiser, Palmen und Truhen folgen der live angehobenen Weghöhe | `3d/scenery.js`, `3d/terrain.js`, `3d/route.js`, `3d/signs.js` |
+| **C1** (→ **Codex**, Nutzer 01.12.2026) | „Weg folgt Band“: kein Höhensprung am Stadioneingang (Zufahrt/Bahn/Rückweg weich an die Live-Höhe anschließen); Wegweiser, Palmen und Truhen folgen der live angehobenen Weghöhe | `3d/scenery.js`, `3d/terrain.js`, `3d/route.js`, `3d/signs.js` |
 | **C2** | Überfahrten im Bild: Kamera nah an Boot bzw. Brücke (Boot gut sichtbar, Gischt, Laterne), Kamera-Rückstand durch den Zeitraffer der Übergangskante beheben; echter Simulator-Lauf über Fähre, Brücke und Nebelboot (nicht nur eingespielte Daten) | `3d/ferry.js`, `3d/motion.js`, `3d/camera.js`, Block in `pages/scene3d.js` |
 | **C3** | Insel-Feinschliff: Delfine auch nah am Steg (Begegnungsstellen), Lavarisse nah am Weg kräftiger glühen, Mini-Karten zeigen Lagune als Wasser, Nebelinsel früher erreichbar (zweiter Anleger oder Route mit früher Überfahrt – Vorschlag im Bericht) | `courses/lagoon_*`, `volcano_*`, `nebel_*`, `archipelago.py`, `3d/lagoon*.js`, `volcano*.js`, `nebel*.js`, `tools/make_island_map.py` |
 | **C4** | Schatzkarte: gelöschter Lauf → Fortschritt automatisch neu berechnen (statt erst bei „Neu berechnen“) | `badges.py`, Lösch-Pfad in `history.py` (nur dieser Aufruf), `web/api.py` (Löschen) |
@@ -27,7 +27,7 @@ eigener, abgeschlossener Schritt mit Tests, Commit und STAND.md-Eintrag.
 Gemeinsame Dateien (`docs/STAND.md`, `docs/3D.md`): bei Konflikten beide Einträge behalten. Vor jedem Push `git pull --rebase`.
 
 ## Reihenfolge
-- Claude: **G1 → C1 → C2 → C3 → C4**, danach C5 nur auf Wunsch.
+- Claude: **G1 → C2 → C3 → C4**, danach C5 nur auf Wunsch. **C1 übernimmt Codex** (nach G1, gleiche Szenendateien).
 - Codex parallel: **X1 → X2 → X3 → X4**, X5 nach Entscheidung.
 
 ## Entscheidungen des Nutzers

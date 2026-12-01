@@ -27,7 +27,7 @@ export function createFerry({ root, net, ferry, waterY = 0, quality = 'mittel', 
     boat.visible = false;          // keine Bootsform: die Brücke steht fest (siehe unten)
   } else if (lantern) {
     const woodB = mat(0x40332a), woodL = mat(0x6b5440), iron = mat(0x1d222c);
-    const glowM = new THREE.MeshBasicMaterial({ color: 0xffd592 }); mats.push(glowM);
+    const glowM = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffd592).multiplyScalar(2.6) }); mats.push(glowM);
     const hull = new THREE.Mesh(geo(new THREE.BoxGeometry(1.5, 0.55, 3.8)), woodB); hull.position.set(0, -0.5, -0.3);
     const bow = new THREE.Mesh(geo(new THREE.CylinderGeometry(0.02, 0.75, 1.7, 4, 1)), woodB);
     bow.rotation.set(Math.PI / 2, Math.PI / 4, 0); bow.scale.set(1, 1, 0.45); bow.position.set(0, -0.5, 2.45);
@@ -49,7 +49,7 @@ export function createFerry({ root, net, ferry, waterY = 0, quality = 'mittel', 
     grad.addColorStop(0, 'rgba(255,255,255,1)'); grad.addColorStop(0.4, 'rgba(255,255,255,0.4)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
     cg.fillStyle = grad; cg.fillRect(0, 0, 64, 64);
     const ht = new THREE.CanvasTexture(cv); ht.colorSpace = THREE.SRGBColorSpace; mats.push(ht);
-    const hm = new THREE.SpriteMaterial({ map: ht, color: 0xffc070, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }); mats.push(hm);
+    const hm = new THREE.SpriteMaterial({ map: ht, color: new THREE.Color(0xffc070).multiplyScalar(2.2), transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }); mats.push(hm);
     lanternHalo = new THREE.Sprite(hm); lanternHalo.scale.set(5.5, 5.5, 1); lanternHalo.position.set(0, 1.3, 1.55); boat.add(lanternHalo);
   } else {
     const hull = new THREE.Mesh(geo(new THREE.BoxGeometry(2.0, 0.8, 4.6)), white); hull.position.set(0, -0.55, -0.4);

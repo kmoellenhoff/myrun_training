@@ -67,7 +67,7 @@ export function createNebelProps(quality = 'mittel') {
   const disposables = [];
   const track = (o) => { disposables.push(o); return o; };
   const matLit = track(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }));
-  const matGlow = track(new THREE.MeshBasicMaterial({ vertexColors: true }));
+  const matGlow = track(new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(3, 3, 3) }));      // G1: HDR-Wert über der Bloom-Schwelle (leuchtet nur hier)
   const fromParts = (b, shadow = true) => {
     const g = new THREE.Group();
     const lit = Parts.merge(b.lit); if (lit) { const m = new THREE.Mesh(track(lit), matLit); m.castShadow = shadow && !low; m.receiveShadow = true; g.add(m); }

@@ -1,6 +1,7 @@
 // 3D-Grundgerüst: Renderer, Kamera, Animationsschleife, Qualitätsstufen, FPS-Messung.
 // Enthält keine Szene und keine Netzkommunikation. Reine Anzeige (siehe docs/3D.md).
 import * as THREE from '../vendor/three/three.module.min.js';
+import { createPostFx } from './postfx.js';
 import { createQualityMonitor, normalizeQuality, QUALITY_SETTINGS } from './quality.js';
 
 export { THREE };
@@ -8,7 +9,7 @@ export { QUALITIES, QUALITY_SETTINGS, normalizeQuality } from './quality.js';
 
 export function createEngine(canvas, { quality = 'mittel', autoQuality = false } = {}) {
   quality = normalizeQuality(quality);
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: quality === 'hoch' && !autoQuality, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.autoUpdate = false;
 
@@ -16,6 +17,7 @@ export function createEngine(canvas, { quality = 'mittel', autoQuality = false }
   scene.fog = new THREE.Fog(0xffb875, 100, 600);
   const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.3, 900);
 
+  const post = createPostFx(renderer, scene, camera);      // G1: Tone Mapping, Bloom, FXAA
   const frameCbs = new Set();
   const qualityCbs = new Set();
   const lostCbs = new Set();
@@ -25,7 +27,7 @@ export function createEngine(canvas, { quality = 'mittel', autoQuality = false }
   let last = 0, time = 0, frames = 0, ready = false;
   let fpsFrames = 0, fpsStart = null;
   let shadowDirty = true, lastShadowUpdate = -Infinity;
-  const engine = { scene, camera, renderer, fps: 0, canvas, autoQuality, qualityReduced: false };
+  const engine = { scene, camera, renderer, post, fps: 0, canvas, autoQuality, qualityReduced: false };
 
   function applySize() {
     const box = canvas.parentElement || canvas;
@@ -33,6 +35,7 @@ export function createEngine(canvas, { quality = 'mittel', autoQuality = false }
     const ratio = Math.min(window.devicePixelRatio || 1, settings.pixelCap) * settings.pixelScale;
     if (ratio !== engine.pixelRatio) renderer.setPixelRatio(ratio);
     if (w !== engine.width || hgt !== engine.height) renderer.setSize(w, hgt, false);
+    post.setSize(w, hgt, ratio);
     camera.aspect = w / hgt;
     camera.updateProjectionMatrix();
     engine.width = w; engine.height = hgt; engine.pixelRatio = ratio;
@@ -54,6 +57,7 @@ export function createEngine(canvas, { quality = 'mittel', autoQuality = false }
     shadowMap.enabled = shadowEnabled;
     shadowMap.type = shadowType;
     invalidateShadows(true);
+    post.setQuality(settings.post);
     scene.fog.near = settings.fogNear; scene.fog.far = settings.fogFar;
     camera.far = settings.far;
     applySize();
@@ -105,7 +109,7 @@ export function createEngine(canvas, { quality = 'mittel', autoQuality = false }
       shadowDirty = false;
       lastShadowUpdate = now;
     }
-    renderer.render(scene, camera);
+    post.render(dt);
     frames += 1;
     measureFps(now);
     if (!ready && frames >= 2) { ready = true; window.__ready = true; }     // für Screenshots/Tests
@@ -138,8 +142,7 @@ export function createEngine(canvas, { quality = 'mittel', autoQuality = false }
     const target = new THREE.WebGLRenderTarget(width, height, { colorSpace: THREE.SRGBColorSpace });
     const oldTarget = renderer.getRenderTarget();
     try {
-      renderer.setRenderTarget(target);
-      renderer.render(scene, photoCamera);
+      post.renderTo(target, photoCamera);      // G1: mit Tone Mapping wie die Live-Ansicht
       const pixels = new Uint8Array(width * height * 4);
       // r170 liest per GPU-Puffer und Fence aus; das Warten blockiert den nächsten Frame nicht.
       const readback = renderer.readRenderTargetPixelsAsync(target, 0, 0, width, height, pixels);
@@ -182,6 +185,7 @@ export function createEngine(canvas, { quality = 'mittel', autoQuality = false }
       o.shadow?.map?.dispose?.();
     });
     frameCbs.clear(); qualityCbs.clear(); lostCbs.clear();
+    post.dispose();
     renderer.dispose();
     renderer.forceContextLoss();
   };

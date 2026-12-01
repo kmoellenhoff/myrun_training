@@ -118,12 +118,12 @@ export function createVolcanoFeatures({ root, course, ground, model, quality, th
   // ---- Lavasee im Krater (Textur wandert langsam)
   const lakeTex = keep(lavaTexture());
   lakeTex.repeat.set(2.2, 2.2);
-  const lakeMat = keep(new THREE.MeshBasicMaterial({ map: lakeTex, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
+  const lakeMat = keep(new THREE.MeshBasicMaterial({ map: lakeTex, color: new THREE.Color(3.4, 3.4, 3.4), polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
   const lake = new THREE.Mesh(keep(new THREE.CircleGeometry(vol.lake_r, low ? 20 : 36).rotateX(-Math.PI / 2)), lakeMat);
   lake.position.set(cxw, lakeY, czw); group.add(lake);
 
   // ---- Lavaströme: Bänder auf dem Gelände (dunkle Kruste außen, glühende Mitte)
-  const flowMat = keep(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+  const flowMat = keep(new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(3.2, 3.2, 3.2), side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
   const cEdge = new THREE.Color(0x7a1c0a), cMid = new THREE.Color(0xffb23a), cHot = new THREE.Color(0xfff0a0), cc = new THREE.Color();
   for (const flow of vol.flows || []) {
     const pts = low ? flow.pts.filter((_, i) => i % 2 === 0 || i === flow.pts.length - 1) : flow.pts, n = pts.length;
@@ -155,7 +155,7 @@ export function createVolcanoFeatures({ root, course, ground, model, quality, th
     const [px, py] = pool[Math.floor(rand() * pool.length)], a = rand() * TAU, d = 3 + rand() * 42;
     spots.push([px + Math.cos(a) * d, py + Math.sin(a) * d, 0.5 + rand() * rand() * 2.6, rand() * 6.28]);
   }
-  const spotMat = keep(new THREE.MeshBasicMaterial({ color: 0xff6a18, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, side: THREE.DoubleSide }));
+  const spotMat = keep(new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff6a18).multiplyScalar(3.4), polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, side: THREE.DoubleSide }));
   let spotMesh = null;
   if (spots.length) {
     spotMesh = new THREE.InstancedMesh(keep(new THREE.CircleGeometry(1, 7).rotateX(-Math.PI / 2)), spotMat, spots.length);
@@ -187,7 +187,7 @@ export function createVolcanoFeatures({ root, course, ground, model, quality, th
   let embers = null, emMat = null;
   if (nEm) {
     const g = keep(new THREE.BufferGeometry()); g.setAttribute('position', new THREE.BufferAttribute(emPos, 3));
-    emMat = keep(new THREE.PointsMaterial({ color: 0xff9a3a, size: 2.2, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true }));
+    emMat = keep(new THREE.PointsMaterial({ color: new THREE.Color(0xff9a3a).multiplyScalar(3), size: 2.2, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true }));
     embers = new THREE.Points(g, emMat); embers.frustumCulled = false; group.add(embers);
   }
   const nAsh = low ? 0 : 140, ashPos = new Float32Array(nAsh * 3), ashSeed = [];
