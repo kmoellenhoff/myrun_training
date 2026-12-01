@@ -1,6 +1,8 @@
 // Einbindung der Streckenansicht: verbindet Modelle (props), Szene (scenery), Figur (avatar), Kamera (camera) und
 // Bewegung (motion). createCourseView(engine, {quality}) → {setCourse(course3d), update(snapshot), setCameraMode, dispose}.
 // Reine Anzeige, keine Steuerbefehle.
+import { THREE } from './engine.js';      // Aktivitätsfotos: separate Übersichtskamera
+import { THEMES } from './theme.js';      // Aktivitätsfotos: Meereshintergrund der Übersicht
 import { loadAssets, loadFigure } from './assets.js';
 import { DEFAULT_FIGURE } from './figures.js';
 import { createProps } from './props.js';
@@ -85,6 +87,53 @@ export function createCourseView(engine, { quality, exag = 3, cameraMode = 'verf
       if (course && course.stadiumFun) course.stadiumFun.onSnapshot(snapshot);
       // ===== H17 Ende
     },
+    // ===== Aktivitätsfotos Anfang: separate Übersichtskamera und markierte Route.
+    capturePhoto(kind, snapshot) {
+      if (!course || !c3d || gone) return Promise.resolve(null);
+      if (kind !== 'overview') {
+        const photoCamera = engine.camera.clone();
+        photoCamera.aspect = 16 / 9; photoCamera.updateProjectionMatrix();
+        return engine.capturePhoto(photoCamera);
+      }
+      const network = c3d.network, route = network?.routes?.find(r => r.id === snapshot?.photo_route_id);
+      const ids = route?.edges || network?.default_route;
+      const paths = ids?.map(id => network.edges.find(e => e.id === id)?.path).filter(Boolean) || [c3d.path];
+      const points = [...(c3d.scenery?.land || []), ...(c3d.path || []), ...paths.flatMap(path => path || [])];
+      if (!points.length) return Promise.resolve(null);
+      const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
+      const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+      const span = Math.max(maxX - minX, maxY - minY, 100), x = (minX + maxX) / 2, z = -(minY + maxY) / 2;
+      const halfHeight = span * 0.65;
+      const camera = new THREE.OrthographicCamera(-halfHeight * 16 / 9, halfHeight * 16 / 9, halfHeight, -halfHeight, 0.1, span * 10 + 1000);
+      camera.position.set(x + span, span * 1.6, z + span);
+      camera.lookAt(x, 0, z); camera.updateMatrixWorld();
+      const overlay = new THREE.Group(), material = new THREE.MeshBasicMaterial({ color: 0xff4433, depthTest: false, side: THREE.DoubleSide });
+      for (const path of paths) {
+        if (!path || path.length < 2) continue;
+        const verts = [], width = Math.max(2, span * 0.003);
+        for (let i = 1; i < path.length; i++) {
+          const a = path[i - 1], b = path[i], dx = b[0] - a[0], dz = -(b[1] - a[1]), len = Math.hypot(dx, dz);
+          if (!len) continue;
+          const ox = -dz / len * width, oz = dx / len * width;
+          const ay = course.groundAt(a[0], -a[1]) + 5, by = course.groundAt(b[0], -b[1]) + 5;
+          const al = [a[0] + ox, ay, -a[1] + oz], ar = [a[0] - ox, ay, -a[1] - oz];
+          const bl = [b[0] + ox, by, -b[1] + oz], br = [b[0] - ox, by, -b[1] - oz];
+          verts.push(...al, ...ar, ...bl, ...ar, ...br, ...bl);
+        }
+        const geometry = new THREE.BufferGeometry(); geometry.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+        const line = new THREE.Mesh(geometry, material); line.renderOrder = 999; overlay.add(line);
+      }
+      engine.scene.add(overlay);
+      const fog = engine.scene.fog, background = engine.scene.background;
+      engine.scene.fog = null;
+      engine.scene.background = new THREE.Color((THEMES[c3d.scenery?.theme] || THEMES.tropical).water).multiplyScalar(0.8);
+      try { return engine.capturePhoto(camera); }
+      finally {
+        engine.scene.fog = fog; engine.scene.background = background; overlay.removeFromParent();
+        overlay.traverse(o => o.geometry?.dispose()); material.dispose();
+      }
+    },
+    // ===== Aktivitätsfotos Ende
     setCameraMode(m) { mode = m; if (rig) rig.setMode(m); },
     get cameraMode() { return rig ? rig.mode : mode; },
     get courseId() { return c3d ? c3d.id : null; },

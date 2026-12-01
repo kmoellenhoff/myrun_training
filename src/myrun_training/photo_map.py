@@ -124,15 +124,28 @@ def render_photo_map(track: dict | None, photos: list[dict]) -> bytes:
                 c.line(shape, "#ffce45", 5)
             else:
                 c.ellipse(*shape[0], 5, "#ffce45")
+        # Nummern auf einem festen Raster verteilen: auch bei sehr kurzen
+        # Routen bleiben die Kreise getrennt. Verbindungslinien zuerst zeichnen,
+        # damit sie weder spätere Nummern noch deren Beschriftung überdecken.
+        labels = []
         for i, p in enumerate(positions):
             if p is None:
                 continue
             x, y = screen(p)
-            # Versetzte Beschriftungen halten auch nahe Fotopunkte unterscheidbar.
-            ox, oy = ((i % 3) - 1) * 24, -23 - (i // 3 % 3) * 14
-            c.line([(x, y), (x + ox, y + oy)], "#fff4e8", 3)
-            c.ellipse(x + ox, y + oy, 16, "#bc3540", "#ffffff", 2)
-            c.text((x + ox, y + oy), str(i + 1), 16, bold=True, anchor="mm")
+            candidates = [(640 + dx * 42, 400 + dy * 42)
+                          for dy in range(-5, 6) for dx in range(-13, 14)
+                          if 70 <= 640 + dx * 42 <= 1210 and 160 <= 400 + dy * 42 <= 640]
+            candidates.sort(key=lambda q: ((q[0] - x) ** 2 + (q[1] - y) ** 2, q[1], q[0]))
+            target = next((q for q in candidates
+                           if math.dist(q, (x, y)) >= 38
+                           and all(math.dist(q, other[2]) >= 38 for other in labels)), None)
+            if target is not None:
+                labels.append((i, (x, y), target))
+        for _, source, target in labels:
+            c.line([source, target], "#fff4e8", 3)
+        for i, _, (x, y) in labels:
+            c.ellipse(x, y, 16, "#bc3540", "#ffffff", 2)
+            c.text((x, y), str(i + 1), 16, bold=True, anchor="mm")
     else:
         c.text((640, 400), "Keine Positionsdaten vorhanden", 28, anchor="mm")
     c.text((56, 688), "Fotos", 26, bold=True)

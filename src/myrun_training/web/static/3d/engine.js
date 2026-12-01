@@ -130,6 +130,33 @@ export function createEngine(canvas, { quality = 'mittel', autoQuality = false }
   engine.onFrame = (cb) => { frameCbs.add(cb); return () => frameCbs.delete(cb); };
   engine.onQuality = (cb) => { qualityCbs.add(cb); return () => qualityCbs.delete(cb); };
   engine.onContextLost = (cb) => { lostCbs.add(cb); return () => lostCbs.delete(cb); };
+  // ===== Aktivitätsfotos Anfang: einmal in ein unsichtbares Renderziel zeichnen.
+  // Der sichtbare Canvas und die Laufkamera bleiben dabei unverändert.
+  engine.capturePhoto = (photoCamera) => {
+    if (disposed || document.hidden || !photoCamera) return Promise.resolve(null);
+    const width = 1280, height = 720;
+    const target = new THREE.WebGLRenderTarget(width, height, { colorSpace: THREE.SRGBColorSpace });
+    const oldTarget = renderer.getRenderTarget();
+    try {
+      renderer.setRenderTarget(target);
+      renderer.render(scene, photoCamera);
+      const pixels = new Uint8Array(width * height * 4);
+      // r170 liest per GPU-Puffer und Fence aus; das Warten blockiert den nächsten Frame nicht.
+      const readback = renderer.readRenderTargetPixelsAsync(target, 0, 0, width, height, pixels);
+      return readback.then(() => {
+        const copy = document.createElement('canvas'); copy.width = width; copy.height = height;
+        const ctx = copy.getContext('2d');
+        if (!ctx) return null;
+        const data = ctx.createImageData(width, height), stride = width * 4;
+        for (let y = 0; y < height; y++) data.data.set(pixels.subarray((height - 1 - y) * stride, (height - y) * stride), y * stride);
+        ctx.putImageData(data, 0, 0);
+        return new Promise(resolve => copy.toBlob(resolve, 'image/jpeg', 0.85));
+      }).catch(e => { console.warn('Aktivitätsfoto nicht verfügbar', e); return null; })
+        .finally(() => target.dispose());
+    } catch (e) { target.dispose(); console.warn('Aktivitätsfoto nicht verfügbar', e); return Promise.resolve(null); }
+    finally { renderer.setRenderTarget(oldTarget); }
+  };
+  // ===== Aktivitätsfotos Ende
   engine.invalidateShadows = invalidateShadows;
   engine.setAutoQuality = (enabled, initial = quality) => {
     engine.autoQuality = enabled;

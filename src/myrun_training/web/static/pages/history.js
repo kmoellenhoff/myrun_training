@@ -6,6 +6,7 @@ import { h, clear, num, dur, km, dateTime, store, UPLOAD_TEXT } from '../util.js
 import { courseSketch } from '../course-map.js';
 import { lapTable, zoneBar, imageBlock } from '../overview.js';
 import { ghostSummaryText } from '../ghost-ui.js';      // H12
+import { activityPhotos, activityPhotoUrl } from '../activity-photos.js';
 import { ensureCss as ensureTreasureCss, loadTreasure, newBadgesBox, pickBadges } from '../treasure-ui.js';      // H14
 
 const IMAGE_TEXT = { pending: 'werden angehängt', ok: 'angehängt', failed: 'fehlgeschlagen', skipped: 'übersprungen' };
@@ -37,8 +38,8 @@ export async function mount(view, { args }) {
   if (!userId) userId = store('myrun.user') || '';
   if (!users.some((u) => u.id === userId)) userId = users[0] ? users[0].id : '';
   const name = (id) => (users.find((u) => u.id === id) || { name: id }).name;
-  let chart = null, pollTimer = null;
-  const destroy = () => { if (chart) chart.destroy(); clearTimeout(pollTimer); pollTimer = null; };
+  let chart = null, pollTimer = null, photoTimer = null, destroyed = false;
+  const destroy = () => { destroyed = true; if (chart) chart.destroy(); clearTimeout(photoTimer); clearTimeout(pollTimer); pollTimer = null; };
 
   if (runId) { await detail(); return { destroy }; }
 
@@ -127,13 +128,44 @@ export async function mount(view, { args }) {
     if (ov) { lapBox.append(lapTable(ov)); const z = zoneBar(ov); if (z) lapBox.before(h('h2', null, 'Herzfrequenz-Zonen'), z); }
     function paintImages(sum) {
       const files = sum.files || {}, im = sum.images || {};
-      clear(imgBox).append(imageBlock(userId, runId, files, im.t),
+      clear(imgBox).append(...[imageBlock(userId, runId, files, im.t),
         im.state === 'failed' ? h('p', { class: 'err' }, `Bilder nicht erzeugt: ${im.message}`) : null,
         h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', onclick: async () => {
           try { await api.imagesMake(userId, runId); ctx.notify('Bilder erzeugt.', 'ok'); paintImages(await api.run(userId, runId)); } catch (e) { ctx.notify(e.message, 'error'); }
-        } }, files.overview_png ? 'Bilder neu erzeugen' : 'Bilder erzeugen')));
+        } }, files.overview_png ? 'Bilder neu erzeugen' : 'Bilder erzeugen'))].filter(Boolean));
     }
     paintImages(s);
+    // ===== Fotos Anfang: nur vorhandene Bilder anzeigen; alte Läufe bleiben unverändert =====
+    const photoSlot = h('div');
+    view.append(photoSlot);
+    async function refreshPhotos() {
+      let data;
+      try { data = await activityPhotos(userId, runId); } catch { return; }
+      if (destroyed) return;
+      const { photos = [], map = null, pending = false } = data;
+      if (pending) photoTimer = setTimeout(refreshPhotos, 1500);
+      if (!photos.length && !map) {
+        clear(photoSlot);
+        if (pending) photoSlot.append(h('h2', null, 'Aktivitätsfotos'), h('p', null, 'Fotos werden noch verarbeitet …'));
+        return;
+      }
+      const labels = { overview: '3D-Inselübersicht', start: 'Start', poi: 'Fotopunkt', finish: 'Ziel' };
+      const items = [...photos, ...(map ? [map] : [])];
+      const gallery = h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:16px' });
+      for (const [index, item] of items.entries()) {
+        const title = item.id === 'map' ? 'Karte mit Fotopunkten' : `${index + 1}. ${item.label || labels[item.kind] || 'Foto'}`;
+        const url = activityPhotoUrl(userId, runId, item.id);
+        const card = h('div', { class: 'card' },
+          h('a', { href: url, target: '_blank', rel: 'noopener' }, h('img', { src: url, alt: title, loading: 'lazy', style: 'display:block;width:100%;height:auto' })),
+          h('p', null, title),
+          h('a', { class: 'btn', href: activityPhotoUrl(userId, runId, item.id, true), download: item.filename || '' }, 'Herunterladen'));
+        gallery.append(card);
+      }
+      clear(photoSlot).append(h('h2', null, 'Aktivitätsfotos'), gallery);
+      if (pending) photoSlot.append(h('p', null, 'Fotos werden noch verarbeitet …'));
+    }
+    refreshPhotos();
+    // ===== Fotos Ende =====
     // Handversatz (App/CLI/Konsole) und ERG-Wechsel mit Zeit und Quelle
     const changes = (s.events || []).filter((e) => e.kind === 'offset' || e.kind === 'erg');
     if (changes.length) view.append(h('h2', null, 'Versatz und ERG'), h('ul', null, changes.map((e) => h('li', null, `${dur(e.elapsed_s)} – ${e.message}`))));

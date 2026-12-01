@@ -13,6 +13,10 @@ import { attach as attachBanter, createBubble, settingsMenu, ensureCss } from '.
 import { klangMenu, setView3d } from '../klang-ui.js';      // H15
 import { duckSpot, createDuckWatcher, hasGolden } from '../3d/treasure.js';      // H14
 import { loadTreasure, duckToast, goldenChestEffect } from '../treasure-ui.js';      // H14
+// ===== Fotos Anfang =====
+import { createPhotoTriggers, createPhotoCapture } from '../3d/photos.js';
+import { uploadActivityPhoto } from '../activity-photos.js';
+// ===== Fotos Ende =====
 
 const KEY_PHONE = 'myrun3d.phone_active';
 const KEY_QUALITY = 'myrun3d.quality';
@@ -49,6 +53,9 @@ export function mount(view, { query } = {}) {
       const course = pre || (want.training ? await api.course3d() : await api.course3dById(FALLBACK_COURSE));
       if (seq !== loadSeq || !courseView) return;
       courseView.setCourse(course);
+      // ===== Fotos Anfang =====
+      photoCourse(course);
+      // ===== Fotos Ende =====
     } catch (e) { console.error(e); courseKey = ''; retryAfter = Date.now() + 5000; }
   }
   function startCourseView(engine_, quality, mod, cameraBtn) {
@@ -75,6 +82,58 @@ export function mount(view, { query } = {}) {
     delete window.__s3d;
   }
   // ===== H5/H6 Ende =====
+
+  // ===== Fotos Anfang: nur bei geöffneter 3D-Ansicht und aktivierter Einstellung =====
+  let photoTriggers = null, photoCapture = null, photoOff = null, photoLoad = null, photoOverview = null;
+  let photoLatest = null, photoAlive = false, photoCourseData = null;
+  function photoCourse(course) {
+    photoCourseData = course;
+    if (photoTriggers) photoTriggers.setCourse(course);
+    photoTick(ctx.snap);
+  }
+  function photoTick(snap) {
+    photoLatest = snap;
+    if (!photoAlive || !snap || !snap.load_id || !snap.scene3d || !snap.photo_settings?.enabled) return;
+    if (photoLoad !== snap.load_id) {
+      photoLoad = snap.load_id; photoOverview = null;
+      photoTriggers = createPhotoTriggers({ limit: snap.photo_settings.max_count });
+      if (photoCourseData) photoTriggers.setCourse(photoCourseData);
+    }
+    if (!photoCourseData || !courseView || courseView.courseId !== snap.scene3d.course_id) return;
+    // Triggerzustand auch im Hintergrund fortschreiben, aber dort nie aufnehmen.
+    const events = photoTriggers.update(snap);
+    if (document.hidden) return;
+    if (snap.state === 'ready' && !photoOverview) {
+      photoOverview = snap.photo_route_id || snap.load_id;
+      takePhoto({ kind: 'overview', distance_m: snap.distance_m || 0, elapsed_s: snap.elapsed_s || 0 }, snap);
+    }
+    for (const event of events) takePhoto(event, snap);
+  }
+  function takePhoto(event, snap) {
+    const loadId = snap.load_id;
+    photoCapture.capture(event.kind, snap).then((blob) => {
+      if (!blob) { if (event.kind === 'overview' && photoLoad === loadId) photoOverview = null; return; }
+      const metadata = { ...event, kind: event.kind === 'landmark' ? 'poi' : event.kind };
+      // Bereits gerenderte Fotos auch nach einem Seitenwechsel zu Ende senden.
+      return uploadActivityPhoto(blob, metadata, snap);
+    }).catch(() => { /* Fotos sind optional; eine Ablehnung unterbricht das Training nicht. */ });
+  }
+  function startPhotos() {
+    photoAlive = true;
+    photoCapture = createPhotoCapture(courseView);
+    photoOff = ctx.on((c) => photoTick(c.snap));
+    document.addEventListener('visibilitychange', photoVisibility);
+    photoTick(ctx.snap);
+  }
+  function photoVisibility() { photoTick(ctx.snap); }
+  function stopPhotos() {
+    photoAlive = false;
+    if (photoOff) photoOff();
+    document.removeEventListener('visibilitychange', photoVisibility);
+    photoOff = photoCapture = photoTriggers = photoLatest = photoCourseData = null;
+    photoLoad = photoOverview = null;
+  }
+  // ===== Fotos Ende =====
 
   // ===== H16a Anfang: Klaus-Archipel – Zielinsel beim Annähern an den Anleger vorladen (nur die Kursdaten, die 3D-Szene bleibt die
   // einer einzigen Insel), Überblendung bei der Überfahrt (Ausblenden kurz vor der Ankunft, Einblenden an der Zielinsel). Der Server
@@ -282,6 +341,9 @@ export function mount(view, { query } = {}) {
 
   function teardown() {
     sceneVersion += 1;
+    // ===== Fotos Anfang =====
+    stopPhotos();
+    // ===== Fotos Ende =====
     stopArchipelago();                      // H16a
     stopIslandSwitch();                     // H11b
     stopGhostBadge();                       // H12
@@ -343,6 +405,9 @@ export function mount(view, { query } = {}) {
     fit();
     engine = THREE_.createEngine(canvas, { quality, autoQuality });
     startCourseView(engine, quality, viewMod, cameraBtn);       // H5/H6
+    // ===== Fotos Anfang =====
+    startPhotos();
+    // ===== Fotos Ende =====
     startJunctions(box);                                        // H11
     startIslandSwitch(box);                                     // H11b
     startArchipelago(box);                                      // H16a
