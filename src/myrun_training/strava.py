@@ -310,15 +310,37 @@ class StravaService:
             raise StravaRemoteError(f"Strava nicht erreichbar ({type(e).__name__}) - später erneut versuchen") from None
 
     @staticmethod
-    def _check(resp: httpx.Response, what: str) -> None:
+    def _error_detail(resp: httpx.Response) -> str:
+        """Begründung aus Stravas Fehlerantwort (`message`, `errors[].resource/field/code`) - enthält keine Geheimnisse,
+        hilft aber bei 401/403 (z. B. fehlende Berechtigung oder Einschränkung der API-App). Gekürzt, nur Druckbares."""
+        try:
+            body = resp.json()
+        except ValueError:
+            return ""
+        if not isinstance(body, dict):
+            return ""
+        parts = []
+        if isinstance(body.get("message"), str):
+            parts.append(body["message"])
+        for e in body.get("errors") or []:
+            if isinstance(e, dict):
+                bits = [str(e.get(k)) for k in ("resource", "field", "code") if isinstance(e.get(k), (str, int))]
+                if bits:
+                    parts.append("/".join(bits))
+        text = "; ".join(parts)
+        text = "".join(ch for ch in text if ch.isprintable())[:160]
+        return f" – Strava: {text}" if text else ""
+
+    @classmethod
+    def _check(cls, resp: httpx.Response, what: str) -> None:
         code = resp.status_code
         if code == 429:
             raise StravaRateLimited(RATE_LIMIT_MESSAGE)
         if code in (401, 403):
-            raise StravaReconnect(f"{what}: Strava verweigert den Zugriff (HTTP {code}) - Berechtigungen prüfen, "
-                                  "ggf. neu verbinden")
+            raise StravaReconnect(f"{what}: Strava verweigert den Zugriff (HTTP {code}){cls._error_detail(resp)} - "
+                                  "Berechtigungen prüfen, ggf. neu verbinden")
         if code >= 400:
-            raise StravaRemoteError(f"{what}: Strava antwortet mit HTTP {code}")
+            raise StravaRemoteError(f"{what}: Strava antwortet mit HTTP {code}{cls._error_detail(resp)}")
 
     @staticmethod
     def _json(resp: httpx.Response, what: str):

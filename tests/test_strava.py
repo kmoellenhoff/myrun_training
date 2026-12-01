@@ -74,7 +74,7 @@ class FakeStrava:
             if self.list_401_once and self.list_calls == 1:
                 return httpx.Response(401, json={"message": "Authorization Error"})
             if self.list_status != 200:
-                return httpx.Response(self.list_status, json={"message": "x"})
+                return httpx.Response(self.list_status, json=getattr(self, "list_body", {"message": "x"}))
             return httpx.Response(200, json=self.activities)
         if path.startswith("/api/v3/activities/") and request.method == "GET":
             return httpx.Response(200, json=self.detail)
@@ -594,3 +594,13 @@ def test_web_switch_off_means_no_background_work(web):
     web.app_state.strava.on_garmin_uploaded("anna", web.run)
     assert web.app_state.strava.wait(2) and len(web.fake.calls) == n
     assert "strava" not in web.get(f"/api/history/anna/{web.run}").json()
+
+
+def test_forbidden_shows_strava_reason(env):
+    """403 mit Begründung von Strava: Grund erscheint im Status (ohne Geheimnisse), kein weiterer Versuch."""
+    link(env)
+    env.fake.list_status = 403
+    env.fake.list_body = {"message": "Forbidden", "errors": [{"resource": "Application", "field": "", "code": "limited"}]}
+    info = env.svc.post_run("anna", env.run)
+    assert info["state"] == "failed" and "403" in info["message"]
+    assert "Strava: Forbidden; Application//limited" in info["message"]
