@@ -463,3 +463,5 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Logik unverändert. Gefundene automatische Enden in anderen Modi nur gemeldet (Band läuft nach START nicht an, 3 abgelehnte
   Befehle, unbestätigter STOP, Workout-Ende, STOP-Knopf = Abbruch, Sicherheitsabbrüche) – kein Ende bei Stillstand gefunden.
   1151 Tests grün. Am Gerät offen: Steigungsbefehle bei an der Konsole gestartetem Band.
+- 01.12.2026: Nutzer: MyRun nimmt Steigungsbefehle an. Nachtrag „Strecke ablaufen“ beauftragt: Tempo auch per App (±0,5 km/h,
+  Schnellwahl 10/12/15 km/h mit Pace), Pace neben aktuellem und Durchschnittstempo überall.

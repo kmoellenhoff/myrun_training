@@ -42,3 +42,13 @@ Konsole = **Pause**; **kein automatisches Trainingsende** – beendet wird nur *
 `course-choice-ui.js`/`pages/training.js`/`workout-launch.js`, `pages/live.js`, Doku (`docs/BEDIENUNG.md`, `docs/ENGINE.md`,
 `docs/WEB_UI.md`). Kein Eingriff in Treadmill-Sicherheitslogik/Whitelist, `fit/*` nur falls für den Namen nötig.
 Am echten Gerät offen: Nimmt der MyRun FTMS-Steigungsbefehle an, wenn das Band an der Konsole gestartet wurde?
+
+## Nachtrag (Nutzer, 01.12.2026)
+- **Gerätetest:** Der MyRun nimmt Steigungsbefehle an (offener Punkt erledigt).
+- **Tempo auch über die App:** In „Strecke ablaufen“ das Tempo zusätzlich über die App einstellbar – Tasten −0,5/+0,5 km/h
+  (wie der Versatz in Workouts) und **Schnellwahl 10, 12, 15 km/h**, jeweils mit **Pace in min/km** beschriftet
+  (10 km/h = 6:00, 12 km/h = 5:00, 15 km/h = 4:00). Befehle 0x02 nur über den SafetyGuard (Grenzen, Phase-0-Sperre: Schnellwahl
+  über der Grenze wird gekappt bzw. deaktiviert mit Hinweis), nur bei laufendem Band im Zustand running, nur mit ERG an.
+  Konsolen-Änderungen werden weiter übernommen (App und Konsole gleichberechtigt; letzter Wert gilt).
+- **Pace überall neben dem Tempo:** bei aktueller und bei Durchschnittsgeschwindigkeit zusätzlich die Pace anzeigen
+  (Live-Seite, 3D-Einblendung, Trainingsende/Übersicht, wo Tempo-Werte stehen).
