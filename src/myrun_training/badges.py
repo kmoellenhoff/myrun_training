@@ -54,6 +54,7 @@ ALL_ISLANDS = "alle_inseln"
 BRIDGE_CROSSING = "ueber_bruecke"         # Lagunen-Atoll: Brücke
 OVER_LAGOON = "ueber_lagune"              # Lagunen-Atoll: beide Stegstücke über die Lagune in einem Lauf
 LAGOON_DECKS = ("steg_nord", "steg_sued")
+FOG_CROSSING = "durch_den_nebel"          # Nebelinsel: Nebelboot (eigenes Abzeichen)
 
 GROUPS = ("Inselrunden", "Archipel", "Orte", "Distanz", "Geist und Duell", "Bestleistung", "Geheimnis")
 
@@ -75,6 +76,11 @@ _STATIC = (
     ("ort_delfinbucht", "Orte", "delfin", "Delfinfreund", "Die Delfinbucht im Lagunen-Atoll erreicht."),
     (OVER_LAGOON, "Orte", "steg", "Über die Lagune", "Den Stegpfad einmal ganz über die Lagune gelaufen: auf den Holzstegen von Ufer zu Ufer."),
     (BRIDGE_CROSSING, "Archipel", "bruecke", "Über die Brücke", "Zum ersten Mal über die Brücke zwischen Klaus Island und dem Lagunen-Atoll gelaufen."),
+    ("ort_lichtung", "Orte", "gluehwuermchen", "Glühwürmchen-Freund", "Die Glühwürmchenlichtung im Nebelwald der Nebelinsel erreicht."),
+    ("ort_mooskapelle", "Orte", "kapelle", "Kapellenpilger", "Die verlassene Mooskapelle auf der Waldkuppe der Nebelinsel erreicht."),
+    ("ort_leuchtfeuer", "Orte", "feuer", "Feuerwächter", "Das Leuchtfeuer auf der Irrlichthöhe der Nebelinsel erreicht."),
+    ("ort_geisterbucht", "Orte", "geisterschiff", "Geisterbucht-Gast", "Die Geisterbucht mit dem Geisterschiff auf der Nebelinsel erreicht."),
+    (FOG_CROSSING, "Archipel", "nebelboot", "Durch den Nebel", "Zum ersten Mal mit dem Nebelboot zwischen Klaus Island und der Nebelinsel durch den Nebel gefahren."),
     ("stadion_10", "Orte", "tribuene", "Zehn Runden Stadion", "Zehn Stadionrunden in einem Lauf."),
     ("dist_1k", "Distanz", "strecke", "Erster Kilometer", "Einen Kilometer in einem Lauf geschafft."),
     ("dist_5k", "Distanz", "strecke", "Fünf Kilometer", "Fünf Kilometer in einem Lauf geschafft."),
@@ -94,7 +100,9 @@ SECRET_IDS = frozenset({SECRET_DUCK})
 # Ortsknoten des Wegenetzes -> Abzeichen (die Knoten-IDs stammen aus courses/island_network.py)
 PLACE_BADGES = {"n_gipfel": "ort_gipfel", "n_kap": "ort_kap", "n_dorf": "ort_dorf", "n_riff": "ort_riff", "n_stadion": "ort_stadion",
                 "n_kraterrand": "ort_kraterrand", "n_lava": "ort_lavafeld",      # H16b: Vulkaninsel
-                "n_sandbank": "ort_seeschwalbenbank", "n_pfahldorf": "ort_stelzenhain", "n_delfin": "ort_delfinbucht"}      # Lagunen-Atoll
+                "n_sandbank": "ort_seeschwalbenbank", "n_pfahldorf": "ort_stelzenhain", "n_delfin": "ort_delfinbucht",      # Lagunen-Atoll
+                "n_lichtung": "ort_lichtung", "n_kapelle": "ort_mooskapelle", "n_feuer": "ort_leuchtfeuer",
+                "n_geisterbucht": "ort_geisterbucht"}      # Nebelinsel
 # Namen der Routenabzeichen; unbekannte Routen heißen „<Routenname> gelaufen“
 _ROUTE_NAMES = {
     "kuestenrunde": ("Strandläufer", "Die Küstenrunde einmal vollständig um die Insel gelaufen."),
@@ -115,6 +123,11 @@ _ROUTE_NAMES = {
     "stegpfad": ("Stegpfad-Läufer", "Den Stegpfad über die Lagune einmal vollständig gelaufen."),
     "sandbankschleife": ("Sandbank-Bummler", "Die Sandbankschleife über die Seeschwalbenbank einmal vollständig gelaufen."),
     "grosse_lagunenrunde": ("Große Lagunenrunde", "Die Große Lagunenrunde mit Sandbank und Stegpfad einmal vollständig gelaufen."),
+    # Nebelinsel
+    "nebelkueste": ("Nebelläufer", "Die Nebelküste (9 km) einmal vollständig um die Nebelinsel gelaufen."),
+    "gluehwuermchenwald": ("Glühwürmchen-Wanderer", "Den Glühwürmchenwald mit Lichtung und Mooskapelle einmal vollständig gelaufen."),
+    "leuchtfeuerschleife": ("Leuchtfeuer-Läufer", "Die Leuchtfeuer-Schleife hinauf zur Irrlichthöhe einmal vollständig gelaufen."),
+    "grosse_nebelrunde": ("Große Nebelrunde", "Die Große Nebelrunde mit Glühwürmchenwald und Leuchtfeuer einmal vollständig gelaufen."),
 }
 
 
@@ -401,6 +414,8 @@ def _evaluate_archipelago(summary: dict, course: dict, d_end: float, facts: dict
     facts["transfers"] = crossings
     facts["bridges"] = sum(1 for e in stored if e.get("island") is None and str(e.get("edge_id", "")).startswith("bruecke_")
                            and d_end >= float(e["start_m"]) + float(e["length_m"]) - EDGE_TOLERANCE_M)
+    facts["lanterns"] = sum(1 for e in stored if e.get("island") is None and str(e.get("edge_id", "")).startswith("nebelboot_")
+                            and d_end >= float(e["start_m"]) + float(e["length_m"]) - EDGE_TOLERANCE_M)
     facts["islands"] = []
     parts: dict[str, dict] = {}
     for island, entries in visits:
@@ -512,6 +527,8 @@ def apply_facts(state: dict, facts: dict) -> list[str]:
         award(FIRST_CROSSING)
     if (facts.get("bridges") or 0) >= 1:
         award(BRIDGE_CROSSING)
+    if (facts.get("lanterns") or 0) >= 1:
+        award(FOG_CROSSING)
     from .courses import archipelago
     if set(archipelago.ISLANDS) <= set(visited):
         award(ALL_ISLANDS) if ALL_ISLANDS not in badges else None

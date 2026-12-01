@@ -78,7 +78,8 @@ def test_ferry_junction_and_pier_edges(klaus, vulkan):
 def test_transfers_describe_both_directions():
     assert {(t["from_course"], t["to_course"]) for t in A.TRANSFERS} == {
         ("klaus_island", "vulkaninsel"), ("vulkaninsel", "klaus_island"),
-        ("klaus_island", "lagunen_atoll"), ("lagunen_atoll", "klaus_island")}      # Lagunen-Atoll: Brücke
+        ("klaus_island", "lagunen_atoll"), ("lagunen_atoll", "klaus_island"),      # Lagunen-Atoll: Brücke
+        ("klaus_island", "nebelinsel"), ("nebelinsel", "klaus_island")}      # Nebelinsel: Nebelboot
     assert {t["style"] for t in A.TRANSFERS if "lagunen_atoll" in (t["from_course"], t["to_course"])} == {"bridge"}
     assert all(t["length_m"] == 20 and t["style"] in A.STYLES for t in A.TRANSFERS)
 
@@ -341,7 +342,7 @@ def test_api_courses3d_lists_archipelago_routes(client):
     a = d["archipelagos"][0]
     assert a["id"] == "klaus_archipel"
     klaus = next(i for i in a["islands"] if i["island"] == "klaus_island")
-    assert {r["id"] for r in klaus["archipelago_routes"]} == {"faehre_vulkaninsel", "inselhuepfer", "bruecke_atoll", "atoll_huepfer"}
+    assert {r["id"] for r in klaus["archipelago_routes"]} == {"faehre_vulkaninsel", "inselhuepfer", "bruecke_atoll", "atoll_huepfer", "nebelboot", "nebel_huepfer"}
     assert {r["id"] for r in next(i for i in a["islands"] if i["island"] == "vulkaninsel")["archipelago_routes"]} == {
         "faehre_klaus_island", "inselhuepfer_vulkan"}
     assert {r["id"] for r in next(i for i in a["islands"] if i["island"] == "lagunen_atoll")["archipelago_routes"]} == {

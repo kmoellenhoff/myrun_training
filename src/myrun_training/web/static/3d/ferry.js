@@ -4,6 +4,8 @@
 // Brücke (`style: 'bridge'`, Lagunen-Atoll): statt des Boots eine lange Holzbrücke auf Pfählen über das offene Wasser (deck.js), die im
 // Zeitraffer überquert wird; an ihrem Ende liegen Nebelbänke (die Überblendung in scene3d.js blendet dort aus, drüben läuft die Figur
 // von der anderen Brücke wieder herunter). Die Figur läuft auf der Brücke weiter (kein Einsteigen).
+// Nebelboot (`style: 'lantern'`, Nebelinsel): ein dunkles Ruderboot mit Laterne am Bug statt des Speedboots; kein Außenbordmotor, keine Gischt, das Boot gleitet
+// leise durch den Nebel (die Laterne flackert, ein weicher Lichthof begleitet es). Sonst wie das Speedboot: im Zeitraffer über die Anzeigekante.
 // createFerry({ root, net, ferry, waterY, quality, ground }) → { follow(pos, dir, edgeId), isBoat(edgeId), update(dt, t), dispose(), debug() }
 import { THREE } from './engine.js';
 import { buildDeck } from './deck.js';
@@ -13,15 +15,42 @@ const BOARD_AHEAD = 2.2;      // Bootsmitte liegt so weit vor der Figur (Figur s
 
 export function createFerry({ root, net, ferry, waterY = 0, quality = 'mittel', ground = null }) {
   const outE = net.edges.get(ferry.edges.out), inE = net.edges.get(ferry.edges.in);
-  const bridge = ferry.style === 'bridge';
+  const bridge = ferry.style === 'bridge', lantern = ferry.style === 'lantern';
   const geos = [], mats = [];
   const geo = (g) => { geos.push(g); return g; };
   const mat = (color, extra = {}) => { const m = new THREE.MeshLambertMaterial({ color, ...extra }); mats.push(m); return m; };
   const white = mat(0xf2efe6), red = mat(0xc4372c), wood = mat(0x8a6a45), dark = mat(0x2a2f36), glass = mat(0x7fb7cf, { transparent: true, opacity: 0.7 });
 
   const boat = new THREE.Group();
+  let lanternHalo = null;
   if (bridge) {
     boat.visible = false;          // keine Bootsform: die Brücke steht fest (siehe unten)
+  } else if (lantern) {
+    const woodB = mat(0x40332a), woodL = mat(0x6b5440), iron = mat(0x1d222c);
+    const glowM = new THREE.MeshBasicMaterial({ color: 0xffd592 }); mats.push(glowM);
+    const hull = new THREE.Mesh(geo(new THREE.BoxGeometry(1.5, 0.55, 3.8)), woodB); hull.position.set(0, -0.5, -0.3);
+    const bow = new THREE.Mesh(geo(new THREE.CylinderGeometry(0.02, 0.75, 1.7, 4, 1)), woodB);
+    bow.rotation.set(Math.PI / 2, Math.PI / 4, 0); bow.scale.set(1, 1, 0.45); bow.position.set(0, -0.5, 2.45);
+    const stern = new THREE.Mesh(geo(new THREE.BoxGeometry(1.3, 0.8, 0.22)), woodL); stern.position.set(0, -0.25, -2.25);
+    boat.add(hull, bow, stern);
+    for (const sx of [-1, 1]) {
+      const rail = new THREE.Mesh(geo(new THREE.BoxGeometry(0.08, 0.14, 3.7)), woodL); rail.position.set(sx * 0.76, -0.17, -0.3);
+      const oar = new THREE.Mesh(geo(new THREE.CylinderGeometry(0.03, 0.04, 2.3, 5)), woodL); oar.rotation.set(0.15, 0, Math.PI / 2 - sx * 0.35); oar.position.set(sx * 1.35, -0.25, -0.2);
+      boat.add(rail, oar);
+    }
+    for (const z of [-1.3, 0.4]) { const th_ = new THREE.Mesh(geo(new THREE.BoxGeometry(1.4, 0.07, 0.28)), woodL); th_.position.set(0, -0.2, z); boat.add(th_); }
+    const pole = new THREE.Mesh(geo(new THREE.CylinderGeometry(0.035, 0.04, 2.1, 5)), iron); pole.position.set(0, 0.55, 2.0);
+    const arm = new THREE.Mesh(geo(new THREE.BoxGeometry(0.05, 0.05, 0.5)), iron); arm.position.set(0, 1.55, 1.78);
+    const lamp = new THREE.Mesh(geo(new THREE.BoxGeometry(0.3, 0.4, 0.3)), glowM); lamp.position.set(0, 1.3, 1.55);
+    const cap = new THREE.Mesh(geo(new THREE.ConeGeometry(0.26, 0.2, 4)), iron); cap.position.set(0, 1.6, 1.55); cap.rotation.y = Math.PI / 4;
+    boat.add(pole, arm, lamp, cap);
+    const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+    const cg = cv.getContext('2d'), grad = cg.createRadialGradient(32, 32, 1, 32, 32, 31);
+    grad.addColorStop(0, 'rgba(255,255,255,1)'); grad.addColorStop(0.4, 'rgba(255,255,255,0.4)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
+    cg.fillStyle = grad; cg.fillRect(0, 0, 64, 64);
+    const ht = new THREE.CanvasTexture(cv); ht.colorSpace = THREE.SRGBColorSpace; mats.push(ht);
+    const hm = new THREE.SpriteMaterial({ map: ht, color: 0xffc070, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }); mats.push(hm);
+    lanternHalo = new THREE.Sprite(hm); lanternHalo.scale.set(5.5, 5.5, 1); lanternHalo.position.set(0, 1.3, 1.55); boat.add(lanternHalo);
   } else {
     const hull = new THREE.Mesh(geo(new THREE.BoxGeometry(2.0, 0.8, 4.6)), white); hull.position.set(0, -0.55, -0.4);
     const stripe = new THREE.Mesh(geo(new THREE.BoxGeometry(2.04, 0.18, 4.62)), red); stripe.position.set(0, -0.42, -0.4);
@@ -128,8 +157,9 @@ export function createFerry({ root, net, ferry, waterY = 0, quality = 'mittel', 
     place(dt);
     if (lastPos) speedMs = Math.hypot(pos.x - lastPos.x, pos.z - lastPos.z) / Math.max(dt, 1e-3); else lastPos = new THREE.Vector3();
     lastPos.copy(pos);
-    spray.visible = sailing && !bridge;
-    if (sailing && !bridge) {
+    spray.visible = sailing && !bridge && !lantern;
+    if (lanternHalo) { const f = 0.8 + 0.2 * Math.sin(t * 7.1) * Math.sin(t * 3.3); lanternHalo.material.opacity = 0.55 + 0.4 * f; lanternHalo.scale.setScalar(4.6 + 1.2 * f); }
+    if (sailing && !bridge && !lantern) {
       acc += dt * Math.min(60, 10 + speedMs * 2);
       while (acc >= 1) { acc -= 1; emit(t); }
     }

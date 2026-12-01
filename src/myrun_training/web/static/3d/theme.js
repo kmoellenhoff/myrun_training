@@ -54,6 +54,40 @@ const LAGOON_THEME = Object.freeze({
   }),
 });
 
+// Nebelinsel: mondhelle Nacht in Blau- und Nebelfarben, dunkles Wasser, kühles Mondlicht. Der Himmel ist am Horizont heller (Dunst), damit das Bild
+// nicht zu dunkel wird und der Weg lesbar bleibt (der Weg ist hell, dazu stehen Wegleuchten). `sunEl` = Höhe des Mondes (Radiant), `sunGlow`/`sunDisc`
+// = Farben des Mondhofs und der Scheibe im Himmel, `waterSpecular` = kühler Glanz auf dem Wasser, `fogScale` = Nebeldichte gegenüber der Qualitätsstufe.
+const NEBEL_THEME = Object.freeze({
+  skyZenith: '#101b3c',
+  skySunset: '#2f4573',
+  skyHorizon: '#7b92bb',
+  sun: '#dbe6ff',
+  sunEl: 0.46,
+  sunGlow: Object.freeze([0.42, 0.55, 0.9]),
+  sunGlow2: Object.freeze([0.62, 0.72, 1.0]),
+  sunDisc: Object.freeze([0.93, 0.96, 1.0]),
+  fog: '#52678b',
+  fogScale: Object.freeze({ near: 0.34, far: 0.5 }),
+  water: '#213f5c',
+  waterShallow: '#33607a',
+  waterOpacity: 0.9,
+  waterSpecular: 0xa9c2ff,
+  deepWater: 0x11273d,
+  land: '#2c4a40',
+  vegetation: '#1d3a38',
+  beach: '#7f8a9c',
+  walkway: '#cfd9ea',
+  walkwayEdge: '#7a8cab',
+  sign: '#1b2539',
+  signText: '#eaf1ff',
+  lights: Object.freeze({ sun: 0xb4c8ff, sunI: 2.3, hemiSky: 0x93aadc, hemiGround: 0x35445d, hemiI: 2.0, back: 0x91a8dc, backI: 1.0 }),
+  clouds: Object.freeze({ lo: 0x1c2848, hi: 0x6a80ae }),
+  terrain: Object.freeze({
+    wet: '#2b3a4a', sand: '#7e8a9d', sand2: '#66748a', foam: '#d3e0f4', deepA: '#33465a', deepB: '#12293f',
+    mossA: '#2f5c4c', mossB: '#27493f', mossC: '#43705c', litter: '#3a4a3c', heather: '#4b4a63', rock: '#5a647a', rockD: '#3f485a',
+  }),
+});
+
 export const THEMES = Object.freeze({
   tropical: Object.freeze({
     skyZenith: '#534776',
@@ -91,6 +125,7 @@ export const THEMES = Object.freeze({
   }),
   volcano: VOLCANO_THEME,
   lagoon: LAGOON_THEME,
+  nebel: NEBEL_THEME,
 });
 
 export const PLACE_NAMES = Object.freeze({
@@ -115,6 +150,14 @@ export const PLACE_NAMES = Object.freeze({
   lagoonDolphins: 'Delfinbucht',
   lagoonBridgeHead: 'Brückenkopf Perlmuttkai',
   lagoonBridgeKlaus: 'Brückenkopf Westdüne',
+  // Nebelinsel
+  fogHarbor: 'Laternenkai',
+  fogClearing: 'Glühwürmchenlichtung',
+  fogChapel: 'Mooskapelle',
+  fogBeacon: 'Leuchtfeuer Irrlichthöhe',
+  fogBay: 'Geisterbucht',
+  fogDock: 'Nebelboot-Anleger Laternenkai',
+  fogDockKlaus: 'Laternensteg Wrackstrand',
 });
 
 export const KM_CHEST_STYLE = Object.freeze({

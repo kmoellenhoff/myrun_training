@@ -5,6 +5,7 @@
     python tools/make_island_map.py [--course klaus_island] [--out docs/img/klaus_island_karte_2d.png] [--width 2400]
     python tools/make_island_map.py --course vulkaninsel          # H16b -> docs/img/vulkaninsel_karte_2d.png
     python tools/make_island_map.py --course lagunen_atoll        # -> docs/img/lagunen_atoll_karte_2d.png
+    python tools/make_island_map.py --course nebelinsel           # -> docs/img/nebelinsel_karte_2d.png
 
 Daten kommen aus `courses/island3d.py` (Kurs `island_fixed`) und dem Wegenetz darin (`course3d.network`): Land,
 Höhen (aus den Wegeprofilen interpoliert), Küstenrunde mit km-Marken, Abzweige, Kreuzungen, Orte, Wahrzeichen und
@@ -35,10 +36,10 @@ COAST = (244, 227, 193)
 SEA = (28, 111, 138)
 FOOTNOTE = ("Fiktive Insel, GPS-Lage im Mittelmeer vor Sardinien (nur für Virtual Run). "
             "Workout-Strecken liegen nicht auf der Insel.")
-SKIP_TYPES = {"palm", "rock", "bush", "tree", "chest", "duck", "dead_tree", "ash_bush", "basalt", "post", "stilt_hut"}  # Gummiente bleibt versteckt (Easter Egg)
+SKIP_TYPES = {"palm", "rock", "bush", "tree", "chest", "duck", "dead_tree", "ash_bush", "basalt", "post", "stilt_hut", "fir", "birch", "fern"}  # Gummiente bleibt versteckt (Easter Egg)
 OBJECT_NAMES = {"lighthouse": "Leuchtturm", "bar": "Bar „Zum Laufenden Fass“", "wreck": "Wrack", "pier": "Steg",
                 "duck": "Gummiente", "monkey_statue_5": "Affenstatue mit fünf Köpfen", "chest": "Schatztruhe (km-Marke)",
-                "brewery": "Grog-Brauerei am Krater", "ferry_dock": "Fähranleger", "bridge_head": "Brückenkopf"}
+                "brewery": "Grog-Brauerei am Krater", "ferry_dock": "Fähranleger", "bridge_head": "Brückenkopf", "chapel": "Mooskapelle", "beacon": "Leuchtfeuer", "ghost_ship": "Geisterschiff"}
 RAMP = [(0, (88, 148, 84)), (0.35, (150, 176, 92)), (0.65, (205, 170, 96)), (0.85, (160, 110, 74)), (1, (240, 236, 228))]
 
 
@@ -49,7 +50,8 @@ def hexrgb(h):
 
 RAMP_VOLCANO = [(0, (62, 58, 56)), (0.35, (96, 88, 82)), (0.65, (128, 92, 72)), (0.85, (150, 70, 44)), (1, (236, 112, 52))]
 RAMP_LAGOON = [(0, (58, 168, 160)), (0.35, (140, 210, 186)), (0.65, (236, 226, 176)), (0.85, (226, 200, 134)), (1, (255, 250, 236))]
-RAMPS = {"tropical": RAMP, "volcano": RAMP_VOLCANO, "lagoon": RAMP_LAGOON}      # Lagunen-Atoll: türkis → Sand
+RAMP_FOG = [(0, (44, 78, 82)), (0.35, (66, 110, 96)), (0.65, (112, 136, 130)), (0.85, (160, 172, 190)), (1, (228, 234, 248))]      # Nebelinsel
+RAMPS = {"tropical": RAMP, "volcano": RAMP_VOLCANO, "lagoon": RAMP_LAGOON, "nebel": RAMP_FOG}      # Lagunen-Atoll: türkis → Sand
 _ramp_theme = ["tropical"]       # gesetzt in render() je Kurs (Vulkan: Basalt → Glut)
 
 
@@ -252,6 +254,15 @@ def symbol(p, kind, x, y, s=1.0):
         p.poly(P([(-9, 0), (9, 0), (5, 7), (-5, 7)]), (109, 76, 65), (20, 20, 20), 1.5)
         p.line(P([(0, 0), (0, -9)]), (20, 20, 20), 2)
         p.line(P([(0, -8), (6, -4)]), (20, 20, 20), 2)
+    elif kind == "chapel":
+        p.poly(P([(-7, 7), (-7, -2), (0, -8), (7, -2), (7, 7)]), (138, 147, 160), (20, 20, 20), 1.5)
+        p.line(P([(0, -9), (0, -13)]), (20, 20, 20), 2)
+    elif kind == "beacon":
+        p.poly(P([(-4, 7), (-2.5, -4), (2.5, -4), (4, 7)]), (154, 163, 176), (20, 20, 20), 1.5)
+        p.circle((x, y - 7 * k), 3 * k, (255, 154, 46), (160, 56, 0), 1.5)
+    elif kind == "ghost_ship":
+        p.poly(P([(-9, 3), (9, 3), (6, 8), (-6, 8)]), (169, 196, 222), (74, 106, 138), 1.5)
+        p.poly(P([(0, 3), (0, -9), (7, 0)]), (232, 244, 255), (74, 106, 138), 1.2)
     elif kind == "pier":
         p.poly(P([(-9, -2), (9, -2), (9, 2), (-9, 2)]), (198, 156, 109), (20, 20, 20), 1.5)
     elif kind == "duck":
@@ -472,7 +483,7 @@ def render(out, width=2400, course_id="klaus_island"):
         mx, my = bx0 + cw / 2, by0 + 14 + (chh - 96) / 2 + 10
         def Tm(x_, y_, mx=mx, my=my, msc=msc):
             return mx + (x_ - cx) * msc, my - (y_ - cy) * msc
-        p.poly([Tm(*q) for q in land], fill={"volcano": (88, 80, 76), "lagoon": (232, 222, 176)}.get(_ramp_theme[0], (125, 160, 100)), outline=(240, 230, 200), width=1.5)
+        p.poly([Tm(*q) for q in land], fill={"volcano": (88, 80, 76), "lagoon": (232, 222, 176), "nebel": (74, 104, 98)}.get(_ramp_theme[0], (125, 160, 100)), outline=(240, 230, 200), width=1.5)
         used = set(r["edges"])
         for e in m["edges"]:
             if e["id"] not in used:

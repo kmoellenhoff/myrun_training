@@ -182,6 +182,10 @@ am Gerät noch zu prüfen.
 > **Lagunen-Atoll:** dritte Insel in der Auswahl (Routen Atollring, Stegpfad, Sandbankschleife, Große Lagunenrunde, siehe [LAGUNEN_ATOLL.md](LAGUNEN_ATOLL.md)); im Klaus-Archipel
 > führt an der „Weggabel Atollbrücke“ (Klaus Island, Westküste) und der „Weggabel Brücke“ (Perlmuttkai) eine Brücke zwischen den Inseln. Die Musik wechselt dort zu Chillout.
 
+> **Nebelinsel:** vierte Insel in der Auswahl (Nacht, Nebel, Glühwürmchen; Routen Nebelküste 9 km, Glühwürmchenwald, Leuchtfeuer-Schleife, Große Nebelrunde, siehe [NEBELINSEL.md](NEBELINSEL.md)).
+> Im Klaus-Archipel setzt das **Nebelboot** (Laterne statt Speedboot) an der „Weggabel Nebelboot“ (Wrackstrand, Südküste von Klaus Island) bzw. am Laternenkai über; ohne Wahl bleibt es auf der Insel.
+> Die Musik wechselt zur dunklen Chillout-Stimmung „Nebel“. Bei „Qualität niedrig“ entfallen Glühwürmchen, Sterne, Lichtstrahl und Geisterschiff.
+
 ### Klaus Island und Vulkaninsel: Route, Insel-Modus und Gelände (3D-Strecke)
 
 Beim Laden eines Trainings (Seite **Training**) wählst du die **3D-Strecke** in drei Schritten (anklickbare Karten, je Nutzer gemerkt):

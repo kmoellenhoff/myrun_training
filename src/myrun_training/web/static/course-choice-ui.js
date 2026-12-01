@@ -25,6 +25,15 @@ const ROUTE_NOTES = {
   atoll_huepfer: 'Klaus Island, über die Brücke zum Atoll, einmal rund um die Lagune und über die Brücke zurück.',
   bruecke_klaus_island: 'Kurz am Perlmuttkai, dann über die Brücke nach Klaus Island; dort geht es auf der Insel weiter.',
   atoll_huepfer_atoll: 'Lagunen-Atoll, über die Brücke nach Klaus Island, einmal rund um Klaus Island und über die Brücke zurück.',
+  // Nebelinsel
+  nebelkueste: 'Einmal rund um die Nebelinsel bei Nacht und Nebel, sanft wellig, die Standardstrecke.',
+  gluehwuermchenwald: 'Durch den Nebelwald mit Glühwürmchen, über die Lichtung zur verlassenen Mooskapelle und zurück zur Küste.',
+  leuchtfeuerschleife: 'Hinauf zum Leuchtfeuer auf der Irrlichthöhe und auf der anderen Seite wieder hinunter.',
+  grosse_nebelrunde: 'Glühwürmchenwald und Leuchtfeuer: alles, was die Nebelinsel hat.',
+  nebelboot: 'Kurz am Wrackstrand von Klaus Island, dann mit dem Nebelboot zur Nebelinsel; dort geht es auf der Insel weiter.',
+  nebel_huepfer: 'Klaus Island, mit dem Nebelboot zur Nebelinsel, einmal rund um die Nebelinsel und zurück.',
+  nebelboot_klaus_island: 'Kurz am Laternenkai, dann mit dem Nebelboot nach Klaus Island; dort geht es auf der Insel weiter.',
+  nebel_huepfer_nebel: 'Nebelinsel, mit dem Nebelboot nach Klaus Island, einmal rund um Klaus Island und zurück.',
   // H16a: Archipel-Routen
   faehre_vulkaninsel: 'Kurz an der Küste, dann mit dem Speedboot zur Vulkaninsel; dort geht es auf der Insel weiter.',
   inselhuepfer: 'Klaus Island, mit der Fähre zur Vulkaninsel, einmal rund um die Vulkaninsel und mit der Fähre zurück.',
@@ -75,7 +84,7 @@ export function createCourseChooser(getUser, onCatalog) {
   const routeSelect = h('select', { id: 'course3d-route' }, h('option', { value: DEFAULT_ROUTE }, 'Küstenrunde 10 km'));
   const routeNote = h('p', { class: 'muted choice-note' });
   // H16a: Startinsel beim Klaus-Archipel
-  const startSelect = h('select', { id: 'course3d-start' }, h('option', { value: 'island' }, 'Klaus Island'), h('option', { value: 'vulkaninsel' }, 'Vulkaninsel'), h('option', { value: 'lagunen_atoll' }, 'Lagunen-Atoll'));
+  const startSelect = h('select', { id: 'course3d-start' }, h('option', { value: 'island' }, 'Klaus Island'), h('option', { value: 'vulkaninsel' }, 'Vulkaninsel'), h('option', { value: 'lagunen_atoll' }, 'Lagunen-Atoll'), h('option', { value: 'nebelinsel' }, 'Nebelinsel'));
   const startRow = h('div', { class: 'choice-sub' }, h('label', { for: 'course3d-start' }, 'Startinsel'), startSelect);
   const routeRow = h('div', { class: 'choice-sub' }, h('label', { for: 'course3d-route' }, 'Route'), routeSelect, routeNote);
   const loopBox = h('input', { type: 'checkbox', id: 'course3d-loop' });
@@ -86,11 +95,12 @@ export function createCourseChooser(getUser, onCatalog) {
   const cIsland = card('course', 'island', 'Klaus Island', 'Die Insel mit Küste, Dorf, Leuchtturm und Stadion; du wählst eine Route.');
   const cVolcano = card('course', 'vulkaninsel', 'Vulkaninsel', 'Serpentinen zum Kraterrand, Lavafeld und Grog-Brauerei: steile Anstiege für Bergintervalle.');
   const cLagoon = card('course', 'lagunen_atoll', 'Lagunen-Atoll', 'Ring um eine türkise Lagune mit Holzstegen, Sandbänken und Delfinen: fast eben, ideal für Erholungsläufe.');
+  const cFog = card('course', 'nebelinsel', 'Nebelinsel', 'Nacht, Nebel und Glühwürmchen: Leuchtfeuer, Mooskapelle und Geisterschiff, sanft wellig für ruhige lange Läufe.');
   const cWorkout = card('course', 'workout', 'Workout-Strecke', 'Die Hügel folgen dem Workout; die Strecke entsteht aus dem Training.');
-  const cArch = card('course', 'archipel', 'Klaus-Archipel', 'Klaus Island, Vulkaninsel und Lagunen-Atoll: an der Kreuzung abbiegen, mit dem Speedboot oder über die Brücke übersetzen und auf der anderen Insel weiterlaufen.');
+  const cArch = card('course', 'archipel', 'Klaus-Archipel', 'Klaus Island, Vulkaninsel, Lagunen-Atoll und Nebelinsel: an der Kreuzung abbiegen, mit dem Speedboot, über die Brücke oder mit dem Nebelboot übersetzen und auf der anderen Insel weiterlaufen.');
   const cNone = card('course', 'none', 'Keine 3D-Strecke', 'Nur die Live-Seite, ohne Streckenansicht.');
   const q1 = h('fieldset', { class: 'choice-q' }, h('legend', null, '1  Strecke'),
-    group('Strecke', cIsland.label, cVolcano.label, cLagoon.label, cArch.label, cWorkout.label, cNone.label), startRow, routeRow, loopRow);
+    group('Strecke', cIsland.label, cVolcano.label, cLagoon.label, cFog.label, cArch.label, cWorkout.label, cNone.label), startRow, routeRow, loopRow);
 
   // 2. Steigung (nur Inseln)
   const strengthInput = h('input', { id: 'course3d-strength', type: 'range', min: '0', max: '100', step: '5', value: '100' });
@@ -135,7 +145,8 @@ export function createCourseChooser(getUser, onCatalog) {
   }
   const FALLBACK_ROUTES = { island: [{ id: DEFAULT_ROUTE, name: 'Küstenrunde 10 km', length_m: 10000 }],
     vulkaninsel: [{ id: ISLANDS.vulkaninsel.route, name: 'Aschenküste 7 km', length_m: 7000 }],
-    lagunen_atoll: [{ id: ISLANDS.lagunen_atoll.route, name: 'Atollring 7 km', length_m: 7000 }] };
+    lagunen_atoll: [{ id: ISLANDS.lagunen_atoll.route, name: 'Atollring 7 km', length_m: 7000 }],
+    nebelinsel: [{ id: ISLANDS.nebelinsel.route, name: 'Nebelküste 9 km', length_m: 9000 }] };
   // Routenliste der gewählten Insel einsetzen; eine Route der anderen Insel wird zur Standardroute dieser Insel
   function fillRoutes() {
     if (!hasNetwork(st.course)) return;

@@ -20,6 +20,7 @@ export const STADIUM_ROUTE = 'stadion';
 export const ISLANDS = Object.freeze({
   island: Object.freeze({ id: 'klaus_island', api: null, route: DEFAULT_ROUTE }),
   vulkaninsel: Object.freeze({ id: 'vulkaninsel', api: 'vulkaninsel', route: 'aschenkueste' }),
+  nebelinsel: Object.freeze({ id: 'nebelinsel', api: 'nebelinsel', route: 'nebelkueste' }),      // Nebelinsel (Nebelboot zu Klaus Island)
   lagunen_atoll: Object.freeze({ id: 'lagunen_atoll', api: 'lagunen_atoll', route: 'ringrunde' }),      // Lagunen-Atoll (Brücke zu Klaus Island)
 });
 export const isIsland = (course) => Object.prototype.hasOwnProperty.call(ISLANDS, course);
@@ -38,7 +39,7 @@ export const DEFAULT_STATE = Object.freeze({
 });
 export const ISLAND_KINDS = ['island_fixed', 'island_follow', 'island_terrain'];
 
-const COURSES = ['island', 'vulkaninsel', 'lagunen_atoll', 'archipel', 'workout', 'none'];
+const COURSES = ['island', 'vulkaninsel', 'lagunen_atoll', 'nebelinsel', 'archipel', 'workout', 'none'];
 const INCLINES = ['workout', 'terrain'];
 const VIEWS = ['scenery', 'follow'];
 

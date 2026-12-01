@@ -56,7 +56,7 @@ def test_decks_are_flagged_and_flat_for_terrain_mode():
 def test_bridge_connects_klaus_and_atoll():
     k = catalog.get_course("klaus_island_archipel")
     a = catalog.get_course("lagunen_atoll_archipel")
-    assert [f["style"] for f in k["scenery"]["ferries"]] == ["speedboat", "bridge"]
+    assert [f["style"] for f in k["scenery"]["ferries"]] == ["speedboat", "bridge", "lantern"]
     assert a["scenery"]["ferry"]["style"] == "bridge" and k["scenery"]["ferry"]["style"] == "speedboat"
     nk = {n["id"]: n for n in k["network"]["nodes"]}
     assert nk["n_faehre"]["default_edge"] == "kueste_1c" and nk["n_faehre_atoll"]["default_edge"] == "kueste_6b"     # auf der Insel bleiben

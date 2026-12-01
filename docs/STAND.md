@@ -446,3 +446,9 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
 - 01.12.2026: 3D-Aufnahmen und Historiengalerie ergänzt; 6 Node-Auslöserfälle und 1 Transporttest sowie finale
   Playwright-Simulatorprüfung grün. Vollständige pytest-Suite: 1153 bestanden, 1 optionaler Geografietest
   übersprungen, 1 bestehende Starlette-Warnung (254,03 s).
+- 01.12.2026: Nebelinsel fertig (Agent, von Claude geprüft): Nacht, Nebel, Mondlicht, Glühwürmchen (bis 280, „niedrig“ keine),
+  Wegleuchten alle 64 m (Weg gut lesbar), Mooskapelle, Leuchtfeuer Irrlichthöhe, Geisterschiff in der Geisterbucht, Bar am
+  Laternenkai, Gummiente. Küste 9 km, 4 Routen (Nebelküste 9,0 · Glühwürmchenwald 9,6 · Leuchtfeuer-Schleife 9,2 · Große
+  Nebelrunde 9,8 km, max. 2,7 %), Abzeichen „Durch den Nebel“. Anbindung per Nebelboot (Stil `lantern`) von Klaus Islands
+  Südküste/Wrackstrand, 2,3 km Luftlinie (GPS geprüft), Archipel-Routen Nebel-Hüpfer. Chillout-Stimmung „Nebel“ (E-Moll,
+  tiefe Pads, Hall, 80–90 BPM). 1103 Tests grün (vor dem Zusammenführen mit Codex' Fotos). Offen: Hörprobe, echte FPS.

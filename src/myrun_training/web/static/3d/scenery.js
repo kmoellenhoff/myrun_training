@@ -24,6 +24,10 @@ import { createFerry } from './ferry.js';      // H16a
 import { createLagoonProvider, createLagoonFeatures } from './lagoon.js';
 import { createLagoonProps } from './lagoon_props.js';
 // ===== Lagunen-Atoll Ende
+// ===== Nebelinsel Anfang: Theme „nebel“ (Nacht, Nebel, Glühwürmchen, Leuchtfeuer, Mooskapelle, Geisterschiff)
+import { createNebelProvider, createNebelFeatures } from './nebel.js';
+import { createNebelProps } from './nebel_props.js';
+// ===== Nebelinsel Ende
 
 const STADIUM_Y = 1.52;
 
@@ -32,15 +36,16 @@ function makeSky(sunDir, th) {
   const cH = C(th.skyHorizon), cS = C(th.skySunset), cZ = C(th.skyZenith);
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { sun: { value: sunDir.clone().normalize() }, c0: { value: cH }, c1: { value: cH.clone().lerp(cS, 0.5) }, c2: { value: cS }, c3: { value: cS.clone().lerp(cZ, 0.6) }, c4: { value: cZ } },
+    uniforms: { sun: { value: sunDir.clone().normalize() }, c0: { value: cH }, c1: { value: cH.clone().lerp(cS, 0.5) }, c2: { value: cS }, c3: { value: cS.clone().lerp(cZ, 0.6) }, c4: { value: cZ },
+      g1: { value: new THREE.Vector3(...(th.sunGlow || [1.0, 0.55, 0.25])) }, g2: { value: new THREE.Vector3(...(th.sunGlow2 || [1.0, 0.75, 0.4])) }, disc: { value: new THREE.Vector3(...(th.sunDisc || [1.0, 0.97, 0.86])) } },
     vertexShader: 'varying vec3 vD; void main(){ vD=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-    fragmentShader: `varying vec3 vD; uniform vec3 sun; uniform vec3 c0; uniform vec3 c1; uniform vec3 c2; uniform vec3 c3; uniform vec3 c4;
+    fragmentShader: `varying vec3 vD; uniform vec3 sun; uniform vec3 c0; uniform vec3 c1; uniform vec3 c2; uniform vec3 c3; uniform vec3 c4; uniform vec3 g1; uniform vec3 g2; uniform vec3 disc;
       void main(){ float h=vD.y;
         vec3 col=c0;
         col=mix(col,c1,smoothstep(0.0,0.10,h)); col=mix(col,c2,smoothstep(0.08,0.28,h)); col=mix(col,c3,smoothstep(0.26,0.55,h)); col=mix(col,c4,smoothstep(0.5,1.0,h));
         float d=max(dot(normalize(vD),sun),0.);
-        col+=vec3(1.0,0.55,0.25)*pow(d,5.)*0.35; col+=vec3(1.0,0.75,0.4)*pow(d,40.)*0.55;
-        col=mix(col,vec3(1.0,0.97,0.86),smoothstep(0.9990,0.9994,d));
+        col+=g1*pow(d,5.)*0.35; col+=g2*pow(d,40.)*0.55;
+        col=mix(col,disc,smoothstep(0.9990,0.9994,d));
         if(h<0.) col=c0;
         gl_FragColor=vec4(col,1.); }`,
   });
@@ -79,10 +84,10 @@ function makeClouds(sunDir, rand, palette = null) {
   return g;
 }
 
-function makeWater(waterY, color, size = 2600, calm = false, opacity = 0.8) {
+function makeWater(waterY, color, size = 2600, calm = false, opacity = 0.8, specular = 0xffd9a8) {
   const seg = Math.min(110, Math.max(64, Math.round(size / 40))), cell = size / seg;
   const g = new THREE.PlaneGeometry(size, size, seg, seg); g.rotateX(-Math.PI / 2);
-  const mat = new THREE.MeshPhongMaterial({ color, flatShading: true, shininess: calm ? 12 : 70, specular: calm ? 0x1a1410 : 0xffd9a8, transparent: true, opacity, depthWrite: false });      // calm (Karte): kein Sonnenglanz über dem weiten Meer
+  const mat = new THREE.MeshPhongMaterial({ color, flatShading: true, shininess: calm ? 12 : 70, specular: calm ? 0x1a1410 : specular, transparent: true, opacity, depthWrite: false });      // calm (Karte): kein Sonnenglanz über dem weiten Meer
   const mesh = new THREE.Mesh(g, mat); mesh.renderOrder = 2; mesh.position.y = waterY;
   const pos = g.attributes.position, bx = new Float32Array(pos.count), bz = new Float32Array(pos.count);
   for (let i = 0; i < pos.count; i++) { bx[i] = pos.getX(i); bz[i] = pos.getZ(i); }
@@ -110,10 +115,12 @@ export function buildCourse(engine, course, props, opts = {}) {
   const th = THEMES[stadium ? 'stadium' : (scn.theme in THEMES ? scn.theme : 'tropical')];    // Farben aus theme.js (H9)
   const volcanoData = !stadium && scn.volcano && th.terrain ? scn.volcano : null;      // H16b: Vulkaninsel
   const lagoonData = !stadium && scn.lagoon && th.terrain ? scn.lagoon : null;      // Lagunen-Atoll
+  const nebelData = !stadium && scn.nebel && th.terrain ? scn.nebel : null;      // Nebelinsel
   const lights = th.lights || {};
   const model = createPathModel(course, { exag: opts.exag ?? 3, waterY, ...(opts.maxDisplayRange != null ? { maxDisplayRange: opts.maxDisplayRange } : {}) });
   if (volcanoData && scene.fog) { scene.fog.near *= 1.2; scene.fog.far *= 1.35; }      // H16b: der Vulkan soll von weitem sichtbar bleiben
   if (lagoonData && scene.fog) { scene.fog.near *= 1.3; scene.fog.far *= 1.3; }      // Lagunen-Atoll: weiter Blick über das Wasser
+  if (nebelData && scene.fog) { scene.fog.near *= th.fogScale?.near ?? 0.35; scene.fog.far *= th.fogScale?.far ?? 0.5; }      // Nebelinsel: Nebel, aber der Weg bleibt lesbar
   if (stadium) { model.hs.fill(STADIUM_Y); model.meanY = model.maxY = model.minDispY = STADIUM_Y; }
   const L = course.length_m, closed = !!course.closed;
   // ---- H11 Anfang: Wegenetz (Kantenmodelle, Index der Abzweige); nur bei festen Inselstrecken mit `network`
@@ -146,7 +153,7 @@ export function buildCourse(engine, course, props, opts = {}) {
   // ---- Himmel, Licht (Sonne links vorn zur Startrichtung, Gegenlicht-Ausgleich von hinten)
   scene.background = new THREE.Color(th.fog); scene.fog.color.set(th.fog);
   const start = model.at(0, {}), headingA = Math.atan2(start.tx, -start.ty);        // Welt: (tx, −ty)
-  const az = headingA - 0.2, el = stadium ? 0.2 : 0.17;
+  const az = headingA - 0.2, el = stadium ? 0.2 : (th.sunEl ?? 0.17);
   const sunDir = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).normalize();
   const sky = makeSky(sunDir, th); sky.scale.setScalar(S.far * 0.9);
   const clouds = makeClouds(sunDir, rng(9), th.clouds || null);
@@ -161,7 +168,7 @@ export function buildCourse(engine, course, props, opts = {}) {
   const hemi = new THREE.HemisphereLight(lights.hemiSky ?? 0xffd7bd, lights.hemiGround ?? 0x8a6f78, lights.hemiI ?? 1.6);
   const back = new THREE.DirectionalLight(lights.back ?? 0xffe0cc, lights.backI ?? 1.25);
   root.add(sky, clouds, sun, sun.target, hemi, back, back.target);
-  const water = makeWater(waterY, th.water, opts.waterSize || 2600, !!opts.fineCell, th.waterOpacity ?? 0.8);      // opts.waterSize: Inselkarte (Wasser über alle Kacheln)
+  const water = makeWater(waterY, th.water, opts.waterSize || 2600, !!opts.fineCell, th.waterOpacity ?? 0.8, th.waterSpecular ?? 0xffd9a8);      // opts.waterSize: Inselkarte (Wasser über alle Kacheln)
   const deep = new THREE.Mesh(new THREE.PlaneGeometry(7000, 7000).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: th.deepWater ?? 0x16709f }));
   deep.position.y = waterY - SEA_DEPTH - 0.06;
   root.add(water, deep);
@@ -178,6 +185,7 @@ export function buildCourse(engine, course, props, opts = {}) {
   } else {
     provider = volcanoData ? createVolcanoProvider(model, course, branchIndex, th)          // H16b
       : lagoonData ? createLagoonProvider(model, course, branchIndex, th)          // Lagunen-Atoll
+      : nebelData ? createNebelProvider(model, course, branchIndex, th)          // Nebelinsel
       : createIslandProvider(model, course, branchIndex, opts.fineCell ? Math.max(1, (model.maxY - waterY) / 90) : 1);      // Karte: Fels erst ab dem Vielfachen der Höhengrenzen
     if (stadiumData && net && net.edges.has(stadiumData.loop_edge)) {          // H11c: Fläche für das Stadion einebnen
       plateauLevel = net.edges.get(stadiumData.loop_edge).model.hs[0];
@@ -224,7 +232,7 @@ export function buildCourse(engine, course, props, opts = {}) {
   // ---- Objekte
   let objects = (scn.objects || []).slice();
   const has = (t) => objects.some((o) => o.type === t);
-  if (!stadium && !volcanoData) {          // H16b: die Vulkaninsel bringt ihre Kulisse selbst (kahle Bäume, Aschesträucher, Basalt)
+  if (!stadium && !volcanoData && !nebelData) {          // H16b: die Vulkaninsel bringt ihre Kulisse selbst (kahle Bäume, Aschesträucher, Basalt); Nebelinsel: Nadelbäume, Birken, Farne
     if (!has('palm')) {
       const nP = Math.round(clamp(L / 25, 40, 400)), nR = Math.round(clamp(L / 90, 12, 90));
       for (let i = 0; i < nP; i++) {
@@ -370,6 +378,14 @@ export function buildCourse(engine, course, props, opts = {}) {
   const lprops = lagoonData || objects.some((o) => o.type === 'bridge_head') ? createLagoonProps(engine.quality) : null;
   const lagoonFx = lagoonData ? createLagoonFeatures({ root, course, ground: groundWorld, net, quality: engine.quality, waterY }) : null;
   // ===== Lagunen-Atoll Ende
+  // ===== Nebelinsel Anfang: Wald, Wegleuchten, Glühwürmchen, Leuchtfeuer und Geisterschiff; Modelle Kapelle und Leuchtfeuer
+  const nprops = nebelData ? createNebelProps(engine.quality) : null;
+  let nebelFx = null;
+  if (nebelData) {
+    root.add(nprops.vegetation(objects, groundWorld, S.vegetationDensity, waterY));
+    nebelFx = createNebelFeatures({ root, course, ground: groundWorld, net, model, quality: engine.quality, waterY, th, nprops, far: S.far });
+  }
+  // ===== Nebelinsel Ende
 
   // benannte Objekte
   const barYaw = (cx, cy) => { const n = nearestPath(cx, cy); return n ? yawFacing(n.x - cx, -(n.y - cy)) : 0; };
@@ -403,6 +419,13 @@ export function buildCourse(engine, course, props, opts = {}) {
         const lines = scn.lagoon ? ['Brücke nach', 'Klaus Island'] : ['Brücke zum', 'Lagunen-Atoll'];
         place(lprops.make('bridge_head', { lines }), ob.x, ob.y, { h: n.ph - 0.1, yaw: Math.atan2(-sx, sy) });
       }
+    }
+    else if (nebelData && (type === 'chapel' || type === 'beacon')) {      // Nebelinsel: Mooskapelle und Leuchtfeuer (Ruinen) stehen auf der höchsten Stelle ihrer Grundfläche
+      const c = Math.cos(ob.rot || 0), sn = Math.sin(ob.rot || 0), r = type === 'chapel' ? [4, 6] : [3.5, 3.5];
+      let top = -1e9;
+      for (const [u, v] of [[0, 0], [r[0], r[1]], [-r[0], r[1]], [r[0], -r[1]], [-r[0], -r[1]]]) top = Math.max(top, groundWorld(ob.x + u * c + v * sn, -ob.y - u * sn + v * c));
+      const obj = place(nprops.make(type, { scale: s }), ob.x, ob.y, { h: top - 0.3, yaw: ob.rot || 0 });
+      if (type === 'beacon' && nebelFx) nebelFx.addBeacon(obj);
     }
     else if (type === 'wreck') place(props.make('wreck', { scale: s }), ob.x, ob.y, { h: Math.max(groundWorld(ob.x, -ob.y), waterY - 1.0), dy: 0.55, yaw: ob.rot || 0 });
     else if (type === 'pier') {
@@ -589,6 +612,7 @@ export function buildCourse(engine, course, props, opts = {}) {
     if (volcanoFx) volcanoFx.update(dt, t, focus);      // H16b
     if (ferryFx) ferryFx.update(dt, t);      // H16a
     if (lagoonFx) lagoonFx.update(dt, t, focus);      // Lagunen-Atoll
+    if (nebelFx) nebelFx.update(dt, t, focus);      // Nebelinsel
     // ===== H17 Anfang
     if (infieldFun) infieldFun.tick(dt, t, infield.group.worldToLocal(infieldFocus.copy(focus)));
     // ===== H17 Ende
@@ -607,11 +631,13 @@ export function buildCourse(engine, course, props, opts = {}) {
     groundAt: groundWorld,
     setLive, update,
     ferry: ferryFx,          // H16a
+    nebel: nebelFx,          // Nebelinsel (Prüfung: nebel.counts())
     stadiumFun: infieldFun, infield, stadiumSite,          // H17, H11c
     dispose() {
       volcanoFx?.dispose(); vprops?.dispose();        // H16b
       ferryFx?.dispose();        // H16a
       lagoonFx?.dispose(); lprops?.dispose();        // Lagunen-Atoll
+      nebelFx?.dispose(); nprops?.dispose();        // Nebelinsel
       infield?.dispose();        // H17
       h17cDispose.forEach((f) => f());        // H17c
       terrain.dispose(); ribbon?.dispose(); branchRibbons.forEach((r) => r.dispose());

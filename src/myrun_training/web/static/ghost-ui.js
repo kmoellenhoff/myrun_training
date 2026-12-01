@@ -76,7 +76,7 @@ export function createGhostChooser(getUser, getCourse, getWorkout) {
       if (!course) { info.textContent = 'Ohne 3D-Strecke gibt es keinen Vergleichslauf – bitte eine 3D-Strecke oder „Feste Pace“ wählen.'; return; }
       const params = { kind: course.kind, workout_id: workoutId };
       if (course.island) params.island = course.island;
-      if (course.archipelago) params.id = `${['vulkaninsel', 'lagunen_atoll'].includes(course.island) ? course.island : 'klaus_island'}${course.kind === 'island_follow' ? '_follow' : ''}_archipel`;      // H16a
+      if (course.archipelago) params.id = `${['vulkaninsel', 'lagunen_atoll', 'nebelinsel'].includes(course.island) ? course.island : 'klaus_island'}${course.kind === 'island_follow' ? '_follow' : ''}_archipel`;      // H16a
       if (course.route_id) params.route_id = course.route_id;
       if (course.loop_km != null) params.loop_km = String(course.loop_km);
       if (course.kind === 'loop_adapted') params.id = `loop_${workoutId}`;

@@ -114,7 +114,9 @@ const RAMP = [[0, [88, 148, 84]], [0.35, [150, 176, 92]], [0.65, [205, 170, 96]]
 const RAMP_VOLCANO = [[0, [62, 58, 56]], [0.35, [96, 88, 82]], [0.65, [128, 92, 72]], [0.85, [150, 70, 44]], [1, [236, 112, 52]]];
 // Lagune (Lagunen-Atoll): türkis (Wasserlinie) → helles Mint → weißer Sand → warmes Dünengelb
 const RAMP_LAGOON = [[0, [58, 168, 160]], [0.35, [140, 210, 186]], [0.65, [236, 226, 176]], [0.85, [226, 200, 134]], [1, [255, 250, 236]]];
-export const RAMPS = { tropical: RAMP, volcano: RAMP_VOLCANO, lagoon: RAMP_LAGOON };
+// Nebel (Nebelinsel): dunkles Blaugrün (Wasserlinie) → Moos → Nebelgrau → helles Mondlicht
+const RAMP_FOG = [[0, [44, 78, 82]], [0.35, [66, 110, 96]], [0.65, [112, 136, 130]], [0.85, [160, 172, 190]], [1, [228, 234, 248]]];
+export const RAMPS = { tropical: RAMP, volcano: RAMP_VOLCANO, lagoon: RAMP_LAGOON, nebel: RAMP_FOG };
 export function rampColor(t, theme = 'tropical') {
   const R = RAMPS[theme] || RAMP;
   t = Math.max(0, Math.min(1, t));

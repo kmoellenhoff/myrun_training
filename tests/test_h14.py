@@ -97,7 +97,7 @@ def test_edges_counted_only_when_completed_and_coverage(st):
     got = sum(EDGE[i]["length_m"] for i in ed)
     assert c["coverage_pct"] == pytest.approx(got / total * 100, abs=0.1) and 0 < c["coverage_pct"] < 10
     assert v["aliases"] == {"klaus_island_follow": "klaus_island", "vulkaninsel_follow": "vulkaninsel",
-                            "lagunen_atoll_follow": "lagunen_atoll"}      # H16b, Lagunen-Atoll
+                            "lagunen_atoll_follow": "lagunen_atoll", "nebelinsel_follow": "nebelinsel"}      # H16b, Lagunen-Atoll, Nebelinsel
 
 
 def test_legacy_edge_sequences_are_normalised(st):

@@ -38,7 +38,7 @@ bekannt) das Patent auf das dynamische Musiksystem iMUSE – das **Prinzip** ada
 | Insel | Stimmung | Geeignet für |
 |---|---|---|
 | Vulkaninsel (erledigt, H16b, [VULKANINSEL.md](VULKANINSEL.md)) | Lava, Rauch, Serpentinen | Bergintervalle |
-| Nebelinsel | Nacht, Nebel, Glühwürmchen, Geisterschiff | lange ruhige Läufe |
+| Nebelinsel (erledigt, [NEBELINSEL.md](NEBELINSEL.md)) | Nacht, Nebel, Glühwürmchen, Geisterschiff | lange ruhige Läufe |
 | Dschungelruinen | Tempeltreppen, Ranken, Wasserfälle | Steigungspyramiden |
 | Nordlicht-Fjord | Schnee, Polarlichter, Holzbrücken | Dauerläufe im Winter |
 | Hafenstadt | Kopfsteinpflaster, Laternen, Markt | flache Tempoläufe |

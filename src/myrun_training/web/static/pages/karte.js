@@ -34,9 +34,12 @@ const SYMBOLS = {
   bridge_head: { name: 'Brückenkopf', draw: () => [s('path', { d: 'M-7 7 V-6 H7 V7', fill: 'none', stroke: '#6b4620', 'stroke-width': 2 }), s('rect', { x: -9, y: -8, width: 18, height: 3, fill: '#2f9fa0', stroke: '#222', 'stroke-width': 1 })] },
   ferry_dock: { name: 'Fähranleger', draw: () => [s('rect', { x: -9, y: -3, width: 18, height: 6, fill: '#8a6a45', stroke: '#222', 'stroke-width': 1 }), s('path', { d: 'M-5 -3 V-8 M5 -3 V-8', stroke: '#222', 'stroke-width': 1.4 })] },
   chest: { name: 'Schatztruhe (km-Marke)', draw: () => [s('rect', { x: -6, y: -4, width: 12, height: 8, rx: 1.5, fill: '#673d27', stroke: '#daa755', 'stroke-width': 1.6 })] },
+  chapel: { name: 'Mooskapelle', draw: () => [s('path', { d: 'M-7 7 V-2 L0 -8 L7 -2 V7 Z', fill: '#8a93a0', stroke: '#222', 'stroke-width': 1 }), s('path', { d: 'M0 -9 V-12 M-2 -11 H2', stroke: '#222', 'stroke-width': 1 })] },
+  beacon: { name: 'Leuchtfeuer', draw: () => [s('path', { d: 'M-4 7 L-2.5 -4 H2.5 L4 7 Z', fill: '#9aa3b0', stroke: '#222', 'stroke-width': 1 }), s('circle', { cx: 0, cy: -7, r: 3, fill: '#ff9a2e', stroke: '#a03800', 'stroke-width': 1 })] },
+  ghost_ship: { name: 'Geisterschiff', draw: () => [s('path', { d: 'M-9 3 L9 3 L6 8 L-6 8 Z', fill: '#a9c4de', stroke: '#4a6a8a', 'stroke-width': 1 }), s('path', { d: 'M0 3 V-9 L7 0 H0', fill: '#e8f4ff', stroke: '#4a6a8a', 'stroke-width': 1 })] },
   generic: { name: 'Sehenswürdigkeit', draw: () => [s('circle', { cx: 0, cy: 0, r: 5, fill: '#fff', stroke: '#222', 'stroke-width': 1.2 })] },
 };
-const SKIP_TYPES = new Set(['palm', 'rock', 'bush', 'tree', 'chest', 'dead_tree', 'ash_bush', 'basalt', 'stilt_hut']);     // Kulisse bzw. durch km-Marken vertreten
+const SKIP_TYPES = new Set(['palm', 'rock', 'bush', 'tree', 'chest', 'dead_tree', 'ash_bush', 'basalt', 'stilt_hut', 'fir', 'birch', 'fern']);     // Kulisse bzw. durch km-Marken vertreten
 // H14: Die Gummiente bleibt versteckt (Easter Egg), bis der gewählte Nutzer sie gefunden hat (nur auf der Schatzkarte)
 const skipType = (type, duckFound) => SKIP_TYPES.has(type) || (type === 'duck' && !duckFound);
 const symbolOf = (type) => SYMBOLS[type] || SYMBOLS.generic;
@@ -129,19 +132,19 @@ export async function mount(view, { query } = {}) {
     stopViews(); clear(box); clear(chips); clear(legend);
     model = null; course = null; tab3d.disabled = true; mode = '2d';
     tab2d.setAttribute('aria-pressed', 'true'); tab3d.setAttribute('aria-pressed', 'false');
-    const [k, v, l] = await Promise.all([api.course3dById('klaus_island_archipel'), api.course3dById('vulkaninsel_archipel'), api.course3dById('lagunen_atoll_archipel')]);
+    const [k, v, l, nb] = await Promise.all([api.course3dById('klaus_island_archipel'), api.course3dById('vulkaninsel_archipel'), api.course3dById('lagunen_atoll_archipel'), api.course3dById('nebelinsel_archipel')]);
     if (destroyed || my !== seq) return;
     const mod = await import('../3d/archipelago_map.js');
-    const map = mod.buildArchipelagoMap([k, v, l]);
+    const map = mod.buildArchipelagoMap([k, v, l, nb]);
     box.append(h('div', { class: 'karte-wrap' }, map.svg));
     const km = (f) => String(f.km.toFixed(1)).replace('.', ',');
-    info.textContent = `Klaus-Archipel: ${map.islands.map((i) => i.name).join(', ')}. ${map.ferries.map((f) => `${f.style === 'bridge' ? 'Brücke' : 'Fähre'} ${f.from} – ${f.to}: ${km(f)} km`).join('; ')}. Jede Überfahrt (Speedboot oder Brücke) ist 20 m lang und unterbricht das Laufen nicht.`;
+    info.textContent = `Klaus-Archipel: ${map.islands.map((i) => i.name).join(', ')}. ${map.ferries.map((f) => `${f.style === 'bridge' ? 'Brücke' : f.style === 'lantern' ? 'Nebelboot' : 'Fähre'} ${f.from} – ${f.to}: ${km(f)} km`).join('; ')}. Jede Überfahrt (Speedboot, Brücke oder Nebelboot) ist 20 m lang und unterbricht das Laufen nicht.`;
     const res = await api.courses3d();
     const routes = ((res.archipelagos || [])[0] || {}).islands || [];
     const rows = routes.flatMap((i) => (i.archipelago_routes || []).map((r) => h('tr', null, h('td', null, i.name), h('td', null, r.name), h('td', { class: 'num' }, fmtLen(r.length_m)))));
     const table = h('table', { class: 'karte-table' }, h('thead', null, h('tr', null, h('th', null, 'Start auf'), h('th', null, 'Route'), h('th', null, 'Länge'))), h('tbody', null, rows));
     legend.append(h('h2', null, 'Archipel-Routen'), h('div', { class: 'karte-tablewrap' }, table),
-      h('p', { class: 'muted' }, 'An der Weggabel „Fähre“ (Salzmuschelkai, Aschenkai) bzw. „Brücke“ (Atollbrücke an der Westküste von Klaus Island, Perlmuttkai) abbiegen; ohne Wahl bleibt es auf der Insel. Die Routen jeder Insel sind weiter direkt wählbar.'));
+      h('p', { class: 'muted' }, 'An der Weggabel „Fähre“ (Salzmuschelkai, Aschenkai) bzw. „Brücke“ (Atollbrücke an der Westküste von Klaus Island, Perlmuttkai) bzw. „Nebelboot“ (Wrackstrand an der Südküste von Klaus Island, Laternenkai) abbiegen; ohne Wahl bleibt es auf der Insel. Die Routen jeder Insel sind weiter direkt wählbar.'));
   }
   // ===== H16a Ende
   courseSel.addEventListener('change', () => { courseId = courseSel.value; selected = null; stopViews(); loadCourse(); });

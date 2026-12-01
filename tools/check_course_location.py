@@ -8,15 +8,16 @@ Nur zur Prüfung, keine Projektabhängigkeit - in einer eigenen venv installiere
     /tmp/coursecheck/bin/python tools/check_course_location.py [KURS_ID] [--min-km 3] [--zone Europe/Rome]
     /tmp/coursecheck/bin/python tools/check_course_location.py --island vulkaninsel [--min-gap-km 5]      # H16b
     /tmp/coursecheck/bin/python tools/check_course_location.py --island lagunen_atoll                    # Lagunen-Atoll (Brücke)
+    /tmp/coursecheck/bin/python tools/check_course_location.py --island nebelinsel                      # Nebelinsel (Nebelboot)
     /tmp/coursecheck/bin/python tools/check_course_location.py --ferry [--max-bridge-km 3]               # alle Überfahrten
 
 Prüfungen: (1) jeder Kurspunkt liegt auf Wasser, (2) im Umkreis von --min-km um jeden Kurspunkt (Ringe alle 0,5 km,
 24 Richtungen) liegt kein Land, (3) Abstand der Kurspunkte zum nächsten Land (Ringsuche bis 40 km), (4) Zeitzone
 aller Punkte. `--island ID` (H16b) prüft eine 3D-Insel aus dem Katalog (courses/catalog.py) mit allen Punkten ihres Wegenetzes
 (Küste, Serpentinen, Kraterrand, Lavafeld, Anleger, Wahrzeichen; beim Atoll Ring, Stege, Sandbänke): Wasser, Abstand zum Land,
-Abstand zu Klaus Island (`--min-gap-km`; Standard 5 km, beim Lagunen-Atoll 1 km, weil es per Brücke nah bei Klaus Island liegt) und zu
+Abstand zu Klaus Island (`--min-gap-km`; Standard 5 km, beim Lagunen-Atoll und der Nebelinsel 1 km, weil sie per Brücke bzw. Nebelboot nah bei Klaus Island liegen) und zu
 den anderen Inseln (mindestens 5 km, kein Überlappen), Zeitzone. Die Prüfung `--ferry` meldet je Überfahrt die Luftlinie der GPS-Lagen der
-Anleger und prüft, dass Brücken höchstens `--max-bridge-km` (Standard 3) lang sind (kleiner GPS-Sprung). Auflösung von global-land-mask: rund 1 km - deshalb sollte der Kurs deutlich mehr als --min-km vom Land
+Anleger und prüft, dass Brücken und Nebelboot höchstens `--max-bridge-km` (Standard 3) lang sind (kleiner GPS-Sprung). Auflösung von global-land-mask: rund 1 km - deshalb sollte der Kurs deutlich mehr als --min-km vom Land
 entfernt liegen. Exit-Code 0 = alles bestanden, 1 = Verstoß, 2 = Pakete fehlen."""
 
 from __future__ import annotations
@@ -40,7 +41,7 @@ except ImportError as e:
 from myrun_training.virtual_course import EARTH_R, CourseError, load_course      # noqa: E402
 
 BEARINGS = 24
-NEAR_ISLANDS = ("lagunen_atoll",)      # Inseln, die per Brücke dicht an Klaus Island liegen (kleiner Mindestabstand)
+NEAR_ISLANDS = ("lagunen_atoll", "nebelinsel")      # Inseln, die per Brücke bzw. Nebelboot dicht an Klaus Island liegen (kleiner Mindestabstand)
 
 
 def offset(lat: float, lon: float, dist_m: float, bearing_deg: float) -> tuple[float, float]:
@@ -170,7 +171,7 @@ def check_island(args) -> int:
 
 def check_ferry(args) -> int:
     """H16a: Überfahrtlinien des Klaus-Archipels (gerade Linie zwischen den GPS-Lagen der Anleger) über Wasser, mit Abstand zum Land;
-    Brücken (Stil `bridge`) höchstens `--max-bridge-km` lang (kleiner GPS-Sprung der Überfahrt)."""
+    Brücken (Stil `bridge`) und das Nebelboot (Stil `lantern`) höchstens `--max-bridge-km` lang (kleiner GPS-Sprung der Überfahrt)."""
     import numpy as np
     from myrun_training.courses import archipelago, catalog
     from myrun_training.courses.geomap import build_geo_track
@@ -190,7 +191,7 @@ def check_ferry(args) -> int:
         wet = int(np.count_nonzero(~globe.is_land(lat, lon)))
         near = [(float(la), float(lo)) for la, lo in zip(lat[::5], lon[::5]) if land_distance_km(float(la), float(lo), limit_km=args.min_km) is not None]
         km = haversine_m(a, b) / 1000
-        too_long = t["style"] == "bridge" and km > args.max_bridge_km
+        too_long = t["style"] in ("bridge", "lantern") and km > args.max_bridge_km
         print(f"{t['id']} ({t['style']}): {km:.1f} km, Wasser {wet} von {n} Punkten" + ("" if wet == n else " - FEHLER")
               + ("; Land im Umkreis bei " + str(near[0]) + " - FEHLER" if near else f"; kein Land im {args.min_km:g}-km-Umkreis")
               + (f"; Brücke länger als {args.max_bridge_km:g} km - FEHLER" if too_long else ""))
@@ -202,7 +203,7 @@ def check_ferry(args) -> int:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--island", help="H16b: 3D-Insel aus dem Katalog prüfen (z. B. vulkaninsel)")
-    ap.add_argument("--min-gap-km", type=float, default=None, help="Mindestabstand zu Klaus Island bei --island (Standard 5, Lagunen-Atoll 1)")
+    ap.add_argument("--min-gap-km", type=float, default=None, help="Mindestabstand zu Klaus Island bei --island (Standard 5, Lagunen-Atoll und Nebelinsel 1)")
     ap.add_argument("--max-bridge-km", type=float, default=3.0, help="größte Luftlinie einer Brücke bei --ferry (Standard 3)")
     ap.add_argument("--ferry", action="store_true", help="H16a: Fährlinien des Archipels (Anleger zu Anleger) auf Wasser prüfen")
     ap.add_argument("--geo-box", action="store_true", help="H10: Wasserfläche für erzeugte 3D-Strecken prüfen")

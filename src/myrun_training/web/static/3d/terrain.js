@@ -77,7 +77,7 @@ export function createPathModel(course, { exag = 3, minAbove = 1.5, waterY = 0, 
   };
   let pmin = 0, pmax = 0;
   if (prof.length) { pmin = Math.min(...prof.map((p) => p[1])); pmax = Math.max(...prof.map((p) => p[1])); }
-  const range = Math.max(pmax - pmin, Number(course.scenery?.volcano?.relief_m) || 0);      // H16b: Vulkaninsel – Höhenunterschied liegt auf den Kanten des Wegenetzes
+  const range = Math.max(pmax - pmin, Number(course.scenery?.volcano?.relief_m) || 0, Number(course.scenery?.relief_m) || 0);      // H16b: Vulkaninsel (und Nebelinsel) – der Höhenunterschied liegt auf den Kanten des Wegenetzes
   model.pmin = pmin;
   model.factor = range * exag > maxDisplayRange ? Math.max(1, maxDisplayRange / range) : exag;
   model.baseY = waterY + (model.follow ? FOLLOW_LIFT_M : minAbove);

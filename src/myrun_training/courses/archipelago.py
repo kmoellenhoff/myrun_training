@@ -19,7 +19,7 @@ Reine Anzeige und Rechenlogik: keine Befehle ans Laufband.
 
 Mehrere Verbindungen je Insel: jede Verbindung (`SITES[insel]`) ist eine „Stelle“ mit eigener Kreuzung, eigenem Steg und eigenen Anzeigekanten.
 Die erste Stelle jeder Insel behält die ursprünglichen IDs (`n_faehre`, `steg_ab`, …); weitere tragen ein Suffix (`suffix`, z. B. `_atoll`:
-`n_faehre_atoll`, `steg_ab_atoll`, …). Stil `speedboat` (Klaus Island – Vulkaninsel) oder `bridge` (Klaus Island – Lagunen-Atoll)."""
+`n_faehre_atoll`, `steg_ab_atoll`, …). Stil `speedboat` (Klaus Island – Vulkaninsel), `bridge` (Klaus Island – Lagunen-Atoll) oder `lantern` (Nebelboot, Klaus Island – Nebelinsel)."""
 
 from __future__ import annotations
 
@@ -33,13 +33,13 @@ from .network import Network, RouteChoiceError, RouteTracker
 ARCHIPELAGO_ID = "klaus_archipel"
 ARCHIPELAGO_NAME = "Klaus-Archipel"
 SUFFIX = "_archipel"
-ISLANDS = ("klaus_island", "vulkaninsel", "lagunen_atoll")
-ISLAND_NAMES = {"klaus_island": "Klaus Island", "vulkaninsel": "Vulkaninsel", "lagunen_atoll": "Lagunen-Atoll"}
+ISLANDS = ("klaus_island", "vulkaninsel", "lagunen_atoll", "nebelinsel")
+ISLAND_NAMES = {"klaus_island": "Klaus Island", "vulkaninsel": "Vulkaninsel", "lagunen_atoll": "Lagunen-Atoll", "nebelinsel": "Nebelinsel"}
 TRANSFER_M = 20.0                   # gelaufene Strecke der Überfahrt (meterbasiert, ca. 7 s bei 10 km/h)
 FIRST_M = 14.0                      # davon im Bild der Abfahrtsinsel (der Rest im Bild der Zielinsel)
 LAPSE = 10.0                        # Zeitraffer: Bildstrecke = LAPSE × gelaufene Strecke
 PIER_M = 36.0                       # Steglänge Küste → Anleger (2 m Abstand + 34 m Steg)
-STYLES = ("speedboat", "bridge")
+STYLES = ("speedboat", "bridge", "lantern")
 DEFAULT_STYLE = "speedboat"
 NEXT_TRANSFER_RANGE_M = 300.0       # so weit voraus meldet der Snapshot die nächste Überfahrt (Vorladen der Zielinsel)
 
@@ -53,6 +53,9 @@ SITES = {
         {"suffix": "_atoll", "split_edge": "kueste_6", "at_m": 640.0, "second_id": "kueste_6b", "other": "lagunen_atoll",
          "dock_name": "Brückenkopf Westdüne", "junction_name": "Weggabel Atollbrücke", "style": "bridge",
          "steg_name": "Brücke zum Lagunen-Atoll", "steg_back": "Von der Brücke zurück zur Küste"},
+        {"suffix": "_nebel", "split_edge": "kueste_9", "at_m": 480.0, "second_id": "kueste_9b", "other": "nebelinsel",
+         "dock_name": "Laternensteg Wrackstrand", "junction_name": "Weggabel Nebelboot", "style": "lantern",
+         "steg_name": "Nebelboot zur Nebelinsel", "steg_back": "Vom Laternensteg zurück zur Küste"},
     ],
     "vulkaninsel": [
         {"suffix": "", "split_edge": "kueste_1", "at_m": 30.0, "second_id": "kueste_1b", "other": "klaus_island",
@@ -63,6 +66,11 @@ SITES = {
         {"suffix": "", "split_edge": "ring_1", "at_m": 30.0, "second_id": "ring_1b", "other": "klaus_island",
          "dock_name": "Brückenkopf Perlmuttkai", "junction_name": "Weggabel Brücke", "style": "bridge",
          "steg_name": "Brücke nach Klaus Island", "steg_back": "Von der Brücke zurück zum Ring"},
+    ],
+    "nebelinsel": [
+        {"suffix": "", "split_edge": "kueste_1", "at_m": 30.0, "second_id": "kueste_1b", "other": "klaus_island",
+         "dock_name": "Nebelboot-Anleger Laternenkai", "junction_name": "Weggabel Nebelboot", "style": "lantern",
+         "steg_name": "Nebelboot nach Klaus Island", "steg_back": "Vom Steg zurück zur Küste"},
     ],
 }
 # Erste Stelle je Insel (Kurzform, wie vor dem Atoll; `badges.py` und Tests lesen `split_edge` daraus)
@@ -82,6 +90,12 @@ TRANSFERS = (
     {"id": "bruecke_lagunen_atoll_klaus_island", "from_course": "lagunen_atoll", "from_node": "n_anleger", "from_site": "",
      "to_course": "klaus_island", "to_node": "n_anleger_an_atoll", "to_site": "_atoll", "length_m": TRANSFER_M, "style": "bridge",
      "name": "Brücke nach Klaus Island"},
+    {"id": "nebelboot_klaus_island_nebelinsel", "from_course": "klaus_island", "from_node": "n_anleger_nebel", "from_site": "_nebel",
+     "to_course": "nebelinsel", "to_node": "n_anleger_an", "to_site": "", "length_m": TRANSFER_M, "style": "lantern",
+     "name": "Nebelboot zur Nebelinsel"},
+    {"id": "nebelboot_nebelinsel_klaus_island", "from_course": "nebelinsel", "from_node": "n_anleger", "from_site": "",
+     "to_course": "klaus_island", "to_node": "n_anleger_an_nebel", "to_site": "_nebel", "length_m": TRANSFER_M, "style": "lantern",
+     "name": "Nebelboot nach Klaus Island"},
 )
 TRANSFER_BY_ID = {t["id"]: t for t in TRANSFERS}
 
@@ -95,6 +109,10 @@ ROUTE_DEFS = (
     ("vulkaninsel", "klaus_island", "inselhuepfer_vulkan", "Inselhüpfer (Vulkaninsel – Klaus Island – zurück)", True),
     ("lagunen_atoll", "klaus_island", "bruecke_klaus_island", "Brücke nach Klaus Island", False),
     ("lagunen_atoll", "klaus_island", "atoll_huepfer_atoll", "Atoll-Hüpfer (Lagunen-Atoll – Klaus Island – zurück)", True),
+    ("klaus_island", "nebelinsel", "nebelboot", "Nebelboot zur Nebelinsel", False),
+    ("klaus_island", "nebelinsel", "nebel_huepfer", "Nebel-Hüpfer (Klaus Island – Nebelinsel – zurück)", True),
+    ("nebelinsel", "klaus_island", "nebelboot_klaus_island", "Nebelboot nach Klaus Island", False),
+    ("nebelinsel", "klaus_island", "nebel_huepfer_nebel", "Nebel-Hüpfer (Nebelinsel – Klaus Island – zurück)", True),
 )
 
 
@@ -273,8 +291,9 @@ def extend_course(base: dict) -> dict:
         for ferry in ferries:
             j = next(n for n in net["nodes"] if n["id"] == ferry["junction"])
             objects.append({"type": "pier", "x": _r(j["x"] + ferry["sea"][0] * 6.0), "y": _r(j["y"] + ferry["sea"][1] * 6.0),
-                            "rot": 0.0, "scale": 1.0, "label": "Fähranleger" if ferry["style"] != "bridge" else "Brückenkopf"})
-            ferry["dock_model"] = "ferry" if ferry["style"] != "bridge" else "bridge"
+                            "rot": 0.0, "scale": 1.0,
+                            "label": {"bridge": "Brückenkopf", "lantern": "Laternensteg"}.get(ferry["style"], "Fähranleger")})
+            ferry["dock_model"] = {"bridge": "bridge", "lantern": "lantern"}.get(ferry["style"], "ferry")
             if ferry["style"] == "bridge":      # Torbogen am Anfang der Brücke (das Atoll hat ihn als Objekt `bridge_head` schon im Basiskurs)
                 objects.append({"type": "bridge_head", "x": ferry["x"], "y": ferry["y"], "rot": 0.0, "scale": 1.0, "label": ferry["name"]})
     scenery["objects"] = objects

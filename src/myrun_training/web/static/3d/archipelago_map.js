@@ -30,7 +30,7 @@ export function buildArchipelagoMap(courses) {
     const path = (c.path || []).filter((_, i) => i % 6 === 0).map(([x, y]) => toCommon(c, ref, x, y));
     const cx = land.reduce((a, p) => a + p[0], 0) / (land.length || 1), cy = land.reduce((a, p) => a + p[1], 0) / (land.length || 1);
     islands.push({ id, name: (c.name || id).replace(/ \(.*\)$/, ''), x: cx, y: Math.max(...land.map((p) => p[1])) + 330 });
-    shapes.push(el('polygon', { points: land.map((p) => `${p[0].toFixed(1)},${(-p[1]).toFixed(1)}`).join(' '), fill: c.scenery.theme === 'volcano' ? '#6b5348' : c.scenery.theme === 'lagoon' ? '#f1e6b8' : '#e3c88f', stroke: '#f2e6c4', 'stroke-width': 90, 'stroke-linejoin': 'round' }));
+    shapes.push(el('polygon', { points: land.map((p) => `${p[0].toFixed(1)},${(-p[1]).toFixed(1)}`).join(' '), fill: c.scenery.theme === 'volcano' ? '#6b5348' : c.scenery.theme === 'lagoon' ? '#f1e6b8' : c.scenery.theme === 'nebel' ? '#5f7f78' : '#e3c88f', stroke: '#f2e6c4', 'stroke-width': 90, 'stroke-linejoin': 'round' }));
     shapes.push(el('polyline', { points: [...path, path[0]].map((p) => `${p[0].toFixed(1)},${(-p[1]).toFixed(1)}`).join(' '), fill: 'none', stroke: '#e5a43a', 'stroke-width': 3.5, 'vector-effect': 'non-scaling-stroke', 'stroke-linejoin': 'round' }));
   }
   const dock = (c, f) => toCommon(c, ref, f.x, f.y);
@@ -42,13 +42,13 @@ export function buildArchipelagoMap(courses) {
       if (!to || seen.has(key)) continue;       // eine Linie je Inselpaar (beide Richtungen)
       seen.add(key);
       const back = (to.scenery.ferries || [to.scenery.ferry]).find((g) => g.to_island === from) || f;
-      const a = dock(c, f), b = dock(to, back), km = Math.hypot(a[0] - b[0], a[1] - b[1]) / 1000, bridge = f.style === 'bridge';
+      const a = dock(c, f), b = dock(to, back), km = Math.hypot(a[0] - b[0], a[1] - b[1]) / 1000, bridge = f.style === 'bridge', lantern = f.style === 'lantern';
       ferries.push({ from: islands.find((i) => i.id === from).name, to: f.to_name, km, style: f.style });
-      lines.push(el('line', { x1: a[0], y1: -a[1], x2: b[0], y2: -b[1], stroke: bridge ? '#8a5a2b' : '#0b3d5c', 'stroke-width': bridge ? 7 : 5, 'stroke-dasharray': bridge ? null : '14 10', 'vector-effect': 'non-scaling-stroke', 'stroke-linecap': 'round' }));
+      lines.push(el('line', { x1: a[0], y1: -a[1], x2: b[0], y2: -b[1], stroke: bridge ? '#8a5a2b' : lantern ? '#ffd592' : '#0b3d5c', 'stroke-width': bridge ? 7 : 5, 'stroke-dasharray': bridge ? null : lantern ? '4 12' : '14 10', 'vector-effect': 'non-scaling-stroke', 'stroke-linecap': 'round' }));
       for (const p of [a, b]) lines.push(el('circle', { cx: p[0], cy: -p[1], r: 9, fill: '#fff', stroke: bridge ? '#8a5a2b' : '#0b3d5c', 'stroke-width': 3, 'vector-effect': 'non-scaling-stroke' }));
       const fr = bridge ? 0.5 : 0.78, mx = a[0] + (b[0] - a[0]) * fr, my = -(a[1] + (b[1] - a[1]) * fr);
-      if (!bridge) lines.push(el('path', { d: 'M-14 0 L14 0 L9 7 L-9 7 Z M0 0 V-12 L8 -5 H0', fill: '#fff', stroke: '#0b3d5c', 'stroke-width': 1.6, transform: `translate(${mx} ${my - 40}) scale(${Math.max(1, km * 2)})` }));
-      labels.push({ x: mx, y: my + (bridge ? -330 : 420), text: `${bridge ? 'Brücke' : 'Fähre'}, ${km.toFixed(1).replace('.', ',')} km`, cls: 'ferry' });
+      if (!bridge && !lantern) lines.push(el('path', { d: 'M-14 0 L14 0 L9 7 L-9 7 Z M0 0 V-12 L8 -5 H0', fill: '#fff', stroke: '#0b3d5c', 'stroke-width': 1.6, transform: `translate(${mx} ${my - 40}) scale(${Math.max(1, km * 2)})` }));
+      labels.push({ x: lantern ? mx - 1900 : mx, y: lantern ? -my + 330 : my + (bridge ? -330 : 420), text: `${bridge ? 'Brücke' : lantern ? 'Nebelboot' : 'Fähre'}, ${km.toFixed(1).replace('.', ',')} km`, cls: 'ferry' });
     }
   }
   const xs = pts.map((p) => p[0]), ys = pts.map((p) => -p[1]);

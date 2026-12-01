@@ -8,9 +8,10 @@
 // die Musik angehalten und das Vorlesen abgebrochen. Die Lautstärke ist über MAX_OUT fest unter dem Alarmton (0,25) gedeckelt.
 //
 // Stimmungen: Seemanns-Stimmung (Standard), Vulkaninsel (dunkel), Lagunen-Atoll (entspannte Chillout-/Elektro-Musik: weiche Pads, warmer
-// Bass, ruhiger Beat um 90 bis 100 BPM, Wellenrauschen; ebenfalls generativ aus eigenen Klangbausteinen).
+// Bass, ruhiger Beat um 90 bis 100 BPM, Wellenrauschen; ebenfalls generativ aus eigenen Klangbausteinen), Nebelinsel („Nebel“: Chillout in
+// E-Moll, ruhiger und dunkler als das Atoll – tiefe Pads mit Hall, gedämpfter Beat um 80 bis 90 BPM, Nachtwind und eine ferne Glocke).
 //
-// Reine Logik (zum Testen exportiert): normalizeSettings, moodFor, createTriggers, isStadium, isVolcano, isLagoon, mulberry32; Controller: createKlang.
+// Reine Logik (zum Testen exportiert): normalizeSettings, moodFor, createTriggers, isStadium, isVolcano, isLagoon, isFog, mulberry32; Controller: createKlang.
 import { kmCrossed } from './3d/stadium_fun.js';
 
 export const MAX_OUT = 0.12;             // Obergrenze des Master-Gains (bei 100 %); der Alarmton schwingt mit 0,25 pro Stimme
@@ -63,6 +64,12 @@ export const isLagoon = (snap) => {
   return !!sc && typeof sc.course_id === 'string' && /^lagunen_atoll(_follow)?(_archipel)?$/.test(sc.course_id);
 };
 
+// Nebelinsel (Kurs `nebelinsel`, auch „folgt Band“ und als Archipel-Kurs): Chillout-Stimmung „Nebel“
+export const isFog = (snap) => {
+  const sc = snap && snap.scene3d;
+  return !!sc && typeof sc.course_id === 'string' && /^nebelinsel(_follow)?(_archipel)?$/.test(sc.course_id);
+};
+
 // ------------------------------------------------------------------ Stimmung der Musik je Abschnitt
 // Rückgabe { mode: 'off' | 'calm' | 'drive', bpm, high }. Aus bei Pause/Verbindungsverlust/Ende; ruhig bei Einlaufen/Erholung
 // (Soll-Tempo klar unter dem Höchsttempo des Trainings oder unter 5 km/h); treibend sonst, höheres Tempo → schneller.
@@ -72,6 +79,10 @@ export function moodFor(snap) {
   if (isLagoon(snap)) {          // Atoll: Chillout um 90–94 BPM; im Intervall (treibend) leicht lebhafter, höchstens 104 BPM
     const kmh = snap.current_step && snap.current_step.target_speed && Number.isFinite(snap.current_step.target_speed.kmh) ? snap.current_step.target_speed.kmh : 4;
     return { ...m, lagoon: true, bpm: m.mode === 'drive' ? Math.round(96 + 8 * clamp((kmh - 4) / 10, 0, 1)) : Math.round(88 + 4 * clamp((kmh - 2) / 6, 0, 1)) };
+  }
+  if (isFog(snap)) {          // Nebel: Chillout um 80–83 BPM, im Intervall (treibend) etwas lebhafter, höchstens 90 BPM
+    const kmh = snap.current_step && snap.current_step.target_speed && Number.isFinite(snap.current_step.target_speed.kmh) ? snap.current_step.target_speed.kmh : 4;
+    return { ...m, fog: true, bpm: m.mode === 'drive' ? Math.round(85 + 5 * clamp((kmh - 4) / 10, 0, 1)) : Math.round(80 + 3 * clamp((kmh - 2) / 6, 0, 1)) };
   }
   return isVolcano(snap) ? { ...m, volcano: true } : m;
 }
@@ -106,13 +117,14 @@ export function createTriggers() {
         dist: Number.isFinite(snap.distance_m) ? snap.distance_m : null,
         ferry: !!(snap.scene3d && snap.scene3d.transfer),      // H16a: Überfahrt läuft
         bridge: !!(snap.scene3d && snap.scene3d.transfer && snap.scene3d.transfer.style === 'bridge'),      // Brücke (Lagunen-Atoll)
+        lantern: !!(snap.scene3d && snap.scene3d.transfer && snap.scene3d.transfer.style === 'lantern'),      // Nebelboot (Nebelinsel)
       };
       const out = [];
       if (prev) {
         const live = ACTIVE_RUN.includes(cur.state) && ACTIVE_RUN.includes(prev.state);
         if (ACTIVE_RUN.includes(cur.state) && prev.step === 0 && cur.step === 1) out.push({ type: 'cannon' });
         else if (live && prev.step > 0 && cur.step > prev.step) out.push({ type: 'bell', n: cur.step >= cur.count && cur.count > 1 ? 3 : 2 });
-        if (cur.ferry && !prev.ferry && ACTIVE_RUN.includes(cur.state)) out.push({ type: 'ferry', bridge: cur.bridge });      // H16a: Leinen los (Brücke: Windspiel)
+        if (cur.ferry && !prev.ferry && ACTIVE_RUN.includes(cur.state)) out.push({ type: 'ferry', bridge: cur.bridge, ...(cur.lantern ? { lantern: true } : {}) });      // H16a: Leinen los (Brücke: Windspiel, Nebelboot: tiefe Glocke)
         if (cur.state === 'running' && prev.state === 'running' && kmCrossed(prev.dist, cur.dist)) out.push({ type: 'km' });
         if (sawActive && cur.state === 'finished' && snap.outcome === 'finished') { out.push({ type: 'finish' }); sawActive = false; }
       }
@@ -155,6 +167,22 @@ export const LAGOON_MOTIFS = Object.freeze([
   [[2, 3, 2], [4, 4, 1], [5, 6, 3]],
   [[0, 7, 2], [3, 5, 2], [6, 4, 2]],
 ]);
+// Nebelinsel: E-Moll (Grundton E2), Akkordfolge (Grundton in Halbtönen relativ zu E2, Töne über dem Grundton) über 8 Takte; Melodiebausteine
+// [Achtel 0–7, Stufe 0–9 der Moll-Pentatonik, Länge in Achteln] – spärlich und tief
+const E2 = 82.407;
+const FOG_PENTA = [0, 3, 5, 7, 10];
+const fogNote = (st) => E2 * Math.pow(2, st / 12);
+export const FOG_PROGRESSION = Object.freeze([
+  [0, [0, 3, 7, 10, 14]], [0, [0, 3, 7, 10, 14]], [-4, [0, 4, 7, 11, 14]], [-4, [0, 4, 7, 11, 14]],
+  [5, [0, 3, 7, 10, 14]], [-2, [0, 2, 7, 14]], [-4, [0, 4, 7, 11]], [-5, [0, 3, 7, 10]],
+]);
+export const FOG_MOTIFS = Object.freeze([
+  [[0, 4, 3], [4, 3, 3]],
+  [[2, 5, 2], [5, 3, 2], [7, 2, 1]],
+  [[0, 3, 4], [5, 4, 2]],
+  [[1, 6, 2], [4, 5, 2], [6, 3, 2]],
+  [[3, 4, 3], [6, 2, 2]],
+]);
 const semi = (root, st) => D2 * Math.pow(2, (root + st) / 12);
 
 export function createKlang({ audio, muted = () => false, alarm = () => false, speech = null, settings = DEFAULTS, log = null } = {}) {
@@ -185,7 +213,13 @@ export function createKlang({ audio, muted = () => false, alarm = () => false, s
     const mus = a.createGain(); mus.gain.value = 0; mus.connect(master);
     const voices = {};
     for (const k of ['bass', 'chord', 'mel', 'drum']) { const g = a.createGain(); g.gain.value = 0; g.connect(mus); voices[k] = g; }
-    bus = { ac: a, master, sig, echo, mus, voices };
+    // Hall für die Nebel-Stimmung: zwei gegenläufig rückgekoppelte Verzögerungen (dunkel gefiltert) – gibt den Pads und Glocken Raum
+    const hallIn = a.createGain(); hallIn.gain.value = 1;
+    const hallLp = a.createBiquadFilter(); hallLp.type = 'lowpass'; hallLp.frequency.value = 1700;
+    const d1 = a.createDelay(1.0), d2 = a.createDelay(1.0); d1.delayTime.value = 0.31; d2.delayTime.value = 0.47;
+    const f1 = a.createGain(), f2 = a.createGain(), hallOut = a.createGain(); f1.gain.value = 0.52; f2.gain.value = 0.46; hallOut.gain.value = 0.5;
+    hallIn.connect(hallLp); hallLp.connect(d1); d1.connect(f1); f1.connect(d2); d2.connect(f2); f2.connect(d1); d1.connect(hallOut); d2.connect(hallOut); hallOut.connect(mus);
+    bus = { ac: a, master, sig, echo, mus, voices, hall: { in: hallIn } };
     return bus;
   }
   const targetMaster = () => (cfg.volume / 100) * MAX_OUT;
@@ -302,6 +336,13 @@ export function createKlang({ audio, muted = () => false, alarm = () => false, s
     return t + 2.2;
   }
 
+  // Nebelboot (Nebelinsel): eine tiefe, ferne Glocke und ein leises Anschwellen des Nachtwinds statt Außenborder
+  function lanternAt(b, t) {
+    bellAt(b, t, 330, 0.34, 2.6);
+    noiseHit(b, b.sig, t + 0.4, 2.6, 0.12, { f0: 160, f1: 420, q: 0.5 });
+    return t + 3.2;
+  }
+
   // Signal abspielen. force: Probe (ignoriert nur den Schalter „Signale“, nie die Stummschaltung)
   function signal(type, { n = 1, force = false } = {}) {
     if (!force && !cfg.signals) return false;
@@ -318,6 +359,7 @@ export function createKlang({ audio, muted = () => false, alarm = () => false, s
     else if (type === 'squawk') end = squawkAt(b, t0);
     else if (type === 'ferry') end = ferryAt(b, t0);      // H16a
     else if (type === 'bridge') end = bridgeAt(b, t0);
+    else if (type === 'lantern') end = lanternAt(b, t0);
     else return false;
     busyUntil = Math.max(busyUntil, end);
     record(type, { n });
@@ -397,7 +439,80 @@ export function createKlang({ audio, muted = () => false, alarm = () => false, s
     return t + barDur;
   }
 
+  // Nebelinsel: Chillout in E-Moll, dunkler und ruhiger als das Atoll. Tiefe Pads (Dreieck und Sinus, Tiefpass, langer Einsatz) mit Hall, Sub-Bass,
+  // gedämpfter Beat (Tiefpass über allen Trommeln: weiche Kick, dumpfes Rim, nur im Intervall ein leises Hi-Hat-Ticken), spärliche Zupfmelodie mit Hall,
+  // Nachtwind (langsam anschwellendes Rauschen) und alle acht Takte eine ferne tiefe Glocke. Alles aus festen Bausteinen und dem festen Zufallsstrom.
+  function fogBar(b, t) {
+    const [rootSt, chord] = FOG_PROGRESSION[barIdx % FOG_PROGRESSION.length];
+    const beat = 60 / tempo, e = beat / 2, barDur = beat * 4, drive = mood.mode === 'drive', lvl = drive ? 1 : 0.8;
+    const sw = (pos) => t + pos * e + (pos % 2 ? e * 0.18 : 0);               // stärkerer Swing: schleppender, ruhiger
+    const a = b.ac, hall = b.hall.in;
+    // Pad: jeder Akkordton dreifach leicht verstimmt, dunkler Tiefpass öffnet sich nur wenig, Überlappung zum nächsten Takt
+    chord.forEach((st, i) => {
+      for (const det of [0.9958, 1.0, 1.0042]) {
+        const o = a.createOscillator(), fl = a.createBiquadFilter(), g = a.createGain();
+        o.type = i % 2 ? 'sine' : 'triangle'; o.frequency.value = fogNote(rootSt + 12 + st) * det;
+        fl.type = 'lowpass'; fl.Q.value = 0.5; fl.frequency.setValueAtTime(480, t); fl.frequency.linearRampToValueAtTime(drive ? 900 : 700, t + barDur);
+        env(g, t, 0.05 * lvl, 1.7, barDur * 1.2);
+        o.connect(fl); fl.connect(g); g.connect(b.voices.chord); g.connect(hall);
+        o.start(t); o.stop(t + 1.7 + barDur * 1.2 + 0.4);
+      }
+    });
+    // Sub-Bass: Grundton lang gehalten; im Intervall ein leiser Nachschlag
+    const bassSt = rootSt < -2 ? rootSt : rootSt - 12 + 12;
+    for (const [pos, len, k] of drive ? [[0, 3.6, 1], [5, 1.6, 0.6]] : [[0, 4.2, 1]]) {
+      const f = fogNote(bassSt), tt = sw(pos);
+      tone(b, b.voices.bass, 'sine', f, tt, len * e, 0.66 * k * lvl, 0.05);
+      tone(b, b.voices.bass, 'triangle', f * 2, tt, len * e * 0.6, 0.07 * k * lvl, 0.05);
+    }
+    // gedämpfter Beat: alle Trommeln durch einen Tiefpass
+    const dl = a.createBiquadFilter(); dl.type = 'lowpass'; dl.frequency.value = 780; dl.Q.value = 0.4; dl.connect(b.voices.drum);
+    for (const pos of drive ? [0, 4, 7] : [0, 5]) {
+      const k = tone(b, dl, 'sine', 108, t + pos * e, 0.22, pos === 7 || pos === 5 ? 0.3 : 0.5, 0.005);
+      k.o.frequency.exponentialRampToValueAtTime(42, t + pos * e + 0.19);
+    }
+    for (const pos of drive ? [2, 6] : [6]) {
+      noiseHit(b, dl, t + pos * e, 0.16, drive ? 0.22 : 0.15, { type: 'bandpass', f0: 1300, f1: 900, q: 0.8 });
+      noiseHit(b, hall, t + pos * e, 0.12, 0.08, { type: 'bandpass', f0: 1300, f1: 900, q: 0.8 });
+    }
+    if (drive) for (let pos = 1; pos < 8; pos += 2) noiseHit(b, dl, sw(pos), 0.03, 0.05, { type: 'highpass', f0: 5000, f1: 4500 });
+    // Melodie: spärlich, weiche Zupftöne mit Hall; dazu gelegentlich ein hoher Glitzerton
+    const pick = rnd(), mi = Math.floor(rnd() * FOG_MOTIFS.length), shift = Math.floor(rnd() * 3) - 1, sparkle = rnd();
+    if (pick < (drive ? 0.66 : 0.42)) {
+      for (const [pos, deg, len] of FOG_MOTIFS[mi]) {
+        const d = clamp(deg + shift, 0, 9), st = FOG_PENTA[d % 5] + 12 * Math.floor(d / 5), f = fogNote(24 + st), tt = sw(pos);
+        const x = tone(b, b.voices.mel, 'triangle', f, tt, len * e * 1.7, 0.26, 0.02);
+        const y = tone(b, b.voices.mel, 'sine', f * 2, tt, len * e * 1.0, 0.06, 0.015);
+        x.g.connect(b.echo); x.g.connect(hall); y.g.connect(hall);
+      }
+    }
+    if (sparkle < (drive ? 0.4 : 0.25)) {
+      const d = Math.floor(rnd() * 5), pos = Math.floor(rnd() * 8), f = fogNote(48 + FOG_PENTA[d]);
+      const x = tone(b, b.voices.mel, 'sine', f, sw(pos) + 0.01, 1.2, 0.05, 0.004);
+      x.g.connect(hall);
+    }
+    // Nachtwind: jeden zweiten Takt langsam an- und abschwellendes, dunkles Rauschen
+    if (barIdx % 2 === 0) {
+      const s = a.createBufferSource(), fl = a.createBiquadFilter(), g = a.createGain(), dur = barDur * 2.1;
+      s.buffer = noiseBuf(a); s.loop = true; fl.type = 'lowpass'; fl.Q.value = 0.3;
+      fl.frequency.setValueAtTime(180, t); fl.frequency.linearRampToValueAtTime(760, t + dur * 0.5); fl.frequency.linearRampToValueAtTime(170, t + dur);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.09, t + dur * 0.5); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      s.connect(fl); fl.connect(g); g.connect(b.voices.chord); g.connect(hall);
+      s.start(t); s.stop(t + dur + 0.1);
+    }
+    // ferne Glocke (Geisterschiff): alle acht Takte ein tiefer, langer Schlag
+    if (barIdx % 8 === 5) {
+      const f = fogNote(12 + FOG_PENTA[3]);
+      [[1, 1], [2.32, 0.5], [3.9, 0.3]].forEach(([r, k]) => { const x = tone(b, b.voices.mel, 'sine', f * r, t + e, 3.4 / (0.6 + r * 0.4), 0.2 * k, 0.01); x.g.connect(hall); });
+    }
+    record('music_bars', { bar: barIdx, mode: mood.mode, fog: true });
+    barIdx += 1;
+    return t + barDur;
+  }
+
   function musicBar(b, t) {
+    if (mood.fog === true) return fogBar(b, t);
     if (mood.lagoon === true) return lagoonBar(b, t);
     const [root, q] = PROGRESSION[barIdx % PROGRESSION.length];
     const e = 60 / (tempo * 3);                     // Achtel (6/8: zwei Schläge zu je drei Achteln)
@@ -449,7 +564,7 @@ export function createKlang({ audio, muted = () => false, alarm = () => false, s
   function setMoodGains(b, now) {
     const calm = mood.mode === 'calm', drive = mood.mode === 'drive';
     const tgt = { bass: drive ? 1 : calm ? 0.9 : 0, chord: drive ? 0.8 : calm ? 0.7 : 0, mel: drive ? 0.8 : calm ? 0.5 : 0,
-      drum: drive ? 0.8 : calm && mood.lagoon === true ? 0.5 : 0 };         // Atoll: auch ruhig ein leiser Beat
+      drum: drive ? 0.8 : calm && mood.lagoon === true ? 0.5 : calm && mood.fog === true ? 0.4 : 0 };         // Atoll und Nebel: auch ruhig ein leiser Beat
     for (const k of Object.keys(tgt)) b.voices[k].gain.setTargetAtTime(tgt[k], now, 1.0);          // Übergang ≈ 3 s
     b.mus.gain.setTargetAtTime(drive ? MUSIC_BUS_MAX : calm ? 0.55 : 0, now, mood.mode === 'off' ? 0.6 : 1.0);
   }
@@ -545,7 +660,7 @@ export function createKlang({ audio, muted = () => false, alarm = () => false, s
           signal('km');
           if (view3d && isStadium(snap)) signal('cheer');
         } else if (e.type === 'finish') signal('finish');
-        else if (e.type === 'ferry') signal(e.bridge ? 'bridge' : 'ferry');      // H16a
+        else if (e.type === 'ferry') signal(e.bridge ? 'bridge' : e.lantern ? 'lantern' : 'ferry');      // H16a
       }
       refreshMood();
       return evs;
