@@ -22,6 +22,7 @@ from ..engine import EngineState, TrainingEngine
 from ..engine.runner import ACTIVE, hr_zone
 from ..fit.garmin import GarminService
 from ..history import HistoryStore
+from ..photos import PhotoSession, _atomic_json, read_manifest
 from ..ble import protocol as P
 from ..safety import EffectiveLimits, SafetyGuard, de
 from ..users import UserProfile, UserStore
@@ -53,6 +54,9 @@ class AppState:
         self.engine: TrainingEngine | None = None
         self.load_id: str | None = None
         self.require_load_id = False
+        self.photo_session = None
+        self._photo_tasks = set()
+        self._photo_sessions = set()
         self.lock = asyncio.Lock()          # Lebenszyklus; NIE für STOP
         # Herzfrequenz (nur Anzeige/Aufzeichnung): Backend (echt/Simulator) und Monitor des aktuellen Nutzers
         self.hr = build_hr_backend(sim=sim, time_scale=self.time_scale,
@@ -245,6 +249,8 @@ class AppState:
                 await self._wait_connected(max(0.0, deadline - time.monotonic()))
             if engine is not None:
                 await engine.close()
+            if self._photo_tasks:
+                await asyncio.gather(*self._photo_tasks, return_exceptions=True)
             await asyncio.to_thread(self.garmin.wait, 10.0)       # laufenden Upload kurz abwarten (nie das Band)
             await self.hr_stop()
             await self._stop_pump()
@@ -339,12 +345,19 @@ class AppState:
         self._clear_service_alarm("restart_band_stopped")
         self._end_observe()
         if self.engine is not None:
+            previous_session = self.photo_session
             await self._stop_pump()
             await self.engine.close()
+            # Eine nie gestartete Ladung hat keinen gespeicherten Lauf und darf
+            # weder Bilder noch eine Session dauerhaft im Speicher behalten.
+            if previous_session is not None and not previous_session.finish_started:
+                await asyncio.to_thread(previous_session.close)
+                self._photo_sessions.discard(previous_session)
         eng = TrainingEngine(self.tm, self.guard, time_scale=self.time_scale, history=self.history,
                              software_version=__version__, hr_source=self.hr_bpm, hr_status=self.hr_brief,
-                             on_saved=self.garmin.on_run_saved)
+                             on_saved=lambda profile, run_id: self._photo_on_saved(eng, profile, run_id))
         self.engine = eng
+        self.photo_session = None
         self.load_id = uuid4().hex
         self.require_load_id = require_load_id
         self._pump_q = eng.subscribe()
@@ -366,7 +379,105 @@ class AppState:
     async def _pump_loop(self, engine: TrainingEngine, q: asyncio.Queue) -> None:
         while True:
             snap = await q.get()
+            if snap.get("state") in ("finishing", "finished", "aborted"):
+                self._photo_begin_finish(engine)
             self.broadcast({"type": "snapshot", "data": self._decorate(snap)})
+
+    def configure_photos(self, engine, user) -> None:
+        settings = getattr(user, "photos", None)
+        if settings is not None and settings.enabled and engine.course3d is not None:
+            session = PhotoSession(settings.max_count)
+            session.engine = engine
+            session.profile = user
+            session.saved = False
+            session.finish_started = False
+            session.terminal_at = None
+            session.finish_event = asyncio.Event()
+            session.done = asyncio.Event()
+            self.photo_session = session
+            self._photo_sessions.add(session)
+
+    def _photo_on_saved(self, engine, profile, run_id) -> None:
+        session = self.photo_session
+        if session is None or session.engine is not engine:
+            self.garmin.on_run_saved(profile, run_id)
+            return
+        session.saved = True
+        self._photo_begin_finish(engine)
+
+    def _photo_begin_finish(self, engine) -> None:
+        session = self.photo_session
+        if session is None or session.engine is not engine or session.finish_started:
+            return
+        session.finish_started = True
+        task = asyncio.create_task(self._finish_photos(session))
+        self._photo_tasks.add(task)
+        task.add_done_callback(self._photo_tasks.discard)
+
+    async def _finish_photos(self, session) -> None:
+        engine = session.engine
+        try:
+            while engine.state == EngineState.finishing:
+                await asyncio.sleep(0.1)
+            session.terminal_at = time.monotonic()
+            if engine.run_id:
+                run_dir = self.history.run_dir(session.profile.id, engine.run_id)
+                await asyncio.to_thread(session.attach, run_dir)
+                if engine.state == EngineState.finished and not any(p[0]["kind"] == "finish" for p in session.items):
+                    try:
+                        await asyncio.wait_for(session.finish_event.wait(), timeout=5.0)
+                    except asyncio.TimeoutError:
+                        pass
+                await asyncio.to_thread(session.close)
+                if session.items:
+                    await asyncio.to_thread(self._photo_map, session, engine.run_id)
+        except Exception:
+            log.exception("Aktivitätsfotos konnten nicht abgeschlossen werden")
+        finally:
+            await asyncio.to_thread(session.close)
+            session.done.set()
+            self._photo_sessions.discard(session)
+            if session.saved and engine.run_id:
+                self.garmin.on_run_saved(session.profile, engine.run_id)
+
+    async def wait_photos(self, user_id: str, run_id: str) -> None:
+        session = next((s for s in self._photo_sessions if s.profile.id == user_id and s.engine.run_id == run_id), None)
+        if session:
+            await session.done.wait()
+
+    def _photo_map(self, session, run_id) -> None:
+        from ..photo_map import render_photo_map, position_at_distance
+        from ..photos import _atomic_json, read_manifest
+        run_dir = self.history.run_dir(session.profile.id, run_id)
+        track = self.history.track(session.profile.id, run_id, include_distances=True)
+        manifest = read_manifest(run_dir)
+        geo = self.history._course3d_geo(self.history.get(session.profile.id, run_id))
+        for photo in manifest["photos"]:
+            distance = photo.get("distance_m")
+            position = position_at_distance(track, distance) if distance is not None else None
+            if position is None:
+                continue
+            if track and track.get("coords") == "local":
+                photo["position"] = position
+                if geo is not None:
+                    if hasattr(geo, "local_to_geo"):
+                        photo["gps"] = list(geo.local_to_geo(*position))
+                    elif hasattr(geo, "origin"):
+                        from ..courses.island3d import local_to_geo
+                        photo["gps"] = list(local_to_geo(*position, *geo.origin))
+            else:
+                photo["gps"] = position
+        data = render_photo_map(track, manifest["photos"])
+        folder = run_dir / "photos"
+        folder.mkdir(exist_ok=True)
+        tmp = folder / ".map.png.tmp"
+        try:
+            tmp.write_bytes(data)
+            tmp.replace(folder / "map.png")
+        finally:
+            tmp.unlink(missing_ok=True)
+        manifest["map"] = {"id": "map", "filename": "map.png", "content_type": "image/png"}
+        _atomic_json(run_dir / "photos.json", manifest)
 
     def engine_busy(self) -> bool:
         e = self.engine
@@ -394,6 +505,11 @@ class AppState:
     def _decorate(self, snap: dict) -> dict:
         snap = dict(snap)
         snap["load_id"] = self.load_id
+        e = self.engine
+        if e and e.user:
+            settings = getattr(e.user, "photos", None)
+            snap["photo_settings"] = dataclasses.asdict(settings) if settings is not None else {"enabled": False}
+            snap["photo_route_id"] = (e.course3d_choice or {}).get("route_id")
         snap["connected"] = self.tm.connected
         snap["service_observe"] = dict(self.service_observe) if self.service_observe else None
         if self.service_alarms:

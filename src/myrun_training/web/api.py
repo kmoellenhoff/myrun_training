@@ -10,6 +10,7 @@ import json
 import logging
 import math
 import re
+import time
 from datetime import date
 from hashlib import sha256
 from urllib.parse import quote
@@ -27,6 +28,7 @@ from ..engine import EngineError
 from ..engine.runner import (ACTIVE, GHOST_MODES, GHOST_PACE_MAX_S, GHOST_PACE_MIN_S, ConfirmRequired, EngineState)
 from ..fit.garmin import list_devices, packages_status, resolve_device
 from ..history import RUN_ID_RE, ghost_course_key
+from ..photos import PhotoError, MAX_PHOTO_BYTES, photo_path, read_manifest
 from ..safety import effective_limits
 from ..users import (REFERENCE_KEYS, GarminSettings, HrSensorSettings, UserError, UserProfile, format_pace,
                      parse_pace, pace_to_speed_kmh)
@@ -856,6 +858,30 @@ async def history_ghost_candidates(request: Request, user_id: str, kind: str, id
     return {"count": len(rows), "best": best, "last": rows[0] if rows else None}
 
 
+@router.get("/history/{user_id}/{run_id}/photos")
+async def history_photos(request: Request, user_id: str, run_id: str):
+    run_dir = await asyncio.to_thread(S(request).history.run_dir, user_id, run_id)
+    try:
+        result = await asyncio.to_thread(read_manifest, run_dir)
+        result["pending"] = any(session.engine.run_id == run_id and session.profile.id == user_id and not session.done.is_set()
+                                for session in S(request)._photo_sessions)
+        return result
+    except PhotoError as e:
+        raise err(404, str(e)) from e
+
+
+@router.get("/history/{user_id}/{run_id}/photos/{photo_id}")
+async def history_photo(request: Request, user_id: str, run_id: str, photo_id: str, download: bool = False):
+    run_dir = await asyncio.to_thread(S(request).history.run_dir, user_id, run_id)
+    try:
+        path = await asyncio.to_thread(photo_path, run_dir, photo_id)
+    except PhotoError as e:
+        raise err(404, str(e)) from e
+    media = "image/jpeg" if path.suffix == ".jpg" else "image/png"
+    return FileResponse(path, media_type=media, filename=path.name if download else None,
+                        content_disposition_type="attachment" if download else "inline")
+
+
 @router.get("/history/{user_id}/{run_id}/track")
 async def history_track(request: Request, user_id: str, run_id: str):
     """Gelaufene Strecke auf dem virtuellen Kurs; `null`, wenn der Lauf ohne Kurs aufgezeichnet wurde."""
@@ -897,6 +923,7 @@ async def history_fit_make(request: Request, user_id: str, run_id: str):
 async def history_upload(request: Request, user_id: str, run_id: str):
     """Upload zu Garmin Connect im Hintergrund starten (wiederholbar); Status steht in der Lauf-Zusammenfassung."""
     st = S(request)
+    await st.wait_photos(user_id, run_id)
     return {"upload": await asyncio.to_thread(st.garmin.schedule_upload, user_id, run_id)}
 
 
@@ -943,6 +970,7 @@ async def history_images_make(request: Request, user_id: str, run_id: str):
 async def history_garmin_images(request: Request, user_id: str, run_id: str):
     """Bilder (erneut) an die Garmin-Aktivität anhängen (Hintergrund; Status unter upload.images)."""
     st = S(request)
+    await st.wait_photos(user_id, run_id)
     return {"images": await asyncio.to_thread(st.garmin.schedule_images, user_id, run_id)}
 
 
@@ -1085,6 +1113,7 @@ async def prepare_workout(st: AppState, user: UserProfile, workout: Workout, *, 
                              terrain_strength_pct=course3d.get("terrain_strength_pct", 100.0))
         else:
             eng.set_course3d(course, info)
+    st.configure_photos(eng, user)
     await st.hr_start(user)     # HF-Gurt des Nutzers verbinden (nur Anzeige; Fehler stören nie)
     try:
         rep = await eng.prepare()
@@ -1110,6 +1139,59 @@ async def training_load(request: Request):
     async with st.lock:
         user, workout = st.users.get(user_id), st.library.get(workout_id)
         return await prepare_workout(st, user, workout, course3d=choice, ghost=ghost)
+
+
+@router.post("/training/photo")
+async def training_photo(request: Request, load_id: str, kind: str, distance_m: float, elapsed_s: float,
+                         label: str = "", run_id: str | None = None):
+    st = S(request)
+    session, eng = st.photo_session, st.engine
+    if session is None or eng is None or session.engine is not eng or load_id != st.load_id:
+        raise err(409, "Das geladene Training hat sich geändert oder Fotos sind ausgeschaltet")
+    if run_id is not None and run_id != eng.run_id:
+        raise err(409, "Lauf-ID passt nicht zum Training")
+    state = eng.state
+    outcome = eng.snapshot().get("outcome")
+    terminal = state in (EngineState.finishing, EngineState.finished, EngineState.aborted)
+    if session.closed or (session.terminal_at is not None and time.monotonic() - session.terminal_at > 5):
+        raise err(409, "Fotoaufnahme ist beendet")
+    if kind == "overview":
+        valid = state == EngineState.ready or (state in ACTIVE and eng.snapshot()["elapsed_s"] <= 5)
+    elif kind in ("start", "poi"):
+        valid = state in ACTIVE or (terminal and outcome == "finished" and
+                                     (session.terminal_at is None or time.monotonic() - session.terminal_at <= 5))
+    elif kind == "finish":
+        valid = terminal and outcome == "finished"
+    else:
+        valid = False
+    if not valid:
+        raise err(409, "Foto passt nicht zum Trainingszustand")
+    if not math.isfinite(distance_m) or not math.isfinite(elapsed_s) or distance_m < 0 or elapsed_s < 0:
+        raise err(400, "Distanz und Zeit müssen endliche positive Zahlen sein")
+    snap = eng.snapshot()
+    if distance_m > snap["distance_m"] + 5 or elapsed_s > snap["elapsed_s"] + 5:
+        raise err(400, "Distanz oder Zeit liegt außerhalb des Trainings")
+    if len(label) > 100 or any(ord(c) < 32 or ord(c) == 127 for c in label) or (kind != "poi" and label):
+        raise err(400, "Ungültige Fotobeschriftung")
+    if len(session.items) >= session.max_count or (kind != "poi" and any(p[0]["kind"] == kind for p in session.items)):
+        raise err(409, "Fotolimit erreicht oder Foto bereits aufgenommen")
+    content_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
+    if content_type not in ("image/jpeg", "image/png"):
+        raise err(400, "Nur JPEG und PNG sind erlaubt")
+    data = bytearray()
+    async for chunk in request.stream():
+        data.extend(chunk)
+        if len(data) > MAX_PHOTO_BYTES:
+            raise err(413, "Bild ist größer als 4 MiB")
+    if st.photo_session is not session or st.load_id != load_id:
+        raise err(409, "Das geladene Training hat sich geändert")
+    try:
+        meta = await asyncio.to_thread(session.add, bytes(data), content_type, kind, label, distance_m, elapsed_s)
+    except PhotoError as e:
+        raise err(400, str(e)) from e
+    if kind == "finish":
+        session.finish_event.set()
+    return {"photo": meta}
 
 
 @router.post("/training/start")

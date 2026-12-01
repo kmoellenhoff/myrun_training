@@ -397,7 +397,7 @@ class HistoryStore:
             keep.append(len(dists) - 1)
         return keep
 
-    def track(self, user_id: str, run_id: str, max_points: int = 600) -> dict | None:
+    def track(self, user_id: str, run_id: str, max_points: int = 600, *, include_distances: bool = False) -> dict | None:
         """Gelaufene Strecke oder None, wenn der Lauf ohne Kurs aufgezeichnet wurde. Aus samples.csv (Zustand
         running), ausgedünnt.
 
@@ -413,7 +413,7 @@ class HistoryStore:
         progs: list[float | None] = []
         with open(self.samples_path(user_id, run_id), newline="", encoding="utf-8") as fh:
             for row in csv.DictReader(fh):
-                if row.get("state") != "running":
+                if row.get("state") != "running" and not (include_distances and row.get("state") == "finishing"):
                     continue
                 try:
                     d = float(row.get("distance_m") or "")
@@ -435,6 +435,8 @@ class HistoryStore:
                    "start_offset_m": 0.0, "outline": geo.outline(), "points": []}
             if getattr(geo, "outlines", None) is not None:        # H16a: Archipel, alle Inseln der Skizze
                 out["outlines"] = geo.outlines()
+            if include_distances:
+                out["distances_m"] = []
             if not dists:
                 return out
             keep = self._decimate(dists, max_points)
@@ -442,15 +444,18 @@ class HistoryStore:
             vals = [progs[i] if has and progs[i] is not None
                     else geo.progress_from_distance(dists[i] if routed else dists[i] - dists[0]) for i in keep]
             out["points"] = [[round(x, 1), round(y, 1)] for x, y in (geo.local_at(v) for v in vals)]
+            if include_distances:
+                out["distances_m"] = [dists[i] for i in keep]
             return out
         course, offset = opts["course"], opts["course_offset_m"]
         if not dists:
-            return {"course": course.id, "start_offset_m": offset, "points": []}
+            return {"course": course.id, "start_offset_m": offset, "points": [], **({"distances_m": []} if include_distances else {})}
         d0 = dists[0]
         keep = self._decimate(dists, max_points)
         return {"course": course.id, "start_offset_m": offset, "distance_m": round(dists[-1] - d0, 1),
                 "points": [[round(a, 6), round(b, 6)]
-                           for a, b in (course.position_at(dists[i] - d0 + offset) for i in keep)]}
+                           for a, b in (course.position_at(dists[i] - d0 + offset) for i in keep)],
+                **({"distances_m": [dists[i] for i in keep]} if include_distances else {})}
 
     def samples_path(self, user_id: str, run_id: str) -> Path:
         """Pfad zu samples.csv (prüft ID und Existenz)."""
