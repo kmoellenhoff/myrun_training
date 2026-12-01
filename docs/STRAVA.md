@@ -95,6 +95,10 @@ beim Schreiben als `failed`.
 
 ## Hinweise
 
+- **„Application/Status/Inactive“ (HTTP 403, beobachtet 01.12.2026):** Strava hat die API-App selbst deaktiviert, die
+  Verbindung des Nutzers ist in Ordnung. Unter https://www.strava.com/settings/api prüfen, ob ein App-Symbol hochgeladen
+  ist und alle Angaben vollständig sind; bleibt sie inaktiv, liegt es an Stravas Bedingung „API nur für Mitglieder“
+  (kostenloses Konto). Neu verbinden hilft nicht; die App zeigt das so an.
 - **Strava-API und Mitgliedschaft:** Strava verschärft die Bedingungen der API; der Nutzer weist darauf hin, dass sie
   künftig nur noch für Mitglieder (Abo) nutzbar sein soll. Das ist hier nicht geprüft – bitte die aktuellen
   Bedingungen unter <https://developers.strava.com> lesen. Neue API-Apps dürfen laut Strava zunächst nur das Konto

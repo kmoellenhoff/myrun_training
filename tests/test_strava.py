@@ -604,3 +604,13 @@ def test_forbidden_shows_strava_reason(env):
     info = env.svc.post_run("anna", env.run)
     assert info["state"] == "failed" and "403" in info["message"]
     assert "Strava: Forbidden; Application//limited" in info["message"]
+
+
+def test_inactive_application_is_named_and_needs_no_reconnect(env):
+    link(env)
+    env.fake.list_status = 403
+    env.fake.list_body = {"message": "Forbidden", "errors": [{"resource": "Application", "field": "Status",
+                                                              "code": "Inactive"}]}
+    info = env.svc.post_run("anna", env.run)
+    assert info["state"] == "failed" and "inaktiv" in info["message"] and "neu verbinden hilft nicht" in info["message"]
+    assert env.svc.status("anna")["needs_reconnect"] is False

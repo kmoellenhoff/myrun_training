@@ -336,8 +336,15 @@ class StravaService:
         code = resp.status_code
         if code == 429:
             raise StravaRateLimited(RATE_LIMIT_MESSAGE)
+        detail = cls._error_detail(resp)
+        if code == 403 and "Application" in detail and "Inactive" in detail:
+            # Die API-App selbst ist bei Strava inaktiv (z. B. ohne App-Symbol oder ohne Strava-Mitgliedschaft);
+            # neu verbinden hilft dann nicht.
+            raise StravaRemoteError(f"{what}: Die Strava-API-App ist bei Strava inaktiv (HTTP 403){detail} - unter "
+                                    "strava.com/settings/api prüfen (App-Symbol, Angaben, Mitgliedschaft); neu "
+                                    "verbinden hilft nicht")
         if code in (401, 403):
-            raise StravaReconnect(f"{what}: Strava verweigert den Zugriff (HTTP {code}){cls._error_detail(resp)} - "
+            raise StravaReconnect(f"{what}: Strava verweigert den Zugriff (HTTP {code}){detail} - "
                                   "Berechtigungen prüfen, ggf. neu verbinden")
         if code >= 400:
             raise StravaRemoteError(f"{what}: Strava antwortet mit HTTP {code}{cls._error_detail(resp)}")
