@@ -478,3 +478,6 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   ist „Training beenden“ ebenfalls möglich (sonst Sackgasse; gemerkter STOP geht bei Rückkehr weiter raus). Tempo-Kappung
   über der Grenze jetzt auch bei „ERG aus“ (nur 0x02, nur bei laufendem Band); „nur beobachten“ unverändert. 3D: Tempo-Tafel
   einklappbar am rechten Rand, „offen“ statt Platzhalter-Restdistanz. 1167 Tests grün.
+- 01.12.2026: Plan für die Restpunkte angelegt ([RESTPUNKTE_PLAN.md](auftraege/RESTPUNKTE_PLAN.md)): Claude C1–C4 (Weg folgt
+  Band, Überfahrt-Kamera, Insel-Feinschliff, Schatzkarte beim Löschen), Codex X1–X4 (Sprüche neue Inseln, Abzeichen im
+  Übersichtsbild, Skizze offener Strecken, Geist in der Ferne); Gerätetest-Checkliste für den Nutzer.
