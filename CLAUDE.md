@@ -25,7 +25,8 @@ https://github.com/kmoellenhoff/myrun_diagnostics (nur lesen, nicht verändern).
 - Keine Schreib- oder Konfigurationsbefehle an die Steuerung außer den in myrun_diagnostics belegten
   (FTMS-Init, `@DISABLE_PACE#`, `@SSIUNITS#`, `@RJSK_EN 1#`, `@LJSK_EN 1#`, FTMS 0x07/0x02/0x03/0x08)
   und den belegten Lesebefehlen (`@STATUS#`, `@RERRORLOG#`, `@DUMPIO#`, `@RENC#`, `@FWVER#` …). Kein `@SETDATE#`.
-- Solange der BLE-Abbruchtest (Phase 0) nicht ausgewertet ist: kein Training mit Tempo > 3 km/h.
+- Die Phase-0-Sperre (max. 3 km/h) wurde auf ausdrücklichen Wunsch des Nutzers entfernt (01.12.2026). Es gelten die
+  globale Tempo-Grenze (Konfiguration) und die Nutzergrenze; der BLE-Abbruchtest (Phase 0) wird vom Nutzer noch gemacht.
 - Der Not-Stopp-Schlüssel bleibt die eigentliche Sicherung; ein Software-STOP ersetzt nie den physischen Stopp.
 
 ## Arbeitsweise mit Agenten

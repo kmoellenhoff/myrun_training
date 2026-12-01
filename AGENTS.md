@@ -20,7 +20,8 @@ Besonders wichtig (Laufband mit Motor, Verletzungsgefahr):
   `src/myrun_training/ble/protocol.py`. Keine neuen Befehle ohne Beleg in
   https://github.com/kmoellenhoff/myrun_diagnostics und ohne Freigabe des Nutzers.
 - Tempo/Steigung immer über `MyRunTreadmill` (SafetyGuard), nie direkt.
-- `phase0_lock` (max. 3 km/h) nicht entfernen oder umgehen; aufheben darf nur der Nutzer per Konfiguration.
+- Die Phase-0-Sperre (`phase0_lock`) ist auf Wunsch des Nutzers entfernt (01.12.2026); Tempo-Grenzen (global, Nutzer) bleiben
+  verbindlich und werden serverseitig erzwungen.
 - Verhalten bei Verbindungsverlust ist eine Entscheidung des Nutzers (29.11.2026, docs/PLAN.md Abschnitt 7,
   docs/auftraege/VERBINDUNGSVERLUST.md): nicht ohne seine Freigabe ändern. Aufgestaute Befehle werden nach einer
   Wiederverbindung nie nachgeholt; ein während der Trennung angeforderter STOP wird immer gesendet.
