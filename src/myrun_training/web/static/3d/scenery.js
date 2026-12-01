@@ -1,5 +1,6 @@
 import { createLiveNetwork } from './live_network.js';
 import { createGroundAnchors } from './ground_anchors.js';
+import { liveTerrainEnabled, createLiveCorridor, applyLiveCorridor, REACH_M, PLATEAU_CORE_M, PLATEAU_MAX_BLEND_M } from './live_terrain.js';      // C6
 // Szenenaufbau aus einem course3d: Himmel, Licht, Meer, Gelände mit Weg-Band, Vegetation (instanziert), Marken, Tore,
 // Wahrzeichen (Bar „Zum Laufenden Fass“ an jeder Strecke), Stadion für track_400.
 // buildCourse(engine, course3d, props, opts) → { curve, heightAt, positionAt, tangentAt, groundAt, setLive, update, dispose }
@@ -225,17 +226,20 @@ export function buildCourse(engine, course, props, opts = {}) {
   // ---- Gelände-Anbieter und Grenzen
   const bumps = [];
   for (const ob of scn.objects || []) if (ob.type === 'lighthouse') bumps.push({ x: ob.x, z: -ob.y, top: waterY + 6.5, sig: 14 });
-  let provider, bounds, plateau = null, plateauLevel = 0;
+  let provider, bounds, plateau = null, plateauLevel = 0, liveTerrain = null;
+  // C6: bei „Weg folgt Band“ übernimmt der Korridor (live_terrain.js) das Anschmiegen an alle Wege; die Anbieter bekommen dann keinen Abzweig-Index
+  const followTerrain = liveTerrainEnabled(model, { hasNetwork: !!net, mapView: opts.fineCell });
+  const providerBranches = followTerrain ? null : branchIndex;
   const bb = model.bbox, pad = 230;
   if (stadium) {
     bumps.push({ x: -150, z: -205, top: waterY + 6.5, sig: 16 });
     provider = applyBumps(createStadiumProvider(waterY), bumps);
     bounds = { x0: -300, x1: 300, z0: -300, z1: 300 };
   } else {
-    provider = volcanoData ? createVolcanoProvider(model, course, branchIndex, th)          // H16b
-      : lagoonData ? createLagoonProvider(model, course, branchIndex, th)          // Lagunen-Atoll
-      : nebelData ? createNebelProvider(model, course, branchIndex, th)          // Nebelinsel
-      : createIslandProvider(model, course, branchIndex, opts.fineCell ? Math.max(1, (model.maxY - waterY) / 90) : 1);      // Karte: Fels erst ab dem Vielfachen der Höhengrenzen
+    provider = volcanoData ? createVolcanoProvider(model, course, providerBranches, th)          // H16b
+      : lagoonData ? createLagoonProvider(model, course, providerBranches, th)          // Lagunen-Atoll
+      : nebelData ? createNebelProvider(model, course, providerBranches, th)          // Nebelinsel
+      : createIslandProvider(model, course, providerBranches, opts.fineCell ? Math.max(1, (model.maxY - waterY) / 90) : 1);      // Karte: Fels erst ab dem Vielfachen der Höhengrenzen
     if (stadiumData && net && net.edges.has(stadiumData.loop_edge)) {          // H11c: Fläche für das Stadion einebnen
       plateauLevel = net.edges.get(stadiumData.loop_edge).model.hs[0];
       plateau = createStadiumSite(stadiumData);
@@ -246,9 +250,14 @@ export function buildCourse(engine, course, props, opts = {}) {
         if (!a) return null;
         pathResult.d = a.d; pathResult.h = a.ph; return pathResult;
       };
-      applyPlateau(provider, plateau, () => plateauLevel, model.follow ? plateauPath : null);
+      applyPlateau(provider, plateau, () => plateauLevel, model.follow ? plateauPath : null, { adaptive: model.follow });      // C6: bei „Weg folgt Band“ flache Flanke
     }
     provider = applyBumps(provider, bumps);
+    // C6: bei „Weg folgt Band“ folgt das Gelände den live angehobenen Wegen (Korridor); in der Kulisse (kein follow) bleibt alles wie es war
+    if (followTerrain) {
+      liveTerrain = createLiveCorridor(branchModels.filter((m) => !(stadiumData && m.id === stadiumData.loop_edge)), { waterY });
+      provider = applyLiveCorridor(provider, liveTerrain);
+    }
     let x0 = bb.x0, x1 = bb.x1, y0 = bb.y0, y1 = bb.y1;
     for (const [x, y] of scn.land || []) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
     bounds = { x0: x0 - pad, x1: x1 + pad, z0: -(y1 + pad), z1: -(y0 - pad) };
@@ -256,7 +265,7 @@ export function buildCourse(engine, course, props, opts = {}) {
   const gOut = {};
   const groundWorld = (x, z) => { provider.eval(x, z, gOut); return gOut.h; };
   const ground = (cx, cy) => groundWorld(cx, -cy);
-  const anchors = model.follow && !opts.fineCell ? createGroundAnchors({ invalidateShadows: () => engine.invalidateShadows() }) : null;
+  const anchors = model.follow && !opts.fineCell ? createGroundAnchors({ invalidateShadows: () => engine.invalidateShadows(), reach: liveTerrain ? REACH_M + 10 : 50 }) : null;
 
   const terrain = createTerrain(provider, bounds, { quality, parent: root, fineCell: opts.fineCell || 0 });
   const ribbon = stadium ? null : createRibbon(model, root, { colA: th.walkway, colB: th.walkwayEdge });
@@ -683,26 +692,31 @@ export function buildCourse(engine, course, props, opts = {}) {
     if (waveAcc > 0.05) { waveAcc = 0; water.userData.update(t, focus.x, focus.z); }
     if (live.dirty && t - live.lastRebuild > 1.2) {
       live.dirty = false; live.lastRebuild = t;
-      const changed = [];
-      const collect = (m, lo, hi) => {
+      const changed = [], changedRing = [], changedBranch = [];      // C6: getrennt nach Haupt-Band (weite Wirkung) und Kanten (Korridor)
+      const collect = (m, lo, hi, into = null) => {
         const n = m.count, wrap = i => m.closed ? ((i % n) + n) % n : Math.max(0, Math.min(n - 1, i));
         for (let i = lo - 1; i < hi + 1; i++) {
           const a = wrap(i), b = wrap(i + 1);
-          if (a !== b) changed.push({ x1: m.xs[a], z1: -m.ys[a], x2: m.xs[b], z2: -m.ys[b] });
+          if (a !== b) { const seg = { x1: m.xs[a], z1: -m.ys[a], x2: m.xs[b], z2: -m.ys[b] }; changed.push(seg); if (into) into.push(seg); }
         }
       };
       if (netLive && (netLive.dirty.size || netLive.ring)) {          // H11b: Wegenetz bei „Weg folgt Band“
-        for (const [m, r] of netLive.dirty) collect(m, r[0], r[1]);
-        if (netLive.ring) collect(model, netLive.ring[0], netLive.ring[1]);
+        for (const [m, r] of netLive.dirty) collect(m, r[0], r[1], changedBranch);
+        if (netLive.ring) collect(model, netLive.ring[0], netLive.ring[1], changedRing);
         if (netLive.ring && ribbon) { ribbon.rebuild(netLive.ring[0] - 2, netLive.ring[1] + 2); }
         for (const [m, r] of netLive.dirty) ribbonOf.get(m)?.rebuild(r[0] - 2, r[1] + 2);
         netLive.clearDirty();
       } else { collect(model, live.i0, live.i1); ribbon?.rebuild(live.i0, live.i1); }
-      const areas = plateauDirty && plateau ? [{ x: plateau.cx, z: plateau.cz, radius: plateau.outer + plateau.half }] : [];
+      const plateauReach = plateau ? (model.follow ? PLATEAU_CORE_M + PLATEAU_MAX_BLEND_M : plateau.outer) + plateau.half : 0;      // C6: adaptive Flanke
+      const areas = plateauDirty && plateau ? [{ x: plateau.cx, z: plateau.cz, radius: plateauReach }] : [];
       anchors?.update(changed, focus, 200, areas);
-      if (plateauDirty && plateau) terrain.invalidate(plateau.cx, plateau.cz, plateau.outer + plateau.half);
+      if (plateauDirty && plateau) terrain.invalidate(plateau.cx, plateau.cz, plateauReach);
       plateauDirty = false;
-      terrain.invalidate(focus.x, focus.z, 200);
+      // C6: nur Kacheln neu aufbauen, die geänderte Wege samt Korridor berühren (statt immer alles im Umkreis der Figur)
+      if (liveTerrain && (changedRing.length || changedBranch.length)) {
+        terrain.invalidateAlong(changedRing, 200, focus.x, focus.z, 260);
+        terrain.invalidateAlong(changedBranch, REACH_M, focus.x, focus.z, 260);
+      } else terrain.invalidate(focus.x, focus.z, 200);
     }
     anchors?.step(focus, 200);
     terrain.update(focus.x, focus.z);

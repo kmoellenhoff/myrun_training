@@ -1,4 +1,6 @@
 // Reine Anzeige: Höhen der tatsächlich gewählten Kanten und feste Bauwerke verbinden.
+import { stadiumDistance, PLATEAU_CORE_M } from './live_terrain.js';
+
 export function createLiveNetwork({ net, model, stadiumData, onPlateau = () => {} }) {
   const dirty = new Map(), n = model.count, defStart = new Map();
   let acc = 0;
@@ -9,6 +11,25 @@ export function createLiveNetwork({ net, model, stadiumData, onPlateau = () => {
   const loopEdge = net.edges.get(loopId);
   const accessId = loopEdge && [...stadiumIds].find(id => id !== loopId && net.edges.get(id)?.to === loopEdge.from);
   let accessStart = null;
+  const inOf = new Map();      // Kanten, die in einem Knoten enden
+  for (const e of net.edges.values()) { if (!inOf.has(e.to)) inOf.set(e.to, []); inOf.get(e.to).push(e); }
+  // C6: Der Anstieg der Zufahrt endet dort, wo sie die ebene Stadionfläche (Kern) betritt, und der Abstieg des Rückwegs beginnt
+  // dort, wo er sie verlässt – sonst läge der Weg am Rand der angehobenen Fläche in einem Graben. Ohne Lage: ganze Kante.
+  const site = stadiumData && Number.isFinite(stadiumData.x) && Number.isFinite(stadiumData.y) ? { x: stadiumData.x, y: stadiumData.y, rot: stadiumData.rot || 0 } : null;
+  const coreCache = new Map();
+  function coreOffset(e, entering) {        // Strecke (m) ab Kantenanfang bis zum Rand des Kerns (entering) bzw. bis zum Verlassen
+    if (!site) return entering ? e.len : 0;
+    const key = e.id + (entering ? '>' : '<');
+    if (coreCache.has(key)) return coreCache.get(key);
+    const m = e.model, step = e.len / (m.count - 1);
+    let at = entering ? e.len : 0;
+    for (let i = 0; i < m.count; i++) {
+      const inside = stadiumDistance(site, m.xs[i], -m.ys[i]) <= PLATEAU_CORE_M;
+      if (entering ? inside : !inside) { at = i * step; break; }
+    }
+    if (entering) at = Math.max(at, Math.min(e.len, 30)); else at = Math.min(at, e.len / 2);
+    coreCache.set(key, at); return at;
+  }
   const fixed = (e) => !!(e.data.deck || e.data.ferry);
   function write(e, i, v) {
     const m = e.model; v = Math.max(model.minY, v);
@@ -63,6 +84,19 @@ export function createLiveNetwork({ net, model, stadiumData, onPlateau = () => {
       }
     }
     // Knoten angrenzender Kanten: Rampen laufen über die jeweils äußeren 80 m aus.
+    function ramp(e, fromStart, target) {
+      const m = e.model, endIndex = fromStart ? 0 : m.count - 1, delta = target - m.hs[endIndex];
+      if (Math.abs(delta) < 1e-5) return;
+      const hold = stadiumIds.has(e.id) && fromStart ? coreOffset(e, false) : 0;      // C6: auf der Stadionfläche bleibt der Weg auf Stadionebene
+      for (let i = 0; i < m.count; i++) {
+        const d = (fromStart ? i : m.count - 1 - i) * e.len / (m.count - 1);
+        const span = Math.min(80, e.len / 2);
+        if (d >= hold + span) continue;
+        const t = Math.max(0, d - hold) / span, weight = 1 - t * t * (3 - 2 * t);
+        write(e, i, m.hs[i] + delta * weight);
+      }
+    }
+    const trackIds = new Set(segs.map((s) => s.id));
     for (let j = 0; j + 1 < segs.length; j++) {
       const a = net.edges.get(segs[j].id), b = net.edges.get(segs[j + 1].id);
       if (segs[j].u1 < dist - 200 || segs[j].u1 > dist + 450) continue;
@@ -70,24 +104,19 @@ export function createLiveNetwork({ net, model, stadiumData, onPlateau = () => {
       if (af && bf) continue;
       const ah = a.model.hs[a.model.count - 1], bh = b.model.hs[0];
       const target = af ? ah : bf ? bh : ah;
-      function ramp(e, fromStart) {
-        const m = e.model, endIndex = fromStart ? 0 : m.count - 1, delta = target - m.hs[endIndex];
-        if (Math.abs(delta) < 1e-5) return;
-        for (let i = 0; i < m.count; i++) {
-          const d = (fromStart ? i : m.count - 1 - i) * e.len / (m.count - 1);
-          const span = Math.min(80, e.len / 2);
-          if (d >= span) continue;
-          const t = d / span, weight = 1 - t * t * (3 - 2 * t);
-          write(e, i, m.hs[i] + delta * weight);
-        }
+      if (!af) ramp(a, false, target);
+      if (!bf) ramp(b, true, target);
+      // C6: nicht gewählte Abzweige am Knoten schließen auf die Knotenhöhe an (sonst läge der Abzweig als Sprung im angehobenen Gelände)
+      for (const id of net.out.get(a.to) || []) {
+        const o = net.edges.get(id);
+        if (!trackIds.has(id) && !fixed(o) && id !== loopId) ramp(o, true, target);
       }
-      if (!af) ramp(a, false);
-      if (!bf) ramp(b, true);
+      for (const o of inOf.get(a.to) || []) if (!trackIds.has(o.id) && !fixed(o) && o.id !== loopId) ramp(o, false, target);
     }
     if (stadiumVisit && accessStart != null) {
-      const e = net.edges.get(accessId), m = e.model;
+      const e = net.edges.get(accessId), m = e.model, endFrac = coreOffset(e, true) / e.len;
       for (let i = 0; i < m.count; i++) {
-        const t = i / (m.count - 1), w = t * t * (3 - 2 * t);
+        const t = Math.min(1, i / (m.count - 1) / endFrac), w = t * t * (3 - 2 * t);
         write(e, i, accessStart + (stadiumLevel - accessStart) * w);
       }
     }

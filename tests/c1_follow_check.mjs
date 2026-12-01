@@ -66,7 +66,7 @@ assert.ok(Math.abs(g.h - (plateau-0.1)) < 0.3, `Plateau-Boden ${g.h} vs ${platea
 const ramp=net.edges.get('stadion_zufahrt').model;
 let found=false;
 for(let i=0;i<ramp.count;i++) {
-  if(site.dist(ramp.xs[i],-ramp.ys[i])<site.core && Math.abs(ramp.hs[i]-plateau)>0.5) {
+  if(site.dist(ramp.xs[i],-ramp.ys[i])<site.outer && Math.abs(ramp.hs[i]-plateau)>0.5) {
     provider.eval(ramp.xs[i],-ramp.ys[i],g);
     assert.ok(Math.abs(g.h-(ramp.hs[i]-0.1))<0.3, `Rampengrund ${g.h} vs ${ramp.hs[i]}`);
     if (i + 1 < ramp.count) {
@@ -78,7 +78,7 @@ for(let i=0;i<ramp.count;i++) {
     found=true; break;
   }
 }
-assert.ok(found,'Rampe innerhalb Plateau nicht gefunden');
+assert.ok(found,'Rampe im Übergang der Stadionfläche nicht gefunden');
 // Der vollständige Szenenimport muss mit den neuen Modulen auflösbar bleiben.
 assert.equal(typeof (await import('./static/3d/scenery.js')).buildCourse, 'function');
 

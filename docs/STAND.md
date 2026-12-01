@@ -540,3 +540,7 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   config.toml-Adresse → gemerkte Adresse (max. 8 s) → Namenssuche (Rest des Timeouts). Laufband-Seite zeigt sie mit
   „Vergessen“, API `GET/DELETE /api/treadmill/known`, CLI `treadmill info|forget`. Simulator merkt nichts. 1286 Tests grün.
   Danach: C6 (Gelände bei „Weg folgt Band“) fortsetzen.
+- 01.12.2026: C6 „Weg folgt Band“: Gelände folgt dem angehobenen Weg (`3d/live_terrain.js`: Korridor 4 m auf
+  Wegbetthöhe, Smoothstep-Übergang 20–120 m je nach Hub; Stadionfläche mit adaptiver Flanke; Wasser bleibt, Land knapp
+  über dem Meer gedämpft; Neuaufbau nur betroffener Kacheln). Kulisse unverändert. FPS im Rahmen der Messschwankung.
+  1289 Tests grün. Restpunkte-Plan: C1–C4, C6 erledigt; C5 (weitere Inseln) nur auf Wunsch.

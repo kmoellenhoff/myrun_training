@@ -3,6 +3,7 @@
 // Reine Anzeige. Koordinaten: Kurs (x Ost, y Nord) → Welt (x, Höhe, z = −y).
 import { THREE } from './engine.js';
 import { fbm, clamp, smooth, mix, hash2 } from './noise.js';
+import { plateauBlend, PLATEAU_MAX_BLEND_M } from './live_terrain.js';
 
 export const SEA_DEPTH = 6.5;
 const MAX_DISPLAY_RANGE_M = 90;     // größter dargestellter Höhenunterschied (Überhöhung wird sonst begrenzt)
@@ -363,15 +364,19 @@ export function createStadiumSite(site, { half = 42.195, core = 92, gravel = 56,
   return { cx, cz, rot: site.rot, half, core, gravel, blend, dist, local, outer: core + blend };
 }
 
-export function applyPlateau(provider, plateau, level, pathAt = null) {
+// adaptive (C6, nur „Weg folgt Band“): Der Übergang wird mit dem Höhenunterschied zwischen Stadionebene und Gelände breiter
+// (flache Flanke statt Steilwand um die angehobene Fläche), höchstens PLATEAU_MAX_BLEND_M.
+export function applyPlateau(provider, plateau, level, pathAt = null, { adaptive = false } = {}) {
   const base = provider.eval, baseColor = provider.color, G = new THREE.Color(0xb9bd8a);      // dezent: grünlich-beiger Schotter (von weitem nicht auffällig)
-  const { dist, core, blend, gravel } = plateau;
+  const { dist, core, gravel } = plateau;
   provider.eval = (x, z, o) => {
     base(x, z, o);
     const d = dist(x, z);
+    if (d >= core + (adaptive ? PLATEAU_MAX_BLEND_M : plateau.blend)) return;
+    const floor = (typeof level === 'function' ? level() : level) - 0.1;
+    const blend = adaptive ? plateauBlend(floor - o.h, plateau.blend) : plateau.blend;
     if (d >= core + blend) return;
     const w = 1 - smooth(core, core + blend, d);
-    const floor = (typeof level === 'function' ? level() : level) - 0.1;
     o.h = Math.max(mix(o.h, floor, w), provider.sea);
     // Der Zufahrtsweg darf das Plateau auch innerhalb des Randes durchqueren.
     const path = pathAt?.(x, z);
@@ -544,6 +549,38 @@ export function createTerrain(provider, bounds, { quality = 'mittel', parent, fi
       if (performance.now() - t0 > maxMs) break;
     }
   }
+  // C6: nur die Kacheln neu aufbauen, die von geänderten Wegabschnitten (Strecken x1,z1 → x2,z2, Welt) im Abstand `margin` berührt werden.
+  // Kacheln weiter weg als `radius` um (fx, fz) bleiben unberührt (werden beim Näherkommen ohnehin frisch gebaut).
+  function invalidateAlong(segments, margin, fx, fz, radius) {
+    const hit = new Set();
+    for (const s of segments) {
+      const x0 = Math.min(s.x1, s.x2) - margin, x1 = Math.max(s.x1, s.x2) + margin, z0 = Math.min(s.z1, s.z2) - margin, z1 = Math.max(s.z1, s.z2) + margin;
+      for (let i = Math.floor(x0 / NEAR); i <= Math.floor(x1 / NEAR); i++) for (let j = Math.floor(z0 / NEAR); j <= Math.floor(z1 / NEAR); j++) hit.add(`${i},${j}`);
+    }
+    let any = false;
+    // grobe Kacheln (weit weg) ebenfalls, sonst bleibt dort das alte Gelände stehen und es entsteht eine Wand an der Grenze zu den feinen Kacheln
+    const hitFar = new Set();
+    for (const s of segments) {
+      const x0 = Math.min(s.x1, s.x2) - margin, x1 = Math.max(s.x1, s.x2) + margin, z0 = Math.min(s.z1, s.z2) - margin, z1 = Math.max(s.z1, s.z2) + margin;
+      for (let i = Math.floor(x0 / FAR); i <= Math.floor(x1 / FAR); i++) for (let j = Math.floor(z0 / FAR); j <= Math.floor(z1 / FAR); j++) hitFar.add(`${i},${j}`);
+    }
+    for (const key of hitFar) {
+      const rec = farMap.get(key);
+      if (!rec || !rec.built || rec.queued) continue;
+      const [i, j] = key.split(',').map(Number), d = Math.hypot((i + 0.5) * FAR - fx, (j + 0.5) * FAR - fz);
+      if (d > radius * 3) continue;
+      rec.queued = true; any = true; queue.push({ far: true, fi: i, fj: j, pr: 20 + d / 10 });
+    }
+    for (const key of hit) {
+      const rec = nearMap.get(key);
+      if (!rec || !rec.built || rec.queued) continue;
+      const [i, j] = key.split(',').map(Number), mx = (i + 0.5) * NEAR, mz = (j + 0.5) * NEAR, d = Math.hypot(mx - fx, mz - fz);
+      if (d > radius + NEAR * 0.7) continue;
+      rec.queued = true; any = true; queue.push({ far: false, i, j, lod: rec.lod, pr: d / 10 });
+    }
+    if (any) queue.sort((a, b) => a.pr - b.pr);
+    return any;
+  }
   // Kacheln nahe der Figur neu aufbauen (z. B. wenn sich die Höhen des Wegs ändern, follow_incline)
   function invalidate(x, z, radius) {
     for (const [key, rec] of nearMap) {
@@ -554,7 +591,7 @@ export function createTerrain(provider, bounds, { quality = 'mittel', parent, fi
     queue.sort((a, b) => a.pr - b.pr);
   }
   return {
-    group, update, step, invalidate,
+    group, update, step, invalidate, invalidateAlong,
     flush() { step(1e9); },
     pending: () => queue.length,
     dispose() { disposed = true; for (const r of nearMap.values()) drop(r); for (const r of farMap.values()) drop(r); material.dispose(); parent.remove(group); },
