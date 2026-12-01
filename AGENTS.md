@@ -23,5 +23,9 @@ Besonders wichtig (Laufband mit Motor, Verletzungsgefahr):
 - Die Phase-0-Sperre (`phase0_lock`) ist auf Wunsch des Nutzers entfernt (01.12.2026); Tempo-Grenzen (global, Nutzer) bleiben
   verbindlich und werden serverseitig erzwungen.
 - Verhalten bei Verbindungsverlust ist eine Entscheidung des Nutzers (29.11.2026, docs/PLAN.md Abschnitt 7,
-  docs/auftraege/VERBINDUNGSVERLUST.md): nicht ohne seine Freigabe ändern. Aufgestaute Befehle werden nach einer
+  docs/auftraege/VERBINDUNGSVERLUST.md): nicht ohne seine Freigabe ändern.
+- Alarme (Entscheidung des Nutzers, 01.12.2026): **laute Alarme (Ton, Blinken, rotes Banner) nur im aktiven Training
+  in der App.** Ohne Training (Leerlauf, Dienststart ohne Verbindung, Zustand unbekannt, Status veraltet im Leerlauf)
+  nur ruhig (Stufe `info`). Das gilt auch, wenn das Band nachweislich läuft (Dienststart mit laufendem Band): Jemand
+  trainiert womöglich direkt an der Konsole. Nur Darstellung, keine Änderung an Befehlen oder Sicherheitslogik. Aufgestaute Befehle werden nach einer
   Wiederverbindung nie nachgeholt; ein während der Trennung angeforderter STOP wird immer gesendet.

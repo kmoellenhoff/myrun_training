@@ -548,3 +548,7 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Webdienst schreibt nur `<data_dir>/update-request`; `myrun-update.path` startet `myrun-update.service` (root) mit
   `install/web-update.sh`: Fast-Forward von origin, Neuinstallation, Neustart, Gesundheitsprüfung 60 s, sonst Zurückrollen.
   Einmalig auf dem Pi `sudo install/install.sh` erneut ausführen. Offen: Test auf echtem systemd/Pi, SELinux auf Fedora.
+- 01.12.2026: Alarme (Entscheidung des Nutzers): laut (Ton, Blinken, rot) nur bei aktivem Training in der App. Ohne
+  Training nur ruhige Hinweise – auch bei laufendem Band (Training an der Konsole ohne App), gezogenem Schlüssel,
+  Hardwarefehler, Dienststart ohne Verbindung, Status-Aussetzern. Nur Darstellung; Befehle/STOP/Wiederverbindung
+  unverändert. 1343 Tests grün.

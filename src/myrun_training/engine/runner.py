@@ -174,6 +174,16 @@ class EngineState(str, Enum):
 S = EngineState
 ACTIVE = frozenset({S.starting, S.running, S.pausing, S.paused, S.resuming, S.connection_lost, S.listen_only})
 ENDED = frozenset({S.finishing, S.finished, S.aborted})
+# Verbindungs-/Statusmeldungen, die im Leerlauf nur ruhig (Stufe info, kein Ton/Blinken) angezeigt werden
+# (Entscheidung des Nutzers, 01.12.2026: laute Alarme nur im aktiven Training). Rein Darstellung.
+QUIET_KINDS = {
+    "status_stale": "Laufband meldet gerade keinen Status – Verbindung wird weiter geprüft.",
+    "connection_lost": "Verbindung zum Laufband unterbrochen – Wiederverbindung läuft.",
+    "reconnect_failed": "Wiederverbindung zum Laufband bisher ohne Erfolg – Versuche laufen weiter.",
+    # Ohne App-Training (z. B. Training nur an der Konsole) ist der gezogene Schlüssel normal; ein Fehler bleibt sichtbar.
+    "safety_key": "Sicherheitsschlüssel gezogen (kein Training in der App aktiv).",
+    "fault": "Laufband meldet einen Hardwarefehler (kein Training in der App aktiv) – vor dem nächsten Training prüfen.",
+}
 LOADABLE = frozenset({S.idle, S.ready, S.finished, S.aborted})
 
 STATE_TEXT = {
@@ -335,16 +345,28 @@ class TrainingEngine:
     # ------------------------------------------------------------------ Alarme und Hinweise
     def _alarm(self, kind: str, message: str, level: str = "warning") -> None:
         log.warning("Alarm %s: %s", kind, message)
+        quiet = kind in QUIET_KINDS and self._state in LOADABLE      # nur Darstellung, s. `_presented_alarm`
         for a in self.alarms:
             if a["kind"] == kind and a["active"]:
                 a["message"] = message
+                a["quiet"] = bool(a.get("quiet")) and quiet     # einmal im Training laut, bleibt laut
                 break
         else:
-            self.alarms.append({"kind": kind, "message": message, "level": level,
+            self.alarms.append({"kind": kind, "message": message, "level": level, "quiet": quiet,
                                 "t": round(self._elapsed, 1), "wallclock": utc_now_iso(), "active": True})
         if self._t0 is not None:
             self.recorder.event("alarm", f"{kind}: {message}", self._elapsed)
         self._push_snapshot()
+
+    def _presented_alarm(self, a: dict) -> dict:
+        """Alarm für den Snapshot. Im Leerlauf (idle/ready/finished/aborted) angezeigte Verbindungs-/Statusmeldungen, die
+        auch im Leerlauf ausgelöst wurden, erscheinen ruhig (info, sachlicher Text). Mit Trainingsstart (ACTIVE) gilt
+        wieder die gespeicherte Stufe. Gespeichert/aufgezeichnet wird unverändert."""
+        out = dict(a)
+        if out.pop("quiet", False) and self._state in LOADABLE and out["kind"] in QUIET_KINDS:
+            out["level"] = "info"
+            out["message"] = QUIET_KINDS[out["kind"]]
+        return out
 
     def _clear_alarm(self, *kinds: str) -> None:
         for a in self.alarms:
@@ -2157,7 +2179,7 @@ class TrainingEngine:
             "distance_m": round(self._distance, 1),
             "telemetry": self.tm.telemetry.to_dict(),
             "hr": self._hr_info(),
-            "alarms": [dict(a) for a in self.alarms],
+            "alarms": [self._presented_alarm(a) for a in self.alarms],
             "hints": list(self.hints),
             "profile": [list(p) for p in profile_points(self.steps)] if self.steps else [],
             "manual_offsets": {"speed_kmh": self._off_speed, "incline_pct": self._off_incline},

@@ -142,3 +142,12 @@ def test_scene3d_fullscreen_keeps_stop_bar():
     css = (STATIC_DIR / "style.css").read_text(encoding="utf-8")
     assert "body.s3d-full .top { display: none; }" in css
     assert not re.search(r"s3d-full[^{]*\.stop", css)
+
+
+def test_quiet_alarms_have_no_sound_or_popup():
+    """Stufe info: kein Ton, kein Blinken (nur critical füllt criticalKeys); Zustand unbekannt ohne Popup."""
+    app_js = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
+    assert "if (crit) criticalKeys.add(" in app_js and "a.level === 'info' ? 'info'" in app_js
+    assert "wasActive() ? 'banner critical blink' : 'banner warn'" in app_js
+    obs = (STATIC_DIR / "observe.js").read_text(encoding="utf-8")
+    assert "o.reason !== 'state_unknown'" in obs

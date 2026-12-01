@@ -41,7 +41,8 @@ wichtig – ihre **Grenzen**. Zurück zur [README](../README.md).
 | Verbindungsverlust | kurz: weiter; lang: nur beobachten; Band steht: Pause; angeforderter STOP wird immer gesendet | unten |
 | Veralteter Status | nur beobachten, Popup mit STOP (kein automatischer STOP) | unten |
 | Hardwarefehler, Sicherheitsschlüssel | Abbruch | unten |
-| Dienststart | laufendes Band wird nur beobachtet, Alarm mit STOP-Knopf | unten |
+| Dienststart | laufendes Band wird nur beobachtet, ruhiger Hinweis mit STOP-Knopf (kein Alarmton) | unten |
+| Laute Alarme | nur bei aktivem Training in der App; sonst ruhig (Stufe Hinweis, kein Ton/Blinken) | unten |
 | systemd-Watchdog | hängender Dienst wird neu gestartet | unten |
 | BLE-Koordinator | Laufband hat Vorrang vor Herzfrequenz-Gurt | unten |
 | Origin-Prüfung | fremde Webseiten können nichts auslösen | unten |
@@ -224,14 +225,25 @@ Tabelle aller Reaktionen: [ENGINE.md](ENGINE.md).
 - **Beim Dienststart** (Absturz, Watchdog, Stromausfall, Update) weiß der neue Prozess nicht, ob das Band noch
   läuft. Im Hintergrund verbindet er (mit Vorrang), liest den Status – nie START. Läuft das Band, wird es nach
   Entscheidung des Nutzers (29.11.2026) **nicht mehr automatisch gestoppt** (Standard
-  `[treadmill] on_service_start_running = "observe"`), sondern **nur beobachtet**: kritischer Alarm
-  `service_observe` („Dienst neu gestartet – das Band läuft (Ist X km/h) und wird nur beobachtet. Bedienung über die
-  Konsole des Laufbands.“), Popup mit „Band stoppen (STOP)“ und „Weiter beobachten“ (schließt nur das Popup). Steht
+  `[treadmill] on_service_start_running = "observe"`), sondern **nur beobachtet**: ruhiger Hinweis (Stufe `info`)
+  `service_observe` („Band läuft (Ist X km/h) (Bedienung an der Konsole) – die App beobachtet nur.“), Popup mit „Band stoppen (STOP)“ und „Weiter beobachten“ (schließt nur das Popup). Steht
   das Band, verschwindet der Alarm. Ein Training laden geht erst, wenn das Band steht (409). Ist der Zustand nicht
   lesbar (Status nach Verbindung nicht abrufbar), gibt es **keinen vorsorglichen STOP** mehr, sondern den
-  kritischen Alarm „Zustand des Bandes unbekannt – Band physisch prüfen“ mit demselben Popup; die Versuche laufen
-  weiter. `on_service_start_running = "stop"` stellt das alte Verhalten her (STOP; Alarme `restart_band_stopped`,
-  `restart_stop_failed`). `no_connection_on_start` (kritisch, Versuche laufen weiter) bleibt. Abschaltbar nur per
+  ruhigen Hinweis „Zustand des Bandes noch unbekannt (keine Verbindung). Vor dem Training Band prüfen.“ (ohne
+  Popup); die Versuche laufen weiter. `on_service_start_running = "stop"` stellt das alte Verhalten her (STOP;
+  Meldungen `restart_band_stopped`, `restart_stop_failed`, ebenfalls ruhig). `no_connection_on_start` („Laufband noch
+  nicht verbunden – Verbindungsversuche laufen.“, ruhig, Versuche laufen weiter) bleibt.
+
+  **Laute Alarme nur im aktiven Training (Entscheidung des Nutzers, 01.12.2026, ergänzt am selben Tag):** Ton,
+  Blinken und rotes Alarm-Banner gibt es nur, wenn in der App ein Training aktiv gestartet wurde (Zustände
+  `starting`, `running`, `pausing`, `paused`, `resuming`, `connection_lost`, `listen_only`, Beenden) und dabei Kontakt
+  zum Band verloren geht bzw. Alarme in diesem Training auftreten (Verbindungsverlust, `status_stale`,
+  `listen_only`, `stop_unconfirmed`, `fault`, …; unverändert). Ohne aktives Training sind `no_connection_on_start`,
+  `service_observe` (beide Gründe), `restart_band_stopped`, `restart_stop_failed` sowie `status_stale`,
+  `connection_lost`, `reconnect_failed`, `safety_key` (Schlüssel gezogen) und `fault` (Hardwarefehler) der Engine im Leerlauf (`idle`/`ready`/`finished`/`aborted`) nur ruhig
+  (Stufe `info`, kein Ton, kein Blinken), auch wenn das Band nachweislich läuft: Jemand kann direkt an der Konsole
+  trainieren. STOP (Leiste, Popup) bleibt immer verfügbar. Startet ein Training, gelten sofort wieder die lauten
+  Regeln. Nur Darstellung: Befehle, SafetyGuard, Wiederverbindung, `on_service_start_running` und STOP sind unverändert. Abschaltbar nur per
   `[treadmill] connect_on_start = false`. Tabelle: [INSTALLATION.md](INSTALLATION.md).
 - **systemd-Watchdog:** Die Unit läuft als `Type=notify` mit `WatchdogSec=30`; der Dienst meldet alle 10 s
   `WATCHDOG=1` aus der Ereignisschleife. Hängt sie, startet systemd den Dienst neu, und der neue Dienststart (beobachten) greift.

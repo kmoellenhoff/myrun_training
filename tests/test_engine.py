@@ -470,3 +470,31 @@ async def test_snapshot_is_json_and_complete(er):
     assert snap["current_step"]["target_speed"]["pace"] == "12:00" and snap["next_step"]["label"] == "b"
     assert len(snap["profile"]) == 2
     await er.until(*DONE, timeout=15)
+
+
+async def test_safety_key_and_fault_idle_are_quiet(er):
+    """Ohne App-Training (z. B. nur an der Konsole trainiert): gezogener Schlüssel und Hardwarefehler nur ruhig."""
+    from myrun_training.ble.treadmill import TreadmillEvent
+    eng = er.engine
+    eng._on_tm_event(TreadmillEvent("safety_key", "Schlüssel"))
+    eng._on_tm_event(TreadmillEvent("fault", "QSHardwareFault"))
+    shown = {x["kind"]: x for x in eng.snapshot()["alarms"]}
+    assert shown["safety_key"]["level"] == "info" and shown["fault"]["level"] == "info"
+    assert {a["kind"]: a["level"] for a in eng.alarms} == {"safety_key": "critical", "fault": "critical"}
+
+
+
+async def test_status_stale_idle_is_quiet_but_loud_when_active(er):
+    """Im Leerlauf nur ruhig (info); wurde der Alarm im Training ausgelöst, bleibt er kritisch (auch nach Abbruch)."""
+    from myrun_training.ble.treadmill import TreadmillEvent
+    eng = er.engine
+    eng._on_tm_event(TreadmillEvent("status_stale", "Kein gültiger Status seit 9 s"))
+    a = [x for x in eng.snapshot()["alarms"] if x["kind"] == "status_stale"][0]
+    assert a["level"] == "info" and "quiet" not in a and "Kein gültiger" not in a["message"]
+    assert eng.alarms[0]["level"] == "critical"                  # gespeichert unverändert
+    eng._clear_alarm("status_stale")
+    await er.go(workout(seg("a", dur=60, v0=4)))
+    await er.settled(4.0)
+    eng._alarm("status_stale", "x", "critical")
+    a = [x for x in eng.snapshot()["alarms"] if x["kind"] == "status_stale" and x["active"]][0]
+    assert a["level"] == "critical" and a["message"] == "x"

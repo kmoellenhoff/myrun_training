@@ -50,6 +50,7 @@ def test_running_band_is_stopped_with_alarm(tmp_path):
         al = alarms(c)
         assert [a["kind"] for a in al] == ["restart_band_stopped"]
         assert "Band lief und wurde gestoppt" in al[0]["message"]
+        assert al[0]["level"] == "info"             # ruhig: ohne Training kein lauter Alarm (Entscheidung 01.12.2026)
         # nur erlaubte Textbefehle
         assert set(st.sim_device.text_commands) <= {"@DISABLE_PACE#", "@SSIUNITS#", "@RJSK_EN 1#", "@LJSK_EN 1#",
                                                      "@FWVER#", "@RERRORLOG#", "@STATUS#"}
@@ -74,6 +75,9 @@ def test_no_connection_alarm_and_retries(tmp_path):
     dev._unreachable = True
     with TestClient(app) as c:
         wait(lambda: any(a["kind"] == "no_connection_on_start" for a in alarms(c)), what="Alarm")
+        a = [x for x in alarms(c) if x["kind"] == "no_connection_on_start"][0]
+        assert a["level"] == "info" and "noch nicht verbunden" in a["message"] and "calm_message" not in a
+        assert "ALARM" not in a["message"] and "physisch" not in a["message"]
         assert not st.safe_start_done
         dev._unreachable = False
         dev.allow_reconnect = True
@@ -113,8 +117,9 @@ def test_running_band_is_only_observed_no_stop(tmp_path):
         assert P.stop_payload() not in dev.ftms_writes                 # kein STOP
         assert not any(w[0] in (P.OP_START, P.OP_SET_SPEED, P.OP_SET_INCLINE) for w in dev.ftms_writes)
         al = alarms(c)
-        assert [a["kind"] for a in al] == ["service_observe"] and al[0]["level"] == "critical"
-        assert "wird nur beobachtet" in al[0]["message"]
+        assert [a["kind"] for a in al] == ["service_observe"] and al[0]["level"] == "info"
+        # Band läuft ohne Training (evtl. Konsole): ruhig, kein Alarm; STOP bleibt verfügbar
+        assert "Bedienung an der Konsole" in al[0]["message"] and "die App beobachtet nur" in al[0]["message"]
         snap = c.get("/api/training").json()
         assert snap["service_observe"]["reason"] == "service_start"
         # Training laden solange das Band läuft: 409
@@ -158,7 +163,8 @@ def test_unreadable_state_observes_without_stop(tmp_path):
         with TestClient(app) as c:
             wait(lambda: any(a["kind"] == "service_observe" for a in alarms(c)), timeout=15, what="Alarm")
             a = [x for x in alarms(c) if x["kind"] == "service_observe"][0]
-            assert "unbekannt" in a["message"] and a["level"] == "critical"
+            assert "unbekannt" in a["message"] and a["level"] == "info"
+            assert "Vor dem Training Band prüfen" in a["message"]
             assert c.get("/api/training").json()["service_observe"]["reason"] == "state_unknown"
             assert P.stop_payload() not in st.sim_device.ftms_writes
             st.sim_device.inject_text_silence(False)                 # Status wieder lesbar
@@ -234,3 +240,17 @@ def test_service_sends_ready_and_watchdog(tmp_path, monkeypatch):
         with TestClient(app):
             got = [srv.recv(100) for _ in range(2)]
         assert got[0] == b"READY=1" and got[1] == b"WATCHDOG=1"
+
+
+def test_calm_alarm_becomes_loud_when_training_is_busy(tmp_path):
+    """Dienst-Alarme mit ruhiger Darstellung werden mit aktivem Training wieder laut (Stufe critical, Originaltext)."""
+    app = create_app(cfg(tmp_path), sim=True, time_scale=TIME_SCALE)
+    with TestClient(app):
+        st = app.state.app_state
+        wait(lambda: st.safe_start_done, what="Prüfung beendet")
+        st._service_alarm("no_connection_on_start", "Originaltext", "critical", calm_message="ruhig")
+        a = [x for x in st.snapshot()["alarms"] if x["kind"] == "no_connection_on_start"][0]
+        assert (a["level"], a["message"]) == ("info", "ruhig")
+        st.engine_busy = lambda: True
+        a = [x for x in st.snapshot()["alarms"] if x["kind"] == "no_connection_on_start"][0]
+        assert (a["level"], a["message"]) == ("critical", "Originaltext")

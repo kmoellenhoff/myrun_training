@@ -29,11 +29,12 @@ export function observeModel(s) {
     };
   }
   const o = s.service_observe;
-  if (o && !['starting', 'running', 'pausing', 'paused', 'resuming', 'connection_lost'].includes(s.state)) {
+  // Zustand unbekannt ohne Training: nur der ruhige Hinweis im Banner (Stufe info, Entscheidung 01.12.2026), kein Popup.
+  if (o && o.reason !== 'state_unknown' && !['starting', 'running', 'pausing', 'paused', 'resuming', 'connection_lost'].includes(s.state)) {
     const a = alarm('service_observe');
     return {
       key: `service:${o.reason}`, kind: o.reason === 'state_unknown' ? 'state_unknown' : 'service_start', training: false,
-      title: o.reason === 'state_unknown' ? 'Zustand des Bandes unbekannt' : 'Dienst neu gestartet – Band läuft',
+      title: 'Band läuft (Bedienung an der Konsole)',
       text: a ? a.message : 'Das Band wird nur beobachtet.',
       actual: tel.speed_meas_kmh, dismissable: true,
     };

@@ -71,7 +71,8 @@ angehakt ist oder das Training nicht „bereit“ ist.
 ## Verbindungsabbrüche im Training
 
 Die Software verbindet automatisch neu; je nach Dauer läuft das Training weiter, wird nur beobachtet („nur beobachten“) oder pausiert (siehe [SICHERHEIT.md](SICHERHEIT.md)), und sie zeigt einen Alarm
-([SICHERHEIT.md](SICHERHEIT.md)). Häufen sich die Abbrüche:
+([SICHERHEIT.md](SICHERHEIT.md)); laut (Ton, Blinken) nur im aktiven Training, im Leerlauf nur ein ruhiger Hinweis
+(„Laufband noch nicht verbunden – Verbindungsversuche laufen.“). Häufen sich die Abbrüche:
 
 1. **Stabilitätstest** durchführen: `myrun-training stability --minutes 60 --hr-address ADRESSE_DES_GURTS`
    (Dienst anhalten; sendet **keinen** START, Band bleibt stehen). Ergebnis und Bewertung: [HF.md](HF.md).
@@ -198,7 +199,7 @@ prüfen und diese schwärzen.
 5. **Bluetooth:** `systemctl status bluetooth`; ohne BlueZ gibt es keine Verbindung zum Band (die Weboberfläche läuft
    trotzdem, das Band bleibt „nicht verbunden“).
 6. **Watchdog-Neustarts** (`Result: watchdog` im Status): Die Ereignisschleife hat über 30 s nicht reagiert. Logzeilen
-   davor lesen; nach jedem Neustart stoppt der Dienst ein womöglich laufendes Band und zeigt einen Alarm.
+   davor lesen; nach jedem Neustart beobachtet der Dienst ein womöglich laufendes Band (ruhiger Hinweis, kein Alarmton; STOP bleibt möglich).
 7. **Zugriff auf Bluetooth unter der systemd-Härtung:** Erscheinen Meldungen zu D-Bus oder „Operation not permitted“,
    dies melden – an echter Hardware ist das noch nicht erprobt ([STAND.md](STAND.md)). Zum Testen lässt sich die
    Kommandozeile als root ohne Dienst nutzen.

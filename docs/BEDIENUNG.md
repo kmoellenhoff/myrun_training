@@ -170,7 +170,13 @@ Am Ende erscheint das Ergebnis mit einem Link zum Lauf in der **Historie**.
 Alarme erscheinen als farbiges Banner: **rot (blinkend)** = kritisch, gelb = Warnung, blau = Hinweis. Bei jedem
 neuen kritischen Alarm ertönt ein Warnton, solange er aktiv ist alle 2 Sekunden. Der Browser erlaubt Ton aber
 erst nach der ersten Berührung der Seite: Tippe nach dem Öffnen einmal irgendwo hin, sonst steht dort „Warnton
-noch nicht freigeschaltet“. Der Schalter „Ton an/aus“ im Kopf wird im Browser gemerkt. Typische Alarme:
+noch nicht freigeschaltet“. Der Schalter „Ton an/aus“ im Kopf wird im Browser gemerkt.
+
+**Laute Alarme (rot, Ton) gibt es nur bei aktivem Training.** Ohne Training (Leerlauf) erscheinen
+Verbindungs- und Statusmeldungen nur als blauer Hinweis ohne Ton, z. B. „Laufband noch nicht verbunden –
+Verbindungsversuche laufen.“ oder „Zustand des Bandes noch unbekannt (keine Verbindung). Vor dem Training Band
+prüfen.“. Auch „Band läuft (Bedienung an der Konsole) – die App beobachtet nur.“ ist ruhig: Du kannst direkt am Band
+trainieren. Sobald ein Training startet, gelten die lauten Regeln. Typische Alarme im Training:
 
 - **Verbindung zum Laufband verloren** – kritischer Alarm mit Ton, die Software verbindet automatisch neu. Danach:
   - Dauerte die Trennung **höchstens 10 Sekunden** (Einstellung `resume_window_s`) und läuft das Band, **läuft das
@@ -193,10 +199,11 @@ noch nicht freigeschaltet“. Der Schalter „Ton an/aus“ im Kopf wird im Brow
 - **„Verbindung zum Pi unterbrochen“** – dein Browser (nicht das Band) hat den Kontakt zum Pi verloren; das
   Training auf dem Pi läuft weiter, die angezeigten Werte sind nicht aktuell. Im Zweifel Band mit dem
   Not-Stopp-Schlüssel anhalten.
-- **Dienst neu gestartet – das Band läuft** (kritisch) – nach einem Neustart des Dienstes lief das Band noch. Es
-  wird **nur beobachtet**, nicht automatisch gestoppt; das Popup bietet „Band stoppen (STOP)“ und „Weiter
-  beobachten“. Erst wenn das Band steht, verschwindet der Alarm und ein Training lässt sich wieder laden.
-  „Zustand des Bandes unbekannt“ (Status nicht lesbar) zeigt dasselbe Popup; Band physisch prüfen.
+- **Band läuft (Bedienung an der Konsole)** (ruhiger Hinweis, kein Ton) – nach einem Neustart des Dienstes lief das
+  Band noch. Es wird **nur beobachtet**, nicht automatisch gestoppt; das Popup bietet „Band stoppen (STOP)“ und
+  „Weiter beobachten“. Erst wenn das Band steht, verschwindet der Hinweis und ein Training lässt sich wieder laden.
+  „Zustand des Bandes noch unbekannt“ (Status nicht lesbar) erscheint nur als Hinweis ohne Popup; vor dem Training
+  Band prüfen.
 
 Bildschirm: Die Seite hält den Bildschirm während des Trainings an (auch über http, mit einem unsichtbaren
 Video als Rückfall); es wird bei START, Fortsetzen usw. aktiviert. Steht oben „Bildschirm kann ausgehen – einmal

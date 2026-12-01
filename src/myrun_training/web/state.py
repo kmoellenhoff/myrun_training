@@ -121,19 +121,30 @@ class AppState:
             log.warning("Schatzkarte beim Start nicht nachgerechnet", exc_info=True)
 
     # ------------------------------------------------------------------ sicherer Zustand beim Dienststart
-    def _service_alarm(self, kind: str, message: str, level: str) -> None:
+    def _service_alarm(self, kind: str, message: str, level: str, calm_message: str | None = None) -> None:
+        """`calm_message`: ohne aktives Training (nicht engine_busy) wird der Alarm nur ruhig (info, dieser Text) angezeigt;
+        mit Trainingsstart gilt wieder `level`/`message` (Entscheidung des Nutzers, 01.12.2026). Nur Darstellung."""
         for a in self.service_alarms:
             if a["kind"] == kind and a["active"]:
                 a["message"] = message
+                a["calm_message"] = calm_message
                 break
         else:
             self.service_alarms.append({"kind": kind, "message": message, "level": level, "t": 0.0,
                                         "wallclock": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                                        "active": True})
+                                        "active": True, "calm_message": calm_message})
         log.warning("Dienst-Alarm %s: %s", kind, message)
         now = datetime.now(timezone.utc).isoformat(timespec="seconds")
         self.broadcast({"type": "event", "data": {"kind": kind, "message": message, "t": now}})
         self.broadcast({"type": "snapshot", "data": self.snapshot()})
+
+    def _presented_service_alarm(self, a: dict) -> dict:
+        out = dict(a)
+        calm = out.pop("calm_message", None)
+        if calm and not self.engine_busy():
+            out["level"] = "info"
+            out["message"] = calm
+        return out
 
     def _clear_service_alarm(self, *kinds: str) -> None:
         changed = False
@@ -162,11 +173,14 @@ class AppState:
                             ok = await tm.stop()
                             if ok:
                                 self._service_alarm("restart_band_stopped", "Dienst neu gestartet – Band lief und "
-                                                    "wurde gestoppt. Band physisch prüfen.", "warning")
+                                                    "wurde gestoppt. Band physisch prüfen.", "warning",
+                                                    calm_message="Dienst neu gestartet – Band lief und wurde gestoppt.")
                             else:
                                 self._service_alarm("restart_stop_failed", "Dienst neu gestartet – Band lief, STOP "
                                                     "wurde NICHT bestätigt! Band physisch prüfen, "
-                                                    "Not-Stopp-Schlüssel ziehen!", "critical")
+                                                    "Not-Stopp-Schlüssel ziehen!", "critical",
+                                                    calm_message="Dienst neu gestartet – Band lief, STOP wurde nicht "
+                                                    "bestätigt. Band prüfen (STOP unten erneut senden).")
                                 raise RuntimeError("STOP nach Dienststart nicht bestätigt")
                         else:
                             self._begin_observe("service_start", tm.telemetry.speed_meas_kmh)
@@ -185,7 +199,8 @@ class AppState:
                 if not failed_once and not tm.connected:
                     failed_once = True
                     self._service_alarm("no_connection_on_start", "Keine Verbindung zum Laufband nach "
-                                        "Dienststart – Band physisch prüfen. Versuche laufen weiter.", "critical")
+                                        "Dienststart – Band physisch prüfen. Versuche laufen weiter.", "critical",
+                                        calm_message="Laufband noch nicht verbunden – Verbindungsversuche laufen.")
                 if tm.connected and not self.engine_busy():
                     if self.config.treadmill.on_service_start_running == "stop":
                         # altes Verhalten: Zustand unklar, vorsichtshalber STOP – schadet nie.
@@ -209,10 +224,12 @@ class AppState:
         if reason == "service_start":
             v = "" if speed_kmh is None else f" (Ist {de(speed_kmh, 1)} km/h)"
             self._service_alarm("service_observe", f"Dienst neu gestartet – das Band läuft{v} und wird nur "
-                                "beobachtet. Bedienung über die Konsole des Laufbands.", "critical")
+                                "beobachtet. Bedienung über die Konsole des Laufbands.", "critical",
+                                calm_message=f"Band läuft{v} (Bedienung an der Konsole) – die App beobachtet nur.")
         else:
             self._service_alarm("service_observe", "Zustand des Bandes unbekannt – Band physisch prüfen.",
-                                "critical")
+                                "critical", calm_message="Zustand des Bandes noch unbekannt (keine Verbindung). "
+                                "Vor dem Training Band prüfen.")
         if self._observe_task is None or self._observe_task.done():
             self._observe_task = asyncio.get_running_loop().create_task(self._observe_loop())
 
@@ -546,7 +563,7 @@ class AppState:
         snap["connected"] = self.tm.connected
         snap["service_observe"] = dict(self.service_observe) if self.service_observe else None
         if self.service_alarms:
-            snap["alarms"] = [dict(a) for a in self.service_alarms] + list(snap.get("alarms") or [])
+            snap["alarms"] = [self._presented_service_alarm(a) for a in self.service_alarms] + list(snap.get("alarms") or [])
         snap["limits"] = limits_dict(self.guard.limits)
         if snap.get("hr") is None:
             snap["hr"] = self.hr_info()

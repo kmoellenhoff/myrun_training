@@ -96,6 +96,7 @@ wird nur im Zustand `running` angerechnet; `summary.json` weist `elapsed_s` (Tra
 | `reconnected` | Entscheidung nach Richtlinie `on_reconnect`, siehe „Verhalten nach Wiederverbindung“ unten. Das Ereignis trägt `disconnected_s`, `belt_running`, `state`, `fault`, `stop_pending_sent` |
 | `reconnect_failed` | Alarm bleibt aktiv („Band physisch prüfen, Not-Stopp-Schlüssel“); die Wiederverbindungsversuche laufen weiter |
 | `status_stale` | in `running`: Standard (`on_status_stale = "observe"`) **kein STOP**, sondern Zustand `listen_only` mit Grund `status_stale` (keine Befehle mehr, Schrittfortschritt eingefroren) und Alarm; mit `on_status_stale = "stop"` und in `resuming`: Watchdog – Zeit anhalten, `treadmill.stop()` (FTMS arbeitet unabhängig vom Textkanal), Zustand `paused`, Alarm |
+| Alarmstufe im Leerlauf | `status_stale`, `connection_lost`, `reconnect_failed`, `safety_key`, `fault`, die in `idle`/`ready`/`finished`/`aborted` auftreten, erscheinen im Snapshot nur als ruhiger Hinweis (`level` `info`, sachlicher Text, kein Ton); gespeichert und aufgezeichnet bleibt die ursprüngliche Stufe. In `ACTIVE`-Zuständen (und beim Beenden) bleibt alles kritisch, auch nach einem Abbruch. Entscheidung des Nutzers, 01.12.2026 |
 | `status_ok` | löscht nur den Alarm `status_stale`; ein Zustand `listen_only` bleibt bestehen, „Steuerung übernehmen“ wird wieder möglich (`can_take_control`) |
 | `limited`, `auto_stop`, `stop_failed` | Hinweis bzw. Alarm im Snapshot |
 | Ausnahme in der Engine-Schleife | `treadmill.stop()`, `aborted`, Fehler im Log und im Alarm |
