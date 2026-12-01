@@ -253,7 +253,7 @@ ${service_info}
   Konfiguration:  ${CONF_DIR}/config.toml   (Daten: ${DATA_DIR})
 
 SICHERHEIT – bitte lesen:
-  * Die Phase-0-Sperre ist aktiv: Tempo höchstens 3 km/h, bis der BLE-Abbruchtest ausgewertet ist.
+  * Es gibt keine pauschale Tempo-Sperre mehr. Bis zum BLE-Abbruchtest eine vorsichtige Nutzergrenze im Profil setzen.
   * Der Not-Stopp-Schlüssel bleibt die eigentliche Sicherung; ein Software-STOP ersetzt ihn nie.
     Beim Training immer in Reichweite halten.
   * Es gibt keinen Zugriffsschutz: wer die Adresse erreicht, kann das Band bedienen.

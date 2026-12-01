@@ -31,7 +31,6 @@ p { margin: .4rem 0; }
 .keynote { margin: 4px 0; font-size: .85rem; line-height: 1.25; color: #ffe08a; }
 .limits { font-size: .85rem; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; color: var(--muted); }
 .limits strong { color: var(--text); }
-.phase0 { background: var(--warn); color: #000; font-weight: 800; padding: 2px 8px; border-radius: 6px; }
 .simtag { border: 2px solid var(--accent); color: var(--accent); font-weight: 700; padding: 0 6px; border-radius: 6px; }
 
 /* Banner */

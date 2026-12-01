@@ -24,9 +24,9 @@ def wk(wid="kurz", dur=600, v=2.0):
     return {"id": wid, "name": "Kurz", "blocks": [seg("A", dur, v), seg("B", dur, v)]}
 
 
-def make_config(tmp_path, lock=True):
+def make_config(tmp_path, cap=True):
     return Config(paths=PathsConfig(data_dir=str(tmp_path / "data")),
-                  limits=LimitsConfig(phase0_lock=lock),
+                  limits=LimitsConfig(max_speed_kmh=3.0 if cap else 20.0),
                   treadmill=TreadmillConfig(status_interval_s=2.0, reconnect_timeout_s=1.0, connect_timeout_s=5,
                                             connect_on_start=False))
 
@@ -74,8 +74,8 @@ def start_running(c, **kw):
 def test_info(client):
     d = client.get("/api/info").json()
     assert d["sim"] is True
-    assert d["limits"]["phase0_locked"] is True and d["limits"]["max_speed_kmh"] == 3.0
-    assert d["limits"]["speed_limit_source"] == "Phase-0-Sperre"
+    assert d["limits"]["max_speed_kmh"] == 3.0 and d["limits"]["speed_limit_source"] == "global"
+    assert "phase0_locked" not in d["limits"] and "phase0_lock" not in d["config_limits"]
     assert "Not-Stopp" in d["safety_notice"]
     assert client.get("/").status_code == 200
 
@@ -266,7 +266,7 @@ def test_training_flow(client):
     assert client.post("/api/training/load", json={"user": "anna", "workout": "kurz"}).status_code == 200
 
 
-def test_phase0_lock_applies_to_adjust(client):
+def test_global_limit_applies_to_adjust(client):
     start_running(client, workout=wk("lang", dur=3000, v=2.8))
     sim = client.app_state.sim_device
     wait(lambda: abs(sim.speed_set - 2.8) < 1e-6, what="Tempo 2,8")

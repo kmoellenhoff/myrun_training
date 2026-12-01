@@ -14,7 +14,7 @@ SIM = ["--sim", "--time-scale", "30"]
 def test_status_sim(capsys):
     assert main(SIM + ["status"]) == 0
     out = capsys.readouterr().out
-    assert "SIM_FW" in out and "QSWaitForStartRC" in out and "Phase-0-Sperre AKTIV" in out
+    assert "SIM_FW" in out and "QSWaitForStartRC" in out
     assert "902" in out
 
 
@@ -26,11 +26,13 @@ def test_run_sim_short(capsys):
     assert "begrenzt" not in out
 
 
-def test_run_sim_phase0_lock_reports_clamp(capsys):
-    assert main(SIM + ["run", "--speed", "10", "--incline", "1.5", "--duration", "1", "--yes"]) == 0
+def test_run_sim_global_limit_reports_clamp(capsys, tmp_path):
+    cfg = tmp_path / "c.toml"
+    cfg.write_text(f'[paths]\ndata_dir = "{tmp_path / "data"}"\n[limits]\nmax_speed_kmh = 8\n', encoding="utf-8")
+    assert main(["--config", str(cfg)] + SIM + ["run", "--speed", "10", "--incline", "1.5", "--duration", "1", "--yes"]) == 0
     out = capsys.readouterr().out
-    assert "begrenzt" in out and "Phase-0-Sperre" in out
-    assert "Tempo 3,0 km/h gesetzt." in out
+    assert "begrenzt" in out and "global" in out
+    assert "Tempo 8,0 km/h gesetzt." in out
     assert "Steigung 1,5 % gesetzt." in out
 
 

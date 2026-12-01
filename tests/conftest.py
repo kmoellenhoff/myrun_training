@@ -26,9 +26,9 @@ async def wait_until(cond, timeout: float = 5.0, what: str = "Bedingung"):
 class Rig:
     """Laufband + Simulator + gesammelte Ereignisse."""
 
-    def __init__(self, lock: bool = True, tm_cfg: dict | None = None, **sim_kw):
+    def __init__(self, cap: bool = True, tm_cfg: dict | None = None, **sim_kw):
         self.sim = SimulatedMyRunDevice(time_scale=TIME_SCALE, **sim_kw)
-        self.limits = LimitsConfig(phase0_lock=lock)
+        self.limits = LimitsConfig(max_speed_kmh=3.0 if cap else 20.0)   # cap: niedrige globale Grenze 3,0 km/h
         self.guard = SafetyGuard(self.limits)
         self.cfg = TreadmillConfig(byte_delay=0.0, status_interval_s=2.0, reconnect_timeout_s=2.0,
                                    connect_timeout_s=5, **(tm_cfg or {}))
@@ -65,7 +65,7 @@ async def rig():
 
 @pytest.fixture
 async def rig_free():
-    """ohne Phase-0-Sperre (globale Grenzen 20 km/h / 12 %)."""
-    r = Rig(lock=False)
+    """ohne niedrige Grenze (globale Grenzen 20 km/h / 12 %)."""
+    r = Rig(cap=False)
     yield r
     await r.close()

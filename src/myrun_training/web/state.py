@@ -565,4 +565,4 @@ def put_drop_oldest(q: asyncio.Queue, msg) -> None:
 def limits_dict(lim: EffectiveLimits) -> dict:
     return {"max_speed_kmh": lim.max_speed_kmh, "min_speed_kmh": lim.min_speed_kmh,
             "max_incline_pct": lim.max_incline_pct, "min_incline_pct": lim.min_incline_pct,
-            "phase0_locked": lim.phase0_locked, "speed_limit_source": lim.speed_limit_source}
+            "speed_limit_source": lim.speed_limit_source}

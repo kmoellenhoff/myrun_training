@@ -46,10 +46,8 @@ max_incline_pct = 12.0
 # Kleinstes Tempo, das gesendet wird (Anlauf des Geräts ca. 0,8 km/h).
 min_speed_kmh = 0.8
 min_incline_pct = 0.0
-# Phase-0-Sperre: Tempo <= phase0_max_speed_kmh, bis der BLE-Abbruchtest ausgewertet ist.
-# Nur nach bewusster Auswertung auf false setzen.
-phase0_lock = true
-phase0_max_speed_kmh = 3.0
+# Hinweis: Eine pauschale Tempo-Sperre gibt es nicht mehr. Bis zum BLE-Abbruchtest empfiehlt sich eine
+# vorsichtige Nutzergrenze im Profil. (Alte Schlüssel phase0_lock/phase0_max_speed_kmh werden ignoriert.)
 
 [paths]
 # Datenverzeichnis (~ wird expandiert).

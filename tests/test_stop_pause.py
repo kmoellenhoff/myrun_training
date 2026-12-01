@@ -23,8 +23,8 @@ async def er(tmp_path):
 
 
 @pytest.fixture
-async def er_lock(tmp_path):
-    r = ERig(tmp_path, lock=True)
+async def er_cap(tmp_path):
+    r = ERig(tmp_path, cap=True)
     yield r
     await r.close()
 
@@ -90,8 +90,8 @@ async def test_safety_aborts_stay_aborts(er):
 
 
 # --------------------------------------------------------------------------- Kappung bei ERG aus
-async def test_erg_off_caps_console_speed_over_phase0_limit(er_lock):
-    er = er_lock
+async def test_erg_off_caps_console_speed_over_global_limit(er_cap):
+    er = er_cap
     await er.go(workout(seg("a", dur=600, v0=2.5)))
     await er.settled(2.5)
     await asyncio.sleep(0.5)                                  # erste Sollwerte (Tempo, Steigung) sind raus
@@ -109,8 +109,8 @@ async def test_erg_off_caps_console_speed_over_phase0_limit(er_lock):
     er.assert_whitelist()
 
 
-async def test_erg_off_cap_not_sent_when_belt_stands(er_lock):
-    er = er_lock
+async def test_erg_off_cap_not_sent_when_belt_stands(er_cap):
+    er = er_cap
     await er.go(workout(seg("a", dur=600, v0=2.5)))
     await er.settled(2.5)
     await er.engine.set_erg(False)

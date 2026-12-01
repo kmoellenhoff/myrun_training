@@ -56,10 +56,9 @@ function renderLimits() {
   const lim = ctx.limits();
   clear(box);
   if (!lim) { box.append(h('span', { class: 'muted' }, 'Grenzen werden geladen …')); return; }
-  const src = { phase0: 'Phase-0-Sperre', global: 'global', user: 'Nutzer' }[lim.speed_limit_source] || lim.speed_limit_source;
+  const src = { global: 'global', user: 'Nutzer' }[lim.speed_limit_source] || lim.speed_limit_source;
   box.append(h('span', { title: `Quelle der Tempogrenze: ${src}` }, 'Grenzen: Tempo max. ', h('strong', null, `${num(lim.max_speed_kmh)} km/h`),
     ` · Steigung ${num(lim.min_incline_pct, 0)}–${num(lim.max_incline_pct, 0)} %`));
-  if (lim.phase0_locked) box.append(h('span', { class: 'phase0', title: 'BLE-Abbruchtest noch nicht ausgewertet' }, 'PHASE-0-SPERRE AKTIV'));
   if (ctx.info && ctx.info.sim) box.append(h('span', { class: 'simtag' }, 'SIMULATOR'));
 }
 

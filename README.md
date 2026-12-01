@@ -9,9 +9,10 @@ Steigung nach Plan, zeichnet das Training auf und kann es als FIT-Datei an Garmi
 >
 > - **Der Not-Stopp-Schlüssel ist die eigentliche Sicherung.** Er gehört an den Körper bzw. in Reichweite.
 >   Ein Software-STOP ersetzt nie den physischen Stopp und kann scheitern (Funkabriss, Absturz).
-> - **Phase-0-Sperre:** Solange der BLE-Abbruchtest (Phase 0) nicht ausgewertet ist, begrenzt die Software das
->   Tempo auf **höchstens 3 km/h** (`phase0_lock = true`). Es ist noch nicht bekannt, was das Band bei einem
->   Verbindungsabbruch tut.
+> - **Keine pauschale Tempo-Sperre mehr:** Die frühere Phase-0-Sperre (höchstens 3 km/h) wurde auf Wunsch des
+>   Nutzers entfernt (01.12.2026). Es gelten die globale Tempo-Grenze der Konfiguration und die Nutzergrenze
+>   im Profil. Da der BLE-Abbruchtest (Phase 0) noch aussteht und nicht bekannt ist, was das Band bei einem
+>   Verbindungsabbruch tut, empfiehlt sich bis dahin eine **vorsichtige Nutzergrenze** im Profil.
 > - **Die Software wurde am echten Gerät noch nicht erprobt.** Alle Tests laufen mit einem Simulator. Der erste
 >   Versuch sollte ohne Person auf dem Band und mit Hand am Not-Stopp-Schlüssel stattfinden.
 > - **Kein Zugriffsschutz:** Wer die Adresse der Weboberfläche erreicht, kann das Band bedienen. Nur im
@@ -78,8 +79,8 @@ Fedora-Notebook (mit oder ohne Installation, `install.sh --no-service`) siehe
 
 ## Demo ausprobieren
 
-Die Demo läuft ausschließlich mit dem Simulator, ohne Laufband und ohne Bluetooth. Die Phase-0-Sperre ist aktiv
-(Tempo höchstens 3 km/h) und lässt sich über die Konfiguration der Demo nicht ändern.
+Die Demo läuft ausschließlich mit dem Simulator, ohne Laufband und ohne Bluetooth. Es gelten die
+Standardgrenzen der Software; ein Laufband wird nie angesprochen.
 
 ### In GitHub Codespaces (im Browser, ohne Installation)
 
@@ -133,7 +134,7 @@ läuft er im Zeitraffer. Für die Tests `pip install -e '.[dev]'` und `python -m
 ## Projektstand
 
 Alle Programmteile sind umgesetzt und mit dem Simulator getestet. Am echten Laufband, mit einem echten
-Garmin-Konto und auf einem frisch installierten Pi sind sie **noch nicht** erprobt; der Phase-0-Abbruchtest
+Garmin-Konto und auf einem frisch installierten Pi sind sie **noch nicht** erprobt; der BLE-Abbruchtest (Phase 0)
 steht aus. Details, offene Punkte und Verlauf: [docs/STAND.md](docs/STAND.md).
 
 ## Herkunft des Protokollwissens

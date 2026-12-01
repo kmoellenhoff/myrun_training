@@ -48,8 +48,8 @@ async def er(tmp_path):
 
 
 @pytest.fixture
-async def er_lock(tmp_path):
-    r = ERig(tmp_path, lock=True)
+async def er_cap(tmp_path):
+    r = ERig(tmp_path, cap=True)
     yield r
     await r.close()
 
@@ -313,11 +313,11 @@ async def test_terrain_sends_nothing_with_erg_off_paused_or_before_start(er, isl
     assert not [w for w in er.sim.ftms_writes[n:] if w[0] == P.OP_SET_INCLINE]    # Pause
 
 
-async def test_phase0_lock_still_caps_speed_in_terrain_mode(er_lock, island):
-    await run_island(er_lock, island, v=5.0)
+async def test_global_limit_still_caps_speed_in_terrain_mode(er_cap, island):
+    await run_island(er_cap, island, v=5.0)
     await asyncio.sleep(0.2)
-    assert er_lock.sim.speed_set <= 3.0 + 1e-9
-    er_lock.assert_whitelist()
+    assert er_cap.sim.speed_set <= 3.0 + 1e-9
+    er_cap.assert_whitelist()
 
 
 async def test_incline_source_periods_in_summary(er, island, follow):

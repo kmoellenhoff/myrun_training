@@ -1,5 +1,5 @@
 // Strecke ablaufen: Tempo über die App (Tasten ±0,5 km/h und Schnellwahl 10/12/15 km/h mit Pace).
-// Nur Bedienelemente; gesendet wird serverseitig über SafetyGuard (Grenzen, Phase-0-Sperre kappen). Die Knöpfe über der
+// Nur Bedienelemente; gesendet wird serverseitig über SafetyGuard (Grenzen kappen). Die Knöpfe über der
 // wirksamen Grenze sind deaktiviert, die Grenze erzwingt aber der Server.
 import { api } from './api.js';
 import { ctx } from './ctx.js';

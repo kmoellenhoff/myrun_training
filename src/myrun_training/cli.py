@@ -96,9 +96,6 @@ def limits_text(guard: SafetyGuard) -> str:
     lim = guard.limits
     s = (f"Aktive Grenzen: Tempo {de(lim.min_speed_kmh)} bis {de(lim.max_speed_kmh)} km/h "
          f"(Grenze: {lim.speed_limit_source}), Steigung {de(lim.min_incline_pct)} bis {de(lim.max_incline_pct)} %")
-    if lim.phase0_locked:
-        s += (f"\nPhase-0-Sperre AKTIV: Tempo höchstens {de(lim.max_speed_kmh)} km/h, "
-              "bis der BLE-Abbruchtest ausgewertet ist.")
     return s
 
 
@@ -1072,7 +1069,7 @@ def cmd_history(args, cfg: Config) -> int:
         if t.get("avg_hr_bpm") is not None:
             out(f"Herzfrequenz: Ø {fmt(t['avg_hr_bpm'], 0, 'bpm')}, max. {fmt(t.get('max_hr_bpm'), 0, 'bpm')}")
         out(f"STOP bestätigt: {'ja' if sm.get('stop_confirmed') else 'NEIN' if sm.get('stop_confirmed') is False else '-'} | "
-            f"Phase-0-Sperre: {'aktiv' if sm.get('phase0_lock') else 'aus'} | Software {sm.get('software_version') or '-'} | "
+            f"Software {sm.get('software_version') or '-'} | "
             f"Firmware {sm.get('firmware') or '-'}")
         out(f"{'Nr':>3}  {'Label':<14} {'Dauer':>8} {'Distanz m':>10} {'Ø km/h':>7} {'Ø Pace':>7}  Ergebnis")
         for lap in sm.get("laps", []):

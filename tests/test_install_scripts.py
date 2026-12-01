@@ -66,7 +66,7 @@ def test_install_dry_run_prints_all_steps():
                    "/etc/myrun_training/config.toml", "port = 8123", "/var/lib/myrun_training/secrets",
                    "/etc/systemd/system/myrun-training.service", "systemctl daemon-reload",
                    "systemctl enable --now myrun-training.service", "bluetoothctl power on",
-                   "Phase-0-Sperre", "Not-Stopp-Schlüssel", "http://", ".local:8123"):
+                   "Nutzergrenze", "Not-Stopp-Schlüssel", "http://", ".local:8123"):
         assert needle in out, needle
     assert "curl | sh" not in out and "| sh" not in out
 

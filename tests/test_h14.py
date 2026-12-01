@@ -228,7 +228,7 @@ def test_duel_only_counts_running_state_and_ignores_unmeasured_intervals():
     for r in smp[30:60]:
         r["state"] = "paused"                               # Pause zählt nicht als Messzeit
     assert badges.duel_stats({"steps": _steps(targets)}, smp) == (1, 1)
-    assert badges.duel_stats({"steps": _steps(targets), "phase0_lock": True}, smp) == (0, 0)   # alle Soll gekappt auf 3,0
+    assert badges.duel_stats({"steps": _steps(targets), "limits": {"max_speed_kmh": 3.0}}, smp) == (0, 0)   # alle Soll gekappt auf die Grenze 3,0
 
 
 # ------------------------------------------------------------------ Gummiente

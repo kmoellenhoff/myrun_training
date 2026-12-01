@@ -55,8 +55,8 @@ export function workoutLaunch({ preview, loadBox, ready, getUser, allowExisting 
       h('strong', null, res.workout.name), res.workout.description ? h('p', { class: 'muted' }, res.workout.description) : null,
       h('p', { class: 'num' }, `Dauer ca. ${dur(sm.total_est_duration_s)} · Distanz ca. ${km(sm.total_est_distance_m)} km · Höchsttempo ${num(sm.max_speed_kmh)} km/h · Höchststeigung ${num(sm.max_incline_pct)} %`));
     if (over.length && lim) {
-      box.append(h('div', { class: lim.phase0_locked ? 'banner critical' : 'banner warn' },
-        h('strong', null, lim.phase0_locked ? 'Phase-0-Sperre: ' : 'Grenze: '),
+      box.append(h('div', { class: 'banner warn' },
+        h('strong', null, 'Grenze: '),
         `${over.length} Schritt(e) liegen über ${num(lim.max_speed_kmh)} km/h. Der Pi begrenzt das Tempo auf ${num(lim.max_speed_kmh)} km/h – das Training läuft dann langsamer als geplant.`));
     }
     if (res.warnings?.length) {

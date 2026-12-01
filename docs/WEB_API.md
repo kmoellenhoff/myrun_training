@@ -45,7 +45,7 @@ Nutzer/Workout existiert), **413** zu groß, **503** Laufband nicht erreichbar. 
 
 | Methode und Pfad | Zweck |
 |---|---|
-| `GET /api/info` | Version, `sim`, wirksame Grenzen (`phase0_locked`, `speed_limit_source`), Sicherheitshinweis |
+| `GET /api/info` | Version, `sim`, wirksame Grenzen (`speed_limit_source`), Sicherheitshinweis |
 | `GET /api/users`, `POST /api/users` | Liste, anlegen (201; 409 wenn vorhanden) |
 | `GET /api/courses`, `GET /api/courses/{id}`, `GET /api/courses/{id}.gpx` | virtuelle Kurse: Kurzinfo, mit Punkten, GPX 1.1 (404 bei unbekannter Kennung). Profilschlüssel `virtual_course {enabled, course, start_offset_m}` in `/api/users` (PUT/POST, 400 bei ungültigen Werten) |
 | `GET /api/users/{id}/garmin` | Garmin-Status: `linked` („hinterlegt“), `needs_relogin`, `login_at`, `upload_enabled`, `upload_images`, `device`, `device_name`, `serial_number`, `effective_serial`, `mfa_pending`, `packages` (nie Token, nie E-Mail) |
@@ -157,7 +157,7 @@ Server → Client (JSON):
 
 ```json
 {"type": "snapshot", "data": {"state": "running", "step_index": 2, "telemetry": {…}, "connected": true,
-                              "limits": {"max_speed_kmh": 3.0, "phase0_locked": true, …}, …}}
+                              "limits": {"max_speed_kmh": 3.0, "speed_limit_source": "global", …}, …}}
 {"type": "event",    "data": {"kind": "connection_lost", "message": "…", "t": "2026-11-28T18:01:46+00:00"}}
 {"type": "pong"}
 ```
@@ -186,7 +186,7 @@ Server → Client (JSON):
 - **START** nur mit `confirm: true` (Sicherheitsbestätigung der Oberfläche) und nur im Zustand „bereit“.
   Die `load_id` bindet den Start an das vorbereitete Training und wird unter der Lebenszyklus-Sperre geprüft.
 - **Grenzen serverseitig:** Tempo und Steigung laufen ausschließlich durch Engine → `MyRunTreadmill` →
-  `SafetyGuard` (Minimum aus global/Nutzer/Phase-0-Sperre 3 km/h; Steigung nur bei laufendem Band).
+  `SafetyGuard` (Minimum aus global/Nutzer; Steigung nur bei laufendem Band).
   Es gibt keinen Endpunkt, der direkt Tempo/Steigung setzt; `adjust` ist ein Versatz zum Plan-Soll (bis zum Trainingsende) und wird
   begrenzt (Hinweis im Snapshot unter `hints`).
 - **IDs** (Nutzer, Workout, Lauf) werden in den Stores gegen `^[a-z0-9_-]{1,32}$` bzw. das Lauf-Format geprüft;

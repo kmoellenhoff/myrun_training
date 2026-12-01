@@ -55,7 +55,7 @@ async def test_incline_before_belt_runs_is_refused(rig):
     assert not any(w[0] == 3 for w in rig.sim.ftms_writes)
 
 
-async def test_phase0_lock_clamps_speed(rig):
+async def test_global_limit_clamps_speed(rig):
     await rig.running()
     g = await rig.tm.set_speed(10)
     assert g.clamped and g.value == 3.0
@@ -260,7 +260,7 @@ async def test_lowest_layer_enforces_guard(rig):
     await rig.ready()
     n = len(rig.sim.writes)
     with pytest.raises(CommandNotAllowed):
-        await rig.tm._ftms(P.speed_payload(10.0))          # Phase-0-Sperre 3,0
+        await rig.tm._ftms(P.speed_payload(10.0))          # globale Grenze 3,0
     with pytest.raises(CommandNotAllowed):
         await rig.tm._ftms(P.speed_payload(0.3))           # unter Mindesttempo
     with pytest.raises(CommandNotAllowed):
@@ -324,8 +324,8 @@ async def test_new_connection_initialises_again(rig):
 # ----------------------------------------------------------------------------- Prüfsumme der Textantworten
 @pytest.fixture
 async def rig_quiet():
-    """Statusschleife praktisch aus (deterministische Zählung der Textantworten), ohne Phase-0-Sperre."""
-    r = Rig(lock=False)
+    """Statusschleife praktisch aus (deterministische Zählung der Textantworten), ohne niedrige Grenze."""
+    r = Rig(cap=False)
     r.cfg.status_interval_s = 3600
     yield r
     await r.close()

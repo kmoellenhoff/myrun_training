@@ -5,7 +5,7 @@ Erste Schritte in der Weboberfläche, vom ersten Öffnen bis zur Historie. Insta
 
 > **Vor dem ersten Training:** Der Not-Stopp-Schlüssel muss am Körper oder in sicherer Reichweite stecken.
 > Er ist die eigentliche Sicherung; die STOP-Knöpfe der Software ersetzen ihn nie.
-> Solange die Phase-0-Sperre aktiv ist, läuft das Band höchstens mit 3 km/h. Siehe [SICHERHEIT.md](SICHERHEIT.md).
+> Die frühere Phase-0-Sperre (3 km/h) ist entfernt; bis zum BLE-Abbruchtest empfiehlt sich eine vorsichtige Nutzergrenze im Profil. Siehe [SICHERHEIT.md](SICHERHEIT.md).
 
 ## Die Oberfläche öffnen
 
@@ -15,7 +15,7 @@ Laptop und Handy; die Seite lässt sich auch als Lesezeichen oder „Zum Home-Bi
 
 Oben stehen die Menüpunkte **Live, Training, Kalender, Bibliothek, Historie, Nutzer, Laufband** (am Telefon hinter dem
 Menü-Knopf oben rechts), darunter der Hinweis zum Not-Stopp-Schlüssel und die **aktiven Grenzen** (Tempo,
-Steigung, Quelle; die Phase-0-Sperre ist orange markiert). Am unteren Rand jeder Seite sitzt der **rote
+Steigung, Quelle). Am unteren Rand jeder Seite sitzt der **rote
 STOP-Knopf** („STOP / Pause“). Er ist nie hinter einer Rückfrage und nie gesperrt.
 
 ## 1. Laufband verbinden
@@ -35,7 +35,7 @@ Der Dienst verbindet sich meist schon beim Start von selbst. Hilfe bei Problemen
   an: 110 % bedeutet 10 % schneller als die Referenzgeschwindigkeit. Aus der Pace rechnet die Software das Tempo
   in km/h aus.
 - **Persönliche Grenzen** (optional): Höchsttempo und Höchststeigung. Es gilt immer die strengste Grenze aus
-  globaler Konfiguration, Nutzer und Phase-0-Sperre.
+  globaler Konfiguration und Nutzer.
 - **Maximalpuls** (optional, 100–230): nötig für die Herzfrequenz-Zonen.
 - **Läuferfigur** für „Strecke 3D“ und Geister-Läufer. In der Vorschau zwischen **Stand** und **Lauf**
   umschalten und per Ziehen, Wischen oder Pfeiltasten drehen. Ohne WebGL 2 lässt sich die Figur über
@@ -139,8 +139,8 @@ das WLAN kurz ausfällt; beim erneuten Öffnen siehst du den aktuellen Stand.
 Das Training bleibt aber erhalten (Zustand „pausiert“). Abbrüche gibt es nur noch bei Sicherheitsfällen: Hardwarefehler,
 Sicherheitsschlüssel gezogen, ein STOP, der bei laufendem Training nicht bestätigt wird, drei abgelehnte Befehle in Folge, ein Band, das nach
 dem START nicht anläuft, sowie ein STOP während des Anlaufs (START). Bei Verbindungsverlust wird STOP nach der Wiederverbindung gesendet
-(danach Pause). **Tempo-Grenze auch bei „ERG aus“:** Stellst du an der Konsole ein Tempo über der wirksamen Grenze ein (Nutzer, global,
-Phase-0-Sperre), setzt die App es per Tempo-Befehl auf die Grenze zurück (Hinweis, höchstens alle 3 s, nur bei laufendem Band); sonst sendet „ERG aus“
+(danach Pause). **Tempo-Grenze auch bei „ERG aus“:** Stellst du an der Konsole ein Tempo über der wirksamen Grenze ein (Nutzer, global),
+setzt die App es per Tempo-Befehl auf die Grenze zurück (Hinweis, höchstens alle 3 s, nur bei laufendem Band); sonst sendet „ERG aus“
 nichts. Im Zustand „nur beobachten“ bleibt es bei „nichts senden“.
 
 Am Ende erscheint das Ergebnis mit einem Link zum Lauf in der **Historie**.
@@ -164,8 +164,8 @@ noch nicht freigeschaltet“. Der Schalter „Ton an/aus“ im Kopf wird im Brow
   - Steht das Band nach der Wiederverbindung, ist das Training pausiert (Fortsetzen mit START).
   - Hast du während der Trennung STOP gedrückt, wird der STOP nach der Wiederverbindung gesendet.
   - Gelingt das Wiederverbinden nicht, steht „Band physisch prüfen“ – dann **Not-Stopp-Schlüssel ziehen**.
-  Hinweis: Das Band stoppt von selbst nur, wenn es einen leeren Lauf erkennt (ab 3 km/h). Bei der Phase-0-Sperre
-  (höchstens 3 km/h) ist das nicht sicher – der Not-Stopp-Schlüssel bleibt die Sicherung.
+  Hinweis: Das Band stoppt von selbst nur, wenn es einen leeren Lauf erkennt (ab 3 km/h). Bei Tempo unter 3 km/h
+  ist das nicht sicher – der Not-Stopp-Schlüssel bleibt die Sicherung.
 - **Status veraltet** – das Band antwortet nicht mehr auf Statusabfragen (kritisch). Die Software steuert dann
   nicht mehr (Popup „nur beobachten“, keine automatische STOP-Aktion); „Steuerung übernehmen“ geht erst, wenn das
   Band wieder antwortet. **STOP** wirkt trotzdem.
@@ -249,11 +249,11 @@ Start und Stop bedienst du **an der Konsole des Laufbands**, das Tempo an der Ko
 1. „Laden und Laufband vorbereiten“. Die Live-Seite zeigt **„Band an der Konsole starten“**. Die App sendet keinen START.
 2. Startest du das Band an der Konsole, beginnt die Aufzeichnung automatisch (Zustand „läuft“). Die App setzt nur die
    Steigung nach dem Gelände (nur bei laufendem Band, mit den üblichen Grenzen). Das Tempo bestimmst du an der Konsole; liegt es
-   über der wirksamen Grenze (Nutzer, global, Phase-0-Sperre), setzt die App es auf die Grenze zurück und weist darauf hin.
+   über der wirksamen Grenze (Nutzer, global), setzt die App es auf die Grenze zurück und weist darauf hin.
    **Tempo in der App** (Live-Seite und kompakt in der 3D-Ansicht, nur bei laufendem Band, Zustand „läuft“ und ERG an):
    „Tempo −0,5“ / „Tempo +0,5“ ändern das Soll am Band um 0,5 km/h, die Schnellwahl setzt **10 km/h · 6:00 min/km**,
    **12 km/h · 5:00 min/km** oder **15 km/h · 4:00 min/km**. Alles läuft über die Sicherheitsprüfung: Über der wirksamen
-   Grenze (Nutzer, global, Phase-0-Sperre 3,0 km/h) sind die Knöpfe deaktiviert („Grenze 3,0 km/h – Phase-0-Sperre“); der
+   Grenze (Nutzer, global) sind die Knöpfe deaktiviert („Grenze <Wert> km/h“); der
    Server kappt zusätzlich auf die Grenze. Konsole und App sind gleichberechtigt, der letzte Wert gilt.
 3. **Stopp an der Konsole = Pause** (Zeit und Distanz halten an). Weiter durch erneuten Start an der Konsole. Der rote
    STOP-Knopf („STOP / Pause“) und „Pause (STOP)“ senden STOP wie immer und führen ebenfalls nur in die Pause (wie in jedem Training).

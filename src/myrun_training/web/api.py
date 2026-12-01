@@ -94,8 +94,7 @@ async def info(request: Request):
     c = st.config.limits
     return {"version": __version__, "sim": st.sim, "time_scale": st.time_scale,
             "limits": limits_dict(st.guard.limits),
-            "config_limits": {"max_speed_kmh": c.max_speed_kmh, "max_incline_pct": c.max_incline_pct,
-                              "phase0_lock": c.phase0_lock, "phase0_max_speed_kmh": c.phase0_max_speed_kmh},
+            "config_limits": {"max_speed_kmh": c.max_speed_kmh, "max_incline_pct": c.max_incline_pct},
             "safety_notice": SAFETY_NOTICE}
 
 

@@ -28,7 +28,6 @@ def test_defaults():
     assert cfg.source is None
     assert cfg.treadmill.address == "" and cfg.treadmill.name == "MyRun" and cfg.treadmill.byte_delay == 0.04
     assert cfg.limits.max_speed_kmh == 20.0 and cfg.limits.max_incline_pct == 12.0
-    assert cfg.limits.phase0_lock is True and cfg.limits.phase0_max_speed_kmh == 3.0
     assert cfg.web.port == 8080 and cfg.simulator.time_scale == 1.0
     assert cfg.workouts_path == cfg.data_path / "workouts"
     assert "~" not in str(cfg.data_path)
@@ -36,12 +35,11 @@ def test_defaults():
 
 def test_load_from_file(tmp_path):
     p = write(tmp_path, '[treadmill]\naddress = "XX"\nbyte_delay = 0.05\n[limits]\nmax_speed_kmh = 15\n'
-                        'phase0_lock = false\n[paths]\ndata_dir = "~/x"\nworkouts_dir = "/tmp/w"\n[web]\nport = 9000\n')
+                        '[paths]\ndata_dir = "~/x"\nworkouts_dir = "/tmp/w"\n[web]\nport = 9000\n')
     cfg = C.load_config(p)
     assert cfg.source == p
     assert cfg.treadmill.address == "XX" and cfg.treadmill.byte_delay == 0.05
     assert cfg.limits.max_speed_kmh == 15.0 and isinstance(cfg.limits.max_speed_kmh, float)
-    assert cfg.limits.phase0_lock is False
     assert cfg.web.port == 9000
     assert cfg.data_path == Path("~/x").expanduser() and cfg.workouts_path == Path("/tmp/w")
 
@@ -73,7 +71,7 @@ def test_unknown_keys_warn(tmp_path, caplog):
 
 @pytest.mark.parametrize("text, fragment", [
     ('[limits]\nmax_speed_kmh = "schnell"\n', "erwartet eine Zahl"),
-    ('[limits]\nphase0_lock = 1\n', "true/false"),
+    ('[limits]\nmax_speed_kmh = true\n', "erwartet eine Zahl"),
     ('[treadmill]\naddress = 5\n', "Text"),
     ('[web]\nport = 80.5\n', "ganze Zahl"),
     ('[limits]\nmax_speed_kmh = 30\n', "höchstens 25"),
@@ -94,7 +92,7 @@ def test_errors(tmp_path, text, fragment):
 def test_example_config_loads_and_has_no_address():
     cfg = C.load_config(ROOT / "install" / "config.example.toml")
     assert cfg.treadmill.address == ""
-    assert cfg.limits.phase0_lock is True
+    assert cfg.limits.max_speed_kmh == 20.0
     # alle Schlüssel der Dataclasses stehen in der Beispieldatei
     import dataclasses
     text = (ROOT / "install" / "config.example.toml").read_text(encoding="utf-8")
@@ -103,11 +101,14 @@ def test_example_config_loads_and_has_no_address():
             assert f.name in text, f"{sec}.{f.name} fehlt in config.example.toml"
 
 
-def test_phase0_max_speed_cannot_hollow_out_lock(tmp_path):
-    f = tmp_path / "c.toml"
-    f.write_text("[limits]\nphase0_max_speed_kmh = 5.0\n", encoding="utf-8")
-    with pytest.raises(ConfigError, match="höchstens 3,0"):
-        C.load_config(f)
+def test_removed_phase0_keys_are_ignored_with_hint(tmp_path, caplog):
+    p = write(tmp_path, "[limits]\nmax_speed_kmh = 15\nphase0_lock = true\nphase0_max_speed_kmh = 3.0\n")
+    with caplog.at_level(logging.WARNING, logger="myrun_training.config"):
+        cfg = C.load_config(p)
+    assert cfg.limits.max_speed_kmh == 15.0 and not hasattr(cfg.limits, "phase0_lock")
+    assert caplog.text.count("Phase-0-Sperre entfernt, Schlüssel") == 1
+    assert "phase0_lock" in caplog.text and "phase0_max_speed_kmh" in caplog.text
+    assert "unbekannt" not in caplog.text
 
 
 def test_fit_section_defaults_and_validation(tmp_path):

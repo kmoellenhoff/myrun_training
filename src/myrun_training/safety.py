@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: EUPL-1.2
-"""SafetyGuard: Tempo-/Steigungsgrenzen, Phase-0-Sperre, Steigungsregel.
+"""SafetyGuard: Tempo-/Steigungsgrenzen, Steigungsregel.
 
 Jeder Tempo- oder Steigungsbefehl an das Laufband läuft durch diese Prüfung (serverseitig)."""
 
@@ -18,7 +18,6 @@ class EffectiveLimits:
     min_speed_kmh: float
     max_incline_pct: float
     min_incline_pct: float
-    phase0_locked: bool = False
     speed_limit_source: str = "global"      # welche Grenze das Tempo-Maximum bestimmt
 
 
@@ -31,12 +30,10 @@ class GuardResult:
 
 def effective_limits(limits: LimitsConfig, user_max_speed: float | None = None,
                      user_max_incline: float | None = None) -> EffectiveLimits:
-    """Minimum aus globaler Grenze, Nutzergrenze und (bei phase0_lock) Phase-0-Grenze."""
+    """Minimum aus globaler Grenze und Nutzergrenze."""
     candidates = [(limits.max_speed_kmh, "global")]
     if user_max_speed is not None:
         candidates.append((float(user_max_speed), "Nutzer"))
-    if limits.phase0_lock:
-        candidates.append((limits.phase0_max_speed_kmh, "Phase-0-Sperre"))
     max_speed, source = min(candidates, key=lambda c: c[0])
     max_incline = limits.max_incline_pct
     if user_max_incline is not None:
@@ -46,7 +43,6 @@ def effective_limits(limits: LimitsConfig, user_max_speed: float | None = None,
         min_speed_kmh=limits.min_speed_kmh,
         max_incline_pct=max_incline,
         min_incline_pct=limits.min_incline_pct,
-        phase0_locked=limits.phase0_lock,
         speed_limit_source=source,
     )
 

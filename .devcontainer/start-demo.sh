@@ -23,6 +23,6 @@ if [[ -n "${CODESPACE_NAME:-}" && -n "${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN
     echo "Codespaces erkannt, zusätzlich erlaubte Origin: ${origin}"
 fi
 
-echo "myrun-Demo (Simulator) startet auf Port ${port}. Nur Simulator, Tempo höchstens 3 km/h (Phase-0-Sperre)."
+echo "myrun-Demo (Simulator) startet auf Port ${port}. Nur Simulator, kein Laufband und kein Bluetooth."
 echo "Hinweis: Die Port-Sichtbarkeit im Reiter „Ports“ auf „Private“ lassen."
 exec "${cmd[@]}" --sim serve --port "${port}" ${extra[@]+"${extra[@]}"}

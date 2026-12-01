@@ -49,8 +49,6 @@ class LimitsConfig:
     max_incline_pct: float = 12.0
     min_speed_kmh: float = 0.8
     min_incline_pct: float = 0.0
-    phase0_lock: bool = True
-    phase0_max_speed_kmh: float = 3.0
 
 
 @dataclass
@@ -143,10 +141,20 @@ def _convert(section: str, key: str, value, default):
     return float(value)
 
 
+# Entfernte Schlüssel (Phase-0-Sperre, auf Wunsch des Nutzers entfernt): älteren Dateien schaden sie nicht.
+_REMOVED_KEYS = {("limits", "phase0_lock"), ("limits", "phase0_max_speed_kmh")}
+
+
 def _build(section: str, cls, data: dict):
     obj = cls()
     known = {f.name for f in fields(cls)}
+    removed = sorted(k for k in data if (section, k) in _REMOVED_KEYS)
+    if removed:
+        log.warning("Konfiguration: Phase-0-Sperre entfernt, Schlüssel %s wird ignoriert",
+                    ", ".join(f"[{section}] {k}" for k in removed))
     for key, value in data.items():
+        if (section, key) in _REMOVED_KEYS:
+            continue
         if key not in known:
             log.warning("Konfiguration: unbekannter Schlüssel [%s] %s wird ignoriert", section, key)
             continue
@@ -203,10 +211,6 @@ def validate(cfg: Config) -> None:
          "[limits] min_speed_kmh muss > 0 und kleiner als max_speed_kmh sein")
     need(0 <= lim.min_incline_pct <= lim.max_incline_pct,
          "[limits] min_incline_pct muss zwischen 0 und max_incline_pct liegen")
-    # Die Phase-0-Sperre darf nicht über diesen Wert ausgehöhlt werden; aufheben nur mit phase0_lock = false.
-    need(lim.min_speed_kmh < lim.phase0_max_speed_kmh <= 3.0,
-         "[limits] phase0_max_speed_kmh muss größer als min_speed_kmh und höchstens 3,0 sein "
-         "(Aufheben der Sperre nur mit phase0_lock = false, nach Auswertung des Abbruchtests)")
     need(0 < w.port < 65536, "[web] port muss zwischen 1 und 65535 liegen")
     need(len(w.allowed_origins) <= 10, "[web] allowed_origins darf höchstens 10 Einträge enthalten")
     for o in w.allowed_origins:

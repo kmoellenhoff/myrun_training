@@ -424,8 +424,8 @@ async def test_terrain_mode_on_the_volcano_follows_ramp_limit_and_goes_flat_down
     er.assert_whitelist()
 
 
-async def test_phase0_lock_still_caps_speed_on_the_volcano(tmp_path, volcano):
-    r = ERig(tmp_path, lock=True)
+async def test_global_limit_still_caps_speed_on_the_volcano(tmp_path, volcano):
+    r = ERig(tmp_path, cap=True)
     try:
         await run_terrain(r, volcano, "kraterrunde", v=6.0)
         await asyncio.sleep(0.2)

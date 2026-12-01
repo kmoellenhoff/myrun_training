@@ -901,7 +901,7 @@ class TrainingEngine:
 
     def _target_speed(self, base: float) -> float:
         """Soll-Tempo inkl. Handversatz. Der Versatz bezieht sich auf das durch die Grenzen gekappte
-        Plantempo (sonst wirkte z. B. unter der Phase-0-Sperre ein Versatz von -0,2 nicht). Ohne Versatz
+        Plantempo (sonst wirkte z. B. unter einer niedrigen Tempogrenze ein Versatz von -0,2 nicht). Ohne Versatz
         wird das ungekappte Plantempo gesendet, damit die Laufband-Schicht die Begrenzung meldet."""
         if not self._off_speed:
             return round(base, 2)
@@ -1074,7 +1074,7 @@ class TrainingEngine:
 
     async def _cap_only(self) -> None:
         """ERG aus (Entscheidung des Nutzers, 01.12.2026): einzige Ausnahme vom „es wird nichts gesendet“ ist die
-        Kappung eines Konsolen-Tempos über der wirksamen Grenze (Nutzer, global, Phase-0-Sperre) per 0x02."""
+        Kappung eines Konsolen-Tempos über der wirksamen Grenze (Nutzer, global) per 0x02."""
         try:
             await self._cap_speed()
         except NotConnected:
@@ -1397,7 +1397,7 @@ class TrainingEngine:
                              source: str = "App") -> float:
         """Strecke ablaufen: Tempo über die App. Entweder `speed_kmh` aus der Schnellwahl (10, 12, 15) oder `delta_kmh`
         = ±0,5 gegen das aktuelle Soll am Band (Konsole und App gleichberechtigt, der letzte Wert gilt). Gesendet wird
-        nur 0x02 über `tm.set_speed` (SafetyGuard: Grenzen und Phase-0-Sperre kappen mit Hinweis), nur im Zustand
+        nur 0x02 über `tm.set_speed` (SafetyGuard: Grenzen kappen mit Hinweis), nur im Zustand
         running, bei laufendem Band und ERG an. Liefert das gesendete Tempo (km/h)."""
         if not self._course_walk:
             raise EngineError("Tempo per App gibt es nur im Modus Strecke ablaufen")
@@ -1574,7 +1574,7 @@ class TrainingEngine:
     # das ein einziges offenes Workout (ein Schritt, kein Tempo, 1000 km Distanz als Platzhalter), das nie endet; die Engine
     # läuft im Modus `_course_walk` und folgt dem Band. Befehle der App in diesem Modus:
     #   - kein START (0x07), kein Tempo-Befehl - Ausnahme: Kappung (0x02) auf die wirksame Grenze, wenn das Konsolen-Tempo
-    #     darüber liegt (Nutzergrenze, global, Phase-0-Sperre; nur bei ERG an);
+    #     darüber liegt (Nutzergrenze, global; nur bei ERG an);
     #   - Steigung nur über `_apply_targets` -> `_apply_incline` -> `tm.set_incline` (SafetyGuard, nur bei laufendem Band);
     #   - STOP (08 01) nur durch den STOP-Knopf/Pause-Knopf, nach Verbindungsverlust und beim Ende (`finish`).
     # Zustände folgen dem Band: ready (wartet) -> running (Band läuft) <-> paused (Band steht); Ende nur durch `finish()`.
@@ -1701,7 +1701,7 @@ class TrainingEngine:
         self._event("Fortgesetzt (Start an der Konsole, die App sendet keinen START)")
 
     async def _cap_speed(self) -> None:
-        """Tempo-Kappung: Das Konsolen-Tempo liegt über der wirksamen Grenze (Nutzer, global, Phase-0-Sperre): per 0x02
+        """Tempo-Kappung: Das Konsolen-Tempo liegt über der wirksamen Grenze (Nutzer, global): per 0x02
         auf die Grenze zurücksetzen. Aufgerufen aus `_apply_targets` (Zustand running): in Strecke ablaufen (ERG an) und
         in allen Modi bei ERG aus (`_cap_only`). Nur bei laufendem Band, Wiederholung frühestens nach der Wartezeit."""
         lim = self.guard.limits
@@ -1972,7 +1972,6 @@ class TrainingEngine:
             "errorlog_new": [list(e) for e in self._errorlog_new],
             "firmware": rep.firmware if rep else None,
             "software_version": self.software_version, "time_scale": self.time_scale,
-            "phase0_lock": lim.phase0_locked,
             "limits": {"max_speed_kmh": lim.max_speed_kmh, "min_speed_kmh": lim.min_speed_kmh,
                        "max_incline_pct": lim.max_incline_pct, "min_incline_pct": lim.min_incline_pct,
                        "speed_limit_source": lim.speed_limit_source},

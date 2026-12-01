@@ -40,7 +40,7 @@ Wesentliche Entscheidungen:
   `QSHardwareFault` und neue Fehlerspeicher-Einträge brechen das Training ab.
 - **SafetyGuard in der Laufband-Schicht:** Jeder Tempo-/Steigungsbefehl – aus Workout, manuellem ±,
   CLI oder API – läuft durch dieselbe Prüfung. Grenze = Minimum aus globaler Konfiguration
-  (Standard 20 km/h, 12 %), Nutzerprofil und Phase-0-Sperre (3 km/h, siehe Abschnitt 5).
+  (Standard 20 km/h, 12 %), Nutzerprofil (die frühere Phase-0-Sperre ist entfernt, siehe Abschnitt 5 und 7).
   Steigung nur bei laufendem Band (Zustand `QSRunning*` und `MeasSpeed` > 0). Beim Ende/Abbruch erst
   Steigung 0 %, dann STOP (wie im Fast-Monitor). Werte außerhalb werden abgelehnt bzw. auf die Grenze
   begrenzt und im Log/UI gemeldet.
@@ -68,7 +68,7 @@ myrun_training/
 ├── pyproject.toml              Paket myrun_training, Einstiegspunkt `myrun-training`
 ├── src/myrun_training/
 │   ├── config.py               TOML laden, Standardwerte, Pfade
-│   ├── safety.py               SafetyGuard (Grenzen, Steigungsregel, Phase-0-Sperre)
+│   ├── safety.py               SafetyGuard (Grenzen, Steigungsregel)
 │   ├── ble/
 │   │   ├── protocol.py         UUIDs, FTMS-Init, Frame-Parser, Payloads, STATUS/0x2ACD-Parser
 │   │   ├── treadmill.py        abstrakte Schnittstelle + Telemetrie-Datentyp
@@ -136,8 +136,8 @@ Ob `Power` linear zur Geschwindigkeit oder zur Pace-Zeit gilt, ist nicht belegt;
 ## 5. Sicherheit
 
 - Phase 0 zuerst: Abbruchtest nach [PHASE0_BLE_ABBRUCHTEST.md](PHASE0_BLE_ABBRUCHTEST.md).
-- Bis zur Auswertung gilt im Code `phase0_lock = true`: **Tempo ≤ 3,0 km/h**, unabhängig von allen
-  anderen Grenzen. Aufheben nur durch bewusste Änderung der Konfiguration nach Auswertung.
+- Die Phase-0-Sperre (Tempo ≤ 3,0 km/h bis zur Auswertung) wurde am 01.12.2026 auf Wunsch des Nutzers entfernt.
+  Es gelten globale Grenze (Konfiguration) und Nutzergrenze; bis zum Abbruchtest empfiehlt sich eine vorsichtige Nutzergrenze.
 - Verhalten bei Verbindungsverlust: siehe Abschnitt 7 (Entscheidung des Nutzers vom 29.11.2026). Früher vorläufig: Training pausiert als
   „Verbindung verloren“, Warnung im UI, Wiederverbindung, danach **STOP** (kein automatisches Weiterlaufen).
 - UI-Hinweis überall sichtbar: „Der Not-Stopp-Schlüssel ist die eigentliche Sicherung.“
@@ -167,5 +167,5 @@ sonnet/medium), Prüfung durch Claude.
 | Branch | Entwicklung auf `main` |
 | Python | Installationsskript legt die venv mit Python 3.12 über `uv` an; Code bleibt 3.11-kompatibel, soweit Abhängigkeiten es zulassen |
 | Hardware | Raspberry Pi 5 (vermutlich, eingebauter Adapter), einfacher BLE-Brustgurt (Modell folgt) |
-| Phase-0-Sperre (eigenes Gerät) | 29.11.2026: Der Nutzer hebt sie auf seinem Laptop bewusst vor dem Abbruchtest auf (lokale Konfiguration). Standard im Repo bleibt `true`. |
+| Phase-0-Sperre | **01.12.2026 (Nutzer):** komplett entfernt (Funktion, Konfiguration, Anzeige). Es gelten globale Grenze und Nutzergrenze; Empfehlung: bis zum Abbruchtest eine vorsichtige Nutzergrenze setzen. Alte Konfigurationsschlüssel werden ignoriert (Hinweis im Log). Der Abbruchtest (`tools/phase0_ble_abbruchtest.py`) bleibt als Werkzeug. |
 | Verbindungsverlust | **29.11.2026 (Nutzer):** Ein harter STOP mitten im Lauf gilt als gefährlicher als Weiterlaufen (das Band stoppt ab 3 km/h ohnehin, wenn niemand darauf läuft – Läufererkennung). Standard `on_reconnect = "resume_if_short"`: Wiederverbindung ≤ 10 s und Band läuft → Training läuft weiter (Sollwerte neu senden, Warnung); länger → nur beobachten (keine Befehle, Steuerung über die Konsole), Popup „Steuerung übernehmen“ / „Training beenden“; Band steht → Pause. Ein während der Trennung angeforderter STOP wird immer gesendet; aufgestaute Befehle nie. Option `"stop"` = altes Verhalten. Am Gerät zu prüfen (Phase 0): Bedienbarkeit über die Konsole nach dem Abbruch. Ebenso (Nutzer, 29.11.2026): **Dienststart bei laufendem Band** und **`status_stale`** → nur beobachten mit Popup (STOP bzw. „Steuerung übernehmen“), kein automatischer STOP (Optionen `on_service_start_running`, `on_status_stale` = `"observe"` Standard \| `"stop"`). |

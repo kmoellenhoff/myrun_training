@@ -37,8 +37,8 @@ async def er(tmp_path):
 
 
 @pytest.fixture
-async def er_lock(tmp_path):
-    r = ERig(tmp_path, lock=True)
+async def er_cap(tmp_path):
+    r = ERig(tmp_path, cap=True)
     yield r
     await r.close()
 
@@ -56,14 +56,14 @@ def test_speed_step_is_half_kmh_everywhere():
     assert "−${num(SPEED_STEP_KMH, 1)}" in live      # Beschriftung „Tempo −0,5“
 
 
-async def test_plus_half_step_is_capped_under_phase0_lock(er_lock):
-    await er_lock.go(workout(seg("a", dur=60, v0=2.8)))
-    await er_lock.until_step(1)
-    await wait_until(lambda: abs(er_lock.sim.speed_set - 2.8) < 1e-9, what="Tempo 2,8")
-    off = await er_lock.engine.adjust_speed(0.5)
+async def test_plus_half_step_is_capped_under_global_limit(er_cap):
+    await er_cap.go(workout(seg("a", dur=60, v0=2.8)))
+    await er_cap.until_step(1)
+    await wait_until(lambda: abs(er_cap.sim.speed_set - 2.8) < 1e-9, what="Tempo 2,8")
+    off = await er_cap.engine.adjust_speed(0.5)
     assert off == pytest.approx(0.2)                         # Plan 2,8 + 0,5 würde 3,3: gekappt auf 3,0
-    assert er_lock.sim.speed_set == 3.0 and max(er_lock.speeds()) <= 3.0
-    er_lock.assert_whitelist()
+    assert er_cap.sim.speed_set == 3.0 and max(er_cap.speeds()) <= 3.0
+    er_cap.assert_whitelist()
 
 
 # ------------------------------------------------------------------ Kurs-Schlüssel

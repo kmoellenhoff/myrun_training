@@ -4,8 +4,9 @@ Diese Anleitung beschreibt, wie myrun_training auf einem Fedora-Notebook (Fedora
 ausprobiert wird, bevor der Raspberry Pi bereitsteht. Ziel bleibt der Pi ([INSTALLATION.md](INSTALLATION.md)); das
 Notebook dient dem Kennenlernen und den ersten Tests am Laufband. Zurück zur [README](../README.md).
 
-> **Sicherheit:** Es gelten die Regeln aus [SICHERHEIT.md](SICHERHEIT.md) unverändert. Die Phase-0-Sperre
-> (`phase0_lock = true`, Tempo höchstens 3 km/h) bleibt aktiv, bis der BLE-Abbruchtest ausgewertet ist. Der
+> **Sicherheit:** Es gelten die Regeln aus [SICHERHEIT.md](SICHERHEIT.md) unverändert. Die frühere Phase-0-Sperre
+> (3 km/h) ist entfernt (Wunsch des Nutzers, 01.12.2026); bis zum BLE-Abbruchtest empfiehlt sich eine vorsichtige
+> Nutzergrenze im Profil. Der
 > Not-Stopp-Schlüssel bleibt die eigentliche Sicherung; ein Software-STOP ersetzt ihn nie. Es gibt keinen
 > Zugriffsschutz in der Weboberfläche – nur im vertrauenswürdigen Heimnetz verwenden.
 
@@ -50,7 +51,7 @@ Port bis 1024:
 sudo firewall-cmd --permanent --add-port=8080/tcp && sudo firewall-cmd --reload
 ```
 
-Ohne Konfigurationsdatei gelten die Standardwerte (inklusive Phase-0-Sperre); Daten liegen unter
+Ohne Konfigurationsdatei gelten die Standardwerte (globale Grenzen 20 km/h / 12 %); Daten liegen unter
 `~/.local/share/myrun_training`. Mehr zur Bedienung: [BEDIENUNG.md](BEDIENUNG.md), Kommandozeile: [CLI.md](CLI.md).
 
 ## Variante B: mit Installationsskript, ohne Dienst
@@ -99,8 +100,7 @@ Abbruchtest klären). Deshalb für jeden Test mit laufendem Band:
    Bluetooth im GNOME-Panel nicht ausschalten; bei Aussetzern WLAN-Energiesparen prüfen
    (`iw dev wlan0 get power_save`, abschalten: `sudo iw dev wlan0 set power_save off`; der Gerätename kann
    abweichen). Ein VPN-Programm oder der Flugmodus (Funktastenkombination) darf nicht versehentlich Bluetooth sperren.
-5. Phase-0-Sperre und Not-Stopp-Schlüssel gelten wie immer; Tempo höchstens 3 km/h, bis der Abbruchtest
-   ausgewertet ist. Niemand steht beim Abbruchtest auf dem Band.
+5. Der Not-Stopp-Schlüssel gilt wie immer; bis der Abbruchtest ausgewertet ist, eine vorsichtige Nutzergrenze setzen. Niemand steht beim Abbruchtest auf dem Band.
 
 ## Der erste echte Test am Laufband
 

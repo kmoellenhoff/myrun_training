@@ -23,7 +23,7 @@ FILES = ["index.html", "app.js", "api.js", "ws.js", "style.css", "util.js", "cha
 
 @pytest.fixture
 def client(tmp_path):
-    cfg = Config(paths=PathsConfig(data_dir=str(tmp_path / "data")), limits=LimitsConfig(phase0_lock=True))
+    cfg = Config(paths=PathsConfig(data_dir=str(tmp_path / "data")), limits=LimitsConfig())
     with TestClient(create_app(cfg, sim=True)) as c:
         yield c
 

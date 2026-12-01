@@ -34,8 +34,8 @@ USER = UserProfile(id="anna", name="Anna", ref_paces_s_per_km={"10k": 360.0})
 
 
 class ERig:
-    def __init__(self, tmp_path, lock=False, tm_cfg=None, **sim_kw):
-        self.rig = Rig(lock=lock, tm_cfg=tm_cfg, **sim_kw)
+    def __init__(self, tmp_path, cap=False, tm_cfg=None, **sim_kw):
+        self.rig = Rig(cap=cap, tm_cfg=tm_cfg, **sim_kw)
         self.history = HistoryStore(tmp_path)
         self.engine = TrainingEngine(self.rig.tm, self.rig.guard, time_scale=TIME_SCALE,
                                      history=self.history, software_version="test")
@@ -91,8 +91,8 @@ async def er(tmp_path):
 
 
 @pytest.fixture
-async def er_lock(tmp_path):
-    r = ERig(tmp_path, lock=True)
+async def er_cap(tmp_path):
+    r = ERig(tmp_path, cap=True)
     yield r
     await r.close()
 
@@ -155,13 +155,13 @@ async def test_incline_is_sent_only_after_belt_runs_and_retried(er, monkeypatch)
     await er.until(*DONE, timeout=15)
 
 
-async def test_phase0_lock_limits_and_reports(er_lock):
-    await er_lock.go(workout(seg("zu schnell", dur=3, v0=9)))
-    await wait_until(lambda: any("Phase-0" in h for h in er_lock.engine.snapshot()["hints"]), what="Hinweis limited")
-    await er_lock.until(*DONE, timeout=15)
-    assert er_lock.engine.state == S.finished
-    assert max(er_lock.speeds()) == 3.0 and 9.0 not in er_lock.speeds()
-    assert er_lock.history_summary()["phase0_lock"] is True
+async def test_global_limit_limits_and_reports(er_cap):
+    await er_cap.go(workout(seg("zu schnell", dur=3, v0=9)))
+    await wait_until(lambda: any("global" in h for h in er_cap.engine.snapshot()["hints"]), what="Hinweis limited")
+    await er_cap.until(*DONE, timeout=15)
+    assert er_cap.engine.state == S.finished
+    assert max(er_cap.speeds()) == 3.0 and 9.0 not in er_cap.speeds()
+    assert er_cap.history_summary()["limits"]["max_speed_kmh"] == 3.0 and "phase0_lock" not in er_cap.history_summary()
 
 
 async def test_hold_keeps_speed_and_sends_nothing(er):
@@ -267,28 +267,28 @@ async def test_adjust_speed_and_incline_persist_over_step_change_and_limits(er):
     er.assert_whitelist()
 
 
-async def test_adjust_speed_capped_by_phase0_lock(er_lock):
-    await er_lock.go(workout(seg("a", dur=60, v0=2.5)))
-    await er_lock.until_step(1)
-    await wait_until(lambda: abs(er_lock.sim.speed_set - 2.5) < 1e-9, what="Tempo 2,5")
+async def test_adjust_speed_capped_by_global_limit(er_cap):
+    await er_cap.go(workout(seg("a", dur=60, v0=2.5)))
+    await er_cap.until_step(1)
+    await wait_until(lambda: abs(er_cap.sim.speed_set - 2.5) < 1e-9, what="Tempo 2,5")
     for _ in range(8):
-        await er_lock.engine.adjust_speed(0.1)
-    assert er_lock.sim.speed_set == 3.0 and max(er_lock.speeds()) == 3.0
-    assert er_lock.engine.snapshot()["manual_offsets"]["speed_kmh"] == pytest.approx(0.5)
+        await er_cap.engine.adjust_speed(0.1)
+    assert er_cap.sim.speed_set == 3.0 and max(er_cap.speeds()) == 3.0
+    assert er_cap.engine.snapshot()["manual_offsets"]["speed_kmh"] == pytest.approx(0.5)
 
 
-async def test_adjust_offset_relative_to_capped_plan_speed(er_lock):
-    """Plan 7,2 km/h unter Phase-0-Sperre (3,0): Versatz bezieht sich auf 3,0, nicht auf 7,2."""
-    await er_lock.go(workout(seg("a", dur=60, v0=7.2)))
-    await er_lock.until_step(1)
-    await wait_until(lambda: abs(er_lock.sim.speed_set - 3.0) < 1e-9, what="Tempo 3,0 (begrenzt)")
-    assert await er_lock.engine.adjust_speed(0.2) == pytest.approx(0.0)       # schon am Maximum
-    assert await er_lock.engine.adjust_speed(-0.2) == pytest.approx(-0.2)
-    assert er_lock.sim.speed_set == pytest.approx(2.8)
-    snap = er_lock.engine.snapshot()
+async def test_adjust_offset_relative_to_capped_plan_speed(er_cap):
+    """Plan 7,2 km/h unter globaler Grenze 3,0: Versatz bezieht sich auf 3,0, nicht auf 7,2."""
+    await er_cap.go(workout(seg("a", dur=60, v0=7.2)))
+    await er_cap.until_step(1)
+    await wait_until(lambda: abs(er_cap.sim.speed_set - 3.0) < 1e-9, what="Tempo 3,0 (begrenzt)")
+    assert await er_cap.engine.adjust_speed(0.2) == pytest.approx(0.0)       # schon am Maximum
+    assert await er_cap.engine.adjust_speed(-0.2) == pytest.approx(-0.2)
+    assert er_cap.sim.speed_set == pytest.approx(2.8)
+    snap = er_cap.engine.snapshot()
     assert snap["manual_offsets"]["speed_kmh"] == pytest.approx(-0.2)
     assert snap["current_step"]["target_speed"]["kmh"] == pytest.approx(2.8)
-    assert max(er_lock.speeds()) <= 3.0
+    assert max(er_cap.speeds()) <= 3.0
 
 
 async def test_user_stop_aborts_with_reason_and_history(er):

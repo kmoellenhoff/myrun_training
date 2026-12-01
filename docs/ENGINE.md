@@ -56,7 +56,7 @@ wird nur im Zustand `running` angerechnet; `summary.json` weist `elapsed_s` (Tra
 - **Handversatz** (`adjust_speed` ±0,5 km/h (UI und CLI), `adjust_incline` ±0,5 %, Quelle App/CLI/Konsole): ein
   **globaler Versatz bis zum Trainingsende**. Er bleibt über Schrittwechsel und `skip` erhalten; Soll = Plan
   (durch die Grenzen gekappt) + Versatz, das Ergebnis läuft durch Guard und Grenzen (Mindesttempo 0,8 km/h,
-  Steigung ≥ 0, Phase-0-, Nutzer-, globale Grenze). Wird begrenzt, passt sich der Versatz an die Grenze an (kein
+  Steigung ≥ 0, Nutzer-, globale Grenze). Wird begrenzt, passt sich der Versatz an die Grenze an (kein
   „Aufziehen“). `reset_offsets("speed"|"incline"|"all")` setzt ihn zurück und sendet den Plan-Sollwert. Jede
   Änderung steht mit Quelle als Ereignis `offset` in der Historie. Bei ERG aus sind `adjust_*` gesperrt.
 - **Konsole des Laufbands** (Rückmeldung 29.11.2026): Meldet das Gerät einen neuen Sollwert (Machine Status 0x2ADA
@@ -78,11 +78,11 @@ wird nur im Zustand `running` angerechnet; `summary.json` weist `elapsed_s` (Tra
   Schritt, Plan + Versatz wird sofort gesendet. Pause/Fortsetzen, STOP, Sicherheitsreaktionen und
   Verbindungsverlust-Logik gelten unverändert; nach einer Wiederverbindung bleibt ERG aus, wenn es aus war.
   **Einzige Ausnahme bei ERG aus (01.12.2026):** Liegt das an der Konsole eingestellte Tempo (`speed_set`) über der wirksamen
-  Grenze (Nutzer, global, Phase-0-Sperre), setzt `_cap_only` es per 0x02 auf die Grenze (Hinweis, nur `running` und laufendes Band,
+  Grenze (Nutzer, global), setzt `_cap_only` es per 0x02 auf die Grenze (Hinweis, nur `running` und laufendes Band,
   höchstens alle 3 s Engine-Zeit); sonst sendet ERG aus nichts. `listen_only` sendet weiterhin nichts.
   „Steuerung übernehmen“ (`listen_only`) schaltet ERG an. Zeiträume mit ERG aus stehen als Ereignisse
   (`erg`) und in `summary.json` unter `erg_off_periods`.
-- **Begrenzung** (z. B. Phase-0-Sperre 3 km/h) meldet das Laufband als Ereignis `limited`; die Engine zeigt
+- **Begrenzung** (z. B. Nutzergrenze 8 km/h) meldet das Laufband als Ereignis `limited`; die Engine zeigt
   es als Hinweis im Snapshot, das Training läuft weiter.
 - Lehnt das Gerät drei Tempo-/Steigungsbefehle in Folge ab, bricht die Engine mit STOP ab.
 
@@ -142,7 +142,7 @@ ab, gilt wieder `connection_lost`; nach der Wiederverbindung läuft die Entschei
   `can_take_control`, `takeover` (`{speed: {kmh, pace}, incline_pct}`: Werte, die bei „Steuerung übernehmen“
   gesetzt würden), `reconnect` (`{disconnected_s, policy, window_s}`).
 - Unverändert: Whitelist, SafetyGuard, `_stop_seq`-Prüfung vor dem Schreiben, Koordinator-Vorrang,
-  Phase-0-Sperre. Der systemd-Watchdog (Neustart bei hängender Ereignisschleife) bleibt.
+  Tempo-/Steigungsgrenzen. Der systemd-Watchdog (Neustart bei hängender Ereignisschleife) bleibt.
 
 ## Strecke ablaufen (Konsolen-Modus)
 
@@ -155,10 +155,10 @@ Workouts, weil Historie, FIT, Geist und Aufzeichnung unverändert laufen und nur
 - **Tempo per App (`set_walk_speed`, `POST /api/training/set_speed`):** `{"speed_kmh": 10|12|15}` (Schnellwahl) oder
   `{"delta_kmh": 0.5|-0.5}` (gegen `telemetry.speed_set_kmh`, sonst zuletzt gesendet). Nur in diesem Modus, nur Zustand
   `running`, Band läuft, ERG an, sonst `EngineError` (HTTP 409) und kein Befehl; andere Werte 400/409. Gesendet wird ausschließlich
-  `tm.set_speed` (0x02, SafetyGuard): über der wirksamen Grenze (inkl. Phase-0-Sperre) wird gekappt mit Hinweis. Kein START,
+  `tm.set_speed` (0x02, SafetyGuard): über der wirksamen Grenze (Nutzer, global) wird gekappt mit Hinweis. Kein START,
   keine neue Befehlsart, kein Versatz; Konsolen-Tempo wird weiter übernommen (letzter Wert gilt), die Kappung im Tick bleibt.
 - **Befehle der App:** kein START, sonst Tempo nur wie vorstehend. Ausnahme: liegt das Konsolen-Tempo (`speed_set`) über der wirksamen
-  Grenze (inkl. Phase-0-Sperre, `_cap_speed`, höchstens alle 3 s; auch bei ERG aus), wird per 0x02 auf die Grenze gesetzt. Steigung nur über
+  Grenze (Nutzer, global, `_cap_speed`, höchstens alle 3 s; auch bei ERG aus), wird per 0x02 auf die Grenze gesetzt. Steigung nur über
   `_apply_targets` -> `set_incline` (SafetyGuard, nur bei laufendem Band). STOP (08 01): STOP-/Pause-Knopf, nach
   Verbindungsverlust und beim Ende.
 - **Zustände folgen dem Band:** `ready` (wartet; Hinweis „Band an der Konsole starten“) -> `running` sobald das Band läuft
@@ -196,7 +196,7 @@ Sekunde Suffix `_2`, …):
   incline_set_pct, incline_meas_pct, distance_m, hr_bpm, connected`.
 - `summary.json` – Workout-Kopie, aufgelöste Schritte, Nutzer-ID (kein Name), Start/Ende, Ergebnis
   `finished`/`aborted` mit Grund, Summen (Trainingszeit, Pausen, Distanz), Runden, Ereignisse, Alarme,
-  `errorlog_at_start`/`errorlog_new`, Firmware, Software-Version, Phase-0-Sperre aktiv, Grenzen,
+  `errorlog_at_start`/`errorlog_new`, Firmware, Software-Version, Grenzen,
   `stop_confirmed`, Zeitraffer (`time_scale`).
 - `activity.fit` (Phase 5) – FIT-Aktivität, nach dem Speichern von `samples.csv`/`summary.json` erzeugt; Fehler
   stehen in `summary.json` unter `fit`, der Lauf bleibt gespeichert. `summary.json` bekommt nachträglich `fit`

@@ -228,7 +228,6 @@ async function withSimulator(run) {
   try {
     const info = await waitForServer(api);
     assert.equal(info.sim, true);
-    assert.equal(info.limits.phase0_locked, true);
     await api('/api/users', {
       id: 'perf-demo', name: 'Simulator-Demo', ref_paces: { '10k': '6:00' },
     });

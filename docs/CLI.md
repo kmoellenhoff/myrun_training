@@ -8,11 +8,11 @@ Plan und Architektur: [PLAN.md](PLAN.md). Der Abbruchtest zum Verhalten bei Verb
 
 - **Der Not-Stopp-Schlüssel ist die eigentliche Sicherung.** Er gehört an den Körper bzw. in Reichweite.
   Ein Software-STOP ersetzt nie den physischen Stopp; nach jedem STOP das Band **physisch prüfen**.
-- **Phase-0-Sperre:** Solange der BLE-Abbruchtest nicht ausgewertet ist, gilt `phase0_lock = true`:
-  Tempo **höchstens 3,0 km/h**, egal welche anderen Grenzen gelten. Höhere Werte werden auf 3,0 begrenzt
-  und gemeldet. Aufheben nur nach bewusster Auswertung in der Konfiguration.
-- **Grenzen werden serverseitig erzwungen** (Minimum aus globaler Konfiguration, Nutzergrenze und
-  Phase-0-Sperre) – jeder Tempo-/Steigungsbefehl läuft durch den SafetyGuard, zusätzlich vor dem
+- **Keine pauschale Tempo-Sperre mehr:** Die frühere Phase-0-Sperre (3 km/h) wurde auf Wunsch des Nutzers entfernt
+  (01.12.2026). Bis zum Abbruchtest empfiehlt sich eine vorsichtige Nutzergrenze im Profil bzw. ein niedriges
+  `max_speed_kmh` in der Konfiguration.
+- **Grenzen werden serverseitig erzwungen** (Minimum aus globaler Konfiguration und Nutzergrenze;
+  höhere Werte werden begrenzt und gemeldet) – jeder Tempo-/Steigungsbefehl läuft durch den SafetyGuard, zusätzlich vor dem
   Schreiben auf das Gerät.
 - **Steigung nur bei laufendem Band** (Zustand `QSRunning*` und Ist-Tempo > 0,2 km/h). Beim STOP wird
   zuerst die Steigung auf 0 % gesetzt, dann gestoppt.
@@ -20,7 +20,7 @@ Plan und Architektur: [PLAN.md](PLAN.md). Der Abbruchtest zum Verhalten bei Verb
   `@RJSK_EN 1#`, `@LJSK_EN 1#`, FTMS 0x07/0x02/0x03/0x08 sowie die Lesebefehle `@STATUS#`, `@RERRORLOG#`,
   `@FWVER#`, `@RENC#`, `@DUMPIO#`). Alles andere wird abgelehnt (kein `@SETDATE#`).
 - Meldet das Gerät `QSHardwareFault`, sind START, Tempo und Steigung gesperrt; nur STOP bleibt erlaubt.
-- Erster Test am echten Gerät: nur mit Tempo ≤ 3 km/h und jemandem am Not-Stopp.
+- Erster Test am echten Gerät: mit niedrigem Tempo (z. B. Nutzergrenze oder `max_speed_kmh` niedrig setzen) und jemandem am Not-Stopp.
 
 ## Installation für die Entwicklung
 
@@ -43,7 +43,7 @@ ohne echte Adresse). Unbekannte Schlüssel erzeugen eine Warnung, ungültige Wer
 (Rückgabewert 2).
 
 Wichtige Schlüssel: `[treadmill] address` (BLE-Adresse, leer = Suche nach Namensteil `name`),
-`byte_delay` (Standard 0,04 s), `[limits]` (`max_speed_kmh`, `max_incline_pct`, `phase0_lock`, …).
+`byte_delay` (Standard 0,04 s), `[limits]` (`max_speed_kmh`, `max_incline_pct`, …).
 Die BLE-Adresse des eigenen Geräts gehört in die lokale Konfiguration, nie ins Repo.
 
 ## Globale Optionen
@@ -113,7 +113,7 @@ bis Strg+C. Tempo und Steigung werden vor dem Verbinden geprüft; Unzulässiges 
 `myrun-training [--sim] train --user ID --workout ID [--yes]` führt ein Workout aus der Bibliothek für einen
 Nutzer aus (Nutzer und Workouts: `users`, `workouts`). Ablauf: Workout für den Nutzer auflösen, verbinden,
 Laufband vorbereiten, Zusammenfassung (Schritte, Dauer, höchstes Tempo; Hinweis, wenn Tempi durch die Grenzen
-oder die Phase-0-Sperre begrenzt werden), Sicherheitshinweis, Bestätigung mit `ja` (`--yes` nur für
+begrenzt werden), Sicherheitshinweis, Bestätigung mit `ja` (`--yes` nur für
 Skripte/Tests), START. Danach jede Sekunde eine Statuszeile: Trainingszeit, Zustand, Schritt n/m mit Label,
 Rest (Zeit bzw. Meter), Soll-Tempo (mit Pace), Ist-Tempo, Steigung, Distanz und aktive Alarme. Hinweise
 (z. B. „Tempo auf Maximum begrenzt“) und Alarme werden zusätzlich als eigene Zeile ausgegeben.

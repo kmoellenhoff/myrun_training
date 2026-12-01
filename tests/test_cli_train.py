@@ -11,7 +11,7 @@ SIM = ["--sim", "--time-scale", "40"]
 @pytest.fixture
 def cfg(tmp_path):
     c = tmp_path / "config.toml"
-    c.write_text(f'[paths]\ndata_dir = "{tmp_path / "data"}"\n[limits]\nphase0_lock = false\n', encoding="utf-8")
+    c.write_text(f'[paths]\ndata_dir = "{tmp_path / "data"}"\n', encoding="utf-8")
     return ["--config", str(c)]
 
 
@@ -63,7 +63,6 @@ async def test_shutdown_waits_for_reconnect_and_stops():
     from myrun_training.config import Config
 
     cfg = Config()
-    cfg.limits.phase0_lock = False
     cfg.treadmill.reconnect_timeout_s = 0.5
     args = argparse.Namespace(sim=True, time_scale=40.0, byte_delay=None, address=None)
     s = Session(args, cfg)
@@ -92,7 +91,6 @@ async def test_shutdown_second_sigint_gives_up():
     from myrun_training.config import Config
 
     cfg = Config()
-    cfg.limits.phase0_lock = False
     args = argparse.Namespace(sim=True, time_scale=40.0, byte_delay=None, address=None)
     s = Session(args, cfg)
     s.sim.allow_reconnect = False

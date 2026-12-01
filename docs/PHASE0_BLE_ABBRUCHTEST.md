@@ -18,7 +18,7 @@ nicht mehr von sich aus; ob das Band bei Abbruch weiterläuft, ist damit besonde
 QZ stößt nach einem BLE-Abbruch eine Wiederverbindung an. Die Reaktion des MyRun auf den Abbruch bleibt
 am Gerät zu messen. [QZ-Kanäle und Verhalten bei Abbruch](QZ_KANAELE.md)
 
-Bis zur Auswertung gilt die Regel: kein Training mit Tempo über 3 km/h. Das Skript
+Die frühere Software-Sperre (3 km/h) ist entfernt (01.12.2026); bis zur Auswertung empfiehlt sich eine vorsichtige Nutzergrenze im Profil. Das Skript
 `tools/phase0_ble_abbruchtest.py` testet **ohne Person auf dem Band**.
 
 ## Sicherheitsregeln
@@ -29,7 +29,7 @@ Bis zur Auswertung gilt die Regel: kein Training mit Tempo über 3 km/h. Das Skr
 - Eine zweite Person oder ein Video wird empfohlen. Eine Stoppuhr (Handy) bereithalten, falls das Skript abstürzt.
 - Das Skript sendet nie einen Steigungsbefehl. Nur FTMS-Init, START, Tempo, STOP und die belegten Lese- und Setup-Befehle.
 - Tempo nur **0,8 bis 2,9 km/h** (harte Grenze im Skript, Fehler schon vor der Verbindung). Grund: Die
-  Läufererkennung des Geräts setzt bei 3,0 km/h ein; dazu gilt die Phase-0-Regel „nichts über 3 km/h“.
+  Läufererkennung des Geräts setzt bei 3,0 km/h ein; das Skript bleibt deshalb bewusst darunter.
 - Läuft das Band nach dem Beobachtungsfenster noch und die Wiederverbindung klappt nicht: **Not-Stopp-Schlüssel ziehen.**
 
 ## Voraussetzungen
@@ -172,7 +172,7 @@ Keine Logs mit echten Adressen ins Repo einchecken.
 | Band läuft bei `silent` bis zum Ende des Beobachtungsfensters weiter | Bei einem Softwarehänger kann der systemd-Watchdog einen Neustart anstoßen. Sind Pi und Bluetooth einsatzfähig, kann der neu gestartete Dienst sich verbinden und STOP senden |
 | Band läuft bei T5 bis zum Ende des Beobachtungsfensters weiter | Solange der Pi stromlos ist, kann er keinen STOP senden. Es gilt die physische Sicherung mit dem Not-Stopp-Schlüssel |
 | Neue Fehlerspeicher-Einträge nach Abbruch | Abbruch gilt als Fehlerereignis; Hinweis an den Nutzer, Häufigkeit begrenzen |
-| Band läuft nach Abbruch unbegrenzt weiter und lässt sich nicht stoppen | Tempo-Obergrenze bleibt bei ≤ 3 km/h, Training nur mit Aufsicht und Schlüssel am Körper |
+| Band läuft nach Abbruch unbegrenzt weiter und lässt sich nicht stoppen | Nutzergrenze niedrig halten, Training nur mit Aufsicht und Schlüssel am Körper |
 
 Diese Zuordnung ist ein Vorschlag auf Basis der Messungen; verbindlich wird sie erst durch die Entscheidung des Nutzers.
 Für den Verbindungsverlust hat der Nutzer am 29.11.2026 bereits entschieden (Standard `resume_if_short`, sonst nur

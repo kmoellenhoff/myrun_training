@@ -34,7 +34,6 @@ wichtig – ihre **Grenzen**. Zurück zur [README](../README.md).
 |---|---|---|
 | Befehls-Whitelist | nur belegte Befehle gehen ans Gerät | unten |
 | Grenzen serverseitig | Tempo/Steigung werden immer begrenzt | unten |
-| Phase-0-Sperre | Tempo höchstens 3 km/h | unten |
 | Steigung nur bei laufendem Band | sonst abgelehnt; vor STOP auf 0 % | unten |
 | START nur im Zustand QSWaitForStart* und nach Bestätigung | kein Anlaufen aus unklarem Zustand | unten |
 | STOP hat Vorrang | unabhängig vom Textkanal, nie hinter anderen Befehlen | unten |
@@ -97,24 +96,27 @@ Jeder Tempo- und Steigungsbefehl – aus Workout, manuellem ±, Kommandozeile od
 den `SafetyGuard` ([CLI.md](CLI.md), [WEB_API.md](WEB_API.md)). Die Weboberfläche zeigt die Grenzen nur an; sie
 umgehen lässt sich nicht, indem man die Oberfläche manipuliert.
 
-- **Wirksames Tempo-Maximum = Minimum aus** globalem `max_speed_kmh` (Standard 20), Nutzergrenze am Profil und,
-  solange `phase0_lock = true`, `phase0_max_speed_kmh` (Standard 3,0).
+- **Wirksames Tempo-Maximum = Minimum aus** globalem `max_speed_kmh` (Standard 20), Nutzergrenze am Profil. Die frühere
+  Phase-0-Sperre (3 km/h) gibt es nicht mehr.
 - **Steigung:** Minimum aus globalem `max_incline_pct` (Standard 12) und Nutzergrenze.
-- Zu hohe Werte werden auf die Grenze **begrenzt** und gemeldet („Tempo … auf Maximum … begrenzt (Phase-0-Sperre)“).
+- Zu hohe Werte werden auf die Grenze **begrenzt** und gemeldet („Tempo … auf Maximum … begrenzt (<Quelle: global oder Nutzer>)“).
   Ein Tempo unter dem Mindesttempo (Standard 0,8 km/h) oder negativ wird abgelehnt – zum Anhalten dient STOP.
 - Nicht endliche Zahlen (NaN, unendlich) werden abgelehnt; die Konfiguration selbst wird beim Start auf
   Plausibilität geprüft (z. B. Tempo höchstens 25 km/h, Steigung höchstens 15 %).
 - Das **Soll** auf der Live-Seite wird bereits auf die Grenze gekappt angezeigt; ein Handversatz bezieht sich auf
   das gekappte Plantempo.
 
-### Phase-0-Sperre
+### Keine pauschale Tempo-Sperre mehr (Phase-0-Sperre entfernt)
 
-Bis der BLE-Abbruchtest ausgewertet ist, gilt `phase0_lock = true`: Tempo **höchstens 3 km/h**, egal was Workout,
-Nutzerprofil oder Konfiguration sonst erlauben. Aufheben nur nach bewusster Auswertung, in
-`/etc/myrun_training/config.toml` (`[limits] phase0_lock = false`, Neustart des Dienstes außerhalb eines Trainings;
-Anleitung: [INSTALLATION.md](INSTALLATION.md)). Gleichzeitig ist dann das Verhalten bei Verbindungsverlust
-zu überprüfen (siehe unten und PLAN.md Abschnitt 7). **Unter der Sperre (höchstens 3 km/h) greift die
-Läufererkennung des Bandes womöglich nicht** (siehe „Verbindungsverlust“ unten): ein leeres Band stoppt dann nicht von selbst.
+Die frühere Phase-0-Sperre (Tempo höchstens 3 km/h bis zur Auswertung des BLE-Abbruchtests) wurde auf ausdrücklichen
+Wunsch des Nutzers am 01.12.2026 entfernt. Die Grenzen bleiben verbindlich und serverseitig erzwungen: globales
+`max_speed_kmh` / `max_incline_pct` und die Nutzergrenzen. Ältere Konfigurationsdateien mit `phase0_lock` oder
+`phase0_max_speed_kmh` werden weiter geladen; die Schlüssel werden ignoriert (einmal Hinweis im Log).
+
+**Empfehlung bis zum Abbruchtest:** Es ist nicht bekannt, was das Band bei einem Verbindungsabbruch tut. Deshalb im
+Nutzerprofil eine vorsichtige Nutzergrenze setzen und erst nach dem Test ([PHASE0_BLE_ABBRUCHTEST.md](PHASE0_BLE_ABBRUCHTEST.md))
+schrittweise erhöhen. Die Läufererkennung des Bandes greift womöglich nur ab 3 km/h (siehe „Verbindungsverlust“ unten):
+bei kleinem Tempo stoppt ein leeres Band dann nicht von selbst.
 
 ## Steigung nur bei laufendem Band
 
@@ -158,7 +160,7 @@ Schwelle 3,0 km/h laut myrun_diagnostics). Die Software stoppt deshalb nach eine
 sich aus. Vorbild teilweise qdomyos-zwift (schnelle Wiederverbindung, Setup neu, Training läuft weiter),
 **ohne** dessen Nachholen aufgestauter Befehle ([QZ_KANAELE.md](QZ_KANAELE.md)).
 
-**Wichtig:** Die Läufererkennung greift erst ab 3,0 km/h. Unter der Phase-0-Sperre (höchstens 3 km/h) stoppt ein
+**Wichtig:** Die Läufererkennung greift erst ab 3,0 km/h. Bei Tempo unter 3 km/h stoppt ein
 leeres Band womöglich **nicht** von selbst. Der Not-Stopp-Schlüssel bleibt die eigentliche Sicherung.
 
 Konfiguration `[treadmill] on_reconnect` (Standard `resume_if_short`) und `resume_window_s` (Standard 10, erlaubt

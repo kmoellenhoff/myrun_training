@@ -46,8 +46,8 @@ async def er(tmp_path):
 
 
 @pytest.fixture
-async def er_lock(tmp_path):
-    r = ERig(tmp_path, lock=True)
+async def er_cap(tmp_path):
+    r = ERig(tmp_path, cap=True)
     yield r
     await r.close()
 
@@ -151,16 +151,16 @@ async def test_console_incline_becomes_offset_against_terrain(er, island):
 
 
 # --------------------------------------------------------------------------- Kappung
-async def test_speed_over_phase0_limit_is_capped(er_lock, island):
-    er = er_lock
+async def test_speed_over_global_limit_is_capped(er_cap, island):
+    er = er_cap
     await load_walk(er, island)
     await console_run(er, 1.2)
     await asyncio.sleep(0.3)
     assert speeds(er.sim) == []                                    # unter der Grenze: kein Tempo-Befehl
-    er.sim.console_set_speed(8.0)                                  # Phase-0-Grenze 3,0
+    er.sim.console_set_speed(8.0)                                  # globale Grenze 3,0 (Fixture cap)
     await wait_until(lambda: abs(er.sim.speed_set - 3.0) < 1e-9, what="auf 3,0 gekappt")
     assert set(speeds(er.sim)) == {3.0}
-    await wait_until(lambda: any("über der Grenze" in h and "Phase-0-Sperre" in h
+    await wait_until(lambda: any("über der Grenze" in h and "global" in h
                                  for h in er.engine.snapshot()["hints"]), what="Hinweis Kappung")
     await asyncio.sleep(0.5)
     assert len(speeds(er.sim)) <= 3                                # Ratenbegrenzung, kein Dauerfeuer
@@ -184,8 +184,8 @@ async def test_speed_over_user_limit_is_capped_and_below_is_left_alone(tmp_path,
         await er.close()
 
 
-async def test_erg_off_sends_no_commands_at_all(er_lock, island):
-    er = er_lock
+async def test_erg_off_sends_no_commands_at_all(er_cap, island):
+    er = er_cap
     await load_walk(er, island)
     await er.engine.set_erg(False)
     await console_run(er, 1.2)
@@ -193,7 +193,7 @@ async def test_erg_off_sends_no_commands_at_all(er_lock, island):
     er.engine._distance = start_of(island, "gipfelrunde", "gipfel_a") + 500.0
     await asyncio.sleep(0.8)
     # ERG aus (Entscheidung 01.12.2026): keine Steigungs-/START-Befehle; nur die Kappung über der Grenze bleibt
-    await wait_until(lambda: er.sim.speed_set == pytest.approx(3.0), what="Kappung auf die Phase-0-Grenze")
+    await wait_until(lambda: er.sim.speed_set == pytest.approx(3.0), what="Kappung auf die Grenze")
     assert [w for w in er.sim.ftms_writes if w[0] in (P.OP_START, P.OP_SET_INCLINE)] == []
     assert len(speeds(er.sim)) == 1 and speeds(er.sim)[0] == pytest.approx(3.0)
     assert er.engine.state == S.running
@@ -464,14 +464,14 @@ async def test_app_speed_steps_relative_to_console_setpoint(er, island):
     er.assert_whitelist()
 
 
-async def test_app_quick_speed_is_capped_by_phase0_lock(er_lock, island):
-    er = er_lock
+async def test_app_quick_speed_is_capped_by_global_limit(er_cap, island):
+    er = er_cap
     await load_walk(er, island)
     await console_run(er, 1.2)
     await asyncio.sleep(0.3)
     assert await er.engine.set_walk_speed(speed_kmh=10) == pytest.approx(3.0)
     assert speeds(er.sim) == [3.0] and er.sim.speed_set == pytest.approx(3.0)
-    assert any("Phase-0-Sperre" in h for h in er.engine.snapshot()["hints"])
+    assert any("global" in h for h in er.engine.snapshot()["hints"])
     assert await er.engine.set_walk_speed(delta_kmh=0.5) == pytest.approx(3.0)      # +0,5 über der Grenze: gekappt
     assert set(speeds(er.sim)) == {3.0}
     er.assert_whitelist()
@@ -490,8 +490,8 @@ async def test_app_speed_quick_values_up_to_user_limit(tmp_path, island):
         await er.close()
 
 
-async def test_app_speed_rejects_when_not_allowed(er_lock, island):
-    er = er_lock
+async def test_app_speed_rejects_when_not_allowed(er_cap, island):
+    er = er_cap
     eng = er.engine
     await load_walk(er, island)
     with pytest.raises(EngineError):                              # Zustand ready
@@ -547,6 +547,6 @@ def test_web_set_speed_endpoint(client):
     assert not [w for w in dev.ftms_writes if w[0] == P.OP_SET_SPEED]
     r = client.post("/api/training/set_speed", json={"speed_kmh": 10})
     assert r.status_code == 200, r.text
-    assert dev.speed_set == pytest.approx(3.0)                    # Phase-0-Sperre
+    assert dev.speed_set == pytest.approx(3.0)                    # globale Grenze 3,0
     assert [P.decode_speed_payload(w) for w in dev.ftms_writes if w[0] == P.OP_SET_SPEED] == [3.0]
     assert P.start_payload() not in dev.ftms_writes

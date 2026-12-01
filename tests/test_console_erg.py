@@ -27,8 +27,8 @@ async def er(tmp_path):
 
 
 @pytest.fixture
-async def er_lock(tmp_path):
-    r = ERig(tmp_path, lock=True)
+async def er_cap(tmp_path):
+    r = ERig(tmp_path, cap=True)
     yield r
     await r.close()
 
@@ -41,7 +41,7 @@ async def quiet():
 # --------------------------------------------------------------------------- Laufband-Schicht
 @pytest.mark.parametrize("reports", [("status", "data"), ("status",), ("data",)])
 async def test_console_event_from_every_report_path(reports):
-    r = Rig(lock=False)
+    r = Rig(cap=False)
     try:
         r.sim.console_reports = reports
         await r.running()
@@ -59,7 +59,7 @@ async def test_console_event_from_every_report_path(reports):
 
 async def test_own_commands_and_acks_never_count_as_console():
     """Eigene Befehle melden 0x2ADA `05 ...` und 0x2ACD (1 Hz): nie eine Konsoleneingabe, auch bei dichten Befehlen."""
-    r = Rig(lock=False)
+    r = Rig(cap=False)
     try:
         await r.running()
         for i in range(25):
@@ -74,7 +74,7 @@ async def test_own_commands_and_acks_never_count_as_console():
 
 
 async def test_small_difference_below_threshold_is_not_console():
-    r = Rig(lock=False)
+    r = Rig(cap=False)
     try:
         await r.running()
         await r.tm.set_speed(5.0)
@@ -129,16 +129,16 @@ async def test_ramp_with_many_commands_creates_no_false_offset(er):
     assert er.engine.snapshot()["manual_offsets"] == {"speed_kmh": 0.0, "incline_pct": 0.0}
 
 
-async def test_console_over_limit_is_capped_with_notice(er_lock):
-    await er_lock.go(workout(seg("a", dur=60, v0=2.5)))
-    await er_lock.settled(2.5)
+async def test_console_over_limit_is_capped_with_notice(er_cap):
+    await er_cap.go(workout(seg("a", dur=60, v0=2.5)))
+    await er_cap.settled(2.5)
     await quiet()
-    er_lock.sim.console_set_speed(8.0)                             # Phase-0-Grenze 3,0
-    await wait_until(lambda: abs(er_lock.sim.speed_set - 3.0) < 1e-9, what="auf 3,0 begrenzt")
-    snap = er_lock.engine.snapshot()
+    er_cap.sim.console_set_speed(8.0)                             # globale Grenze 3,0 (Fixture cap)
+    await wait_until(lambda: abs(er_cap.sim.speed_set - 3.0) < 1e-9, what="auf 3,0 begrenzt")
+    snap = er_cap.engine.snapshot()
     assert snap["manual_offsets"]["speed_kmh"] == pytest.approx(0.5)
     assert any("über der Grenze" in h for h in snap["hints"])
-    assert max(er_lock.speeds()) <= 3.0
+    assert max(er_cap.speeds()) <= 3.0
 
 
 async def test_console_during_erg_off_gives_no_offset(er):

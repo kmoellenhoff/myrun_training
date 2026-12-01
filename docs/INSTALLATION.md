@@ -5,8 +5,9 @@ das System selbst und unterstützt auch Fedora (zum Testen auf einem Notebook, s
 [FEDORA_NOTEBOOK.md](FEDORA_NOTEBOOK.md)). Zurück zur [README](../README.md);
 nach der Installation geht es mit [BEDIENUNG.md](BEDIENUNG.md) weiter.
 
-> **Sicherheit:** Es gibt keinen Zugriffsschutz – nur im vertrauenswürdigen Heimnetz betreiben. Solange der
-> BLE-Abbruchtest (Phase 0) nicht ausgewertet ist, gilt `phase0_lock = true` (Tempo höchstens 3 km/h). Der
+> **Sicherheit:** Es gibt keinen Zugriffsschutz – nur im vertrauenswürdigen Heimnetz betreiben. Die frühere
+> Phase-0-Sperre (3 km/h) ist entfernt (Wunsch des Nutzers, 01.12.2026); bis zum BLE-Abbruchtest (Phase 0) empfiehlt
+> sich eine vorsichtige Nutzergrenze im Profil. Der
 > Not-Stopp-Schlüssel bleibt die eigentliche Sicherung. Alles dazu: [SICHERHEIT.md](SICHERHEIT.md).
 
 ## Unterstützte Systeme
@@ -166,10 +167,10 @@ Die Datei gehört nur auf den Pi, **nie in ein Repository** (sie enthält die Ad
 | `max_incline_pct` | `12.0` | globale Obergrenze Steigung (höchstens 15) |
 | `min_speed_kmh` | `0.8` | kleinstes gesendetes Tempo (Anlauf des Geräts ca. 0,8 km/h); zum Anhalten dient STOP |
 | `min_incline_pct` | `0.0` | kleinste Steigung |
-| `phase0_lock` | `true` | Phase-0-Sperre: Tempo nie über `phase0_max_speed_kmh` |
-| `phase0_max_speed_kmh` | `3.0` | Tempo-Grenze bei aktiver Sperre |
 
-Die wirksame Grenze ist das Minimum aus globaler Grenze, Nutzergrenze (am Profil) und Phase-0-Sperre.
+Die wirksame Grenze ist das Minimum aus globaler Grenze und Nutzergrenze (am Profil). Die frühere Phase-0-Sperre
+gibt es nicht mehr; ältere Konfigurationsdateien mit `phase0_lock` / `phase0_max_speed_kmh` werden weiter geladen,
+die Schlüssel ignoriert (einmal Hinweis im Log).
 
 ### `[paths]`
 
@@ -220,22 +221,19 @@ Danach in der Weboberfläche unter **Laufband → Verbinden** prüfen, dass die 
 am Gerät ist ein reiner Statusabruf ohne START: `sudo /opt/myrun_training/venv/bin/myrun-training status`
 (Dienst vorher anhalten).
 
-### Phase-0-Sperre aufheben (erst nach der Auswertung)
+### Vorsichtig beginnen (Empfehlung bis zum Abbruchtest)
 
-Die Sperre darf **erst** aufgehoben werden, wenn der Abbruchtest am Gerät durchgeführt und ausgewertet ist
-([PHASE0_BLE_ABBRUCHTEST.md](PHASE0_BLE_ABBRUCHTEST.md)) und das Verhalten bei Verbindungsverlust
-(Standard `resume_if_short`, [SICHERHEIT.md](SICHERHEIT.md)) überprüft ist. Dann:
+Es gibt keine pauschale Tempo-Sperre mehr (entfernt auf Wunsch des Nutzers, 01.12.2026). Solange der Abbruchtest am
+Gerät noch nicht durchgeführt und ausgewertet ist ([PHASE0_BLE_ABBRUCHTEST.md](PHASE0_BLE_ABBRUCHTEST.md)), ist nicht
+bekannt, was das Band bei einem Verbindungsabbruch tut. Empfehlung: im Nutzerprofil eine vorsichtige Nutzergrenze
+setzen (Weboberfläche, Seite „Nutzer“) oder `max_speed_kmh` in `[limits]` niedrig wählen und schrittweise erhöhen:
 
 ```bash
-sudo nano /etc/myrun_training/config.toml     # unter [limits]: phase0_lock = false
+sudo nano /etc/myrun_training/config.toml     # unter [limits]: max_speed_kmh = 8.0
 sudo systemctl restart myrun-training         # nie während eines Trainings
 ```
 
-Auch danach gelten `max_speed_kmh`, die Nutzergrenzen und alle übrigen Schutzmechanismen. Wer vorsichtig
-steigern will, setzt nach dem Aufheben zunächst `max_speed_kmh` (global) oder die Nutzergrenze niedrig und
-erhöht sie schrittweise. `phase0_max_speed_kmh` lässt sich nicht über 3,0 km/h setzen – die Sperre wird nur
-mit `phase0_lock = false` aufgehoben. Den
-Zustand zeigt die Weboberfläche im Seitenkopf (orange Marke „Phase-0-Sperre“).
+Die Grenzen werden serverseitig erzwungen. Die wirksame Tempo-Grenze zeigt die Weboberfläche im Seitenkopf.
 
 ## 5. Dienst bedienen
 
@@ -311,7 +309,7 @@ die Datei enthält das Token und ist entsprechend zu schützen.
 
 - `systemctl status myrun-training` zeigt „active (running)“.
 - `curl -s http://127.0.0.1:8080/api/info` liefert JSON mit Version und Grenzen (Port ggf. anpassen).
-- Die Weboberfläche öffnet sich unter `http://<hostname>.local:<port>`; im Kopf steht „Phase-0-Sperre“.
+- Die Weboberfläche öffnet sich unter `http://<hostname>.local:<port>`; im Kopf stehen die aktiven Grenzen.
 - Bei Problemen: [FEHLERSUCHE.md](FEHLERSUCHE.md).
 
 ## Für Entwickler: Paketdaten und Wheel prüfen

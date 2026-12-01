@@ -263,8 +263,6 @@ def duel_stats(summary: dict, samples: list[dict]) -> tuple[int, int]:
     der Ist-Geschwindigkeit nur im Zustand `running` mindestens Soll - 0,3 km/h, mindestens 10 s Messzeit)."""
     lim = summary.get("limits") or {}
     cap = _num(lim.get("max_speed_kmh"))
-    if summary.get("phase0_lock"):
-        cap = 3.0 if cap is None else min(cap, 3.0)
     targets: dict[int, float | None] = {}
     for s in summary.get("steps") or []:
         a, b = _num(s.get("speed_start_kmh")), _num(s.get("speed_end_kmh"))

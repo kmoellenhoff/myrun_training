@@ -8,19 +8,23 @@ from myrun_training.errors import InclineNotAllowed, LimitViolation
 from myrun_training.safety import SafetyGuard, effective_limits
 
 
-def guard(lock=True, **kw):
-    return SafetyGuard(LimitsConfig(phase0_lock=lock), **kw)
+def guard(low=True, **kw):
+    """low: niedrige globale Grenze 3,0 km/h (statt 20 km/h)."""
+    return SafetyGuard(LimitsConfig(max_speed_kmh=3.0 if low else 20.0), **kw)
 
 
-def test_phase0_lock_beats_everything():
-    g = guard(True, user_max_speed=15)
-    assert g.limits.max_speed_kmh == 3.0
+def test_lowest_limit_wins():
+    g = guard(True, user_max_speed=15)               # globale 3,0 niedriger als Nutzer 15
+    assert g.limits.max_speed_kmh == 3.0 and g.limits.speed_limit_source == "global"
     r = g.check_speed(10)
-    assert r.clamped and r.value == 3.0 and "Phase-0" in r.reason
+    assert r.clamped and r.value == 3.0 and "global" in r.reason.lower()
     assert guard(True).check_speed(3.0).clamped is False
+    g = guard(False, user_max_speed=8)               # Nutzergrenze 8 niedriger als global 20
+    r = g.check_speed(10)
+    assert r.clamped and r.value == 8.0 and g.limits.speed_limit_source == "Nutzer"
 
 
-def test_without_lock_global_and_user_limits():
+def test_global_and_user_limits():
     assert guard(False).limits.max_speed_kmh == 20.0
     g = guard(False, user_max_speed=12.5)
     r = g.check_speed(18)
@@ -88,6 +92,6 @@ def test_user_incline_limit():
 
 def test_effective_limits_source():
     e = effective_limits(LimitsConfig(), None, None)
-    assert e.max_speed_kmh == 3.0 and e.phase0_locked and e.speed_limit_source == "Phase-0-Sperre"
-    e = effective_limits(LimitsConfig(phase0_lock=False), 9, 6)
-    assert e.max_speed_kmh == 9 and e.max_incline_pct == 6 and not e.phase0_locked
+    assert e.max_speed_kmh == 20.0 and e.speed_limit_source == "global"
+    e = effective_limits(LimitsConfig(), 9, 6)
+    assert e.max_speed_kmh == 9 and e.max_incline_pct == 6 and e.speed_limit_source == "Nutzer"

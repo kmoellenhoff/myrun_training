@@ -1,5 +1,5 @@
 # Demo-Konfiguration NUR FÜR DEN SIMULATOR (Codespaces / lokal). Nicht für ein echtes Laufband verwenden.
-# Die Phase-0-Sperre (Tempo höchstens 3 km/h) bleibt aktiv; die Grenzen stehen hier bewusst nicht drin.
+# Es gelten die Standardgrenzen der Software; die Grenzen stehen hier bewusst nicht drin.
 
 [paths]
 # Demo-Daten liegen außerhalb des Repos.

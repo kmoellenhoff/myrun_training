@@ -113,7 +113,7 @@ den jeweiligen Termin direkt im Wochenkalender. [Kalender einrichten](BEDIENUNG.
   „STOP bestätigt. Band physisch prüfen.“ (verschwindet nach 8 s) oder rot „STOP NICHT bestätigt“ bzw.
   „STOP konnte nicht gesendet werden“ (bleibt, bis geschlossen) mit dem Hinweis, den Not-Stopp-Schlüssel zu ziehen.
 - **Dauerhafter Hinweis** „Der Not-Stopp-Schlüssel ist die eigentliche Sicherung“ und die **aktiven Grenzen**
-  (Tempo max., Steigung, Quelle) im Kopf jeder Seite; die **Phase-0-Sperre** ist als orange Marke hervorgehoben.
+  (Tempo max., Steigung, Quelle) im Kopf jeder Seite.
   Die Grenzen erzwingt der Server; die Oberfläche zeigt sie nur an (Vorschau warnt, wenn Schritte darüber liegen;
   „Soll“ auf der Live-Seite wird auf die Grenze gekappt angezeigt).
 - **Alarme** aus dem Snapshot (`alarms`, nur aktive) erscheinen als Banner: kritisch rot und blinkend
