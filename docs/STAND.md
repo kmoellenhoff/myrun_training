@@ -455,3 +455,11 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
 - 01.12.2026: Nebelinsel + Codex' Aktivitätsfotos zusammengeführt (1130 Tests grün). Modus „Strecke ablaufen“ beauftragt
   ([Auftrag](auftraege/STRECKE_ABLAUFEN.md)): Start/Stop an der Konsole, Tempo von der Konsole (App kappt nur über der Grenze),
   Steigung aus dem Gelände, Stop = Pause, Ende nur mit Bestätigung.
+- 01.12.2026: Modus „Strecke ablaufen“ fertig (Agent, von Claude geprüft): Training „Strecke ablaufen: <Route>“ ohne Workout
+  (`POST /api/training/load_course`, Kurs mit Steigung aus dem Gelände). Start/Weiter nur an der Konsole (App sendet nie START),
+  Stop an der Konsole bzw. STOP-/Pause-Knopf = Pause, Ende nur `POST /api/training/finish` mit Bestätigung; kein automatisches
+  Ende. Tempo nur von der Konsole; App kappt per 0x02 nur über der wirksamen Grenze (inkl. Phase-0-Sperre, bei ERG an).
+  Steigung über den Gelände-Pfad; nach 3 Ablehnungen keine Steigungsbefehle mehr (Training läuft weiter). Verbindungsverlust-
+  Logik unverändert. Gefundene automatische Enden in anderen Modi nur gemeldet (Band läuft nach START nicht an, 3 abgelehnte
+  Befehle, unbestätigter STOP, Workout-Ende, STOP-Knopf = Abbruch, Sicherheitsabbrüche) – kein Ende bei Stillstand gefunden.
+  1151 Tests grün. Am Gerät offen: Steigungsbefehle bei an der Konsole gestartetem Band.

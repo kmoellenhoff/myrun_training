@@ -231,6 +231,29 @@ Steigungsbefehle“); die Insel wird nur abgelaufen, die Steigung stellst du an 
 
 Die **Höhe in der FIT-Datei** kommt immer aus der tatsächlichen Bandsteigung, nie aus dem Gelände.
 
+### Strecke ablaufen (Start, Stop und Tempo an der Konsole)
+
+Auf der Seite „Training“ gibt es neben „Workout“ die Wahl **„Strecke ablaufen“**: kein Workout, sondern Insel und Route
+(z. B. Klaus Island, Gipfelrunde), optional ein Geist. Die Steigung kommt immer aus dem Gelände der Route (Stärke-Regler);
+Start, Stop und Tempo bedienst du **an der Konsole des Laufbands**.
+
+1. „Laden und Laufband vorbereiten“. Die Live-Seite zeigt **„Band an der Konsole starten“**. Die App sendet keinen START.
+2. Startest du das Band an der Konsole, beginnt die Aufzeichnung automatisch (Zustand „läuft“). Die App setzt nur die
+   Steigung nach dem Gelände (nur bei laufendem Band, mit den üblichen Grenzen). Das Tempo bestimmst du an der Konsole; liegt es
+   über der wirksamen Grenze (Nutzer, global, Phase-0-Sperre), setzt die App es auf die Grenze zurück und weist darauf hin.
+3. **Stopp an der Konsole = Pause** (Zeit und Distanz halten an). Weiter durch erneuten Start an der Konsole. Der rote
+   STOP-Knopf (und „Pause (STOP)“) sendet STOP wie immer und führt ebenfalls nur in die Pause.
+4. **Beenden** nur in der Pause über „Training beenden“ mit Rückfrage; der Lauf wird dann gespeichert. Es gibt kein
+   Zeitlimit und kein automatisches Ende (auch nicht nach langem Stillstand oder am Routenende, Runden laufen weiter).
+5. „ERG aus“ heißt hier: keine Befehle der App mehr (auch keine Steigung, keine Tempo-Begrenzung).
+
+Offen am echten Gerät: Nimmt der MyRun Steigungsbefehle an, wenn das Band an der Konsole gestartet wurde? Lehnt er sie
+dreimal in Folge ab, stellt die App die Steigungsbefehle ein (Hinweis), das Training läuft weiter.
+
+![Laden](img/strecke_ablaufen_laden.png) ![Bereit](img/strecke_ablaufen_live_bereit.png)
+![Lauf](img/strecke_ablaufen_lauf.png) ![Pause](img/strecke_ablaufen_pause.png)
+![Rückfrage](img/strecke_ablaufen_beenden_rueckfrage.png)
+
 ### Geister-Läufer (Tempomacher)
 
 Beim Laden einer Einheit aus **Training** oder **Kalender** kannst du den **Geister-Läufer** wählen. *Bester Lauf* und

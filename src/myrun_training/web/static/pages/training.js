@@ -2,6 +2,7 @@
 import { api } from '../api.js';
 import { dateKey, todayRuns, calendarSelection, plannedRun } from '../calendar-runs.js';
 import { workoutLaunch } from '../workout-launch.js';
+import { courseWalkLaunch } from '../course-walk-launch.js';      // Strecke ablaufen
 import { ctx } from '../ctx.js';
 import { h, clear, dur, km, store } from '../util.js';
 
@@ -18,10 +19,28 @@ export function mount(view, { query }) {
   const details = h('div', { class: 'workout-details' }, preview, launch.choices, loadBox, h('h2', null, 'Start'), ready);
   const library = h('div', null, h('h2', null, 'Bibliothek'), list, details);
 
+  // ===== Strecke ablaufen Anfang: zweite Wahl neben „Workout“ (ohne Workout, Start/Stop/Tempo an der Konsole) =====
+  const walk = courseWalkLaunch({ getUser: () => userId });
+  const todayCard = h('section', { class: 'card today-runs' }, h('h2', null, 'Heute geplant'), today);
+  let mode = query.get('modus') === 'strecke' ? 'walk' : (store('myrun.training_mode') === 'walk' ? 'walk' : 'workout');
+  const modeBtns = {
+    workout: h('button', { class: 'btn', type: 'button', id: 'mode-workout', onclick: () => setMode('workout') }, 'Workout'),
+    walk: h('button', { class: 'btn', type: 'button', id: 'mode-walk', onclick: () => setMode('walk') }, 'Strecke ablaufen'),
+  };
+  const modeBar = h('div', { class: 'row', role: 'group', 'aria-label': 'Art des Trainings' }, modeBtns.workout, modeBtns.walk);
+  function setMode(next) {
+    mode = next;
+    store('myrun.training_mode', next);
+    for (const [k, b] of Object.entries(modeBtns)) { b.classList.toggle('primary', k === mode); b.setAttribute('aria-pressed', String(k === mode)); }
+    todayCard.hidden = library.hidden = mode === 'walk';
+    walk.el.hidden = mode !== 'walk';
+  }
+  // ===== Strecke ablaufen Ende =====
+
   view.append(h('h1', null, 'Training wählen'),
-    h('label', { for: 'user' }, 'Wer läuft?'), userSelect,
-    h('section', { class: 'card today-runs' }, h('h2', null, 'Heute geplant'), today),
-    library);
+    h('label', { for: 'user' }, 'Wer läuft?'), userSelect, modeBar,
+    todayCard, library, walk.el);
+  setMode(mode);
 
   const initial = revision;
   api.users().then((users) => {
@@ -30,6 +49,7 @@ export function mount(view, { query }) {
     for (const user of users) userSelect.append(h('option', { value: user.id }, user.name));
     userSelect.value = userId;
     userSelect.disabled = !users.length;
+    walk.restore();
     refresh();
   }).catch((error) => {
     if (initial === revision) clear(today).append(h('p', { class: 'muted' }, error.message));
@@ -39,6 +59,7 @@ export function mount(view, { query }) {
     userId = userSelect.value;
     store('myrun.user', userId);
     selectedWorkout = '';
+    walk.restore();
     refresh();
   });
 
@@ -144,5 +165,5 @@ export function mount(view, { query }) {
     }
   }
 
-  return { destroy() { revision++; launch.destroy(); } };
+  return { destroy() { revision++; launch.destroy(); walk.destroy(); } };
 }

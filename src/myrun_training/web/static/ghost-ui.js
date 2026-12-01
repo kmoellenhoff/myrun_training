@@ -37,21 +37,22 @@ export function ghostSummaryText(g) {
   return `Geist (${g.label || g.mode}): ${what}`;
 }
 
-const key = (user) => `myrun.ghost.${user}`;
 const dateDe = (iso) => (iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}` : '');
 const paceOf = (c) => (c.pace_s_per_km ? `${formatPace(c.pace_s_per_km)} min/km` : '');
 
 // Auswahl „Geister-Läufer“; je Nutzer gemerkt (myrun.ghost.<user>). getCourse() liefert die gewählte 3D-Strecke (oder null),
 // getWorkout() die Workout-ID. Feste Pace geht auch ohne 3D-Strecke.
-export function createGhostChooser(getUser, getCourse, getWorkout) {
-  const select = h('select', { id: 'ghost-mode' }, GHOST_MODES.map(([v, t]) => h('option', { value: v }, t)));
-  const paceInput = h('input', { id: 'ghost-pace', type: 'text', inputmode: 'numeric', placeholder: 'mm:ss', value: DEFAULT_PACE,
+export function createGhostChooser(getUser, getCourse, getWorkout, opts = {}) {
+  const ID = opts.idPrefix || 'ghost', STORE = opts.storagePrefix || 'myrun.ghost';
+  const select = h('select', { id: `${ID}-mode` }, GHOST_MODES.map(([v, t]) => h('option', { value: v }, t)));
+  const paceInput = h('input', { id: `${ID}-pace`, type: 'text', inputmode: 'numeric', placeholder: 'mm:ss', value: DEFAULT_PACE,
     size: '6', class: 'num', 'aria-label': 'Pace des Geists in Minuten pro Kilometer' });
-  const paceRow = h('label', { for: 'ghost-pace' }, 'Pace (min/km) ', paceInput);
+  const paceRow = h('label', { for: `${ID}-pace` }, 'Pace (min/km) ', paceInput);
   const info = h('p', { class: 'muted', role: 'status' });
-  const box = h('div', { class: 'card ghost-choice' }, h('label', { for: 'ghost-mode' }, 'Geister-Läufer'), select, paceRow, info,
+  const box = h('div', { class: 'card ghost-choice' }, h('label', { for: `${ID}-mode` }, 'Geister-Läufer'), select, paceRow, info,
     h('p', { class: 'muted' }, 'Der Geist läuft nur als Anzeige mit (3D-Ansicht und Live-Seite); das Laufband steuert er nie.'));
   let seq = 0;
+  const key = (user) => `${STORE}.${user}`;
 
   function save() {
     store(key(getUser()), JSON.stringify({ mode: select.value, pace: paceInput.value }));

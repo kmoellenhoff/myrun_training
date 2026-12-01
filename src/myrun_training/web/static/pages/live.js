@@ -57,6 +57,8 @@ export function mount(view) {
   R.stepnext = h('div', { class: 'muted' }, '');
   R.bar = h('i');
   R.chartBox = h('div');
+  R.chartTitle = h('h3', null, 'Verlauf des Workouts');
+  R.legend = legend([['#4cc2ff', 'Tempo km/h'], ['#ffb000', 'Steigung %', true], ['#ffffff', 'aktuelle Position']]);
   R.hints = h('ul', { class: 'hints' });
 
   const mk = (label, fn, cls = '') => {
@@ -87,6 +89,50 @@ export function mount(view) {
     if (s.erg_enabled === false) { askErg = true; paint(); return; }
     run(() => api.erg(false));
   }
+
+  // ===== Strecke ablaufen Anfang: Start, Stop und Tempo an der Konsole; „Training beenden“ nur in der Pause mit Rückfrage =====
+  R.walkbox = h('section', { class: 'card walkbox hidden', 'aria-label': 'Strecke ablaufen' });
+  let askFinish = false;
+  function paintWalk(s, st) {
+    const cw = s && s.course_walk;
+    for (const e of [R.vm, R.vp, R.skip, R.chartTitle, R.chartBox, R.legend, R.stepnext, R.bar.parentElement]) if (e) e.classList.toggle('hidden', !!cw);
+    R.remain.parentElement.classList.toggle('hidden', !!cw);
+    R.walkbox.classList.toggle('hidden', !cw || !['running', 'paused', 'connection_lost', 'listen_only', 'pausing'].includes(st));
+    if (!cw) { askFinish = false; return; }
+    const lim = ctx.limits();
+    R.speeds.textContent = 'an der Konsole eingestellt' + (lim ? ` (Grenze ${num(lim.max_speed_kmh)} km/h)` : '');
+    R.paces.textContent = '';
+    R.inclines.textContent = s.terrain_incline_pct != null && s.erg_enabled !== false ? `Gelände ${num(s.terrain_incline_pct)} %` : (s.erg_enabled === false ? 'ERG aus' : '');
+    R.stepcur.textContent = s.workout ? s.workout.name : 'Strecke ablaufen';
+    if (st === 'ready') {
+      clear(R.idle).append(h('strong', null, 'Band an der Konsole starten.'),
+        h('p', null, 'Sobald das Band läuft, beginnt die Aufzeichnung automatisch. Die App sendet keinen START und keine Tempo-Befehle; Tempo, Start und Stop stellst du an der Konsole ein. Die Steigung kommt aus dem Gelände der Route.'));
+    }
+    if (st === 'paused') R.pause.textContent = 'Weiter: Start an der Konsole';
+    else if (st === 'running') R.pause.textContent = 'Pause (STOP)';
+    if (st === 'paused') R.pause.disabled = true;
+    if (st !== 'paused') askFinish = false;
+    clear(R.walkbox);
+    if (st === 'paused') {
+      const canFinish = s.course_walk.can_finish && !busy;
+      R.walkbox.append(h('p', null, h('strong', null, 'Pause. '), 'Zum Weiterlaufen das Band an der Konsole starten (die App sendet keinen START). Oder das Training beenden.'));
+      if (!askFinish) {
+        R.walkbox.append(h('button', { class: 'btn danger', type: 'button', id: 'walk-finish', disabled: !canFinish, onclick: () => { askFinish = true; paint(); } }, 'Training beenden'));
+        if (!canFinish) R.walkbox.append(h('p', { class: 'muted' }, 'Das Band läuft noch aus – gleich möglich.'));
+      } else {
+        R.walkbox.append(h('div', { class: 'card', role: 'alertdialog', 'aria-label': 'Training beenden' },
+          h('p', null, h('strong', null, 'Training wirklich beenden?'), ' Der Lauf wird gespeichert (Historie, FIT, Garmin) und kann danach nicht fortgesetzt werden.'),
+          h('div', { class: 'row' },
+            h('button', { class: 'btn danger', type: 'button', id: 'walk-finish-yes', disabled: !canFinish, onclick: () => { askFinish = false; run(async () => (await api.finish()).snapshot); } }, 'Ja, beenden'),
+            h('button', { class: 'btn', type: 'button', id: 'walk-finish-no', onclick: () => { askFinish = false; paint(); } }, 'Weiter laufen'))));
+      }
+    } else if (st === 'running') {
+      R.walkbox.append(h('p', null, h('strong', null, 'Strecke ablaufen läuft. '), 'Tempo, Start und Stop an der Konsole. „Pause (STOP)“ hält das Band an; beendet wird erst nach einer Pause.'));
+    } else {
+      R.walkbox.append(h('p', null, s.state_text + '.'));
+    }
+  }
+  // ===== Strecke ablaufen Ende =====
 
   async function run(fn) {
     if (busy) return;
@@ -131,8 +177,8 @@ export function mount(view) {
       h('div', null, values),
       h('div', null,
         h('div', { class: 'stepbox' }, R.stepcur, h('div', { class: 'progressbar' }, R.bar), R.stepnext),
-        R.controls, R.ergconfirm, island.el, R.offsetline, R.end, R.newBadges, R.overview,
-        h('h3', null, 'Verlauf des Workouts'), R.chartBox, legend([['#4cc2ff', 'Tempo km/h'], ['#ffb000', 'Steigung %', true], ['#ffffff', 'aktuelle Position']]),
+        R.controls, R.walkbox, R.ergconfirm, island.el, R.offsetline, R.end, R.newBadges, R.overview,
+        R.chartTitle, R.chartBox, R.legend,
         R.hints)));
 
   async function loadToday(day) {
@@ -177,7 +223,7 @@ export function mount(view) {
     if (active) R.status.append(wake.enabled
       ? h('span', { class: 'wakeinfo on' }, 'Bildschirm bleibt an')
       : h('span', { class: 'wakeinfo off' }, wake.available ? 'Bildschirm kann ausgehen – einmal tippen' : 'Bildschirm kann ausgehen'));
-    if (s && s.step_count && active) R.status.append(h('span', { class: 'muted num' }, `Schritt ${s.step_index}/${s.step_count}`));
+    if (s && s.step_count && active && !s.course_walk) R.status.append(h('span', { class: 'muted num' }, `Schritt ${s.step_index}/${s.step_count}`));
 
     // Werte
     const cur = s && s.current_step;
@@ -274,7 +320,9 @@ export function mount(view) {
     if (askErg) {
       const rp = s.erg_resume || {};
       const kmh = rp.speed && rp.speed.kmh != null ? num(rp.speed.kmh) : '–';
-      R.ergconfirm.append(h('p', null, h('strong', null, `Tempo wird auf ${kmh} km/h gesetzt`), ` und die Steigung auf ${num(rp.incline_pct)} % (Plan + Versatz). Niemand ungesichert auf dem Band?`),
+      R.ergconfirm.append(s.course_walk
+        ? h('p', null, h('strong', null, `Die Steigung wird auf ${num(rp.incline_pct)} % gesetzt`), ' (Gelände + Versatz); das Tempo bleibt an der Konsole, nur über der Grenze setzt die App es zurück. Niemand ungesichert auf dem Band?')
+        : h('p', null, h('strong', null, `Tempo wird auf ${kmh} km/h gesetzt`), ` und die Steigung auf ${num(rp.incline_pct)} % (Plan + Versatz). Niemand ungesichert auf dem Band?`),
         h('div', { class: 'row' },
           h('button', { class: 'btn go', type: 'button', disabled: busy, onclick: () => { askErg = false; run(() => api.erg(true)); } }, 'ERG einschalten'),
           h('button', { class: 'btn', type: 'button', onclick: () => { askErg = false; paint(); } }, 'Abbrechen')));
@@ -290,6 +338,8 @@ export function mount(view) {
     for (const b of [R.vm, R.vp, R.im, R.ip]) if (!ergOn) b.disabled = true;
     R.reset.disabled = R.reset.disabled || !offs;
     R.erg.disabled = !(st === 'running' || st === 'paused') || waiting || !connected;
+
+    paintWalk(s, st);       // Strecke ablaufen
 
     // Diagramm
     const prof = (s && s.profile) || [];

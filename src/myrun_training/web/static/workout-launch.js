@@ -131,7 +131,7 @@ export function workoutLaunch({ preview, loadBox, ready, getUser, allowExisting 
   }
 
   function isPrepared(snap) {
-    if (loading || snap?.state !== 'ready' || !snap.load_id) return false;
+    if (loading || snap?.state !== 'ready' || !snap.load_id || snap.course_walk) return false;
     return selection ? snap.load_id === preparedLoad : allowExisting?.(snap);
   }
 
@@ -142,6 +142,12 @@ export function workoutLaunch({ preview, loadBox, ready, getUser, allowExisting 
     if (ACTIVE_STATES.includes(snap?.state)) {
       confirmedLoad = null;
       ready.append(h('div', { class: 'card' }, h('p', null, `Es läuft bereits ein Training („${snap.workout?.name || ''}“, ${snap.state_text}).`),
+        h('a', { class: 'btn primary', href: '#/live' }, 'Zur Live-Seite')));
+      return;
+    }
+    if (snap?.course_walk && snap.state === 'ready') {      // Strecke ablaufen: kein START der App (Start an der Konsole)
+      confirmedLoad = null;
+      ready.append(h('div', { class: 'card' }, h('p', null, h('strong', null, 'Strecke ablaufen ist geladen.'), ' Das Band wird an der Konsole gestartet; die App sendet keinen START.'),
         h('a', { class: 'btn primary', href: '#/live' }, 'Zur Live-Seite')));
       return;
     }

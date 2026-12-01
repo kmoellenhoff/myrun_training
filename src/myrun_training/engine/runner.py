@@ -64,6 +64,13 @@ OFFSET_SOURCES = ("App", "CLI", "Konsole")
 GHOST_MODES = ("best", "last", "pace")      # H12: Geister-Tempomacher (bester/letzter Lauf, feste Pace); sonst aus
 GHOST_PACE_MIN_S, GHOST_PACE_MAX_S = 150.0, 900.0      # 2:30 bis 15:00 min/km
 
+# Strecke ablaufen (Konsole steuert Start, Stop und Tempo; die App nur die Steigung aus dem Gelände)
+COURSE_WALK_ID = "strecke-ablaufen"
+COURSE_WALK_STOP_TICKS = 3      # Ticks mit Ist-Tempo <= Schwelle (bei Zustand QSRunning*), dann gilt das Band als gestoppt
+COURSE_WALK_GRACE_TICKS = 10    # nach unserem STOP: so viele Ticks darf das Band weiterlaufen, bevor die Pause endet
+COURSE_WALK_CAP_TOL_KMH = 0.05  # Konsolen-Tempo über Grenze + Toleranz: Kappung (Anzeige des Geräts hat 0,1 km/h)
+COURSE_WALK_CAP_RETRY_S = 3.0   # Engine-Zeit zwischen zwei Kappungsbefehlen
+
 HR_ZONE_LIMITS = (0.60, 0.70, 0.80, 0.90)      # Obergrenzen der Zonen 1-4 (Anteil von HFmax)
 
 
@@ -279,6 +286,13 @@ class TrainingEngine:
         self._resumed_at: float | None = None
         self._ghost: GhostRunner | None = None     # H12: wird mit load() verworfen, danach `set_ghost()`
         self._ghost_t = 0.0                 # H12: Geist-Zeit = Trainingszeit nur im Zustand running
+        self._course_walk = False           # Strecke ablaufen (siehe Abschnitt am Ende der Bedienung)
+        self._cw_idle = 0
+        self._cw_run_ticks = 0
+        self._cw_seen_stopped = True
+        self._cw_cap_t: float | None = None
+        self._cw_last_stop_ok: bool | None = None
+        self._cw_cmds_off = False           # Steigungsbefehle wiederholt abgelehnt: nicht mehr senden
 
     @property
     def state(self) -> EngineState:
@@ -297,6 +311,8 @@ class TrainingEngine:
             if self._console_lap and new != S.connection_lost and new not in ENDED:
                 self._reopen_step_lap()
         self._state = new
+        if new == S.paused and self._course_walk:       # Strecke ablaufen: Weiter erst, wenn das Band einmal stand
+            self._cw_seen_stopped, self._cw_run_ticks = not self._belt_running_now(), 0
         if self._t0 is not None:
             self.recorder.event("state", f"Zustand {STATE_TEXT[new]} ({new.value})", self._elapsed)
         self._push_snapshot()
@@ -591,6 +607,8 @@ class TrainingEngine:
         current = self._island_mode()
         if current is None or self.course3d_choice is None:
             raise EngineError("Kein Insel-Kurs mit Wegenetz geladen")
+        if self._course_walk and mode != "terrain":
+            raise EngineError("Strecke ablaufen: Die Steigung kommt immer aus dem Gelände (nur die Stärke ist änderbar)")
         new_strength = self._terrain_strength if strength is None else self._clean_strength(strength)
         if mode == current and (mode != "terrain" or new_strength == self._terrain_strength):
             return self.island_mode_preview(mode)
@@ -667,6 +685,7 @@ class TrainingEngine:
             self._hint(m)
         if rep.ready and not self.tm.fault:
             self._set_state(S.ready)
+            self._cw_watch_start()          # Strecke ablaufen: auf den Start an der Konsole warten
         else:
             self._set_state(S.idle)
             if not rep.messages:
@@ -675,6 +694,8 @@ class TrainingEngine:
 
     # ------------------------------------------------------------------ Start
     async def start(self) -> None:
+        if self._course_walk:
+            raise EngineError("Strecke ablaufen: Das Band wird an der Konsole gestartet - die App sendet keinen START")
         if self._state != S.ready:
             raise EngineError(f"Start nur im Zustand „bereit“ möglich (aktuell: {STATE_TEXT[self._state]})")
         self._t0 = self._clock()
@@ -968,6 +989,8 @@ class TrainingEngine:
             self._push_snapshot()
         if self._state == S.listen_only:
             self._check_listen_only()
+        if self._course_walk:
+            self._cw_follow()               # Strecke ablaufen: Start/Stop folgt der Konsole (keine Befehle)
         if self._resumed_at is not None and self._elapsed - self._resumed_at >= RESUMED_ALARM_S:
             self._resumed_at = None
             self._clear_alarm("resumed_after_reconnect")
@@ -980,7 +1003,7 @@ class TrainingEngine:
                 self._event(f"Meldung: {m.text}")
         for _ in range(len(self.steps) + 1):
             step = self._step()
-            if not self._step_done(step):
+            if self._course_walk or not self._step_done(step):      # Strecke ablaufen: nie ein Ende nach Schritt/Route
                 break
             carry = max(0.0, self._step_elapsed - step.duration_s) if step.duration_s is not None else 0.0
             if self._step_idx + 1 >= len(self.steps):
@@ -1033,6 +1056,9 @@ class TrainingEngine:
             except (InclineNotAllowed, TimeoutError) as e:
                 log.info("Sollwert vorerst nicht gesendet (%s): nächster Versuch im nächsten Tick", e)
             except CommandRejected as e:
+                if self._course_walk:       # Strecke ablaufen: nie ein Abbruch durch abgelehnte Befehle
+                    self._cw_rejected(e)
+                    return
                 self._cmd_failures += 1
                 self._alarm("command_rejected", f"Laufband lehnt Befehl ab: {e}")
                 if self._cmd_failures >= MAX_CMD_FAILURES:
@@ -1047,6 +1073,9 @@ class TrainingEngine:
             self._alarm("connection_lost", "Verbindung zum Laufband verloren", "critical")
 
     async def _apply_speed(self, step: ResolvedStep) -> None:
+        if self._course_walk:               # Strecke ablaufen: nur Kappung über der Grenze, sonst kein Tempo-Befehl
+            await self._cw_cap_speed()
+            return
         base = self._speed_base(step)
         first = not self._speed_sent_for_step
         self._speed_sent_for_step = True
@@ -1074,7 +1103,7 @@ class TrainingEngine:
 
     async def _apply_incline(self, step: ResolvedStep) -> None:
         first = not self._incline_sent_for_step
-        if not self._belt_running_now():
+        if not self._belt_running_now() or self._cw_cmds_off:
             return                          # Steigung erst, wenn das Band läuft; nächster Tick versucht neu
         self._incline_sent_for_step = True
         v = round(self._incline_base(step) + self._off_incline, 1)
@@ -1126,6 +1155,12 @@ class TrainingEngine:
                 ok = False
             if self._state != S.pausing:
                 return                  # ein Ereignis (Verbindungsverlust, Fehler, STOP) hat übernommen
+            self._cw_last_stop_ok = bool(ok)
+            if not ok and self._course_walk:    # Strecke ablaufen: kein automatisches Ende, Alarm bleibt
+                self._alarm("stop_unconfirmed", "STOP bei Pause nicht bestätigt - Band physisch prüfen, "
+                            "Not-Stopp-Schlüssel!", "critical")
+                self._set_state(S.paused)
+                return
             if not ok:
                 self._alarm("stop_unconfirmed", "STOP bei Pause nicht bestätigt - Band physisch prüfen, "
                             "Not-Stopp-Schlüssel!", "critical")
@@ -1146,6 +1181,8 @@ class TrainingEngine:
 
     async def resume(self) -> None:
         """Fortsetzen: warten, bis das Band steht (QSWaitForStart*), dann START und Sollwerte neu setzen."""
+        if self._course_walk:
+            raise EngineError("Strecke ablaufen: Weiter nur durch Start an der Konsole - die App sendet keinen START")
         self._require_state("Fortsetzen", S.paused)
         self._begin_op()
         async with self._op_lock:
@@ -1288,6 +1325,8 @@ class TrainingEngine:
             return False
 
     async def skip(self) -> None:
+        if self._course_walk:
+            raise EngineError("Strecke ablaufen: Überspringen gibt es nicht (kein Workout, kein automatisches Ende)")
         self._require_state("Überspringen", S.running, S.paused)
         self._begin_op()
         async with self._op_lock:
@@ -1313,6 +1352,8 @@ class TrainingEngine:
 
     async def adjust_speed(self, delta_kmh: float, source: str = "App") -> float:
         """Handversatz Tempo (gilt bis zum Trainingsende, auch über Schrittwechsel). Liefert den neuen Versatz (km/h)."""
+        if self._course_walk:
+            raise EngineError("Strecke ablaufen: Das Tempo wird an der Konsole des Laufbands eingestellt")
         self._require_state("Tempo ändern", S.running)
         self._require_erg("Tempo ändern")
         async with self._cmd_lock:
@@ -1465,8 +1506,180 @@ class TrainingEngine:
         if self._force_speed or self._force_incline:
             self._spawn(self._apply_targets())
 
+    # ---- Strecke ablaufen
+    # Modus „Strecke ablaufen“ (Entscheidung des Nutzers, 01.12.2026, docs/auftraege/STRECKE_ABLAUFEN.md): Start, Stop und
+    # Tempo kommen von der Konsole des Laufbands, die Steigung aus dem Gelände der gewählten Route (H11b-Pfad). Intern ist
+    # das ein einziges offenes Workout (ein Schritt, kein Tempo, 1000 km Distanz als Platzhalter), das nie endet; die Engine
+    # läuft im Modus `_course_walk` und folgt dem Band. Befehle der App in diesem Modus:
+    #   - kein START (0x07), kein Tempo-Befehl - Ausnahme: Kappung (0x02) auf die wirksame Grenze, wenn das Konsolen-Tempo
+    #     darüber liegt (Nutzergrenze, global, Phase-0-Sperre; nur bei ERG an);
+    #   - Steigung nur über `_apply_targets` -> `_apply_incline` -> `tm.set_incline` (SafetyGuard, nur bei laufendem Band);
+    #   - STOP (08 01) nur durch den STOP-Knopf/Pause-Knopf, nach Verbindungsverlust und beim Ende (`finish`).
+    # Zustände folgen dem Band: ready (wartet) -> running (Band läuft) <-> paused (Band steht); Ende nur durch `finish()`.
+    CW_START_HINT = "Strecke ablaufen: Band an der Konsole starten. Tempo, Start und Stop kommen von der Konsole."
+
+    def set_course_walk(self) -> None:
+        """Modus „Strecke ablaufen“ einschalten (nach `load()` und `set_course3d(..., incline_source="terrain")`)."""
+        if self._incline_source != "terrain" or self._route is None or self.workout is None:
+            raise EngineError("Strecke ablaufen braucht einen Insel-Kurs mit Wegenetz und Steigung aus dem Gelände")
+        self._course_walk = True
+        self._push_snapshot()
+
+    def _cw_info(self) -> dict | None:
+        if not self._course_walk:
+            return None
+        st = self._state
+        phase = {S.ready: "wait_start", S.running: "running", S.paused: "paused"}.get(st, st.value)
+        lim = self.guard.limits
+        return {"phase": phase, "can_finish": st == S.paused and not self._belt_running_now(),
+                "speed_limit_kmh": lim.max_speed_kmh, "speed_limit_source": lim.speed_limit_source,
+                "name": self.workout.name if self.workout else None}
+
+    def _cw_watch_start(self) -> None:
+        """Nach `prepare()` (bereit): auf den Start an der Konsole warten."""
+        if not self._course_walk or self._state != S.ready:
+            return
+        self._hint(self.CW_START_HINT)
+        if self._loop_task is None or self._loop_task.done():
+            self._loop_task = asyncio.get_running_loop().create_task(self._cw_loop())
+
+    def _cw_rejected(self, e: Exception) -> None:
+        """Abgelehnter Steigungs- oder Kappungsbefehl: Steht das Band inzwischen (Stopp an der Konsole, Telemetrie hinkte),
+        ist das erwartbar und still. Sonst Warnung; nach drei Ablehnungen in Folge keine Steigungsbefehle mehr (die
+        Steigung bleibt wie an der Konsole eingestellt), das Training läuft weiter - es endet nie von selbst."""
+        if self._state != S.running or not self._belt_running_now():
+            return
+        self._cmd_failures += 1
+        self._alarm("command_rejected", f"Laufband lehnt Befehl ab: {e}")
+        if self._cmd_failures >= MAX_CMD_FAILURES and not self._cw_cmds_off:
+            self._cw_cmds_off = True
+            self._hint("Das Laufband nimmt keine Steigungsbefehle an (Band an der Konsole gestartet?). Steigung an der "
+                       "Konsole einstellen; das Training läuft weiter.")
+            self._event("Steigungsbefehle wiederholt abgelehnt: keine weiteren Steigungsbefehle")
+
+    def _cw_live(self) -> bool:
+        return self.tm.connected and not self.tm.fault and not self.tm.status_is_stale
+
+    async def _cw_loop(self) -> None:
+        try:
+            while self._state == S.ready:
+                await asyncio.sleep(self._real(self.tick_s))
+                if self._state == S.ready and self._cw_live() and self._belt_running_now():
+                    self._cw_begin()
+            if self._state != S.running:
+                return
+            while self._state not in ENDED:
+                await asyncio.sleep(self._real(self.tick_s))
+                await self._tick()
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:      # noqa: BLE001
+            log.exception("Fehler in der Engine-Schleife")
+            self._alarm("internal_error", f"Interner Fehler: {type(e).__name__}: {e}", "critical")
+            await self._end("aborted", f"Interner Fehler: {type(e).__name__}: {e}")
+
+    def _cw_begin(self) -> None:
+        """Das Band läuft (Start an der Konsole): Training beginnt, ohne dass die App etwas sendet."""
+        self._t0 = self._clock()
+        self._started_wall = datetime.now(timezone.utc)
+        self._last_sent_speed = self._last_sent_incline = None
+        self._last_acct = self._clock()
+        self._set_state(S.running)
+        self._last_acct = self._clock()
+        if self.CW_START_HINT in self.hints:
+            self.hints.remove(self.CW_START_HINT)
+        self._begin_step(0)
+        self._event("Training gestartet (Start an der Konsole, die App sendet keinen START)")
+
+    def _cw_follow(self) -> None:
+        """Pro Tick: Pause und Weiter folgen dem Band an der Konsole (rein beobachtend, keine Befehle)."""
+        st = self._state
+        if st not in (S.running, S.paused):
+            return
+        dev = self.tm.telemetry.state or ""
+        if st == S.running:
+            if dev and not dev.startswith(P.RUNNING_STATE_PREFIX):
+                self._cw_idle = COURSE_WALK_STOP_TICKS
+            elif self._belt_running_now():
+                self._cw_idle = 0
+            else:
+                self._cw_idle += 1
+            if self._cw_idle >= COURSE_WALK_STOP_TICKS and self.tm.connected:
+                self._cw_idle = 0
+                self._event("Pause: Band an der Konsole gestoppt")
+                self._hint("Band gestoppt (Pause). Weiter: Band an der Konsole starten. Ende: „Training beenden“.")
+                self._set_state(S.paused)
+            return
+        # paused: Weiter, sobald das Band (nach einem Stillstand) wieder läuft
+        if not self._belt_running_now():
+            self._cw_run_ticks = 0
+            standing = bool(dev) and not dev.startswith(P.RUNNING_STATE_PREFIX)
+            if standing or (self.tm.telemetry.speed_meas_kmh or 0.0) <= P.BELT_THRESHOLD_KMH:
+                self._cw_seen_stopped = True
+            return
+        self._cw_run_ticks += 1
+        if (self._cw_seen_stopped or self._cw_run_ticks >= COURSE_WALK_GRACE_TICKS) and self._cw_live() \
+                and not self._op_lock.locked():
+            self._cw_resume()
+
+    def _cw_resume(self) -> None:
+        self._last_sent_speed = self._last_sent_incline = None
+        self._dev_prev = None
+        self._speed_sent_for_step = self._incline_sent_for_step = False
+        self._cw_idle = self._cw_run_ticks = 0
+        self._last_acct = self._clock()
+        self._set_state(S.running)
+        self._last_acct = self._clock()
+        for h in [h for h in self.hints if h.startswith("Band gestoppt (Pause)")]:
+            self.hints.remove(h)
+        self._event("Fortgesetzt (Start an der Konsole, die App sendet keinen START)")
+
+    async def _cw_cap_speed(self) -> None:
+        """Einzige Tempo-Ausnahme: Das Konsolen-Tempo liegt über der wirksamen Grenze (Nutzer, global, Phase-0-Sperre):
+        per 0x02 auf die Grenze zurücksetzen. Aufgerufen aus `_apply_targets` (Zustand running, ERG an)."""
+        lim = self.guard.limits
+        v = self.tm.telemetry.speed_set_kmh
+        if v is None or v <= lim.max_speed_kmh + COURSE_WALK_CAP_TOL_KMH or not self._belt_running_now():
+            return
+        now = self._clock()
+        if self._cw_cap_t is not None and (now - self._cw_cap_t) * self.time_scale < COURSE_WALK_CAP_RETRY_S:
+            return
+        self._cw_cap_t = now
+        g = await self.tm.set_speed(lim.max_speed_kmh)      # SafetyGuard: der Wert liegt genau auf der Grenze
+        self._last_sent_speed = g.value
+        self._last_speed_cmd_t = now
+        text = (f"Konsole: Tempo {de(v, 2)} km/h liegt über der Grenze {de(lim.max_speed_kmh, 1)} km/h "
+                f"({lim.speed_limit_source}) - auf {de(g.value, 1)} km/h begrenzt")
+        if text in self.hints:
+            self.hints.remove(text)
+        self._hint(text)
+        self.recorder.event("info", text, self._elapsed)
+        self._push_snapshot()
+
+    async def _cw_stop(self) -> bool:
+        """STOP-Knopf im Modus Strecke ablaufen: STOP senden, danach Pause (nie das Ende)."""
+        if self._state in (S.running, S.listen_only) and not self._op_lock.locked():
+            await self.pause()
+            return bool(self._cw_last_stop_ok)
+        return await self._safe_stop()      # Pause, Verbindungsverlust, laufende Bedienung: STOP geht immer raus
+
+    async def finish(self) -> bool:
+        """„Training beenden“ (nur Strecke ablaufen, nur in der Pause bei stehendem Band; die Rückfrage macht die
+        Oberfläche, die API verlangt `confirm`). Speichert den Lauf als beendet."""
+        if not self._course_walk:
+            raise EngineError("„Training beenden“ gibt es nur im Modus Strecke ablaufen")
+        if self._state != S.paused:
+            raise EngineError(f"Beenden nur in der Pause möglich (aktuell: {STATE_TEXT[self._state]}) - "
+                              "bei laufendem Band zuerst STOP")
+        if self._belt_running_now():
+            raise EngineError("Das Band läuft noch - zuerst STOP, dann beenden")
+        return await self._end("finished", "Strecke ablaufen beendet (vom Nutzer bestätigt)")
+
     async def stop(self) -> bool:
-        """Nutzer-STOP, jederzeit. Aktives Training: Ende als „abgebrochen“. Liefert, ob STOP bestätigt wurde."""
+        """Nutzer-STOP, jederzeit. Aktives Training: Ende als „abgebrochen“. Liefert, ob STOP bestätigt wurde.
+        Strecke ablaufen: STOP wird gesendet, danach Pause - nie das Ende (das gibt es nur über `finish()`)."""
+        if self._course_walk and self._state in ACTIVE:
+            return await self._cw_stop()
         if self._state in ACTIVE:
             return await self._end("aborted", "vom Nutzer beendet")
         if self._state == S.finishing and self._end_task is not None:
@@ -1669,6 +1882,8 @@ class TrainingEngine:
             "erg_off_periods": self._erg_periods_final(),
             "incline_source_periods": self._source_periods_final(),
         }
+        if self._course_walk:
+            out["course_walk"] = True       # Strecke ablaufen: Start/Stop/Tempo kamen von der Konsole
         ghost = self._ghost_state()
         if ghost is not None:       # H12: Endstand gegen den Geist
             out["ghost"] = {"mode": ghost["mode"], "label": ghost["label"], "final_gap_m": ghost["gap_m"],
@@ -1835,7 +2050,10 @@ class TrainingEngine:
             "can_take_control": (self._state == S.listen_only and not self.tm.fault
                                  and not (self._listen_reason == "status_stale" and self.tm.status_is_stale)),
             "takeover": self._step_targets() if self._state == S.listen_only else None,
+            "course_walk": self._cw_info(),
         }
+        if self._course_walk:               # Strecke ablaufen: kein Workout-Ende, keine Restzeit
+            out["remaining_est_s"] = None
         ghost = self._ghost_state()
         if ghost is not None:
             out["ghost"] = ghost

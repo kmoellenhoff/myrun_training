@@ -132,6 +132,29 @@ ab, gilt wieder `connection_lost`; nach der Wiederverbindung läuft die Entschei
 - Unverändert: Whitelist, SafetyGuard, `_stop_seq`-Prüfung vor dem Schreiben, Koordinator-Vorrang,
   Phase-0-Sperre. Der systemd-Watchdog (Neustart bei hängender Ereignisschleife) bleibt.
 
+## Strecke ablaufen (Konsolen-Modus)
+
+Eigener Modus der Engine (`set_course_walk()`, Abschnitt „Strecke ablaufen“ in `runner.py`; Laden über
+`POST /api/training/load_course`, Ende über `POST /api/training/finish`). Intern ist es ein offenes „Workout“ (ein Schritt,
+Tempo `hold`, 1000 km Platzhalter-Distanz, Name „Strecke ablaufen: <Route>“) plus Kurs `island_terrain`; die Engine beendet
+es nie von selbst (`_tick` überspringt Schrittende, `skip` und `adjust_speed` sind gesperrt). Gewählt statt eines echten
+Workouts, weil Historie, FIT, Geist und Aufzeichnung unverändert laufen und nur Start/Stop/Tempo-Logik abweicht.
+
+- **Befehle der App:** kein START, kein Tempo-Befehl. Ausnahme: liegt das Konsolen-Tempo (`speed_set`) über der wirksamen
+  Grenze (inkl. Phase-0-Sperre, nur ERG an, höchstens alle 3 s), wird per 0x02 auf die Grenze gesetzt. Steigung nur über
+  `_apply_targets` -> `set_incline` (SafetyGuard, nur bei laufendem Band). STOP (08 01): STOP-/Pause-Knopf, nach
+  Verbindungsverlust und beim Ende.
+- **Zustände folgen dem Band:** `ready` (wartet; Hinweis „Band an der Konsole starten“) -> `running` sobald das Band läuft
+  (kein `starting`) <-> `paused`, wenn der Gerätezustand nicht mehr `QSRunning*` ist bzw. das Ist-Tempo 3 Takte <= 0,2 km/h
+  bleibt (ohne Befehl). Zurück nach `running`, wenn das Band wieder läuft, nachdem es einmal stand (oder nach 10 Takten
+  Weiterlauf trotz STOP). `resume()`/`start()` sind gesperrt.
+- **STOP-Knopf:** `stop()` sendet STOP und pausiert, beendet nie. Nicht bestätigter STOP: Alarm, Pause, kein Abbruch.
+- **Ende:** nur `finish()` (nur `paused`, Band steht, `confirm` in der API), Ergebnis `finished`, `summary.json` mit
+  `course_walk: true`.
+- Abgelehnte Steigungsbefehle brechen nicht ab (dreimal in Folge: keine weiteren Steigungsbefehle, Hinweis).
+- Verbindungsverlust-Logik unverändert (`on_reconnect`, `listen_only`, STOP nach Wiederverbindung).
+- Simulator: `POST /api/sim/console_belt` (`{"action": "start"|"stop", "speed_kmh"?}`, nur `--sim`).
+
 ## Distanzmessung
 
 Distanz = Integral des Ist-Tempos (`MeasSpeed` aus `@STATUS#`) über die Trainingszeit; bei jedem neuen

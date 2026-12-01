@@ -232,6 +232,32 @@ class SimulatedMyRunDevice:
         if "data" in self.console_reports:
             self._notify(P.TREADMILL_DATA, self._treadmill_data())
 
+    def console_start(self, kmh: float | None = None) -> bool:
+        """Start an der Konsole des Geräts (Taste START, kein FTMS-Befehl der App): das Band läuft an. Liefert False, wenn
+        es nicht in QSWaitForStart* steht. Nur für Simulator und Tests (Modus „Strecke ablaufen“)."""
+        if self.state not in P.SAFE_START_STATES:
+            return False
+        self.state = "QSRunningRC"
+        self.speed_set = START_SPEED_KMH if kmh is None else round(float(kmh), 2)
+        self.seconds = 0.0
+        self.distance_m = 0.0
+        self._notify(P.MACHINE_STATUS, bytes([0x04, 0x00]))
+        self._notify(P.MACHINE_STATUS, self._ms_speed(self.speed_set))
+        self._notify(P.MACHINE_STATUS, self._ms_incline(self.incline_set))
+        return True
+
+    def console_stop(self) -> bool:
+        """Stopp an der Konsole des Geräts (Taste STOP, kein FTMS-Befehl der App): das Band läuft aus. False, wenn es
+        nicht läuft."""
+        if not self.running:
+            return False
+        self.state = "QSStoppingRC"
+        self._stop_timer = 0.0
+        self.speed_set = 0.0
+        self._notify(P.MACHINE_STATUS, bytes([0x02, 0x01]))
+        self._notify(P.MACHINE_STATUS, self._ms_speed(0.0))
+        return True
+
     def start_running(self, speed_kmh: float = 3.0) -> None:
         """Gerät läuft bereits (z. B. nach Dienstneustart während eines Laufs); nur für Tests/Simulation."""
         self.state = "QSRunningRC"

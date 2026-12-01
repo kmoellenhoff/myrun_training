@@ -27,6 +27,14 @@ Start: `myrun-training serve --host 0.0.0.0 --port 8080` (Simulator: `--sim`), d
 Bedienung am Telefon: Menü-Knopf oben rechts. Bedienflächen sind mindestens 48 px hoch; Hoch- und
 Querformat werden unterstützt, es gibt keine horizontale Scrollleiste.
 
+## Strecke ablaufen
+
+Seite „Training“: Umschalter „Workout“ | „Strecke ablaufen“ (`course-walk-launch.js`, nutzt `course-choice-ui.js` mit
+`courseWalk` und den Geist-Auswahl). Live-Seite (Abschnitt „Strecke ablaufen“ in `pages/live.js`): Hinweis „Band an der
+Konsole starten“, keine Tempo-Tasten, kein Überspringen, „Pause (STOP)“, in der Pause „Training beenden“ mit Rückfrage
+(`api.finish`). Bilder: `img/strecke_ablaufen_*.png`. Details: [BEDIENUNG.md](BEDIENUNG.md), [ENGINE.md](ENGINE.md).
+Offen am Gerät: Steigungsbefehle bei an der Konsole gestartetem Band.
+
 ## Herzfrequenz
 
 - **Koppeln**: Nutzer bearbeiten → „HF-Gurt koppeln“ → Suche (ca. 10 s, Gurt vorher anlegen/befeuchten) → „Auswählen“.

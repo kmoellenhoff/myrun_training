@@ -27,8 +27,9 @@ export function createIslandSwitch() {
   const strengthRow = h('label', { for: 'island-strength' }, 'Gelände-Steigung 0–100 % ', range, ' ', out);
   const note = h('p', { class: 'muted' });
   const confirmBox = h('div', { class: 'card hidden', role: 'alertdialog', 'aria-label': 'Insel-Modus wechseln' });
+  const modeLabel = h('label', { for: 'island-mode' }, 'Modus ');
   const el = h('section', { class: 'card island-mode hidden' }, h('h3', null, 'Insel-Modus'),
-    h('label', { for: 'island-mode' }, 'Modus '), select, strengthRow, note, confirmBox);
+    modeLabel, select, strengthRow, note, confirmBox);
   let busy = false, pending = null, userId = '';
 
   async function send(mode, strength, confirm) {
@@ -61,6 +62,8 @@ export function createIslandSwitch() {
     el.classList.toggle('hidden', !usable);
     if (!usable) { pending = null; return; }
     userId = (s.user && s.user.id) || userId;
+    modeLabel.classList.toggle('hidden', !!s.course_walk);
+    select.classList.toggle('hidden', !!s.course_walk);       // Strecke ablaufen: Steigung immer aus dem Gelände, nur die Stärke ist wählbar
     if (!pending) select.value = mode;
     if (mode === 'terrain' && document.activeElement !== range) {
       range.value = String(s.terrain_strength_pct ?? 100);
@@ -69,7 +72,7 @@ export function createIslandSwitch() {
     strengthRow.classList.toggle('hidden', (pending ? pending.mode : select.value) !== 'terrain');
     select.disabled = busy; range.disabled = busy;
     const shown = pending ? pending.mode : select.value;
-    clear(note).append(MODE_NOTE[shown] || '');
+    clear(note).append(s.course_walk ? 'Die Insel steuert die Steigung (bergab = 0 %); das Tempo stellst du an der Konsole ein.' : (MODE_NOTE[shown] || ''));
     if (s.erg_enabled === false) note.append(' ERG aus – keine Steigungsbefehle.');
     else if (mode === 'terrain' && s.terrain_incline_pct != null) note.append(` Gelände jetzt ${num(s.terrain_incline_pct)} %.`);
     clear(confirmBox);

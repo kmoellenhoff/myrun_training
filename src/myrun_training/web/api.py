@@ -25,7 +25,7 @@ from ..courses.course3d import Course3DError
 from ..courses.network import RouteChoiceError
 from ..virtual_course import list_courses, load_course
 from ..engine import EngineError
-from ..engine.runner import (ACTIVE, GHOST_MODES, GHOST_PACE_MAX_S, GHOST_PACE_MIN_S, ConfirmRequired, EngineState)
+from ..engine.runner import (ACTIVE, COURSE_WALK_ID, GHOST_MODES, GHOST_PACE_MAX_S, GHOST_PACE_MIN_S, ConfirmRequired, EngineState)
 from ..fit.garmin import list_devices, packages_status, resolve_device
 from ..history import RUN_ID_RE, ghost_course_key
 from ..photos import PhotoError, MAX_PHOTO_BYTES, photo_path, read_manifest
@@ -35,7 +35,7 @@ from ..users import (REFERENCE_KEYS, GarminSettings, HrSensorSettings, UserError
 from ..workouts.fit import import_fit
 from ..workouts.intervals import CalendarError, read_api_key, running_events
 from ..workouts.library import parse_workout
-from ..workouts.model import FORMAT, VERSION, Workout, WorkoutError, profile_points, resolve, slugify, summary
+from ..workouts.model import FORMAT, VERSION, Segment, Workout, WorkoutError, profile_points, resolve, slugify, summary
 from ..workouts.zwo import MAX_BYTES
 from .state import AppState, limits_dict
 
@@ -1079,10 +1079,38 @@ async def training_get(request: Request):
     return snap(S(request))
 
 
-async def prepare_workout(st: AppState, user: UserProfile, workout: Workout, *, require_load_id: bool = False,
-                          course3d: dict | None = None, ghost: dict | None = None) -> dict:
+# ===== Strecke ablaufen Anfang: Laden ohne Workout (Start, Stop und Tempo kommen von der Konsole des Laufbands) =====
+def course_walk_route_name(course: dict, choice: dict) -> str:
+    """Name der gewählten Route („Gipfelrunde“, ohne Längenangabe), sonst der Kursname."""
+    rid = choice.get("route_id")
+    routes = list((course.get("network") or {}).get("routes") or [])
+    if rid is None and routes:
+        rid = routes[0]["id"]               # Standardroute der Insel steht an erster Stelle
+    found = next((r for r in routes if r.get("id") == rid), None)
+    if found is None and choice.get("archipelago"):
+        for isl in archipelago_mod.route_options(catalog3d.get_course):
+            found = found or next((r for r in isl.get("archipelago_routes") or [] if r.get("id") == rid), None)
+    name = (found or {}).get("name") or course.get("name") or "Insel"
+    return re.sub(r"\s+\d+(,\d+)?\s*km$", "", name)
+
+
+def course_walk_workout(course: dict, choice: dict) -> Workout:
+    """Internes offenes „Workout“ für den Modus Strecke ablaufen: ein Schritt ohne Tempo-Vorgabe (hold) mit 1000 km
+    Platzhalter-Distanz. Die Engine beendet es nie von selbst."""
+    name = f"Strecke ablaufen: {course_walk_route_name(course, choice)}"
+    seg = Segment(label=name, distance_m=1_000_000.0, speed_mode="hold")
+    wk = Workout(id=COURSE_WALK_ID, name=name, description="Start, Stop und Tempo an der Konsole, Steigung aus dem Gelände",
+                 tags=["strecke-ablaufen"], blocks=[seg], source="strecke_ablaufen")
+    wk.validate()
+    return wk
+# ===== Strecke ablaufen Ende =====
+
+
+async def prepare_workout(st: AppState, user: UserProfile, workout: Workout | None, *, require_load_id: bool = False,
+                          course3d: dict | None = None, ghost: dict | None = None, course_walk: bool = False) -> dict:
     """Lädt und bereitet ein Training unter der Lebenszyklus-Sperre vor. `course3d`: geprüfte Auswahl oder None.
-    `ghost`: geprüfte Geist-Vorgabe (H12) oder None; reine Anzeige."""
+    `ghost`: geprüfte Geist-Vorgabe (H12) oder None; reine Anzeige. `course_walk`: Modus Strecke ablaufen (ohne Workout,
+    mit Kurs `island_terrain`)."""
     if st.engine_busy():
         raise err(409, "Es läuft bereits ein Training - zuerst beenden")
     blocked = st.band_observed_running()
@@ -1091,6 +1119,8 @@ async def prepare_workout(st: AppState, user: UserProfile, workout: Workout, *, 
     course = None
     if course3d is not None:        # Kurs vor dem Austausch der Engine erzeugen: Fehler lassen das alte Training stehen
         course = await asyncio.to_thread(build_course3d, course3d, user, workout)
+    if course_walk:                 # Strecke ablaufen: das offene Workout entsteht aus der gewählten Route
+        workout = course_walk_workout(course, course3d)
     ghost_spec = ghost_note = None
     if ghost is not None:           # H12: Zeitreihe vor dem Austausch der Engine lesen
         ghost_spec, ghost_note = await asyncio.to_thread(resolve_ghost, st, user, workout, ghost, course3d, course)
@@ -1113,6 +1143,8 @@ async def prepare_workout(st: AppState, user: UserProfile, workout: Workout, *, 
                              terrain_strength_pct=course3d.get("terrain_strength_pct", 100.0))
         else:
             eng.set_course3d(course, info)
+        if course_walk:
+            eng.set_course_walk()
     st.configure_photos(eng, user)
     await st.hr_start(user)     # HF-Gurt des Nutzers verbinden (nur Anzeige; Fehler stören nie)
     try:
@@ -1139,6 +1171,38 @@ async def training_load(request: Request):
     async with st.lock:
         user, workout = st.users.get(user_id), st.library.get(workout_id)
         return await prepare_workout(st, user, workout, course3d=choice, ghost=ghost)
+
+
+# ===== Strecke ablaufen Anfang =====
+@router.post("/training/load_course")
+async def training_load_course(request: Request):
+    """Modus „Strecke ablaufen“ laden: `{"user", "course3d": {kind: island_terrain, ...}, "ghost"?}`. Es gibt kein Workout
+    und keinen START der App: Start, Stop und Tempo kommen von der Konsole des Laufbands, die Steigung aus dem Gelände."""
+    st = S(request)
+    data = await body_json(request)
+    user_id = data.get("user")
+    if not isinstance(user_id, str):
+        raise err(400, "user (ID) erforderlich")
+    choice = parse_course3d_choice(data)
+    if choice is None or choice["kind"] != "island_terrain":
+        raise err(400, "course3d: Insel-Strecke mit Steigung aus dem Gelände (kind island_terrain) erforderlich")
+    ghost = parse_ghost(data)
+    async with st.lock:
+        user = st.users.get(user_id)
+        return await prepare_workout(st, user, None, course3d=choice, ghost=ghost, course_walk=True)
+
+
+@router.post("/training/finish")
+async def training_finish(request: Request):
+    """„Training beenden“ im Modus Strecke ablaufen (nur in der Pause bei stehendem Band; Bestätigung Pflicht)."""
+    st = S(request)
+    data = await body_json(request)
+    if data.get("confirm") is not True:
+        raise err(400, "Bestätigung fehlt: {\"confirm\": true}")
+    eng = need_engine(st)
+    ok = await eng.finish()
+    return {"stop_confirmed": bool(ok), "snapshot": snap(st)}
+# ===== Strecke ablaufen Ende =====
 
 
 @router.post("/training/photo")
@@ -1375,3 +1439,24 @@ async def sim_console(request: Request):
     if (v is not None and not dev.console_set_speed(v)) or (i is not None and not dev.console_set_incline(i)):
         raise err(409, "Das Band läuft nicht")
     return {"speed_kmh": dev.speed_set, "incline_pct": dev.incline_set}
+
+
+@sim_router.post("/console_belt")
+async def sim_console_belt(request: Request):
+    """Nur mit `--sim`: Start oder Stopp an der Konsole des simulierten Laufbands (`{"action": "start"|"stop",
+    "speed_kmh"?}`), ohne dass die App einen Befehl sendet. Für Tests und Screenshots des Modus „Strecke ablaufen“."""
+    st = S(request)
+    data = await body_json(request)
+    action = data.get("action")
+    if action not in ("start", "stop"):
+        raise err(400, "action: start oder stop erwartet")
+    v = finite(data, "speed_kmh", 25.0)
+    dev = st.sim_device
+    if dev is None:
+        raise err(409, "Kein Simulator aktiv")
+    if action == "start":
+        if not dev.console_start(v):
+            raise err(409, "Das Band steht nicht in QSWaitForStart*")
+    elif not dev.console_stop():
+        raise err(409, "Das Band läuft nicht")
+    return {"state": dev.state, "speed_kmh": dev.speed_set}
