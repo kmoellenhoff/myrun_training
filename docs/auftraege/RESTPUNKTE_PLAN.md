@@ -27,13 +27,17 @@ eigener, abgeschlossener Schritt mit Tests, Commit und STAND.md-Eintrag.
 Gemeinsame Dateien (`docs/STAND.md`, `docs/3D.md`): bei Konflikten beide Einträge behalten. Vor jedem Push `git pull --rebase`.
 
 ## Reihenfolge
-- Claude: **C1 → C2 → C3 → C4**, danach C5 nur auf Wunsch.
+- Claude: **G1 → C1 → C2 → C3 → C4**, danach C5 nur auf Wunsch.
 - Codex parallel: **X1 → X2 → X3 → X4**, X5 nach Entscheidung.
 
-## Entscheidungen des Nutzers (offen)
-1. Standardfigur (X5): welche Figur aus dem Vergleich?
-2. Nebelinsel früher erreichbar (C3): zweiter Anleger in Startnähe oder eigene Route mit früher Überfahrt?
-3. Weitere Inseln (C5): welche und in welcher Reihenfolge?
+## Entscheidungen des Nutzers
+1. **Standardfigur (X5): die ursprüngliche Klötzchenfigur (`classic`)**, die anderen bleiben wählbar – von Claude umgesetzt
+   (01.12.2026); X5 entfällt für Codex. Bestehende Profile behalten ihre gespeicherte Figur.
+2. **Nebelinsel früher erreichbar (C3): eigene Route mit früher Überfahrt, Start an anderer Stelle** (Start in der Nähe des
+   Nebelboot-Anlegers auf Klaus Island; Routen mit eigenem Startpunkt im Netz).
+3. Weitere Inseln (C5): offen.
+4. **Grafik Stufe 1 (G1) vor C1** (Entscheidung 01.12.2026): Tone Mapping, Bloom, bessere Kantenglättung, Sky-/Water-Shader,
+   Umgebungslicht, weiche Schatten/SSAO, Tiefeneffekt – Low-Poly-Stil bleibt; Vorher/Nachher-Vergleichsbilder.
 
 ## Checkliste Gerätetests (Nutzer, später)
 1. **Phase-0-BLE-Abbruchtest** (`tools/phase0_ble_abbruchtest.py`, Ergebnis in STAND.md) – erst danach darf die Sperre im Repo fallen.

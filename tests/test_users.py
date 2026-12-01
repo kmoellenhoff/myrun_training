@@ -54,7 +54,7 @@ def test_store_roundtrip_multiple_users(tmp_path):
     data = json.loads((tmp_path / "users" / "anna.json").read_text(encoding="utf-8"))
     assert set(data) == {"id", "name", "ref_paces_s_per_km", "max_speed_kmh", "max_incline_pct", "hr_max",
                          "garmin", "hr_sensor", "virtual_course", "avatar", "photos"}
-    assert data["avatar"] == "runner"
+    assert data["avatar"] == "classic"
     st.delete("anna")
     assert [u.id for u in st.list()] == ["ben"]
     with pytest.raises(UserError):
@@ -64,7 +64,7 @@ def test_store_roundtrip_multiple_users(tmp_path):
 def test_avatar_roundtrip_and_legacy_profile(tmp_path):
     store = UserStore(tmp_path)
     profile = make()
-    assert profile.avatar == "runner"
+    assert profile.avatar == "classic"
     for avatar in AVATAR_IDS:
         profile.avatar = avatar
         store.save(profile)
@@ -73,7 +73,7 @@ def test_avatar_roundtrip_and_legacy_profile(tmp_path):
     legacy = profile.to_dict()
     del legacy["avatar"]
     (store.dir / f"{profile.id}.json").write_text(json.dumps(legacy), encoding="utf-8")
-    assert store.get(profile.id).avatar == "runner"
+    assert store.get(profile.id).avatar == "classic"
 
 
 @pytest.mark.parametrize("avatar", [None, 1, False, {}, [], "", "../runner", "unknown"])

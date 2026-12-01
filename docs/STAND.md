@@ -481,3 +481,6 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
 - 01.12.2026: Plan für die Restpunkte angelegt ([RESTPUNKTE_PLAN.md](auftraege/RESTPUNKTE_PLAN.md)): Claude C1–C4 (Weg folgt
   Band, Überfahrt-Kamera, Insel-Feinschliff, Schatzkarte beim Löschen), Codex X1–X4 (Sprüche neue Inseln, Abzeichen im
   Übersichtsbild, Skizze offener Strecken, Geist in der Ferne); Gerätetest-Checkliste für den Nutzer.
+- 01.12.2026: Entscheidungen: Standardfigur = ursprüngliche Klötzchenfigur `classic` (umgesetzt, andere wählbar, bestehende
+  Profile behalten ihre Figur); Nebelinsel per eigener Route mit Start nahe dem Nebelboot-Anleger (C3); Grafik Stufe 1 (G1)
+  vor C1 gestartet. Rückfall-Erinnerung 9:41 Uhr (Nutzungslimit).

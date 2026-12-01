@@ -19,8 +19,8 @@ REFERENCE_NAMES = {"mile": "1 Meile", "5k": "5 km", "10k": "10 km", "half": "Hal
 
 PACE_MIN_S, PACE_MAX_S = 120.0, 900.0          # 2:00 .. 15:00 min/km
 SLUG_RE = re.compile(r"^[a-z0-9_-]{1,32}$")
-DEFAULT_AVATAR = "runner"
-AVATAR_IDS = (DEFAULT_AVATAR, "classic", "kenney-sailor", "kenney-navigator", "kenney-scout")
+DEFAULT_AVATAR = "classic"      # ursprüngliche Klötzchenfigur (Entscheidung des Nutzers, 01.12.2026)
+AVATAR_IDS = ("runner", "classic", "kenney-sailor", "kenney-navigator", "kenney-scout")
 
 
 class UserError(MyRunError):

@@ -101,7 +101,7 @@ def test_users_crud(client):
 
 def test_avatar_profile_and_loaded_user_snapshot(client):
     default = client.post("/api/users", json=USER)
-    assert default.status_code == 201 and default.json()["avatar"] == "runner"
+    assert default.status_code == 201 and default.json()["avatar"] == "classic"
     runner = {**USER, "id": "laeufer-a", "name": "Läufer A", "avatar": "classic"}
     selected = client.post("/api/users", json=runner)
     assert selected.status_code == 201 and selected.json()["avatar"] == "classic"
@@ -129,7 +129,7 @@ def test_avatar_profile_and_loaded_user_snapshot(client):
     assert loaded["snapshot"]["user"] == training(client)["user"] == expected
     with client.websocket_connect("/ws") as ws:
         assert ws.receive_json()["data"]["user"] == expected
-    assert setup_training(client)["snapshot"]["user"]["avatar"] == "runner"
+    assert setup_training(client)["snapshot"]["user"]["avatar"] == "classic"      # Standardfigur
 
 
 def test_json_content_type_required(client):

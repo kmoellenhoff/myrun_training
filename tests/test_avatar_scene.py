@@ -45,7 +45,7 @@ def test_figure_catalog_matches_profiles():
     }
     assert models == MODELS
     profile = {"id": "laeufer-a", "name": "Läufer A", "ref_paces_s_per_km": {"10k": 360}}
-    assert UserProfile.from_dict(profile).avatar == default == "runner"
+    assert UserProfile.from_dict(profile).avatar == default == "classic"      # ursprüngliche Figur ist Standard
     for avatar in models:
         assert UserProfile.from_dict({**profile, "avatar": avatar}).avatar == avatar
 
