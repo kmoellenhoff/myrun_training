@@ -57,6 +57,11 @@ Querformat werden unterstützt, es gibt keine horizontale Scrollleiste.
   ab 600 px Breite), Herzfrequenz-Zonen, „Übersichtsbild“ mit den beiden Bildern, „Übersicht laden“, „Diagramme laden“,
   „Teilen“ (Teilen-Dialog des Telefons, sonst neues Fenster), „Bilder (neu) erzeugen“ und – nach erfolgreichem
   Upload – „Bilder erneut anhängen“ mit Status „Garmin-Bilder“.
+- **Aktivitätsfotos:** Im Nutzerprofil sind Aufnahme (Standard an), Höchstzahl 3–30 (Standard 12) und
+  Garmin-Anhang (Standard an) getrennt einstellbar. Bei sichtbarer 3D-Strecke entstehen Übersicht, Start,
+  ausgewählte Orte und Ziel; die Historie zeigt eine Galerie samt separater Karte und lokalen Downloads.
+  Die Standardbilder behalten ihre eigene Garmin-Einstellung. [Galerie im Simulator](img/fotos_galerie.png) ·
+  [Details](3D.md#aktivitätsfotos)
 - **Live** (nach dem Ende): Abschnitt „Übersicht“ mit allen Kennwerten, Zonen, Rundentabelle und dem Bild zum Ansehen,
   Herunterladen und Teilen (die Seite wartet kurz, bis das Bild erzeugt ist). Dazu Hinweis „Garmin-Upload: …“ unter dem Ergebnis, solange ein Upload angestoßen wurde.
 - Screenshots (Simulator, Nutzer „Läufer A“; Anmeldung im Browser abgefangen, ohne Garmin-Zugriff):

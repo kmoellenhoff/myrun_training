@@ -271,6 +271,19 @@ gefunden!“). Am Trainingsende zeigt die Live-Seite die neuen Abzeichen, in der
 beim Speichern des Laufs auf dem Pi; die Daten liegen nur lokal. Nach dem Löschen alter Läufe hilft „Neu berechnen“ (oder
 `myrun-training badges rebuild --user ID`).
 
+### Aktivitätsfotos
+
+Im Nutzerprofil lassen sich automatische Fotos einschalten (Standard: an), die Höchstzahl von 3 bis 30
+festlegen (Standard: 12) und das Anhängen an Garmin separat ein- oder ausschalten (Standard: an). Die
+Einstellung für Übersichts- und Diagrammbild bleibt eigenständig.
+
+Für Aufnahmen eine 3D-Strecke wählen und **Strecke 3D** sichtbar geöffnet lassen. Vor dem Start entsteht
+ein Inselüberblick, danach Bilder am Start, im Ziel und an wichtigen Orten. Zwischen Fotos von Orten liegen
+mindestens 60 Sekunden Trainingszeit; drei Plätze sind für Übersicht, Start und Ziel reserviert. Es können
+weniger Bilder entstehen, wenn Orte fehlen oder die Ansicht nicht sichtbar ist. Nach dem Lauf zeigt die
+Historie die Fotos und eine Karte der gelaufenen Spur mit Fotopunkten; dort lassen sie sich lokal herunterladen.
+Die Karte zählt nicht zur gewählten Höchstzahl der Fotos. [Technische Einzelheiten](3D.md#aktivitätsfotos)
+
 ## 7. Historie und FIT-Download
 
 Unter **Historie** erscheinen die Läufe je Nutzer, neueste zuerst, mit Ergebnis (beendet/abgebrochen), Dauer,
@@ -304,9 +317,10 @@ verloren.
 3. **Upload:** In der Historie beim Lauf „Zu Garmin hochladen“ (bzw. „Erneut hochladen“). Wer es automatisch
    will, schaltet „Nach dem Training automatisch hochladen“ ein (Standard aus). Status: läuft, hochgeladen, bereits
    vorhanden, fehlgeschlagen, übersprungen (Läufe unter 30 s bzw. 20 m).
-4. **Bilder:** Nach dem Upload hängt die App das Übersichts- und das Diagrammbild als Fotos an die Aktivität
-   (Schalter im Nutzerprofil, Standard an; bei einem Duplikat oder wenn Garmin keine Aktivitäts-ID nennt gibt es
-   keine Bilder; „Bilder erneut anhängen“ in der Historie). Strava bekommt keine Bilder.
+4. **Bilder:** Nach dem Upload kann die App die Standardbilder sowie die separat einstellbaren Aktivitätsfotos
+   anhängen (beide Schalter standardmäßig an). Insgesamt höchstens zehn Bilder, einschließlich vorhandener
+   fremder Anhänge; bei einem Duplikat oder fehlender Aktivitäts-ID keine Bilder. „Bilder erneut anhängen“
+   steht in der Historie. Strava bekommt keine Bilder.
 5. **Abmelden** löscht das Token. Zeigt die Seite „abgelaufen – neu anmelden nötig“, melde dich neu an.
 
 Einzelheiten: [GARMIN.md](GARMIN.md).

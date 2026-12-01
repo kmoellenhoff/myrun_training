@@ -18,7 +18,7 @@ Training endet ─► Historie speichern (samples.csv, summary.json)
                ─► Auto-Upload an und Token vorhanden? ─► Hintergrund-Thread:
                      activity_garmin.fit (Fit File Faker) ─► Anmeldung mit Token ─► upload_activity
                      Status in summary.json: upload {state, message, t, activity_id, images {state, message}}
-                     ─► Upload ok und `garmin.upload_images` an? ─► overview.png und charts.png als Fotos anhängen
+                     ─► Upload ok? ─► freigegebene Standardbilder und Aktivitätsfotos anhängen
 ```
 
 Davor (immer, unabhängig von Garmin) erzeugt das Training `overview.png` und `charts.png` in der Historie
@@ -81,8 +81,13 @@ Die Bilder enthalten außer dem Namen des Nutzerprofils keine persönlichen Date
 `POST /api/history/{user}/{run}/images`.
 
 **Anhängen an die Garmin-Aktivität** (Einstellung je Nutzer `garmin.upload_images`, Standard **an**): Nach einem
-erfolgreichen Upload werden beide Bilder mit `Garmin.upload_activity_image(activity_id, pfad)` (garminconnect 0.3.21,
-`POST /activity-service/activity/{id}/image`, PNG/JPEG) als Fotos angehängt.
+erfolgreichen Upload werden die Standardbilder mit `Garmin.upload_activity_image(activity_id, pfad)` (garminconnect 0.3.21,
+`POST /activity-service/activity/{id}/image`, PNG/JPEG) angehängt. Die zusätzliche Einstellung für Aktivitätsfotos
+(Standard **an**) steuert die 3D-Aufnahmen und ihre Karte unabhängig von den Standardbildern.
+
+Insgesamt hängt die App höchstens zehn Bilder an, bereits vorhandene fremde Anhänge zählen mit. Die Reihenfolge
+ist Standardbilder, Fotokarte, Start/Ziel/Übersicht und weitere Fotos; dieselbe Reihenfolge und Grenze gelten beim
+erneuten Anhängen. Näheres zur Aufnahme und lokalen Galerie: [Aktivitätsfotos](3D.md#aktivitätsfotos).
 
 - **Aktivitäts-ID:** `upload_activity` liefert bei 0.3.21 das geparste JSON (kein Response-Objekt). Die ID steht in
   `detailedImportResult.successes[0].internalId` (Ersatzweise `activityId`/`internalId` auf oberster Ebene; auch
@@ -205,7 +210,7 @@ Die Tests mocken `garminconnect` vollständig. Offen bleiben: tatsächlicher Anm
 als Laufband-Lauf, Gerät, Trainingseffekt), das Duplikat-Verhalten (409 oder 202-Antwort) und die Antwortzeit
 auf dem Pi (Upload-Timeout der Bibliothek: 15 s je Anfrage). Für die Bilder zusätzlich: ob Garmin in der
 Upload-Antwort bei neuen FIT-Dateien tatsächlich `successes[0].internalId` liefert (sonst gibt es nur den Hinweis
-„keine Aktivitäts-ID“), ob beide Fotos in der Aktivität erscheinen (Reihenfolge, Größe, Anzeige in App und Web)
+„keine Aktivitäts-ID“), ob die angehängten Bilder in der Aktivität erscheinen (Reihenfolge, Größe, Anzeige in App und Web)
 und das Entfernen alter Bilder beim erneuten Anhängen. Geklärt (29.11.2026): Die aus der Steigung
 berechnete Höhe wird bei `sub_sport = treadmill` als Höhenkurve angezeigt.
 
@@ -213,3 +218,5 @@ berechnete Höhe wird bei `sub_sport = treadmill` als Höhenkurve angezeigt.
 
 Bei Überfahrten (Speedboot oder Brücke) führt die GPS-Spur 20 m geradeaus ins Meer; danach folgt ein virtuelles Pausieren (Timer stop) und sofort ein Timer start am Anleger der
 Zielinsel. In der Garmin-Aktivität gibt es so keinen Positionssprung von mehreren Kilometern. Details: [3D.md](3D.md#gps-und-fit-bei-überfahrten-fähre-und-brücke-entscheidung-des-nutzers).
+
+Für die neuen Aktivitätsfotos und die Auswahl der Anhänge wurde kein Test mit einem echten Garmin-Konto durchgeführt.

@@ -20,6 +20,18 @@ Arbeitsschritt aktualisieren und mit committen.
 
 Plan und Architektur: [PLAN.md](PLAN.md). Entscheidungen des Nutzers: PLAN.md Abschnitt 7.
 
+## Aktivitätsfotos (01.12.2026)
+
+- Fotoautomatik, lokale Ablage, separate Fotokarte, Galerie und Garmin-Anhänge sind umgesetzt; siehe
+  [3D.md](3D.md#aktivitätsfotos), [BEDIENUNG.md](BEDIENUNG.md#aktivitätsfotos) und
+  [GARMIN.md](GARMIN.md#bilder-zur-aktivität). Die finale Playwright-Prüfung auf Klaus Island, Dorfrunde, mit aktiver Phase-0-Sperre war grün: START mit
+  Sicherheitscheckbox, Übersicht vor Start, Start, zwei Orte (Fass-Bar und Weggabel Stadion) und Ziel; alle fünf
+  Fotos mit GPS und Uploads HTTP 200. Galerie, Karte und Downloads ohne JavaScript- oder CSP-Fehler.
+- Ausgangsstand auf `5d90597`: 1116 Tests grün. Gezielt geprüft: 9 Foto-/Kartentests, 76 Garmin-/Profiltests
+  sowie 6 Node-Auslöserfälle und 1 Transporttest. Die vollständige pytest-Suite ist grün: 1153 bestanden, 1 übersprungen (optionaler Geografietest ohne
+  `global_land_mask`), 1 bestehende Starlette-Warnung, 254,03 s. Neue Fotoanhänge wurden nicht mit einem echten
+  Garmin-Konto getestet.
+
 ## 3D-Streckenansicht
 
 - H0 umgesetzt. Kursformat, Validator und drei JSON-Beispiele bilden die Grundlage für die
@@ -427,3 +439,10 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   nicht live durchlaufen. Nächstes: Nebelinsel, dann „Strecke ablaufen“. Codex: automatische Fotos (Prompt beim Nutzer).
 - 01.12.2026: Foto-Profiloptionen geprüft: Altprofile erhalten die Vorgaben (Aufnahme an, 12 Fotos, Garmin an),
   die Höchstzahl ist von 3 bis 30 einstellbar und der Garmin-Schalter unabhängig. 35 gezielte Tests waren vor dem Pull grün.
+- 01.12.2026: Aktivitätsfotos: Backend speichert laufgebundene Aufnahmen und erstellt eine separate Fotokarte
+  aus der gelaufenen Spur; 9 gezielte Foto-/Kartentests grün.
+- 01.12.2026: Garmin-Bildauswahl ergänzt: unabhängiger Foto-Schalter und App-Deckel von zehn Bildern inklusive
+  vorhandener Anhänge; 76 gezielte Garmin-/Profiltests grün. Echtes Garmin-Konto weiterhin offen.
+- 01.12.2026: 3D-Aufnahmen und Historiengalerie ergänzt; 6 Node-Auslöserfälle und 1 Transporttest sowie finale
+  Playwright-Simulatorprüfung grün. Vollständige pytest-Suite: 1153 bestanden, 1 optionaler Geografietest
+  übersprungen, 1 bestehende Starlette-Warnung (254,03 s).
