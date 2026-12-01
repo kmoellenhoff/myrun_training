@@ -235,6 +235,16 @@ class HistoryStore:
         if not d.is_dir():
             raise HistoryError(f"Lauf „{run_id}“ nicht gefunden")
         shutil.rmtree(d)
+        self.refresh_treasure(user_id)
+
+    def refresh_treasure(self, user_id: str) -> None:
+        """C4: Wege-Karte nach dem Löschen eines Laufs aus den vorhandenen Läufen neu berechnen. Abzeichen bleiben erhalten.
+        Fehler werden nur protokolliert (das Löschen gilt in jedem Fall)."""
+        try:
+            from .badges import rebuild
+            rebuild(self, user_id)
+        except Exception as e:      # noqa: BLE001
+            log.warning("Schatzkarte für %s nach dem Löschen nicht neu berechnet: %s", user_id, e)
 
     # ------------------------------------------------------------------ FIT und Status
     def run_dir(self, user_id: str, run_id: str) -> Path:

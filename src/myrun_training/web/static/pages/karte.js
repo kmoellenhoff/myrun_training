@@ -82,12 +82,7 @@ export async function mount(view, { query } = {}) {
   const tBtn = h('button', { type: 'button', class: 'btn small', 'aria-pressed': String(treasureOn), onclick: () => { treasureOn = !treasureOn; tBtn.setAttribute('aria-pressed', String(treasureOn)); refreshTreasure(); } }, 'Meine Schatzkarte');
   const tUser = h('select', { 'aria-label': 'Nutzer für die Schatzkarte' });
   const tCover = h('span', { class: 'karte-cover', role: 'status' });
-  const tRebuild = h('button', { type: 'button', class: 'btn small hidden', onclick: async () => {
-    tRebuild.disabled = true;
-    try { treasure = await api.treasureRebuild(userId); } catch (e) { console.error(e); }
-    tRebuild.disabled = false; applyTreasure(); show(); paintBadges();
-  } }, 'Neu berechnen');
-  const tRow = h('div', { class: 'karte-treasure' }, tBtn, tUser, tCover, tRebuild);
+  const tRow = h('div', { class: 'karte-treasure' }, tBtn, tUser, tCover);
   const badgeBox = h('div', { class: 'karte-badges' });
   tUser.addEventListener('change', () => { userId = tUser.value; store(KEY_USER, userId); refreshTreasure(); });
   // ===== H14 Ende =====
@@ -168,7 +163,6 @@ export async function mount(view, { query } = {}) {
       styles: on ? Object.fromEntries(model.edges.map((e) => [e.id, edgeStyle((tc.edges[e.id] || {}).count)])) : null };
     tBtn.setAttribute('aria-pressed', String(treasureOn));
     tCover.textContent = on ? `${coverageText(tc)} · ${earnedCount(treasure.badges)} Abzeichen` : (treasureOn && userId ? 'Keine Schatzkarte für diese Insel.' : '');
-    tRebuild.classList.toggle('hidden', !userId || !treasure);
     if (model) paintLegend();
   }
   async function refreshTreasure() {

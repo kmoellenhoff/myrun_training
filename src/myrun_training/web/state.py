@@ -33,6 +33,7 @@ log = logging.getLogger("myrun_training.web")
 CLIENT_QUEUE_MAX = 50
 TICK_S = 1.0
 SAFE_START_RETRY_S = 5.0        # Pause zwischen Verbindungsversuchen nach dem Dienststart
+TREASURE_WAIT_S = 5.0           # C4: Abstand der Prüfung, ob ein laufendes Training gespeichert ist
 OBSERVE_POLL_S = 1.0            # Abstand der Prüfung, ob das beobachtete Band steht
 
 
@@ -77,6 +78,8 @@ class AppState:
         # {"reason": "service_start" | "state_unknown", "speed_kmh": float | None}; kein automatischer STOP.
         self.service_observe: dict | None = None
         self._observe_task: asyncio.Task | None = None
+        self._treasure_task: asyncio.Task | None = None     # C4: additive Neuberechnung der Schatzkarte beim Start
+        self.treasure_wait_s = TREASURE_WAIT_S
         self.tm.add_listener(self._on_tm_event)
 
     # ------------------------------------------------------------------ Start/Ende
@@ -87,10 +90,32 @@ class AppState:
                 log.info("%d Beispiel-Workouts angelegt", n)
         except Exception:       # noqa: BLE001
             log.warning("Beispiel-Workouts konnten nicht angelegt werden", exc_info=True)
+        self._treasure_task = asyncio.get_running_loop().create_task(self._treasure_catchup())
         if self.config.treadmill.connect_on_start:
             self._safe_task = asyncio.get_running_loop().create_task(self._safe_start())
         else:
             log.warning("connect_on_start = false: Zustand des Bandes beim Dienststart wird NICHT geprüft")
+
+    # ------------------------------------------------------------------ Schatzkarte beim Dienststart (C4)
+    async def _treasure_catchup(self) -> None:
+        """Rechnet im Hintergrund für alle Nutzer die Wege-Karte aus allen Läufen nach und fügt Abzeichen nach den heutigen
+        Regeln hinzu (nie entfernen). Läuft ein Training, wird bis zu dessen Speicherung gewartet. Fehler nur protokolliert;
+        weder Oberfläche noch STOP warten darauf (eigener Task, Berechnung in einem Thread)."""
+        from .. import badges
+        try:
+            users = [u.id for u in self.users.list()]
+            for user_id in users:
+                while self.engine_busy():
+                    await asyncio.sleep(self.treasure_wait_s)
+                try:
+                    if await asyncio.to_thread(badges._run_ids, self.history, user_id):
+                        await asyncio.to_thread(badges.rebuild, self.history, user_id)
+                except Exception:       # noqa: BLE001
+                    log.warning("Schatzkarte beim Start für einen Nutzer nicht nachgerechnet", exc_info=True)
+        except asyncio.CancelledError:
+            raise
+        except Exception:       # noqa: BLE001
+            log.warning("Schatzkarte beim Start nicht nachgerechnet", exc_info=True)
 
     # ------------------------------------------------------------------ sicherer Zustand beim Dienststart
     def _service_alarm(self, kind: str, message: str, level: str) -> None:
@@ -234,6 +259,9 @@ class AppState:
         o, self._observe_task = self._observe_task, None
         if o is not None:
             o.cancel()
+        tt, self._treasure_task = self._treasure_task, None
+        if tt is not None:
+            tt.cancel()
         t, self._safe_task = self._safe_task, None
         if t is not None:
             t.cancel()

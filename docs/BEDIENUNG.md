@@ -316,7 +316,9 @@ und andere Routen, Orte, 1/5/10 km und Halbmarathon, Geist geschlagen, Duell geh
 Bestleistung auf derselben Strecke (ab dem zweiten Lauf dort). Es gibt auch ein geheimes Abzeichen: eine **Gummiente** liegt irgendwo
 am Wegrand und taucht erst in der Karte auf, wenn du sie gefunden hast (in der 3D-Ansicht erscheint beim Vorbeilaufen „Gummiente
 gefunden!“). Am Trainingsende zeigt die Live-Seite die neuen Abzeichen, in der Historie steht je Lauf „Neu erhalten“. Ausgewertet wird
-beim Speichern des Laufs auf dem Pi; die Daten liegen nur lokal. Nach dem Löschen alter Läufe hilft „Neu berechnen“ (oder
+beim Speichern des Laufs auf dem Pi; die Daten liegen nur lokal. Einmal verdiente Abzeichen bleiben dauerhaft, auch wenn du den Lauf
+löschst. Die Wege auf der Karte (Abdeckung, gelaufene Wege, erreichte Orte) zeigen immer nur die vorhandenen Läufe: Sie werden beim Löschen eines
+Laufs sofort und bei jedem Start der App im Hintergrund neu berechnet. Einen Knopf „Neu berechnen“ gibt es nicht mehr (nur noch für Technik:
 `myrun-training badges rebuild --user ID`).
 
 ### Aktivitätsfotos

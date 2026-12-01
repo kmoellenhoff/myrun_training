@@ -1104,7 +1104,7 @@ def cmd_badges(args, cfg: Config) -> int:
         return RC_ARGS
     v = badges.view(hs, args.user)
     if args.action == "rebuild":
-        out(f"Schatzkarte und Abzeichen aus {len(badges._run_ids(hs, args.user))} Läufen neu berechnet.")
+        out(f"Schatzkarte und Abzeichen aus {len(badges._run_ids(hs, args.user))} Läufen neu berechnet (Abzeichen nur hinzugefügt, nie entfernt).")
     for cid, c in v["courses"].items():
         out(f"{c['name']} ({cid}): {de(c['coverage_pct'], 1)} % des Wegenetzes gelaufen "
             f"({sum(1 for e in c['edges'].values() if e['count'] > 0)} Kanten)")
@@ -1399,7 +1399,7 @@ def build_parser() -> argparse.ArgumentParser:
     bsub = bd.add_subparsers(dest="action", required=True)
     bl = bsub.add_parser("list", help="Abdeckung der Wege und Abzeichen eines Nutzers anzeigen")
     bl.add_argument("--user", required=True, help="Nutzer-ID")
-    br = bsub.add_parser("rebuild", help="Schatzkarte und Abzeichen aus allen gespeicherten Läufen neu berechnen (idempotent)")
+    br = bsub.add_parser("rebuild", help="Wege-Karte aus allen gespeicherten Läufen neu berechnen, Abzeichen nur hinzufügen (idempotent)")
     br.add_argument("--user", required=True, help="Nutzer-ID")
     ft = sub.add_parser("fit", help="FIT-Datei eines Laufs erzeugen (export)")
     fsub = ft.add_subparsers(dest="action", required=True)

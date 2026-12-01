@@ -185,7 +185,7 @@ Ablage der Dateien: [ENGINE.md](ENGINE.md), Abschnitt „Historie“.
 | Aufruf | Wirkung |
 |---|---|
 | `badges list --user ID` | Abdeckung des Wegenetzes je Kurs und alle Abzeichen (erhaltene mit Datum, Lauf und Anzahl; die Gummiente erst nach dem Fund) |
-| `badges rebuild --user ID` | Schatzkarte und Abzeichen aus allen gespeicherten Läufen neu berechnen (idempotent), danach wie `list` |
+| `badges rebuild --user ID` | Wege-Karte aus allen gespeicherten Läufen neu berechnen; Abzeichen werden nur hinzugefügt, nie entfernt (C4, idempotent), danach wie `list` |
 
 Reine Auswertung der Historie (H14, [3D.md](3D.md#h14--schatzkarte-abzeichen-goldene-truhe)); keine Befehle ans Laufband.
 

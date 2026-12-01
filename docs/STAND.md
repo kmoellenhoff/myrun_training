@@ -524,3 +524,7 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   alte Insel jeweils freigegeben. C3 fertig: Nebelboot-Routen ab Wrackstrand (Überfahrt nach ~516 m), Delfine nah am Steg,
   Lava durch G1 ausreichend, Lagune in Mini-Karten als Wasser. Phase-0-Sperre entfernt (eigener Commit). Hardware: Pi 4 Model B
   statt Pi 5 (Hinweise in INSTALLATION.md). C4-Entscheidungen im Plan. 1200 Tests grün. Nächstes: C4, dann C6 (Codex).
+- 01.12.2026: C4 Schatzkarte: Abzeichen dauerhaft in `treasure/<nutzer>/badges.json` (Migration aus `treasure.json`, nie
+  entfernen); Löschen eines Laufs rechnet die Wege-Karte sofort neu (im Thread); beim App-Start additive Neuberechnung für
+  alle Nutzer im Hintergrund (wartet bei laufendem Training); Knopf „Neu berechnen“ entfernt, API/CLI `badges rebuild`
+  additiv. Siehe [3D.md](3D.md) Abschnitt C4. Nächster Schritt laut Restpunkte-Plan: C6 (Codex), C5 nur auf Wunsch.

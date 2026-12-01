@@ -986,7 +986,8 @@ async def history_get(request: Request, user_id: str, run_id: str):
 
 @router.delete("/history/{user_id}/{run_id}")
 async def history_delete(request: Request, user_id: str, run_id: str):
-    S(request).history.delete(user_id, run_id)
+    # C4: Löschen rechnet die Schatzkarte neu – im Thread, damit Oberfläche und STOP nicht warten.
+    await asyncio.to_thread(S(request).history.delete, user_id, run_id)
     return {"deleted": run_id}
 
 
@@ -1003,7 +1004,8 @@ async def treasure_get(request: Request, user_id: str):
 
 @router.post("/users/{user_id}/treasure/rebuild")
 async def treasure_rebuild(request: Request, user_id: str):
-    """H14: Schatzkarte und Abzeichen aus allen gespeicherten Läufen neu berechnen (idempotent)."""
+    """H14/C4: Wege-Karte aus allen gespeicherten Läufen neu berechnen (idempotent); Abzeichen nur hinzufügen, nie entfernen.
+    In der Oberfläche gibt es dafür keinen Knopf mehr (die App rechnet beim Start und beim Löschen von selbst)."""
     from .. import badges
     st = S(request)
     st.users.get(user_id)

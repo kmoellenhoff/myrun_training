@@ -78,7 +78,8 @@ Kacheln bedecken (kein quadratischer Rand, kein heller Geländeblock mehr). Test
 
 Der Schalter **Meine Schatzkarte** färbt die Wege nach deinem Lauffortschritt (Nutzerwahl, Abdeckung in %, Truhen an erreichten Orten,
 gestrichelter Nebel für Ungelaufenes); er gilt für 2D- und 3D-Ansicht. Die Gummiente erscheint erst, wenn der Nutzer sie gefunden hat.
-Unter der Karte steht die Abzeichen-Übersicht. Details und Regeln: [3D.md](3D.md#h14--schatzkarte-abzeichen-goldene-truhe).
+Unter der Karte steht die Abzeichen-Übersicht. Abzeichen bleiben dauerhaft (auch nach dem Löschen eines Laufs); die Wege
+spiegeln die vorhandenen Läufe und werden beim Löschen und beim App-Start automatisch neu berechnet (kein Knopf, siehe [3D.md](3D.md#c4--abzeichen-dauerhaft-wege-karte-spiegelt-die-läufe)). Details und Regeln: [3D.md](3D.md#h14--schatzkarte-abzeichen-goldene-truhe).
 Screenshots: [2D](img/3d_h14_schatzkarte_2d.png), [3D](img/3d_h14_schatzkarte_3d.png).
 
 ## Neu erzeugen

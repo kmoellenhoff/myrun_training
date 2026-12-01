@@ -331,7 +331,7 @@ def test_broken_run_is_skipped_by_rebuild(st):
     bad = save(st, 2, dist=1000.0)
     (st.run_dir(USER, bad) / "samples.csv").unlink()
     state = badges.rebuild(st, USER)
-    assert state["badges"]["dist_1k"]["count"] == 1 and bad not in state["applied"]
+    assert state["badges"]["dist_1k"]["count"] == 2 and bad not in state["applied"]      # C4: Abzeichen gehen nie verloren
 
 
 def test_out_of_order_run_triggers_rebuild(st):
@@ -511,3 +511,155 @@ const late = T.createDuckWatcher(spot);
 console.log(JSON.stringify({{ spot, r, none, late: late.update(snap(spot.edge_id, spot.offset_m + 30, 500), 'z') }}));""")
     assert (out["spot"]["edge_id"], out["spot"]["offset_m"]) == server
     assert out["r"] == [False, False, True, False, True, False] and out["none"] is None and out["late"] is False
+
+
+# ------------------------------------------------------------------ C4: dauerhafte Abzeichen, Löschen, Start
+def test_c4_delete_keeps_badges_and_updates_map(st):
+    r1 = save(st, 1, COAST)
+    r2 = save(st, 2, ["stadion_zufahrt", "stadion_runde", "stadion_zurueck"])
+    before = badges.view(st, USER)
+    assert "kueste_1" in state_of(st)["courses"]["klaus_island"]["edges"]
+    got = {b["id"] for b in before["badges"] if b["earned"]}
+    assert "kuestenrunde" in got
+    st.delete(USER, r1)
+    after = badges.view(st, USER)
+    assert {b["id"] for b in after["badges"] if b["earned"]} >= got            # nichts verloren
+    ed = state_of(st)["courses"]["klaus_island"]["edges"]
+    assert "kueste_1" not in ed and "stadion_runde" in ed                      # Karte spiegelt die vorhandenen Läufe
+    assert after["courses"]["klaus_island"]["coverage_pct"] < before["courses"]["klaus_island"]["coverage_pct"]
+    kept = json.loads(badges.badges_path(st, USER).read_text(encoding="utf-8"))["badges"]
+    assert kept["kuestenrunde"]["run_id"] == r1                                  # Lauf-ID nur zur Info
+    st.delete(USER, r2)                                                          # letzter Lauf weg: Abzeichen bleiben
+    assert {b["id"] for b in badges.view(st, USER)["badges"] if b["earned"]} >= got
+    assert state_of(st)["courses"].get("klaus_island", {"edges": {}})["edges"] == {}
+
+
+def test_c4_delete_never_fails_when_recompute_breaks(st, monkeypatch):
+    rid = save(st, 1, COAST)
+    monkeypatch.setattr(badges, "rebuild", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("kaputt")))
+    st.delete(USER, rid)
+    assert not (st.dir / USER / rid).exists()
+
+
+def test_c4_migration_of_old_treasure_file(st):
+    save(st, 1, COAST)
+    path = badges.treasure_path(st, USER)
+    old = json.loads(path.read_text(encoding="utf-8"))
+    old["badges"]["alt_abzeichen_ohne_regel"] = {"date": "2026-10-01", "run_id": "x", "count": 3, "last_run_id": "x"}
+    path.write_text(json.dumps(old), encoding="utf-8")
+    badges.badges_path(st, USER).unlink()                    # Zustand vor C4: nur treasure.json
+    v = badges.view(st, USER)
+    assert any(b["id"] == "kuestenrunde" and b["earned"] for b in v["badges"])
+    perm = json.loads(badges.badges_path(st, USER).read_text(encoding="utf-8"))["badges"]
+    assert perm["alt_abzeichen_ohne_regel"]["count"] == 3 and "kuestenrunde" in perm
+    badges.rebuild(st, USER)                                  # Neuberechnung entfernt nichts
+    assert "alt_abzeichen_ohne_regel" in json.loads(badges.badges_path(st, USER).read_text(encoding="utf-8"))["badges"]
+    assert not list(badges.treasure_path(st, USER).parent.glob(".*.tmp"))
+
+
+def test_c4_rebuild_is_additive_new_rule_adds_nothing_lost(st, monkeypatch):
+    save(st, 1, COAST)
+    perm = badges.badges_path(st, USER)
+    data = json.loads(perm.read_text(encoding="utf-8"))
+    del data["badges"]["dist_1k"]                              # „neue Regel“: heute verdient, damals nicht gespeichert
+    data["badges"]["frueher_vergeben"] = {"date": "2026-09-01", "run_id": "weg", "count": 1, "last_run_id": "weg"}
+    perm.write_text(json.dumps(data), encoding="utf-8")
+    t = badges.treasure_path(st, USER)
+    ts = json.loads(t.read_text(encoding="utf-8"))
+    ts["badges"] = {}
+    t.write_text(json.dumps(ts), encoding="utf-8")
+    state = badges.rebuild(st, USER)
+    assert "dist_1k" in state["badges"] and "frueher_vergeben" in state["badges"] and "kuestenrunde" in state["badges"]
+    assert badges.rebuild(st, USER) == state
+
+
+def test_c4_merge_badges_keeps_oldest_and_max_count():
+    a = {"x": {"date": "1", "run_id": "a", "count": 2, "last_run_id": "a"}}
+    b = {"x": {"date": "2", "run_id": "b", "count": 1, "last_run_id": "b"}, "y": {"date": "3", "run_id": "c", "count": 1, "last_run_id": "c"}}
+    m = badges.merge_badges(a, b)
+    assert m["x"]["run_id"] == "a" and m["x"]["count"] == 2 and "y" in m and set(badges.merge_badges(m, {})) == {"x", "y"}
+
+
+def test_c4_api_rebuild_and_delete(client):
+    st = _api_run(client)
+    rid = save(st, 1, COAST)
+    assert client.get(f"/api/users/{USER}/treasure").json()["courses"]["klaus_island"]["coverage_pct"] > 0
+    assert client.delete(f"/api/history/{USER}/{rid}").status_code == 200
+    v = client.get(f"/api/users/{USER}/treasure").json()
+    assert v["courses"]["klaus_island"]["coverage_pct"] == 0 and any(b["id"] == "kuestenrunde" and b["earned"] for b in v["badges"])
+    assert client.post(f"/api/users/{USER}/treasure/rebuild").status_code == 200
+    assert any(b["id"] == "kuestenrunde" and b["earned"] for b in client.get(f"/api/users/{USER}/treasure").json()["badges"])
+
+
+def test_c4_cli_rebuild_keeps_badges(tmp_path, capsys):
+    from myrun_training import cli
+    assert cli  # nur Import-Prüfung; Ablauf deckt test_cli_badges ab
+    st = HistoryStore(tmp_path)
+    save(st, 1, COAST)
+    state = badges.rebuild(st, USER)
+    assert "kuestenrunde" in state["badges"]
+
+
+def test_c4_button_removed_from_map_page():
+    karte = _src("pages/karte.js")
+    assert "Neu berechnen" not in karte and "treasureRebuild" not in karte and "tRebuild" not in karte
+
+
+def _profile():
+    from myrun_training.users import UserProfile
+    return UserProfile.from_dict({"id": USER, "name": "A", "ref_paces_s_per_km": {"10k": 360.0}})
+
+
+def test_c4_startup_catchup_runs_in_background_and_waits_for_training(tmp_path):
+    import asyncio
+    import threading
+    st = HistoryStore(tmp_path / "data")
+    save(st, 1, COAST)
+    badges.treasure_path(st, USER).unlink()
+    badges.badges_path(st, USER).unlink(missing_ok=True)
+    busy = {"v": True}
+    from myrun_training.config import Config
+    from myrun_training.web.state import AppState
+    cfg = Config()
+    cfg.paths.data_dir = str(tmp_path / "data")
+    calls = []
+    real = badges.rebuild
+
+    async def scenario():
+        state = AppState(cfg, sim=True)
+        state.treasure_wait_s = 0.01
+        state.engine_busy = lambda: busy["v"]
+        state.users.save(_profile())
+        def spy(h, u):
+            calls.append((u, threading.current_thread() is not threading.main_thread()))
+            return real(h, u)
+        import myrun_training.badges as b
+        b.rebuild = spy
+        try:
+            t = asyncio.get_running_loop().create_task(state._treasure_catchup())
+            await asyncio.sleep(0.2)                       # Training aktiv: nichts passiert, Ereignisschleife frei
+            assert not t.done() and calls == [] and not badges.treasure_path(st, USER).exists()
+            busy["v"] = False                              # Lauf gespeichert
+            await asyncio.wait_for(t, 10)
+        finally:
+            b.rebuild = real
+    asyncio.run(scenario())
+    assert calls == [(USER, True)]                         # im Thread
+    assert any(b["id"] == "kuestenrunde" and b["earned"] for b in badges.view(st, USER)["badges"])
+
+
+def test_c4_startup_catchup_errors_are_only_logged(tmp_path, monkeypatch):
+    import asyncio
+    from myrun_training.config import Config
+    from myrun_training.web.state import AppState
+    st = HistoryStore(tmp_path / "data")
+    save(st, 1, COAST)
+    cfg = Config()
+    cfg.paths.data_dir = str(tmp_path / "data")
+    monkeypatch.setattr(badges, "rebuild", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("kaputt")))
+
+    async def scenario():
+        state = AppState(cfg, sim=True)
+        state.users.save(_profile())
+        await state._treasure_catchup()
+    asyncio.run(scenario())

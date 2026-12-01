@@ -33,6 +33,8 @@ from .errors import MyRunError
 log = logging.getLogger(__name__)
 
 TREASURE_NAME = "treasure.json"
+BADGES_NAME = "badges.json"          # C4: dauerhafte Abzeichen, unabhängig von den Läufen
+BADGES_FORMAT = "myrun_training.badges"
 FORMAT = "myrun_training.treasure"
 VERSION = 1
 
@@ -563,27 +565,85 @@ def treasure_path(history, user_id: str) -> Path:
     return history.dir.parent / "treasure" / user_id / TREASURE_NAME
 
 
-def load_state(history, user_id: str) -> dict | None:
-    """Gespeicherter Fortschritt oder None (fehlt, unlesbar, andere Version)."""
+def badges_path(history, user_id: str) -> Path:
+    return treasure_path(history, user_id).with_name(BADGES_NAME)
+
+
+def _read_json(path: Path) -> dict | None:
     try:
-        st = json.loads(treasure_path(history, user_id).read_text(encoding="utf-8"))
+        d = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    ok = isinstance(st, dict) and st.get("format") == FORMAT and st.get("version") == VERSION and all(
-        k in st for k in ("courses", "badges", "bests", "applied"))
-    return st if ok else None
+    return d if isinstance(d, dict) else None
 
 
-def save_state(history, user_id: str, state: dict) -> None:
-    path = treasure_path(history, user_id)
+def _write_json(path: Path, data: dict) -> None:
+    """Atomar schreiben (temporäre Datei, dann ersetzen)."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{TREASURE_NAME}.tmp")
+    tmp = path.with_name(f".{path.name}.tmp")
     try:
-        tmp.write_text(json.dumps(state, ensure_ascii=False, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1, sort_keys=True) + "\n", encoding="utf-8")
         os.replace(tmp, path)
     except BaseException:
         tmp.unlink(missing_ok=True)
         raise
+
+
+def merge_badges(stored: dict, new: dict) -> dict:
+    """C4: vereinigt Abzeichen additiv. Nie entfernen; bei beiden Seiten bleiben Datum und Lauf-ID des ältesten Eintrags
+    (`stored`), der Zähler ist der größere."""
+    out = {k: dict(v) for k, v in (stored or {}).items() if isinstance(v, dict)}
+    for bid, rec in (new or {}).items():
+        if not isinstance(rec, dict):
+            continue
+        cur = out.get(bid)
+        if cur is None:
+            out[bid] = dict(rec)
+        elif int(rec.get("count", 0)) > int(cur.get("count", 0)):
+            cur["count"] = int(rec["count"])
+            if rec.get("last_run_id"):
+                cur["last_run_id"] = rec["last_run_id"]
+    return out
+
+
+def stored_badges(history, user_id: str) -> dict:
+    """Alle dauerhaft gespeicherten Abzeichen: badges.json, zusammen mit den Abzeichen einer vorhandenen treasure.json
+    (Übernahme älterer Dateien, auch bei anderer Version)."""
+    perm = (_read_json(badges_path(history, user_id)) or {}).get("badges")
+    old = (_read_json(treasure_path(history, user_id)) or {}).get("badges")
+    return merge_badges(perm if isinstance(perm, dict) else {}, old if isinstance(old, dict) else {})
+
+
+def _persist_badges(history, user_id: str, badges: dict) -> dict:
+    """Vereinigt `badges` mit der dauerhaften Ablage, schreibt badges.json (nur bei Änderung) und liefert das Ergebnis."""
+    merged = merge_badges(stored_badges(history, user_id), badges)
+    cur = (_read_json(badges_path(history, user_id)) or {}).get("badges")
+    if cur != merged:
+        _write_json(badges_path(history, user_id), {"format": BADGES_FORMAT, "version": 1, "badges": merged})
+    return merged
+
+
+def load_state(history, user_id: str) -> dict | None:
+    """Gespeicherter Fortschritt oder None (fehlt, unlesbar, andere Version). Die Abzeichen kommen aus der dauerhaften
+    Ablage (C4); ältere treasure.json-Dateien werden dabei übernommen."""
+    st = _read_json(treasure_path(history, user_id))
+    ok = st is not None and st.get("format") == FORMAT and st.get("version") == VERSION and all(
+        k in st for k in ("courses", "badges", "bests", "applied"))
+    if not ok:
+        return None
+    try:
+        with history._treasure_lock:
+            st["badges"] = _persist_badges(history, user_id, st["badges"])
+    except OSError as e:
+        log.warning("badges.json für %s nicht geschrieben: %s", user_id, e)
+        st["badges"] = stored_badges(history, user_id)
+    return st
+
+
+def save_state(history, user_id: str, state: dict) -> None:
+    """Schreibt zuerst die dauerhaften Abzeichen (nie weniger als vorher), dann treasure.json (Wege-Karte)."""
+    state["badges"] = _persist_badges(history, user_id, state["badges"])
+    _write_json(treasure_path(history, user_id), state)
 
 
 def _run_ids(history, user_id: str) -> list[str]:
@@ -606,9 +666,11 @@ def _store_earned(history, user_id: str, run_id: str, earned: list[str]) -> None
 
 
 def rebuild(history, user_id: str) -> dict:
-    """Neuberechnung aus allen gespeicherten Läufen (chronologisch, idempotent). Schreibt treasure.json und `badges_earned`
+    """Neuberechnung aus allen gespeicherten Läufen (chronologisch, idempotent). Die Wege-Karte spiegelt genau die vorhandenen
+    Läufe; Abzeichen werden nur hinzugefügt, nie entfernt (C4). Schreibt treasure.json, badges.json und `badges_earned`
     in jede summary.json (nur bei Änderung). Unlesbare Läufe werden übersprungen."""
     with history._treasure_lock:
+        kept = stored_badges(history, user_id)
         state = empty_state()
         for run_id in _run_ids(history, user_id):
             try:
@@ -618,6 +680,7 @@ def rebuild(history, user_id: str) -> dict:
                     _store_earned(history, user_id, run_id, earned)
             except Exception as e:      # noqa: BLE001 - ein defekter Lauf darf die Neuberechnung nicht stoppen
                 log.warning("Lauf %s/%s bei den Abzeichen übersprungen: %s", user_id, run_id, e)
+        state["badges"] = merge_badges(kept, state["badges"])
         save_state(history, user_id, state)
         return state
 
@@ -645,7 +708,11 @@ def view(history, user_id: str) -> dict:
     berechnet."""
     state = load_state(history, user_id)
     if state is None:
-        state = rebuild(history, user_id) if _run_ids(history, user_id) else empty_state()
+        if _run_ids(history, user_id):
+            state = rebuild(history, user_id)
+        else:
+            state = empty_state()
+            state["badges"] = stored_badges(history, user_id)       # C4: Abzeichen bleiben auch ohne Läufe
     earned = state["badges"]
     items = []
     for b in badge_catalog():
@@ -677,4 +744,4 @@ def view(history, user_id: str) -> dict:
             "duck_found": SECRET_DUCK in earned, "groups": [g for g in GROUPS if any(b["group"] == g for b in items)]}
 
 
-__all__ = ["BadgeError", "award_run", "rebuild", "view", "evaluate_run", "apply_facts", "empty_state", "badge_catalog", "duck_spot"]
+__all__ = ["BadgeError", "award_run", "rebuild", "merge_badges", "stored_badges", "view", "evaluate_run", "apply_facts", "empty_state", "badge_catalog", "duck_spot"]
