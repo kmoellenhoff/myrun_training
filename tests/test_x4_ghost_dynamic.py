@@ -13,11 +13,9 @@ def test_ghost_scaling_in_node(tmp_path):
     if not node:
         pytest.skip("node nicht vorhanden")
     static = Path(__file__).resolve().parents[1] / "src/myrun_training/web/static"
-    for name in ("3d/ghost.js", "3d/avatar.js", "3d/engine.js", "3d/noise.js", "3d/quality.js",
-                 "vendor/three/three.module.min.js"):
-        target = tmp_path / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(static / name, target)
+    # ganze Verzeichnisse kopieren: engine.js zieht seit G1 postfx.js und die vendorten three-Addons nach
+    shutil.copytree(static / "3d", tmp_path / "3d", ignore=shutil.ignore_patterns("assets"))
+    shutil.copytree(static / "vendor/three", tmp_path / "vendor/three")
     (tmp_path / "package.json").write_text(json.dumps({"type": "module"}), encoding="utf-8")
     script = r"""
 import assert from 'node:assert/strict';
