@@ -465,3 +465,5 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   1151 Tests grün. Am Gerät offen: Steigungsbefehle bei an der Konsole gestartetem Band.
 - 01.12.2026: Nutzer: MyRun nimmt Steigungsbefehle an. Nachtrag „Strecke ablaufen“ beauftragt: Tempo auch per App (±0,5 km/h,
   Schnellwahl 10/12/15 km/h mit Pace), Pace neben aktuellem und Durchschnittstempo überall.
+- 01.12.2026: Entscheidungen des Nutzers: Tempo-Grenze gilt auch bei „ERG aus“; STOP-Knopf = Pause auch in normalen Workouts
+  (Ende nur mit Bestätigung). [Auftrag](auftraege/STOP_PAUSE_UND_ERG_GRENZE.md) – startet nach dem Tempo-Nachtrag.
