@@ -198,7 +198,7 @@ export async function mount(view, { args }) {
         h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', disabled: pending || !files.fit, onclick: async () => {
           try { await api.upload(userId, runId); ctx.notify('Upload gestartet.', 'ok'); await refreshFit(); } catch (e) { ctx.notify(e.message, 'error'); }
         } }, up && up.state !== 'skipped' ? 'Erneut hochladen' : 'Zu Garmin hochladen'),
-        files.overview_png && up && up.state === 'ok' && up.activity_id ? h('button', { class: 'btn', type: 'button', disabled: pending, onclick: async () => {
+        up && up.state === 'ok' && (up.activity_id || (im && (im.state === 'skipped' || im.state === 'failed'))) ? h('button', { class: 'btn', type: 'button', disabled: pending, onclick: async () => {
           try { await api.garminImages(userId, runId); ctx.notify('Bilder werden angehängt.', 'ok'); await refreshFit(); } catch (e) { ctx.notify(e.message, 'error'); }
         } }, 'Bilder erneut anhängen') : null),
         im ? h('p', null, 'Garmin-Bilder: ', h('span', { class: `upstate ${im.state}` }, IMAGE_TEXT[im.state] || im.state), im.message ? h('span', { class: 'muted' }, ` ${im.message}`) : null) : null);

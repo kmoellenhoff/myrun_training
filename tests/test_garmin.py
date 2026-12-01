@@ -57,6 +57,7 @@ class FakeGarmin:
     created: list = []
     images: list = []
     deleted: list = []
+    lookups: int = 0
 
     def __init__(self, email=None, password=None, is_cn=False, prompt_mfa=None, return_on_mfa=False, **kw):
         self.username, self.password, self.return_on_mfa = email, password, return_on_mfa
@@ -110,6 +111,12 @@ class FakeGarmin:
         return SimpleNamespace(status_code=202, json=lambda: {"detailedImportResult": {"successes": [{"internalId": 1}],
                                                                                          "failures": []}})
 
+    def get_activities(self, start=0, limit=20, **kw):
+        """Liste der letzten Aktivitäten; cfg["activities"] ist eine Liste je Aufruf (letzte wird wiederholt)."""
+        FakeGarmin.lookups += 1
+        seq = FakeGarmin.cfg.get("activities") or [[]]
+        return seq[min(FakeGarmin.lookups, len(seq)) - 1]
+
     def upload_activity_image(self, activity_id, path):
         assert os.path.isfile(path) and path.endswith(".png")
         FakeGarmin.images.append((activity_id, os.path.basename(path)))
@@ -134,6 +141,8 @@ def env(tmp_path, monkeypatch):
     FakeGarmin.created = []
     FakeGarmin.images = []
     FakeGarmin.deleted = []
+    FakeGarmin.lookups = 0
+    monkeypatch.setattr(G, "LOOKUP_INTERVAL_S", 0.0)         # Nachschlagen ohne echtes Warten
     data = tmp_path / "data"
     users, hist = UserStore(data), HistoryStore(data)
     users.save(UserProfile(id="anna", name="Anna", ref_paces_s_per_km={"10k": 360.0}))
@@ -559,7 +568,7 @@ def test_no_images_on_duplicate_or_missing_id_or_setting_off(env):
     FakeGarmin.cfg = {"upload": "noid"}
     up = upload(env)
     assert up["state"] == "ok" and "activity_id" not in up
-    assert up["images"]["state"] == "skipped" and "Aktivitäts-ID" in up["images"]["message"] and FakeGarmin.images == []
+    assert up["images"]["state"] == "skipped" and "noch nicht bereitgestellt" in up["images"]["message"] and FakeGarmin.images == []
     u = env.users.get("anna")
     u.garmin.upload_images = False
     env.users.save(u)
@@ -594,3 +603,69 @@ def test_reattach_images_replaces_old_ones(env):
     up = env.hist.get("anna", env.run)["upload"]
     assert up["state"] == "ok" and up["activity_id"] == 4711 and up["images"]["state"] == "ok"
     assert [d[1] for d in FakeGarmin.deleted] == first and len(FakeGarmin.images) == 2
+
+
+# --------------------------------------------------------------------------- Aktivitäts-ID nachschlagen
+def act(aid, start="2026-11-28 10:00:05", duration=118.0, distance=90.0):
+    return {"activityId": aid, "startTimeGMT": start, "duration": duration, "distance": distance}
+
+
+@needs_fff
+def test_lookup_finds_id_after_third_attempt(env, caplog):
+    caplog.set_level(logging.DEBUG)
+    linked(env)
+    FakeGarmin.cfg = {"upload": "noid", "activities": [[], [act(1, "2026-11-28 08:00:00")], [act(777)]]}
+    up = upload(env)
+    assert FakeGarmin.lookups == 3
+    assert up["state"] == "ok" and up["activity_id"] == 777 and up["images"]["state"] == "ok"
+    assert FakeGarmin.images == [(777, "overview.png"), (777, "charts.png")]
+    assert "777" not in caplog.text and PASSWORD not in caplog.text
+
+
+@needs_fff
+def test_lookup_without_match_skips_with_hint(env):
+    linked(env)
+    FakeGarmin.cfg = {"upload": "noid", "activities": [[act(5, distance=5000.0, duration=3600.0)]]}
+    up = upload(env)
+    assert FakeGarmin.lookups == G.LOOKUP_ATTEMPTS
+    assert up["state"] == "ok" and "activity_id" not in up and FakeGarmin.images == []
+    assert up["images"]["state"] == "skipped" and "Bilder erneut anhängen" in up["images"]["message"]
+
+
+def test_match_rules(env):
+    summary = env.hist.get("anna", env.run)
+    m = GarminService.match_activity
+    assert m([act(1), act(2, "2026-11-28 10:01:30", 119.0, 91.0)], summary) == (1, False)    # beste Startzeit
+    assert m([act(2, "2026-11-28 10:01:30"), act(1, "2026-11-28 10:00:02")], summary) == (1, False)
+    assert m([act(1, "2026-11-28 10:02:10")], summary) == (None, False)                      # Start > 2 min daneben
+    assert m([act(1, "2026-11-28 09:57:50")], summary) == (None, False)
+    assert m([act(1, distance=5000.0, duration=3600.0)], summary) == (None, False)          # Größen unplausibel
+    assert m([act(1, duration=3600.0)], summary) == (1, False)                               # Distanz allein genügt
+    assert m([{"activityId": 1, "startTimeGMT": "2026-11-28 10:00:00"}], summary) == (None, False)
+    assert m([act(1), act(2)], summary) == (None, True)                                      # nicht eindeutig
+    assert m({"activities": [act(3)]}, summary) == (3, False)
+    assert m([act(True), act("x"), "kaputt", {}], summary) == (None, False)
+    assert m(None, summary) == (None, False)
+
+
+@needs_fff
+def test_reattach_looks_up_missing_id(env):
+    linked(env)
+    FakeGarmin.cfg = {"upload": "noid"}
+    up = upload(env)
+    assert up["state"] == "ok" and "activity_id" not in up and up["images"]["state"] == "skipped"
+    FakeGarmin.cfg = {"activities": [[act(4242)]]}
+    FakeGarmin.lookups = 0
+    env.svc.schedule_images("anna", env.run)                 # früher abgelehnt, jetzt: nachschlagen
+    assert env.svc.wait(30)
+    up = env.hist.get("anna", env.run)["upload"]
+    assert up["activity_id"] == 4242 and up["images"]["state"] == "ok" and up["images"]["count"] == 2
+    assert FakeGarmin.images == [(4242, "overview.png"), (4242, "charts.png")]
+    # weiterhin nichts gefunden: übersprungen mit Hinweis, Upload bleibt ok
+    env.hist.update_summary("anna", env.run, {"upload": {"state": "ok", "message": "x"}})
+    env.svc._info.clear()
+    FakeGarmin.cfg = {"activities": [[]]}
+    env.svc.schedule_images("anna", env.run)
+    assert env.svc.wait(30)
+    up = env.hist.get("anna", env.run)["upload"]
+    assert up["state"] == "ok" and "activity_id" not in up and up["images"]["state"] == "skipped"

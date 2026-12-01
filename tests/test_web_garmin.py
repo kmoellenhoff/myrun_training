@@ -212,3 +212,26 @@ def test_auto_upload_off_by_default_and_failure_keeps_run(client):
          what="Upload failed")
     s2 = client.get(f"/api/history/anna/{run2}").json()
     assert s2["outcome"] == "finished" and s2["fit"]["state"] == "ok" and s2["files"]["fit"]
+
+
+def test_garmin_images_endpoint_looks_up_missing_activity(client, monkeypatch):
+    """Upload ok, aber Garmin lieferte keine ID: „Bilder erneut anhängen“ schlägt die Aktivität nach."""
+    monkeypatch.setattr(G, "LOOKUP_INTERVAL_S", 0.0)
+    run = run_training(client)
+    assert login(client).status_code == 200
+    FakeGarmin.cfg, FakeGarmin.lookups = {"upload": "noid"}, 0
+    assert client.post(f"/api/history/anna/{run}/upload").status_code == 202
+    wait(lambda: client.get(f"/api/history/anna/{run}").json().get("upload", {}).get("images", {}).get("state")
+         == "skipped", timeout=30, what="Bilder übersprungen")
+    s = client.get(f"/api/history/anna/{run}").json()
+    assert s["upload"]["state"] == "ok" and "activity_id" not in s["upload"]
+    start = G.datetime.fromisoformat(s["start"]).astimezone(G.timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    t = s["totals"]
+    FakeGarmin.cfg = {"activities": [[{"activityId": 99, "startTimeGMT": start, "duration": t["elapsed_s"],
+                                       "distance": t["distance_m"]}]]}
+    FakeGarmin.lookups = 0
+    assert client.post(f"/api/history/anna/{run}/garmin_images").status_code == 202
+    wait(lambda: client.get(f"/api/history/anna/{run}").json()["upload"].get("images", {}).get("state") == "ok",
+         timeout=30, what="Bilder angehängt")
+    up = client.get(f"/api/history/anna/{run}").json()["upload"]
+    assert up["activity_id"] == 99 and up["images"]["count"] == 2

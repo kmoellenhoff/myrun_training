@@ -533,3 +533,6 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   und kein Wiederherstellen des letzten Tempos; Konsolenstart bleibt als Fallback. Simulator ignoriert Konsolenstart nach
   Init (Schalter `console_start_after_init`). Neue Profileinstellung `auto_3d_on_start` (Standard aus): einmal je Training
   zur 3D-Ansicht, nur von Live-/Trainingsseite. 1228 Tests grün. Offen am Gerät: Start/Weiter im Fernsteuer-Modus.
+- 01.12.2026: Garmin-Bilder: Aktivitäts-ID fehlt oft in der Upload-Antwort (Garmin verarbeitet asynchron, HTTP 202).
+  Jetzt Nachschlagen über `get_activities` (5 × 4 s, Startzeit ±120 s und Dauer/Distanz plausibel, bei Mehrdeutigkeit
+  keine ID). „Bilder erneut anhängen“ in der Historie schlägt ebenfalls nach. Am echten Konto noch ungeprüft.

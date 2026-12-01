@@ -171,6 +171,29 @@ zurückgesetzt, Test `test_fff_import_keeps_home_clean`). Der `config_manager` v
 benutzt; es entsteht höchstens eine leere `.config.json`, **keine Zugangsdaten**. Das Profil für den
 `FitEditor` wird im Code erzeugt (`Profile(garmin_username="", garmin_password="", …)`).
 
+## Aktivitäts-ID nachschlagen (asynchroner Upload)
+
+Garmin verarbeitet Uploads asynchron (HTTP 202); `detailedImportResult.successes` ist in der Antwort oft noch leer, die
+Aktivitäts-ID (`internalId`) fehlt dann. Ohne ID gibt es keine Bilder, deshalb schlägt der Dienst sie nach
+(`GarminService.find_activity_id`, nur in Hintergrund-Threads, blockiert nie den Event-Loop und berührt weder Engine
+noch Laufband):
+
+- Quelle: `Garmin.get_activities(0, 20)` (die 20 jüngsten Aktivitäten des Kontos; geprüft in garminconnect 0.3.21).
+  Die Bibliothek hat keine Abfrage über `uploadId`/`uploadUuid`; eigene Endpunkte werden nicht gebaut.
+- Versuche: `LOOKUP_ATTEMPTS = 5` im Abstand `LOOKUP_INTERVAL_S = 4 s` (Fehler der Liste zählen als erfolgloser Versuch).
+- Zuordnung (`match_activity`), alles zusammen: `startTimeGMT` höchstens 120 s vom Start des Laufs (der FIT-Start liegt
+  wenige Sekunden nach `start`) **und** Dauer innerhalb max(60 s, 10 %) **oder** Distanz innerhalb max(100 m, 5 %) der
+  Summen des Laufs (Garmin zählt Pausen und Rundung anders, deshalb genügt eine der beiden Größen; fehlt auf
+  einer Seite jede vergleichbare Größe, gibt es keinen Treffer). Mehrere Kandidaten: die beste Bewertung (Startabweichung
+  plus Größenabweichung); liegen die besten zwei fast gleichauf, gilt es als nicht eindeutig. Ohne eindeutigen
+  Treffer wird nie eine ID geraten.
+- Gefundene ID: im Upload-Status (`activity_id`, `summary.json`), danach laufen die Bilder wie gewohnt.
+- Nicht gefunden: Bilder „übersprungen“ mit „Garmin hat die Aktivität noch nicht bereitgestellt - später „Bilder erneut
+  anhängen““. Der Upload selbst bleibt „hochgeladen“.
+- Nachholen: In der Historie (FIT und Garmin) erscheint „Bilder erneut anhängen“, wenn der Upload ok ist und die ID
+  bekannt ist oder die Bilder übersprungen/fehlgeschlagen sind. `POST /api/history/{user}/{run}/garmin_images` schlägt
+  eine fehlende ID im Hintergrund-Job nach (Antwort sofort 202); Fortschritt unter `upload.images`.
+
 ## Python-Version und Installation
 
 `fit-file-faker` und `garminconnect` verlangen **Python ≥ 3.12**; der Rest des Pakets läuft ab 3.11. Beide
@@ -211,8 +234,7 @@ Die Tests mocken `garminconnect` vollständig. Offen bleiben: tatsächlicher Anm
 Änderungen bei Garmin), Lebensdauer des Tokens, die Annahme des umgeschriebenen FIT durch Garmin Connect (Anzeige
 als Laufband-Lauf, Gerät, Trainingseffekt), das Duplikat-Verhalten (409 oder 202-Antwort) und die Antwortzeit
 auf dem Pi (Upload-Timeout der Bibliothek: 15 s je Anfrage). Für die Bilder zusätzlich: ob Garmin in der
-Upload-Antwort bei neuen FIT-Dateien tatsächlich `successes[0].internalId` liefert (sonst gibt es nur den Hinweis
-„keine Aktivitäts-ID“), ob die angehängten Bilder in der Aktivität erscheinen (Reihenfolge, Größe, Anzeige in App und Web)
+Upload-Antwort bei neuen FIT-Dateien tatsächlich `successes[0].internalId` liefert (sonst wird die Aktivität über die Aktivitätenliste nachgeschlagen, siehe oben), ob die angehängten Bilder in der Aktivität erscheinen (Reihenfolge, Größe, Anzeige in App und Web)
 und das Entfernen alter Bilder beim erneuten Anhängen. Geklärt (29.11.2026): Die aus der Steigung
 berechnete Höhe wird bei `sub_sport = treadmill` als Höhenkurve angezeigt.
 

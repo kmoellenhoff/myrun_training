@@ -50,6 +50,15 @@ AUTO_MIN_ELAPSED_S, AUTO_MIN_DISTANCE_M = 30.0, 20.0     # darunter wird nicht a
 FFF_CATEGORY_ORDER = {"multisport_watch": 0, "bike_computer": 1, "trainer": 2}
 UPLOAD_STATES = ("pending", "ok", "duplicate", "failed", "skipped")
 GARMIN_IMAGE_BUDGET = 10                    # eigener konservativer Deckel, kein Garmin-Limit
+LOOKUP_ATTEMPTS = 5                         # Nachschlagen der Aktivität: Garmin verarbeitet Uploads asynchron (HTTP 202)
+LOOKUP_INTERVAL_S = 4.0                     # Pause zwischen zwei Versuchen (im Test auf 0 gesetzt)
+LOOKUP_LIMIT = 20                           # so viele jüngste Aktivitäten des Kontos werden je Versuch gelesen
+LOOKUP_START_TOL_S = 120.0                  # Startzeit (GMT): FIT-Start liegt wenige Sekunden nach „start“ im Verlauf
+LOOKUP_DURATION_TOL = (60.0, 0.10)          # Dauer: max(60 s, 10 %) - Garmin zählt Pausen evtl. anders als wir
+LOOKUP_DISTANCE_TOL = (100.0, 0.05)         # Distanz: max(100 m, 5 %) - Rundung/Glättung auf Garmin-Seite
+LOOKUP_AMBIGUOUS_GAP = 0.02                 # Abstand der besten zwei Bewertungen, darunter gilt es als nicht eindeutig
+NO_ACTIVITY_MESSAGE = ("Garmin hat die Aktivität noch nicht bereitgestellt - später „Bilder erneut anhängen“ "
+                       "(Bilder liegen lokal in der Historie)")
 IMAGE_KINDS = ("overview", "charts")         # Reihenfolge beim Anhängen: erst die Übersicht, dann die Diagramme
 
 
@@ -723,8 +732,14 @@ class GarminService:
                 return self._set_upload(user_id, run_id, state, message,
                                         **({"activity_id": activity_id} if activity_id else {}))
         self._set_upload(user_id, run_id, "ok", message, **({"activity_id": activity_id} if activity_id else {}),
-                         images={"state": "pending", "message": "Bilder werden angehängt"})
+                         images={"state": "pending", "message": "Bilder werden angehängt" if activity_id
+                                 else "Aktivität bei Garmin wird gesucht"})
         try:
+            if not activity_id:         # Garmin verarbeitet asynchron: ID in der Antwort noch leer -> nachschlagen
+                activity_id = self.find_activity_id(client, summary)
+                if activity_id:
+                    self._set_upload(user_id, run_id, "ok", message, activity_id=activity_id,
+                                     images={"state": "pending", "message": "Bilder werden angehängt"})
             images = self._attach_images(client, profile, user_id, run_id, activity_id)
         except Exception as e:      # noqa: BLE001 - der Upload selbst bleibt in jedem Fall „ok“
             log.warning("Garmin-Bilder: unerwarteter Fehler: %s: %s", type(e).__name__, _safe_msg(e))
@@ -769,14 +784,111 @@ class GarminService:
                             return got
         return valid(body.get("activityId")) or valid(body.get("internalId"))
 
+    @staticmethod
+    def _parse_gmt(text) -> float | None:
+        """„2026-11-28 10:00:03“ (Garmin: startTimeGMT, ohne Zeitzone = UTC) -> Unix-Sekunden."""
+        if not isinstance(text, str) or not text:
+            return None
+        try:
+            d = datetime.fromisoformat(text.strip().replace("Z", "+00:00"))
+        except ValueError:
+            return None
+        return (d.replace(tzinfo=timezone.utc) if d.tzinfo is None else d).timestamp()
+
+    @staticmethod
+    def _num(v) -> float | None:
+        return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0 else None
+
+    @classmethod
+    def match_activity(cls, activities, summary: dict) -> tuple[int | None, bool]:
+        """Passende Aktivität in der Liste der letzten Aktivitäten suchen -> (activity_id, mehrdeutig).
+        Pflicht: Startzeit (GMT) höchstens LOOKUP_START_TOL_S vom Start des Laufs entfernt UND mindestens Dauer
+        oder Distanz innerhalb der Toleranz (ist keine Größe vergleichbar, gibt es keinen Treffer). Unter mehreren
+        Kandidaten gewinnt die beste Bewertung (Startabweichung + Größenabweichung); liegen die besten zwei fast
+        gleichauf, gilt das als mehrdeutig -> keine ID, damit nie eine falsche Aktivität Bilder bekommt.
+        Startzeit ohne Zeitzone gilt wie im FIT-Export als UTC."""
+        if isinstance(activities, dict):
+            activities = activities.get("activities") or activities.get("activityList")
+        if not isinstance(activities, list):
+            return None, False
+        start = cls._parse_gmt(summary.get("start"))
+        if start is None:
+            return None, False
+        totals = summary.get("totals") or {}
+        want_dur, want_dist = cls._num(totals.get("elapsed_s")), cls._num(totals.get("distance_m"))
+        scored: list[tuple[float, int]] = []
+        for a in activities:
+            if not isinstance(a, dict):
+                continue
+            aid = a.get("activityId")
+            if isinstance(aid, bool) or not isinstance(aid, int) or aid <= 0:
+                continue
+            st = cls._parse_gmt(a.get("startTimeGMT"))
+            if st is None or abs(st - start) > LOOKUP_START_TOL_S:
+                continue
+            devs = []
+            for want, got, (absol, rel) in ((want_dur, cls._num(a.get("duration")), LOOKUP_DURATION_TOL),
+                                            (want_dist, cls._num(a.get("distance")), LOOKUP_DISTANCE_TOL)):
+                if want is None or got is None:
+                    continue
+                tol = max(absol, rel * want)
+                if abs(got - want) <= tol:
+                    devs.append(abs(got - want) / tol)
+            if not devs:
+                continue
+            scored.append((abs(st - start) / LOOKUP_START_TOL_S + min(devs), aid))
+        if not scored:
+            return None, False
+        scored.sort()
+        if len(scored) > 1 and scored[1][0] - scored[0][0] < LOOKUP_AMBIGUOUS_GAP:
+            return None, True
+        return scored[0][1], False
+
+    def find_activity_id(self, client, summary: dict) -> int | None:
+        """Blockierend (nur in Hintergrund-Threads aufrufen): die ID der hochgeladenen Aktivität über die Liste der
+        letzten Aktivitäten des Kontos nachschlagen (`get_activities`, bis zu LOOKUP_ATTEMPTS Versuche im Abstand
+        LOOKUP_INTERVAL_S). Die Bibliothek bietet keine Abfrage über die Upload-ID; eigene Endpunkte werden nicht gebaut.
+        None, wenn nichts oder nichts Eindeutiges gefunden wird."""
+        getter = getattr(client, "get_activities", None)
+        if not callable(getter):
+            return None
+        for attempt in range(LOOKUP_ATTEMPTS):
+            if attempt:
+                time.sleep(LOOKUP_INTERVAL_S)
+            try:
+                found, ambiguous = self.match_activity(getter(0, LOOKUP_LIMIT), summary)
+            except Exception as e:      # noqa: BLE001 - Netzwerkfehler: nächster Versuch
+                log.info("Garmin-Aktivitätenliste nicht abrufbar: %s", type(e).__name__)
+                continue
+            if found:
+                return found
+            if ambiguous:
+                log.info("Garmin-Aktivität nicht eindeutig zuzuordnen")
+                return None
+        return None
+
+    def _store_activity_id(self, user_id: str, run_id: str, activity_id: int) -> None:
+        with self._lock:
+            base = self._info.get((user_id, run_id))
+            if base is None:
+                try:
+                    base = dict(self.history.get(user_id, run_id).get("upload") or {})
+                except HistoryError:
+                    base = {}
+            info = {**base, "activity_id": activity_id}
+            self._info[(user_id, run_id)] = info
+        try:
+            self.history.update_summary(user_id, run_id, {"upload": info})
+        except HistoryError as e:
+            log.warning("Aktivitäts-ID nicht in summary.json vermerkt: %s", e)
+
     def _attach_images(self, client, profile: UserProfile, user_id: str, run_id: str,
                        activity_id: int | None, retained_ids: list[str] | None = None,
                        regenerate: bool = False) -> dict:
         """Hängt ausgewählte Bilder innerhalb des gemeinsamen Budgets an."""
         retained_ids = list(retained_ids or [])
         if not activity_id:
-            return {"state": "skipped", "message": "Aktivitäts-ID nicht in der Antwort von Garmin - keine Bilder "
-                    "angehängt (Bilder liegen lokal in der Historie)", "ids": retained_ids}
+            return {"state": "skipped", "message": NO_ACTIVITY_MESSAGE, "ids": retained_ids}
         if not hasattr(client, "upload_activity_image"):
             return {"state": "skipped", "message": "garminconnect kann keine Bilder anhängen (Version zu alt)",
                     "ids": retained_ids}
@@ -860,9 +972,8 @@ class GarminService:
         if not self.linked(user_id):
             raise GarminNotLinked("Garmin nicht angemeldet - zuerst anmelden")
         up = (self.history.get(user_id, run_id).get("upload") or {})
-        if up.get("state") != "ok" or not up.get("activity_id"):
-            raise GarminError("Für diesen Lauf ist keine Garmin-Aktivität bekannt - zuerst hochladen "
-                              "(ohne Aktivitäts-ID in der Antwort von Garmin sind keine Bilder möglich)")
+        if up.get("state") != "ok":         # fehlende activity_id ist erlaubt: wird im Job nachgeschlagen
+            raise GarminError("Für diesen Lauf ist keine Garmin-Aktivität bekannt - zuerst hochladen")
         with self._lock:
             job = self._jobs.get((user_id, run_id))
             if job is not None and job.is_alive():
@@ -920,14 +1031,21 @@ class GarminService:
             return fail(str(e))
         up = summary.get("upload") or {}
         activity_id = up.get("activity_id")
-        if not activity_id:
+        if up.get("state") != "ok":
             return fail("Keine Garmin-Aktivität bekannt")
         try:
             client = self._token_client(user_id)
         except GarminError as e:
             return fail(str(e))
+        retained_ids = []
         try:
-            retained_ids = []
+            if not activity_id:         # Nachholen: Aktivität über die Liste der letzten Aktivitäten suchen
+                activity_id = self.find_activity_id(client, summary)
+                if not activity_id:
+                    info = {"state": "skipped", "message": NO_ACTIVITY_MESSAGE, "ids": []}
+                    self._set_images(user_id, run_id, info)
+                    return info
+                self._store_activity_id(user_id, run_id, activity_id)
             for image_id in (up.get("images") or {}).get("ids") or []:      # nur eigene frühere Bilder
                 try:
                     client.delete_activity_image(activity_id, image_id)
