@@ -1,3 +1,5 @@
+import { createLiveNetwork } from './live_network.js';
+import { createGroundAnchors } from './ground_anchors.js';
 // Szenenaufbau aus einem course3d: Himmel, Licht, Meer, Gelände mit Weg-Band, Vegetation (instanziert), Marken, Tore,
 // Wahrzeichen (Bar „Zum Laufenden Fass“ an jeder Strecke), Stadion für track_400.
 // buildCourse(engine, course3d, props, opts) → { curve, heightAt, positionAt, tangentAt, groundAt, setLive, update, dispose }
@@ -165,11 +167,10 @@ export function buildCourse(engine, course, props, opts = {}) {
   const branchModels = [];
   if (netData) {
     const defIds = new Set(netData.default_route), edges = new Map(), out = new Map(), defAt = new Map(), nodeDef = new Map();
-    const flatIds = new Set(stadiumData ? stadiumData.edges : []);           // H11c: Zufahrt, Rundkante und Rückweg des Stadions
     for (const n of netData.nodes) { out.set(n.id, []); if (n.default_edge) nodeDef.set(n.id, n.default_edge); }
     for (const e of netData.edges) {
       const m = createEdgeModel(e, model);
-      edges.set(e.id, { id: e.id, from: e.from, to: e.to, len: e.length_m, model: m, data: e, flat: flatIds.has(e.id) });
+      edges.set(e.id, { id: e.id, from: e.from, to: e.to, len: e.length_m, model: m, data: e });
       out.get(e.from).push(e.id);
       if (defIds.has(e.id)) { if (!defAt.has(e.from)) defAt.set(e.from, e.id); } else if (!e.ferry && !e.deck) branchModels.push(m);      // H16a: Stege und Überfahrt ohne Wegband (der Steg liegt als Modell im Wasser); Lagunen-Atoll: Holzstege (`deck`) ebenso
     }
@@ -238,7 +239,14 @@ export function buildCourse(engine, course, props, opts = {}) {
     if (stadiumData && net && net.edges.has(stadiumData.loop_edge)) {          // H11c: Fläche für das Stadion einebnen
       plateauLevel = net.edges.get(stadiumData.loop_edge).model.hs[0];
       plateau = createStadiumSite(stadiumData);
-      applyPlateau(provider, plateau, plateauLevel);
+      const pathSample = {}, pathResult = { d: 0, h: 0 };
+      const plateauPath = (x, z) => {
+        const a = model.nearest(x, -z, pathSample), b = branchIndex?.nearestSegment(x, -z);
+        if (b && (!a || b.d < a.d)) { pathResult.d = b.d; pathResult.h = b.h; return pathResult; }
+        if (!a) return null;
+        pathResult.d = a.d; pathResult.h = a.ph; return pathResult;
+      };
+      applyPlateau(provider, plateau, () => plateauLevel, model.follow ? plateauPath : null);
     }
     provider = applyBumps(provider, bumps);
     let x0 = bb.x0, x1 = bb.x1, y0 = bb.y0, y1 = bb.y1;
@@ -248,6 +256,7 @@ export function buildCourse(engine, course, props, opts = {}) {
   const gOut = {};
   const groundWorld = (x, z) => { provider.eval(x, z, gOut); return gOut.h; };
   const ground = (cx, cy) => groundWorld(cx, -cy);
+  const anchors = model.follow && !opts.fineCell ? createGroundAnchors({ invalidateShadows: () => engine.invalidateShadows() }) : null;
 
   const terrain = createTerrain(provider, bounds, { quality, parent: root, fineCell: opts.fineCell || 0 });
   const ribbon = stadium ? null : createRibbon(model, root, { colA: th.walkway, colB: th.walkwayEdge });
@@ -266,7 +275,33 @@ export function buildCourse(engine, course, props, opts = {}) {
     obj.position.set(cx, (h ?? ground(cx, cy)) + dy, -cy);
     if (yaw != null) obj.rotation.y = yaw;
     root.add(obj);
+    if (h == null) anchorObject(obj, () => ground(cx, cy) + dy);
     return obj;
+  };
+  // Initiale Offsets bleiben erhalten; nur tatsächlich betroffene Anker werden neu abgetastet.
+  const anchorObject = (obj, height) => {
+    if (!anchors) return;
+    anchors.add({ x: obj.position.x, z: obj.position.z, apply: () => {
+      const y = height(); if (Math.abs(obj.position.y - y) < 1e-5) return false;
+      obj.position.y = y; return true;
+    } });
+  };
+  const anchorInstances = (group) => {
+    if (!anchors) return;
+    group.traverse((im) => {
+      if (!im.isInstancedMesh) return;
+      const matrix = new THREE.Matrix4();
+      const flush = () => { im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); if (im.boundingBox) im.computeBoundingBox(); };
+      for (let i = 0; i < im.count; i++) {
+        im.getMatrixAt(i, matrix); const x = matrix.elements[12], z = matrix.elements[14];
+        const offset = matrix.elements[13] - groundWorld(x, z);
+        anchors.add({ x, z, flush, apply: () => {
+          im.getMatrixAt(i, matrix); const y = groundWorld(x, z) + offset;
+          if (Math.abs(matrix.elements[13] - y) < 1e-5) return false;
+          matrix.elements[13] = y; im.setMatrixAt(i, matrix); return true;
+        } });
+      }
+    });
   };
   const yawFacing = (dx, dz) => Math.atan2(dx, dz);   // lokale +z-Achse zeigt in Richtung (dx, dz)
   const nearestPath = (cx, cy) => { const n = model.nearest(cx, cy, tmpC); return n ? { x: model.xs[n.i] + (model.xs[(n.i + 1) % model.count] - model.xs[n.i]) * n.t, y: model.ys[n.i] + (model.ys[(n.i + 1) % model.count] - model.ys[n.i]) * n.t, ph: n.ph, d: n.d } : null; };
@@ -343,7 +378,13 @@ export function buildCourse(engine, course, props, opts = {}) {
       if (spot) {
         const ship = buildGhostShip();
         ship.parts.ghost.place(spot.x, waterY, spot.z);
-        parent.add(ship.group); h17cDispose.push(ship.dispose);
+        if (model.follow && parent !== root) {
+          // Eigener Träger bewahrt das lokale Koordinatensystem für die Schiffsanimation,
+          // bleibt aber unabhängig von der später angehobenen Stadiongruppe.
+          const seaFrame = new THREE.Group();
+          parent.add(seaFrame); seaFrame.add(ship.group); root.attach(seaFrame);
+        } else parent.add(ship.group);
+        h17cDispose.push(ship.dispose);
         parts.ghost = ship.parts.ghost;
       }
     }
@@ -401,7 +442,7 @@ export function buildCourse(engine, course, props, opts = {}) {
   const vegetationRand = rng(12);
   for (const [type, transforms] of Object.entries(inst)) {
     const instances = type === 'rock' ? transforms : transforms.filter(() => vegetationRand() < S.vegetationDensity);
-    if (instances.length) root.add(props.instanced(type, instances));
+    if (instances.length) { const group = props.instanced(type, instances); root.add(group); anchorInstances(group); }
   }
 
   // ===== H16b Anfang: Vulkaninsel – eigene Modelle, kahle Bäume/Aschesträucher/Basalt, Lava, Rauch, Glutlicht
@@ -418,7 +459,7 @@ export function buildCourse(engine, course, props, opts = {}) {
   let vprops = null, volcanoFx = null;
   if (volcanoData) {
     vprops = createVolcanoProps(engine.quality);
-    root.add(vprops.vegetation(objects, groundWorld, S.vegetationDensity));
+    const vegetation = vprops.vegetation(objects, groundWorld, S.vegetationDensity); root.add(vegetation); anchorInstances(vegetation);
     volcanoFx = createVolcanoFeatures({ root, course, ground: groundWorld, model, quality: engine.quality, th });
   }
   // ===== H16b Ende
@@ -430,10 +471,13 @@ export function buildCourse(engine, course, props, opts = {}) {
   const nprops = nebelData ? createNebelProps(engine.quality) : null;
   let nebelFx = null;
   if (nebelData) {
-    root.add(nprops.vegetation(objects, groundWorld, S.vegetationDensity, waterY));
-    nebelFx = createNebelFeatures({ root, course, ground: groundWorld, net, model, quality: engine.quality, waterY, th, nprops, far: S.far });
+    const vegetation = nprops.vegetation(objects, groundWorld, S.vegetationDensity, waterY); root.add(vegetation); anchorInstances(vegetation);
+    nebelFx = createNebelFeatures({ root, course, ground: groundWorld, net, model, quality: engine.quality, waterY, th, nprops, far: S.far, anchors });
   }
   // ===== Nebelinsel Ende
+
+  // Aufbauten an bestehenden Überfahrten bleiben mit deren festem Deck verbunden.
+  const atFerry = (ob, style) => ferryList.some((f) => (!style || f.style === style) && Math.hypot(ob.x - f.x, ob.y - f.y) < 80);
 
   // benannte Objekte
   const barYaw = (cx, cy) => { const n = nearestPath(cx, cy); return n ? yawFacing(n.x - cx, -(n.y - cy)) : 0; };
@@ -452,20 +496,23 @@ export function buildCourse(engine, course, props, opts = {}) {
         const n = nearestPath(ob.x, ob.y);
         if (n) {
           const i = tmpC.i, sx = model.ty[i] * model.landSign, sy = -model.tx[i] * model.landSign;      // seewärts wie beim Steg
-          place(vprops.make('ferry_dock'), ob.x, ob.y, { h: n.ph - 0.25, yaw: Math.atan2(-sx, sy) });
+          const dock = place(vprops.make('ferry_dock'), ob.x, ob.y, { h: n.ph - 0.25, yaw: Math.atan2(-sx, sy) });
+          if (!atFerry(ob, 'speedboat')) anchorObject(dock, () => nearestPath(ob.x, ob.y).ph - 0.25);
         }
       }
     }
     else if (type === 'stilt_hut' && lprops) {      // Lagunen-Atoll: Pfahlhütte auf der Sandbank oder auf Pfählen im Wasser
       const g = groundWorld(ob.x, -ob.y), dry = g > waterY + 0.9, floor = dry ? g + 0.8 : waterY + 2.0;
-      place(lprops.make('stilt_hut', { pile: Math.max(1.2, floor - g + 0.5), scale: s, variant: Math.abs(Math.round(ob.x + ob.y)) % 3 }), ob.x, ob.y, { h: floor, yaw: (ob.rot || 0) + Math.PI / 2 });
+      const hut = place(lprops.make('stilt_hut', { pile: Math.max(1.2, floor - g + 0.5), scale: s, variant: Math.abs(Math.round(ob.x + ob.y)) % 3 }), ob.x, ob.y, { h: floor, yaw: (ob.rot || 0) + Math.PI / 2 });
+      if (dry) anchorObject(hut, () => groundWorld(ob.x, -ob.y) + 0.8);
     }
     else if (type === 'bridge_head' && lprops) {      // Lagunen-Atoll und Klaus Island: Torbogen am Anfang der Brücke
       const n = nearestPath(ob.x, ob.y);
       if (n) {
         const i = tmpC.i, sx = model.ty[i] * model.landSign, sy = -model.tx[i] * model.landSign;      // seewärts wie beim Steg
         const lines = scn.lagoon ? ['Brücke nach', 'Klaus Island'] : ['Brücke zum', 'Lagunen-Atoll'];
-        place(lprops.make('bridge_head', { lines }), ob.x, ob.y, { h: n.ph - 0.1, yaw: Math.atan2(-sx, sy) });
+        const head = place(lprops.make('bridge_head', { lines }), ob.x, ob.y, { h: n.ph - 0.1, yaw: Math.atan2(-sx, sy) });
+        if (!atFerry(ob, 'bridge')) anchorObject(head, () => nearestPath(ob.x, ob.y).ph - 0.1);
       }
     }
     else if (nebelData && (type === 'chapel' || type === 'beacon')) {      // Nebelinsel: Mooskapelle und Leuchtfeuer (Ruinen) stehen auf der höchsten Stelle ihrer Grundfläche
@@ -473,9 +520,17 @@ export function buildCourse(engine, course, props, opts = {}) {
       let top = -1e9;
       for (const [u, v] of [[0, 0], [r[0], r[1]], [-r[0], r[1]], [r[0], -r[1]], [-r[0], -r[1]]]) top = Math.max(top, groundWorld(ob.x + u * c + v * sn, -ob.y - u * sn + v * c));
       const obj = place(nprops.make(type, { scale: s }), ob.x, ob.y, { h: top - 0.3, yaw: ob.rot || 0 });
+      anchorObject(obj, () => {
+        let h = -Infinity;
+        for (const [u, v] of [[0, 0], [r[0], r[1]], [-r[0], r[1]], [r[0], -r[1]], [-r[0], -r[1]]]) h = Math.max(h, groundWorld(ob.x + u * c + v * sn, -ob.y - u * sn + v * c));
+        return h - 0.3;
+      });
       if (type === 'beacon' && nebelFx) nebelFx.addBeacon(obj);
     }
-    else if (type === 'wreck') place(props.make('wreck', { scale: s }), ob.x, ob.y, { h: Math.max(groundWorld(ob.x, -ob.y), waterY - 1.0), dy: 0.55, yaw: ob.rot || 0 });
+    else if (type === 'wreck') {
+      const wreck = place(props.make('wreck', { scale: s }), ob.x, ob.y, { h: Math.max(groundWorld(ob.x, -ob.y), waterY - 1.0), dy: 0.55, yaw: ob.rot || 0 });
+      anchorObject(wreck, () => Math.max(groundWorld(ob.x, -ob.y), waterY - 1.0) + 0.55);
+    }
     else if (type === 'pier') {
       const n = nearestPath(ob.x, ob.y);
       if (n) {
@@ -484,6 +539,7 @@ export function buildCourse(engine, course, props, opts = {}) {
         o.rotation.y = Math.atan2(-sx, sy);                    // lokale −z-Achse = Welt (sx, −sy)
         o.position.set(n.x + sx * 2, n.ph - 0.25, -(n.y + sy * 2));
         root.add(o);
+        if (!atFerry(ob)) anchorObject(o, () => nearestPath(ob.x, ob.y).ph - 0.25);
       }
     }
   }
@@ -531,6 +587,7 @@ export function buildCourse(engine, course, props, opts = {}) {
     g.position.set(p.x, p.h - 0.1, -p.y);
     g.rotation.y = Math.atan2(-p.tx, p.ty);                 // Brettfront zur Figur (entgegen der Laufrichtung)
     root.add(g);
+    anchorObject(g, () => model.at(dist, {}).h - 0.1);
   };
   const kind = course.kind;
   if (!stadium && !closed) {
@@ -572,39 +629,17 @@ export function buildCourse(engine, course, props, opts = {}) {
   // H11b: „Weg folgt Band“ mit Wegenetz: die live aufsummierte Höhe liegt auf der tatsächlich gelaufenen Kantenfolge
   // (net.track.segments(), Distanz entlang der Route); alle anderen Kanten bleiben flach auf der Grundhöhe. Kanten der
   // Standardroute werden zusätzlich in das Haupt-Band (Ring) gespiegelt, das sie darstellt.
-  const defStart = new Map();
-  if (net) { let acc = 0; for (const id of net.data.default_route) { defStart.set(id, acc); acc += net.edges.get(id).len; } }
-  const netLive = { lastU: null, lastH: 0, slope: 0, dirty: new Map(), ring: null };
-  function setLiveNet({ dist, alt, incline }) {
-    const segs = net.track.segments(), hNow = model.heightOfAlt(alt), n = model.count;
-    // schreibt fn(u, aktuell) in alle Stützpunkte der Kantenfolge mit u0 ≤ u ≤ u1
-    const apply = (u0, u1, fn) => {
-      for (const sg of segs) {
-        if (sg.u1 < u0 || sg.u0 > u1) continue;
-        const e = net.edges.get(sg.id), m = e.model, k = e.len / m.polyLen * m.ds;      // m Kante je Stützpunkt
-        if (e.flat) continue;                                                           // H11c: das Stadion bleibt eben
-        const iA = Math.max(0, Math.ceil((u0 - sg.u0) / k)), iB = Math.min(m.count - 1, Math.floor((u1 - sg.u0) / k));
-        if (iB < iA) continue;
-        for (let i = iA; i <= iB; i++) {
-          const u = sg.u0 + i * k, v = Math.max(model.minY, fn(u, m.hs[i]));
-          m.hs[i] = v;
-          if (defStart.has(sg.id)) {
-            const ri = Math.round(model.fracOf(defStart.get(sg.id) + i * k)) % n;
-            model.hs[ri] = v; netLive.ring = netLive.ring ? [Math.min(netLive.ring[0], ri), Math.max(netLive.ring[1], ri)] : [ri, ri];
-          }
-        }
-        const d = netLive.dirty.get(m); netLive.dirty.set(m, d ? [Math.min(d[0], iA), Math.max(d[1], iB)] : [iA, iB]);
-      }
-    };
-    netLive.slope = netLive.lastU == null ? (incline || 0) : netLive.slope + ((incline || 0) - netLive.slope) * 0.5;
-    const last = netLive.lastU;
-    if (last != null && dist > last && dist - last < 200) apply(last, dist, (u) => netLive.lastH + (hNow - netLive.lastH) * ((u - last) / (dist - last)));
-    else apply(dist - 1, dist + 1, () => hNow);
-    const AHEAD = 150, BLEND = 300, perM = (netLive.slope / 100) * model.factor;
-    const hEnd = Math.max(model.minY, hNow + AHEAD * perM);
-    apply(dist, dist + AHEAD, (u) => hNow + (u - dist) * perM);
-    apply(dist + AHEAD, dist + AHEAD + BLEND, (u, cur) => { const w = (u - dist - AHEAD) / BLEND; return hEnd + (cur - hEnd) * w; });
-    netLive.lastU = dist; netLive.lastH = hNow; live.dirty = true; live.dist = dist;
+  let plateauDirty = false;
+  const netLive = net ? createLiveNetwork({ net, model, stadiumData, onPlateau(level) {
+    if (Math.abs(level - plateauLevel) < 1e-5) return;
+    plateauLevel = level;
+    if (stadiumSite) { stadiumSite.group.position.y += level - stadiumSite.level; stadiumSite.level = level; }
+    plateauDirty = true;
+  } }) : null;
+  function setLiveNet(state) {
+    netLive.setLive(state);
+    if (netLive.dirty.size || netLive.ring || plateauDirty) live.dirty = true;
+    live.dist = state.dist;
   }
   function setLive({ dist, alt, incline }) {
     if (!model.follow || !Number.isFinite(dist) || !Number.isFinite(alt)) return;
@@ -648,13 +683,28 @@ export function buildCourse(engine, course, props, opts = {}) {
     if (waveAcc > 0.05) { waveAcc = 0; water.userData.update(t, focus.x, focus.z); }
     if (live.dirty && t - live.lastRebuild > 1.2) {
       live.dirty = false; live.lastRebuild = t;
-      if (netLive.dirty.size || netLive.ring) {          // H11b: Wegenetz bei „Weg folgt Band“
+      const changed = [];
+      const collect = (m, lo, hi) => {
+        const n = m.count, wrap = i => m.closed ? ((i % n) + n) % n : Math.max(0, Math.min(n - 1, i));
+        for (let i = lo - 1; i < hi + 1; i++) {
+          const a = wrap(i), b = wrap(i + 1);
+          if (a !== b) changed.push({ x1: m.xs[a], z1: -m.ys[a], x2: m.xs[b], z2: -m.ys[b] });
+        }
+      };
+      if (netLive && (netLive.dirty.size || netLive.ring)) {          // H11b: Wegenetz bei „Weg folgt Band“
+        for (const [m, r] of netLive.dirty) collect(m, r[0], r[1]);
+        if (netLive.ring) collect(model, netLive.ring[0], netLive.ring[1]);
         if (netLive.ring && ribbon) { ribbon.rebuild(netLive.ring[0] - 2, netLive.ring[1] + 2); }
         for (const [m, r] of netLive.dirty) ribbonOf.get(m)?.rebuild(r[0] - 2, r[1] + 2);
-        netLive.dirty.clear(); netLive.ring = null;
-      } else ribbon?.rebuild(live.i0, live.i1);
+        netLive.clearDirty();
+      } else { collect(model, live.i0, live.i1); ribbon?.rebuild(live.i0, live.i1); }
+      const areas = plateauDirty && plateau ? [{ x: plateau.cx, z: plateau.cz, radius: plateau.outer + plateau.half }] : [];
+      anchors?.update(changed, focus, 200, areas);
+      if (plateauDirty && plateau) terrain.invalidate(plateau.cx, plateau.cz, plateau.outer + plateau.half);
+      plateauDirty = false;
       terrain.invalidate(focus.x, focus.z, 200);
     }
+    anchors?.step(focus, 200);
     terrain.update(focus.x, focus.z);
     terrain.step(live.dirty ? 2 : 3);
     if (volcanoFx) volcanoFx.update(dt, t, focus);      // H16b

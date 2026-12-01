@@ -95,7 +95,7 @@ function beamGeometry(len, rad, seg = 18) {
 }
 
 // ------------------------------------------------------------------ Kulisse
-export function createNebelFeatures({ root, course, ground, net, model, quality, waterY = 0, th, nprops, far = 780 }) {
+export function createNebelFeatures({ root, course, ground, net, model, quality, waterY = 0, th, nprops, far = 780, anchors = null }) {
   const nb = course.scenery.nebel, low = quality === 'niedrig', hi = quality === 'hoch', follow = !!model.follow;
   const rand = rng(((course.scenery.seed | 0) || 1) + 19);
   const group = new THREE.Group(); root.add(group);
@@ -156,11 +156,17 @@ export function createNebelFeatures({ root, course, ground, net, model, quality,
     haloPts = new THREE.Points(hg, keep(new THREE.PointsMaterial({ map: glowTex, color: new THREE.Color(0xffd08a).multiplyScalar(2.2), size: 6.5, sizeAttenuation: true, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false })));
     haloPts.frustumCulled = false;
     group.add(lampMesh, poolMesh, haloPts);
-    group.userData.replaceLamps = () => {          // „Weg folgt Band“: die Höhen ändern sich live, die Leuchten gehen mit
-      lampsXZ.forEach((p) => { p.y = ground(p.x, p.z); });
-      place();
-      const pos = hg.attributes.position; lampsXZ.forEach((p, i) => pos.setY(i, p.y + 2.56)); pos.needsUpdate = true;
-    };
+    if (anchors) {
+      const pos = hg.attributes.position;
+      const flush = () => { lampMesh.instanceMatrix.needsUpdate = true; poolMesh.instanceMatrix.needsUpdate = true; pos.needsUpdate = true; };
+      lampsXZ.forEach((p, i) => anchors.add({ x: p.x, z: p.z, flush, apply: () => {
+        const y = ground(p.x, p.z); if (Math.abs(p.y - y) < 1e-5) return false;
+        p.y = y; lampY[i] = y;
+        dummy.position.set(p.x, y - 0.1, p.z); dummy.rotation.set(0, i * 1.7, 0); dummy.scale.setScalar(1); dummy.updateMatrix(); lampMesh.setMatrixAt(i, dummy.matrix);
+        dummy.position.set(p.px, y + 0.13, p.pz); dummy.scale.setScalar(low ? 9 : 12.5); dummy.updateMatrix(); poolMesh.setMatrixAt(i, dummy.matrix);
+        pos.setY(i, y + 2.56); return true;
+      } }));
+    }
   }
 
   // ---- Glühwürmchen: Schwärme an Ankerpunkten (Waldpfad, Küste, Lichtung, Kapelle, Feuerpfad), nur die nahen werden gezeichnet (eine InstancedMesh)
@@ -286,20 +292,19 @@ export function createNebelFeatures({ root, course, ground, net, model, quality,
     counts.mist = n;
   }
 
-  let lampAcc = 0;
   function update(dt, t, focus) {
     if (stars) stars.position.copy(focus);
     updateFlies(t, focus);
     updateShip(t, focus);
     for (const sp of puffs) { const u = sp.userData; sp.position.set(u.base.x + Math.sin(t * u.sp + u.k) * 14, u.base.y + Math.sin(t * 0.3 + u.k) * 0.4, u.base.z + Math.cos(t * u.sp * 0.8 + u.k) * 9); }
     if (beacon) {
+      beacon.bg.position.y = beacon.obj.position.y + (beacon.obj.userData.lampY || 15) * beacon.obj.scale.y;
       const f = 0.82 + 0.18 * Math.sin(t * 11) * Math.sin(t * 7.3) + 0.08 * Math.sin(t * 23);
       if (beacon.flame) { beacon.flame.scale.set(0.9 + 0.2 * f, 0.8 + 0.5 * f, 0.9 + 0.2 * f); beacon.flame.rotation.y = t * 1.3; }
       if (beacon.core) beacon.core.scale.set(1, 0.8 + 0.4 * f, 1);
       beacon.sprite.material.opacity = 0.6 + 0.35 * f; beacon.sprite.scale.setScalar(20 + 6 * f);
       if (beacon.beams) beacon.beams.rotation.y = t * 0.4;
     }
-    if (follow && group.userData.replaceLamps) { lampAcc += dt; if (lampAcc > 1.6) { lampAcc = 0; group.userData.replaceLamps(); } }
   }
   update(0, 0, new THREE.Vector3(0, 0, 0));
   return {

@@ -510,3 +510,7 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   (Spiegelwasser auf Vulkan- und Nebelinsel), PMREM-Umgebungslicht; three.js-Addons lokal vendort (MIT). „niedrig“ ohne
   Nachbearbeitung (−11 % FPS), „mittel“ 71 % (SwiftShader, relativ). Vergleich: [GRAFIK_G1.md](GRAFIK_G1.md). 1172 Tests grün.
   C1 geht an Codex (Prompt beim Nutzer), Claude macht mit C2 weiter.
+- 01.12.2026: C1 in Arbeit: Höhenanschlüsse am Stadion und an festen Stegen sowie lokale Objektanker für „Weg folgt Band“.
+  Baseline der Vollsuite: 1220 bestanden, 1 optionaler Test übersprungen und 1 vorbestehender Fehler im X4-Node-Fixture durch
+  den G1-Postfx-Import. Das Fixture wurde anschließend extern auf `main` korrigiert (`1a174d6`). 12 gezielte C1-/X4-/G1-Tests
+  bestanden; Simulatorprüfung und erneute Vollsuite laufen noch.

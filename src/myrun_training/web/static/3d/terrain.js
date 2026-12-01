@@ -205,6 +205,26 @@ export function createBranchIndex(models, CELL = 40) {
   const out = { d: 0, h: 0 };
   return {
     empty: !grid.size,
+    // Für den Plateau-Wegkorridor: Höhe auf dem nächsten Wegsegment interpolieren.
+    nearestSegment(x, y) {
+      const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL);
+      let best = 1e18, bh = 0;
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+        const l = grid.get(key(cx + a, cy + b)); if (!l) continue;
+        for (let q = 0; q < l.length; q += 2) {
+          const m = l[q], i = l[q + 1];
+          for (let j = Math.max(0, i - 1); j <= Math.min(i, m.count - 2); j++) {
+            const dx = m.xs[j + 1] - m.xs[j], dy = m.ys[j + 1] - m.ys[j];
+            const t = clamp(((x - m.xs[j]) * dx + (y - m.ys[j]) * dy) / (dx * dx + dy * dy || 1), 0, 1);
+            const ex = x - m.xs[j] - t * dx, ey = y - m.ys[j] - t * dy, d2 = ex * ex + ey * ey;
+            if (d2 < best) { best = d2; bh = mix(m.hs[j], m.hs[j + 1], t); }
+          }
+        }
+      }
+      if (best >= 1e18) return null;
+      out.d = Math.sqrt(best); out.h = bh;
+      return out;
+    },
     nearest(x, y) {
       const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL);
       let best = 1e18, bh = 0;
@@ -343,15 +363,19 @@ export function createStadiumSite(site, { half = 42.195, core = 92, gravel = 56,
   return { cx, cz, rot: site.rot, half, core, gravel, blend, dist, local, outer: core + blend };
 }
 
-export function applyPlateau(provider, plateau, level) {
+export function applyPlateau(provider, plateau, level, pathAt = null) {
   const base = provider.eval, baseColor = provider.color, G = new THREE.Color(0xb9bd8a);      // dezent: grünlich-beiger Schotter (von weitem nicht auffällig)
-  const { dist, core, blend, gravel } = plateau, floor = level - 0.1;
+  const { dist, core, blend, gravel } = plateau;
   provider.eval = (x, z, o) => {
     base(x, z, o);
     const d = dist(x, z);
     if (d >= core + blend) return;
     const w = 1 - smooth(core, core + blend, d);
+    const floor = (typeof level === 'function' ? level() : level) - 0.1;
     o.h = Math.max(mix(o.h, floor, w), provider.sea);
+    // Der Zufahrtsweg darf das Plateau auch innerhalb des Randes durchqueren.
+    const path = pathAt?.(x, z);
+    if (path && path.d < 8) o.h = mix(o.h, path.h - 0.1, 1 - smooth(3, 8, path.d));
     o.plat = w;
   };
   provider.color = (o, x, z, out) => {
