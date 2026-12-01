@@ -8,10 +8,11 @@ eigener, abgeschlossener Schritt mit Tests, Commit und STAND.md-Eintrag.
 
 | Nr. | Inhalt | Dateien (Claude-Bereich) |
 |---|---|---|
-| **C1** (→ **Codex**, Nutzer 01.12.2026) | „Weg folgt Band“: kein Höhensprung am Stadioneingang (Zufahrt/Bahn/Rückweg weich an die Live-Höhe anschließen); Wegweiser, Palmen und Truhen folgen der live angehobenen Weghöhe | `3d/scenery.js`, `3d/terrain.js`, `3d/route.js`, `3d/signs.js` |
-| **C2** | Überfahrten im Bild: Kamera nah an Boot bzw. Brücke (Boot gut sichtbar, Gischt, Laterne), Kamera-Rückstand durch den Zeitraffer der Übergangskante beheben; echter Simulator-Lauf über Fähre, Brücke und Nebelboot (nicht nur eingespielte Daten) | `3d/ferry.js`, `3d/motion.js`, `3d/camera.js`, Block in `pages/scene3d.js` |
+| **C1** (→ **Codex**, Nutzer 01.12.2026) ✅ erledigt | „Weg folgt Band“: kein Höhensprung am Stadioneingang (Zufahrt/Bahn/Rückweg weich an die Live-Höhe anschließen); Wegweiser, Palmen und Truhen folgen der live angehobenen Weghöhe | `3d/scenery.js`, `3d/terrain.js`, `3d/route.js`, `3d/signs.js` |
+| **C2** (**erledigt** 01.12.2026, siehe [3D.md](../3D.md#c2--überfahrten-im-bild)) | Überfahrten im Bild: Kamera nah an Boot bzw. Brücke (Boot gut sichtbar, Gischt, Laterne), Kamera-Rückstand durch den Zeitraffer der Übergangskante beheben; echter Simulator-Lauf über Fähre, Brücke und Nebelboot (nicht nur eingespielte Daten) | `3d/ferry.js`, `3d/motion.js`, `3d/camera.js`, Block in `pages/scene3d.js` |
 | **C3** | Insel-Feinschliff: Delfine auch nah am Steg (Begegnungsstellen), Lavarisse nah am Weg kräftiger glühen, Mini-Karten zeigen Lagune als Wasser, Nebelinsel früher erreichbar (zweiter Anleger oder Route mit früher Überfahrt – Vorschlag im Bericht) | `courses/lagoon_*`, `volcano_*`, `nebel_*`, `archipelago.py`, `3d/lagoon*.js`, `volcano*.js`, `nebel*.js`, `tools/make_island_map.py` |
 | **C4** | Schatzkarte: gelöschter Lauf → Fortschritt automatisch neu berechnen (statt erst bei „Neu berechnen“) | `badges.py`, Lösch-Pfad in `history.py` (nur dieser Aufruf), `web/api.py` (Löschen) |
+| **C6** | „Weg folgt Band“: Gelände mit anheben (Wunsch des Nutzers nach C1): bei live angehobenen Wegen bzw. angehobenem Stadion entstehen grüne Gräben/Böschungen und ein „schwebendes“ Stadion – das Gelände neben gelaufenen Wegen und um Zufahrt/Stadion weich mitführen (Korridor mit Übergang), damit es natürlich aussieht | `3d/terrain.js`, `3d/scenery.js`, `3d/live_network.js`, `3d/ground_anchors.js` |
 | **C5** | Weitere Inseln (Dschungelruinen, Nordlicht-Fjord, Hafenstadt, Pixel-Insel als Hommage) – je Insel ein eigener Schritt, nur nach Freigabe des Nutzers | wie Vulkaninsel/Atoll/Nebelinsel |
 
 ## Codex (Inhalte, Bilder, Historie, Anzeige)
@@ -27,7 +28,7 @@ eigener, abgeschlossener Schritt mit Tests, Commit und STAND.md-Eintrag.
 Gemeinsame Dateien (`docs/STAND.md`, `docs/3D.md`): bei Konflikten beide Einträge behalten. Vor jedem Push `git pull --rebase`.
 
 ## Reihenfolge
-- Claude: **G1 → C2 → C3 → C4**, danach C5 nur auf Wunsch. **C1 übernimmt Codex** (nach G1, gleiche Szenendateien).
+- Claude: **G1 → C2 → C3 → C4**, danach C6, C5 nur auf Wunsch. **C1 übernimmt Codex** (nach G1, gleiche Szenendateien).
 - Codex parallel: **X1 → X2 → X3 → X4**, X5 nach Entscheidung.
 
 ## Entscheidungen des Nutzers

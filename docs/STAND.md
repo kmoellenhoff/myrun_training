@@ -514,3 +514,7 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Baseline der Vollsuite: 1220 bestanden, 1 optionaler Test übersprungen und 1 vorbestehender Fehler im X4-Node-Fixture durch
   den G1-Postfx-Import. Das Fixture wurde anschließend extern auf `main` korrigiert (`1a174d6`). 12 gezielte C1-/X4-/G1-Tests
   bestanden; Simulatorprüfung und erneute Vollsuite laufen noch.
+- 01.12.2026: C1 (Codex, Branch `codex-c1`, von Claude geprüft und nach main übernommen): „Weg folgt Band“ ohne Höhensprünge
+  an Stadion, Stegen, Anlegern und Brückenköpfen (weiche Rampen, Stadion eben), Kulisse (Wegweiser, Palmen, Truhen) folgt der
+  live angehobenen Weghöhe in Figurnähe (`3d/live_network.js`, `3d/ground_anchors.js`). 1191 Tests grün. Bekannte Schwäche →
+  neue Aufgabe **C6** (Nutzer): Gelände bei „Weg folgt Band“ mit anheben (Graben an der Stadionzufahrt, Stadion wirkt schwebend).
