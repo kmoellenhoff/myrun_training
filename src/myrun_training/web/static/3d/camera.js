@@ -13,9 +13,11 @@ export function createCameraRig(engine, { style = 'island', groundAt = null } = 
   let mode = 'verfolger', first = true;
   const pos = new THREE.Vector3(), look = new THREE.Vector3(), want = new THREE.Vector3(), wantLook = new THREE.Vector3();
   const fovTarget = { v: P.fov };
+  let shotW = 0, shotFov = 58;      // C2: Anteil der Überfahrt-Kamera (weich nachgeführt) und deren Sichtfeld
+  const shotWant = new THREE.Vector3(), shotLook = new THREE.Vector3();
 
   function applyFov(dt) {
-    fovTarget.v = mode === 'ego' ? 64 : P.fov;
+    fovTarget.v = (mode === 'ego' ? 64 : P.fov) * (1 - shotW) + shotFov * shotW;
     if (Math.abs(cam.fov - fovTarget.v) > 0.05) { cam.fov += (fovTarget.v - cam.fov) * Math.min(1, dt * 4); cam.updateProjectionMatrix(); }
   }
   const rig = {
@@ -26,7 +28,8 @@ export function createCameraRig(engine, { style = 'island', groundAt = null } = 
     get backM() { return P.back; },
     get aheadM() { return mode === 'ego' ? 25 : P.ahead; },
     // Verfolger: Kamera hinter der Figur auf dem Weg (back) und erhöht; Ego: Augenhöhe an der Figur. ahead = Blickpunkt auf dem Weg.
-    follow(dt, { figure, back, ahead, dir }) {
+    // shot (C2, optional): Überfahrt-Kamera { pos, look, fov, weight } an der gezeichneten Position der Figur (3d/ferrycam.js)
+    follow(dt, { figure, back, ahead, dir, shot = null }) {
       if (mode === 'ego') {
         // Augen knapp vor der Figur und ohne Nachlauf: sonst ragt die Figur beim Laufen ins Bild (Figur ist ausgeblendet)
         want.copy(figure).addScaledVector(dir, EGO_AHEAD_M); want.y += 1.62;
@@ -36,9 +39,15 @@ export function createCameraRig(engine, { style = 'island', groundAt = null } = 
         wantLook.copy(ahead); wantLook.y += P.lookUp;
         if (groundAt) { const g = groundAt(want.x, want.z); if (want.y < g + 1.4) want.y = g + 1.4; }
       }
+      // C2: Überfahrt-Kamera einblenden. Gewicht weich nachführen (kein Sprung zwischen Verfolger/Ego und Boot), Glättung mit dem Gewicht
+      // verkürzen: die gezeichnete Figur bewegt sich im Zeitraffer 10-fach schnell, eine träge Kamera bliebe sonst weit zurück.
+      const wTarget = shot ? shot.weight : 0;
+      if (shot) { shotWant.set(shot.pos.x, shot.pos.y, shot.pos.z); shotLook.set(shot.look.x, shot.look.y, shot.look.z); shotFov = shot.fov; }
+      if (first) shotW = wTarget; else shotW += (wTarget - shotW) * (1 - Math.exp(-dt / 0.45));
+      if (shot && shotW > 0.001) { want.lerp(shotWant, shotW); wantLook.lerp(shotLook, shotW); }
       if (first) { pos.copy(want); look.copy(wantLook); first = false; }
       else {
-        const k = 1 - Math.exp(-dt / (mode === 'ego' ? 0.12 : 0.38)), k2 = 1 - Math.exp(-dt / 0.3);
+        const k = 1 - Math.exp(-dt / ((mode === 'ego' ? 0.12 : 0.38) * (1 - shotW) + 0.04 * shotW)), k2 = 1 - Math.exp(-dt / (0.3 * (1 - shotW) + 0.06 * shotW));
         if (mode === 'ego') pos.copy(want); else pos.lerp(want, k);
         look.lerp(wantLook, k2);
       }

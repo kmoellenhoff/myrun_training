@@ -342,7 +342,8 @@ def test_api_courses3d_lists_archipelago_routes(client):
     a = d["archipelagos"][0]
     assert a["id"] == "klaus_archipel"
     klaus = next(i for i in a["islands"] if i["island"] == "klaus_island")
-    assert {r["id"] for r in klaus["archipelago_routes"]} == {"faehre_vulkaninsel", "inselhuepfer", "bruecke_atoll", "atoll_huepfer", "nebelboot", "nebel_huepfer"}
+    assert {r["id"] for r in klaus["archipelago_routes"]} == {"faehre_vulkaninsel", "inselhuepfer", "bruecke_atoll", "atoll_huepfer", "nebelboot", "nebel_huepfer",
+                                                                                 "nebelboot_wrackstrand", "nebel_huepfer_wrackstrand"}
     assert {r["id"] for r in next(i for i in a["islands"] if i["island"] == "vulkaninsel")["archipelago_routes"]} == {
         "faehre_klaus_island", "inselhuepfer_vulkan"}
     assert {r["id"] for r in next(i for i in a["islands"] if i["island"] == "lagunen_atoll")["archipelago_routes"]} == {

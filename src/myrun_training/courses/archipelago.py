@@ -113,6 +113,11 @@ ROUTE_DEFS = (
     ("klaus_island", "nebelinsel", "nebel_huepfer", "Nebel-Hüpfer (Klaus Island – Nebelinsel – zurück)", True),
     ("nebelinsel", "klaus_island", "nebelboot_klaus_island", "Nebelboot nach Klaus Island", False),
     ("nebelinsel", "klaus_island", "nebel_huepfer_nebel", "Nebel-Hüpfer (Nebelinsel – Klaus Island – zurück)", True),
+    # C3: Routen mit eigenem Startpunkt (6. Eintrag = Startknoten auf der Standardrunde der Startinsel statt Hafen): Start am Wrackstrand
+    # (Knoten `n_riff_ab`), 480 m bis zur Weggabel Nebelboot
+    ("klaus_island", "nebelinsel", "nebelboot_wrackstrand", "Nebelboot ab Wrackstrand", False, "n_riff_ab"),
+    ("klaus_island", "nebelinsel", "nebel_huepfer_wrackstrand", "Nebel-Runde ab Wrackstrand (Klaus Island – Nebelinsel – zurück)", True,
+     "n_riff_ab"),
 )
 
 
@@ -347,19 +352,32 @@ def _edges_to(net: dict, node: str) -> list[str]:
     raise ValueError("Knoten nicht auf der Standardrunde")
 
 
+def _edges_from_to(net: dict, start_node: str, node: str) -> list[str]:
+    """Kanten der Standardrunde ab `start_node` (statt ab dem Hafen) bis zu `node`; die Runde wird dabei zyklisch gelesen."""
+    by_id = {e["id"]: e for e in net["edges"]}
+    dr = list(net["default_route"])
+    first = next(i for i, eid in enumerate(dr) if by_id[eid]["from"] == start_node)
+    out = []
+    for eid in dr[first:] + dr[:first]:
+        out.append(eid)
+        if by_id[eid]["to"] == node:
+            return out
+    raise ValueError("Knoten nicht auf der Standardrunde")
+
+
 def archipelago_routes(nets: dict[str, dict]) -> list[dict]:
     """Archipel-Routen (Kantenfolgen mit globalen IDs) aus den erweiterten Inselnetzen. Je Route: id, name, start (Insel), edges."""
     g = _gid
     out = []
-    for start, other, rid, name, back in ROUTE_DEFS:
+    for start, other, rid, name, back, *rest in ROUTE_DEFS:
         there, return_ = transfer_between(start, other), transfer_between(other, start)
         s_from, s_to = there["from_site"], there["to_site"]
-        seq = [g(start, e) for e in _edges_to(nets[start], "n_faehre" + s_from)] + [g(start, "steg_ab" + s_from), there["id"],
-                                                                                   g(other, "steg_an" + s_to)]
+        lead = (_edges_from_to(nets[start], rest[0], "n_faehre" + s_from) if rest else _edges_to(nets[start], "n_faehre" + s_from))
+        seq = [g(start, e) for e in lead] + [g(start, "steg_ab" + s_from), there["id"], g(other, "steg_an" + s_to)]
         if back:
             seq += [g(other, e) for e in _lap_from(nets[other], "n_faehre" + s_to)]
             seq += [g(other, "steg_ab" + s_to), return_["id"], g(start, "steg_an" + s_from)]
-        out.append({"id": rid, "name": name, "start": start, "edges": seq, "sequence": True})
+        out.append({"id": rid, "name": name, "start": start, "edges": seq, "sequence": True, "start_node": rest[0] if rest else None})
     return out
 
 
@@ -399,8 +417,11 @@ def merged_network(start_island: str, nets: dict[str, dict]) -> dict:
     by_global = {e["id"]: e for e in edges}
     for r in archipelago_routes(nets):
         if r["start"] == start_island:
-            routes.append({"id": r["id"], "name": r["name"], "edges": r["edges"], "sequence": True,
-                           "length_m": round(sum(by_global[e]["length_m"] for e in r["edges"]), 3), "archipelago": True})
+            item = {"id": r["id"], "name": r["name"], "edges": r["edges"], "sequence": True,
+                    "length_m": round(sum(by_global[e]["length_m"] for e in r["edges"]), 3), "archipelago": True}
+            if r.get("start_node"):
+                item["start_node"] = r["start_node"]         # C3: eigener Startpunkt (lokale Knoten-ID der Startinsel)
+            routes.append(item)
     return {"nodes": nodes, "edges": edges, "default_route": [_gid(start_island, e) for e in base["default_route"]],
             "routes": routes}
 
@@ -411,7 +432,8 @@ def route_options(get_course: Callable[[str], dict]) -> list[dict]:
     result = []
     for start in ISLANDS:
         merged = merged_network(start, nets)
-        arch = [{"id": r["id"], "name": r["name"], "length_m": r["length_m"], "archipelago": True}
+        arch = [dict({"id": r["id"], "name": r["name"], "length_m": r["length_m"], "archipelago": True},
+                     **({"start_node": r["start_node"]} if r.get("start_node") else {}))
                 for r in merged["routes"] if r.get("archipelago")]
         plain = [{"id": r["id"], "name": r["name"], "length_m": r["length_m"]} for r in merged["routes"] if not r.get("archipelago")]
         result.append({"island": start, "name": ISLAND_NAMES[start], "routes": plain, "archipelago_routes": arch})

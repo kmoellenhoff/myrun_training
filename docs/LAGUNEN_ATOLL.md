@@ -34,7 +34,11 @@ Stege (`deck`) sind Kanten ohne Wegband: Holzplanken auf Pfählen mit Geländer 
 
 Theme „Lagune“: helles Türkis (Wasser halbtransparent, der helle Sandboden scheint durch), weißer Sand, Palmen, Abendlicht. Wahrzeichen: Pfahlhütten im Stelzenhain
 (auch auf Pfählen im Wasser), Bar „Zum Laufenden Fass“ am Perlmuttkai, Brückenkopf (Torbogen), 6 km-Truhen, Gummiente (versteckt), Wegweiser. **Delfine** springen im
-Takt (animiert, eine instanzierte Gruppe, Stufe „niedrig“ ohne Delfine, „mittel“ zwei Drittel). Ortsnamen und Modelle sind eigene Erfindungen (Leitfaden in
+Takt (animiert, eine instanzierte Gruppe, Stufe „niedrig“ ohne Delfine, „mittel“ zwei Drittel). **C3:** drei Begegnungsstellen liegen 20 m neben dem Stegpfad (Stegbeginn beim Ring, Lagunenmitte, südlicher Steg; kleine Schwimmbahn 9–10 m), die älteren vier Gruppen weiter draußen.
+
+![Delfine am Stegbeginn](img/c3_delfine_steg_1.png)
+![Delfine in der Lagunenmitte](img/c3_delfine_steg_2.png)
+![Delfine am südlichen Steg](img/c3_delfine_steg_3.png) Ortsnamen und Modelle sind eigene Erfindungen (Leitfaden in
 [3D_THEMEN.md](3D_THEMEN.md)).
 
 ![Start mit Bar](img/3d_atoll_start_bar.png)

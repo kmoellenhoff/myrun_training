@@ -30,8 +30,10 @@ const ROUTE_NOTES = {
   gluehwuermchenwald: 'Durch den Nebelwald mit Glühwürmchen, über die Lichtung zur verlassenen Mooskapelle und zurück zur Küste.',
   leuchtfeuerschleife: 'Hinauf zum Leuchtfeuer auf der Irrlichthöhe und auf der anderen Seite wieder hinunter.',
   grosse_nebelrunde: 'Glühwürmchenwald und Leuchtfeuer: alles, was die Nebelinsel hat.',
-  nebelboot: 'Kurz am Wrackstrand von Klaus Island, dann mit dem Nebelboot zur Nebelinsel; dort geht es auf der Insel weiter.',
-  nebel_huepfer: 'Klaus Island, mit dem Nebelboot zur Nebelinsel, einmal rund um die Nebelinsel und zurück.',
+  nebelboot: 'Ab dem Hafen die Küste von Klaus Island entlang (Überfahrt erst nach rund 8,2 km), dann mit dem Nebelboot zur Nebelinsel. Früher geht es mit „Nebelboot ab Wrackstrand“.',
+  nebel_huepfer: 'Ab dem Hafen von Klaus Island (Überfahrt erst nach rund 8,2 km), mit dem Nebelboot zur Nebelinsel, einmal rund um die Nebelinsel und zurück.',
+  nebelboot_wrackstrand: 'Start am Wrackstrand von Klaus Island (Südküste): nach rund 500 m das Nebelboot zur Nebelinsel; dort geht es auf der Insel weiter.',
+  nebel_huepfer_wrackstrand: 'Start am Wrackstrand, nach rund 500 m mit dem Nebelboot zur Nebelinsel, einmal rund um die Nebelinsel und zurück nach Klaus Island.',
   nebelboot_klaus_island: 'Kurz am Laternenkai, dann mit dem Nebelboot nach Klaus Island; dort geht es auf der Insel weiter.',
   nebel_huepfer_nebel: 'Nebelinsel, mit dem Nebelboot nach Klaus Island, einmal rund um Klaus Island und zurück.',
   // H16a: Archipel-Routen

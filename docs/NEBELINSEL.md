@@ -44,7 +44,14 @@ Erfindungen ([3D_THEMEN.md](3D_THEMEN.md)).
 
 Das **Nebelboot** (Stil `lantern`) verbindet den Laternenkai mit der Südküste von Klaus Island (Wrackstrand, „Weggabel Nebelboot“, Anleger „Laternensteg Wrackstrand“); die Anleger liegen 2,3 km auseinander.
 Technisch wie das Speedboot: 20 m gelaufene Strecke im Zeitraffer, ohne Laufunterbrechung; ohne Wahl bleibt es auf der Insel. Archipel-Routen: *Nebelboot zur Nebelinsel*, *Nebel-Hüpfer (Klaus Island – Nebelinsel –
-zurück)*, *Nebelboot nach Klaus Island*, *Nebel-Hüpfer (Nebelinsel – Klaus Island – zurück)*. Die Überfahrt ab Klaus Island liegt wegen der Küstenführung erst nach 8,2 km.
+zurück)*, *Nebelboot nach Klaus Island*, *Nebel-Hüpfer (Nebelinsel – Klaus Island – zurück)*. Die Überfahrt ab Klaus Island liegt bei Start im Hafen wegen der Küstenführung erst nach 8,2 km. **Früher (C3):** *Nebelboot ab Wrackstrand* (572 m) und *Nebel-Runde ab Wrackstrand* (Klaus Island – Nebelinsel – zurück, 9,66 km) beginnen am Wrackstrand (Knoten `n_riff_ab`, Südküste), die Überfahrt kommt nach 516 m (480 m Küste, 36 m Steg). Der Start ist die erste Kante der Route, Figur, GPS und Geist folgen der Kantenfolge; auf der Archipel-Übersicht (Inselkarte) markiert eine rote Flagge den Startpunkt.
+
+![Start am Wrackstrand](img/c3_nebelboot_1_start.png)
+![Anleger](img/c3_nebelboot_2_anleger.png)
+![Steg](img/c3_nebelboot_3_steg.png)
+![Überfahrt](img/c3_nebelboot_4_ueberfahrt.png)
+![Ankunft](img/c3_nebelboot_5_ankunft.png)
+![Start-Flagge in der Übersicht](img/c3_archipel_karte_start.png)
 
 ![Nebelboot-Steg](img/3d_nebel_steg.png)
 ![Nebelboot](img/3d_nebel_nebelboot.png)

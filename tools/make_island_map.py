@@ -318,6 +318,30 @@ def point_at(path, dist, length):
     return path[i][0] + (path[j][0] - path[i][0]) * t, path[i][1] + (path[j][1] - path[i][1]) * t
 
 
+def lagoon_outline(course, lag):
+    """Innenrand des Atollrings (lokale Meter): die Lagune als Fläche innerhalb des Landrings."""
+    path = course["path"]
+    inner = []
+    for i in range(0, len(path), 10):
+        a, b = path[i - 1], path[(i + 1) % len(path)]
+        n = math.hypot(b[0] - a[0], b[1] - a[1]) or 1.0
+        inner.append((path[i][0] - (b[1] - a[1]) / n * lag["in_half_m"], path[i][1] + (b[0] - a[0]) / n * lag["in_half_m"]))
+    return inner
+
+
+def lagoon_bars(lag, T):
+    """Sandbänke und Flachstellen als Polygone in Kartenpixeln (Abbildung T): [(Punkte, Datensatz)]."""
+    out = []
+    for bar in lag["sandbars"] + lag["shoals"]:
+        pts = []
+        for k in range(36):
+            t_ = 2 * math.pi * k / 36
+            u, v = bar["rx"] * math.cos(t_), bar["ry"] * math.sin(t_)
+            pts.append(T(bar["x"] + u * math.cos(bar["rot"]) - v * math.sin(bar["rot"]), bar["y"] + u * math.sin(bar["rot"]) + v * math.cos(bar["rot"])))
+        out.append((pts, bar))
+    return out
+
+
 def render(out, width=2400, course_id="klaus_island"):
     course = catalog.get_course(course_id)
     kms = sum(1 for mk in course["markers"] if mk["type"] == "km")
@@ -361,20 +385,8 @@ def render(out, width=2400, course_id="klaus_island"):
     p.poly(land_px, outline=(247, 236, 208), width=3)
     lag = course["scenery"].get("lagoon")
     if lag:          # Lagunen-Atoll: türkise Lagune innerhalb des Rings, darin Sandbänke und Flachstellen
-        import math as _m
-        path = course["path"]
-        inner = []
-        for i in range(0, len(path), 10):
-            a, b = path[i - 1], path[(i + 1) % len(path)]
-            n = _m.hypot(b[0] - a[0], b[1] - a[1]) or 1.0
-            inner.append(T(path[i][0] - (b[1] - a[1]) / n * lag["in_half_m"], path[i][1] + (b[0] - a[0]) / n * lag["in_half_m"]))
-        p.poly(inner, fill=(96, 206, 196), outline=(247, 236, 208), width=3)
-        for bar in lag["sandbars"] + lag["shoals"]:
-            pts = []
-            for k in range(36):
-                t_ = 2 * _m.pi * k / 36
-                u, v = bar["rx"] * _m.cos(t_), bar["ry"] * _m.sin(t_)
-                pts.append(T(bar["x"] + u * _m.cos(bar["rot"]) - v * _m.sin(bar["rot"]), bar["y"] + u * _m.sin(bar["rot"]) + v * _m.cos(bar["rot"])))
+        p.poly([T(*q) for q in lagoon_outline(course, lag)], fill=(96, 206, 196), outline=(247, 236, 208), width=3)
+        for pts, bar in lagoon_bars(lag, T):
             p.poly(pts, fill=(240, 228, 186) if bar["h_m"] > 0.5 else (150, 222, 205), outline=(247, 236, 208) if bar["walk"] else None, width=2)
 
     # ---- Wege (Küste zuerst), Rand dunkel
@@ -484,6 +496,11 @@ def render(out, width=2400, course_id="klaus_island"):
         def Tm(x_, y_, mx=mx, my=my, msc=msc):
             return mx + (x_ - cx) * msc, my - (y_ - cy) * msc
         p.poly([Tm(*q) for q in land], fill={"volcano": (88, 80, 76), "lagoon": (232, 222, 176), "nebel": (74, 104, 98)}.get(_ramp_theme[0], (125, 160, 100)), outline=(240, 230, 200), width=1.5)
+        if lag:          # C3: die Lagune ist Wasser (nicht Land), die Sandbänke bleiben Land
+            p.poly([Tm(*q) for q in lagoon_outline(course, lag)], fill=(84, 176, 184), outline=(240, 230, 200), width=1.2)
+            for pts, bar in lagoon_bars(lag, Tm):
+                if bar["h_m"] > 0.5:
+                    p.poly(pts, fill=(232, 222, 176), outline=(240, 230, 200) if bar["walk"] else None, width=1)
         used = set(r["edges"])
         for e in m["edges"]:
             if e["id"] not in used:

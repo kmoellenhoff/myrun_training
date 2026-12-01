@@ -172,6 +172,11 @@ def lagoon_island_course3d(mode: str = "island_fixed") -> dict:
         (*bank.world(0.0, 125.0), 2, 26.0),
         (sx_ + uy_ * 80.0, sy_ - ux_ * 80.0, 3, 32.0),
     ]
+    # C3: Begegnungsstellen dicht am Stegpfad (20 m neben dem Steg, kleine Schwimmbahn, in Sichtweite der Laufroute): am Stegbeginn
+    # beim Ring, in der Lagunenmitte und auf dem südlichen Steg; die Stellen liegen nach Prüfung auf freiem Wasser (keine Sandbank)
+    for deck, frac, side, n, r in (("steg_nord", 0.12, -1.0, 3, 9.0), ("steg_nord", 0.62, -1.0, 3, 10.0), ("steg_sued", 0.60, 1.0, 2, 9.0)):
+        ex_, ey_, etx, ety = _along(extras["decks"][deck], frac)
+        pods.append((ex_ - ety * 20.0 * side, ey_ + etx * 20.0 * side, n, r))
     dolphins = [{"x": round(px, 2), "y": round(py, 2), "n": n, "r": r, "phase": round(rng.uniform(0, 6.28), 3)}
                 for px, py, n, r in pods]
 

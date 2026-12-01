@@ -9,9 +9,12 @@
 // createFerry({ root, net, ferry, waterY, quality, ground }) → { follow(pos, dir, edgeId), isBoat(edgeId), update(dt, t), dispose(), debug() }
 import { THREE } from './engine.js';
 import { buildDeck } from './deck.js';
+import { ferryPhase } from './ferrycam.js';
 
 const DECK_DROP = -0.08;       // Bootsmitte liegt knapp über dem Fußpunkt der Figur (das Deck trägt die Figur)
 const BOARD_AHEAD = 2.2;      // Bootsmitte liegt so weit vor der Figur (Figur steht am Heck)
+const SEA_FEET = 0.62;        // C2: Höhe der Füße an Bord über dem Wasser (Freibord): das Boot liegt auf dem Meer, nicht auf Stegniveau
+const LOWER_M = 5;            // C2: auf den ersten Metern der Überfahrt senkt sich das Boot samt Figur vom Steg aufs Wasser (bei der Ankunft umgekehrt)
 
 export function createFerry({ root, net, ferry, waterY = 0, quality = 'mittel', ground = null }) {
   const outE = net.edges.get(ferry.edges.out), inE = net.edges.get(ferry.edges.in);
@@ -95,7 +98,11 @@ export function createFerry({ root, net, ferry, waterY = 0, quality = 'mittel', 
   const N = quality === 'niedrig' ? 14 : 44;
   const sprayPos = new Float32Array(N * 3), sprayVel = new Float32Array(N * 3), sprayLife = new Float32Array(N);
   const sprayGeo = geo(new THREE.BufferGeometry()); sprayGeo.setAttribute('position', new THREE.BufferAttribute(sprayPos, 3));
-  const sprayMat = new THREE.PointsMaterial({ color: 0xffffff, size: 0.8, transparent: true, opacity: 0.8, depthWrite: false }); mats.push(sprayMat);
+  // C2: runde, weiche Gischttropfen statt eckiger Punkte (kleine Textur, kein Zusatzaufwand pro Bild)
+  const dropCv = document.createElement('canvas'); dropCv.width = dropCv.height = 32;
+  { const dg = dropCv.getContext('2d'), gr = dg.createRadialGradient(16, 16, 1, 16, 16, 15); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.6, 'rgba(255,255,255,0.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); dg.fillStyle = gr; dg.fillRect(0, 0, 32, 32); }
+  const dropTex = new THREE.CanvasTexture(dropCv); dropTex.colorSpace = THREE.SRGBColorSpace; mats.push(dropTex);
+  const sprayMat = new THREE.PointsMaterial({ color: 0xffffff, size: 0.7, map: dropTex, transparent: true, opacity: 0.85, depthWrite: false }); mats.push(sprayMat);
   const spray = new THREE.Points(sprayGeo, sprayMat); spray.frustumCulled = false; spray.visible = false;
   root.add(spray);
   for (let i = 0; i < N; i++) sprayPos[i * 3 + 1] = -999;
@@ -121,6 +128,25 @@ export function createFerry({ root, net, ferry, waterY = 0, quality = 'mittel', 
   }
 
   const isBoat = (id) => !bridge && (id === ferry.edges.out || id === ferry.edges.in);      // Brücke: die Figur läuft weiter
+
+  // C2: Phase der Kante (pier_out|out|in|pier_in) samt Stil und Fortschritt 0–1 für die Kameraführung (3d/ferrycam.js); sonst null
+  function shotInfo(edgeId, offset) {
+    const kind = ferryPhase(ferry, edgeId);
+    if (!kind) return null;
+    const e = net.edges.get(edgeId), len = e && e.len > 0 ? e.len : 1;
+    return { kind, style: ferry.style, frac: Math.max(0, Math.min(1, offset / len)) };
+  }
+
+  // C2: um wie viel die Figur (und das Boot) auf dem Wasser tiefer steht als der Steg (Stege liegen mehrere Meter über dem Meer, die Anzeigekanten
+  // folgen der Steghöhe). Abfahrt: senkt sich in LOWER_M Routenmetern aufs Wasser; Ankunft: hebt sich über die ganze Kante wieder an den Anleger.
+  function figureDrop(edgeId, offset, figureY) {
+    if (bridge) return 0;
+    const full = Math.max(0, figureY - (waterY + SEA_FEET));
+    const sm = (x) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
+    if (edgeId === ferry.edges.out) return full * sm(offset / LOWER_M);
+    if (edgeId === ferry.edges.in) { const e = net.edges.get(edgeId), len = e && e.len > 0 ? e.len : 6; return full * (1 - sm(offset / len)); }
+    return 0;
+  }
 
   const id_on_route = (id) => id === ferry.edges.out || id === ferry.edges.in;
 
@@ -149,6 +175,25 @@ export function createFerry({ root, net, ferry, waterY = 0, quality = 'mittel', 
     sprayLife[i] = 0.7 + Math.random() * 0.4;
   }
 
+  // Kielwasser (C2): ein einziges flaches Band mit Streifentextur hinter dem Boot, nur bei Fahrt (Speedboot kräftig, Nebelboot kaum); niedrig: keins
+  let wake = null;
+  if (!bridge && quality !== 'niedrig') {
+    const cv = document.createElement('canvas'); cv.width = 128; cv.height = 256;
+    const cg = cv.getContext('2d'); cg.clearRect(0, 0, 128, 256);
+    for (const sx of [-1, 1]) {      // V-förmige Streifen: Bug oben (v=0 ist der hintere Rand), die Streifen laufen nach hinten auseinander
+      const g2 = cg.createLinearGradient(0, 0, 0, 256); g2.addColorStop(0, 'rgba(255,255,255,0.0)'); g2.addColorStop(0.25, 'rgba(255,255,255,0.55)'); g2.addColorStop(1, 'rgba(255,255,255,0.9)');
+      cg.strokeStyle = g2; cg.lineWidth = 9; cg.lineCap = 'round';
+      cg.beginPath(); cg.moveTo(64 + sx * 4, 252); cg.lineTo(64 + sx * 54, 6); cg.stroke();
+    }
+    const mid = cg.createLinearGradient(0, 0, 0, 256); mid.addColorStop(0, 'rgba(255,255,255,0)'); mid.addColorStop(1, 'rgba(255,255,255,0.45)');
+    cg.fillStyle = mid; cg.fillRect(52, 0, 24, 256);
+    const wt = new THREE.CanvasTexture(cv); wt.colorSpace = THREE.SRGBColorSpace; mats.push(wt);
+    const wm = new THREE.MeshBasicMaterial({ map: wt, transparent: true, opacity: 0.0, depthWrite: false, fog: true }); mats.push(wm);
+    wake = new THREE.Mesh(geo(new THREE.PlaneGeometry(lantern ? 3.0 : 5.0, lantern ? 9 : 15)), wm);
+    wake.rotation.order = 'YXZ'; wake.rotation.x = -Math.PI / 2; wake.renderOrder = 4; wake.visible = false;
+    root.add(wake);
+  }
+
   let acc = 0;
   function update(dt, t) {
     time = t;
@@ -158,6 +203,14 @@ export function createFerry({ root, net, ferry, waterY = 0, quality = 'mittel', 
     if (lastPos) speedMs = Math.hypot(pos.x - lastPos.x, pos.z - lastPos.z) / Math.max(dt, 1e-3); else lastPos = new THREE.Vector3();
     lastPos.copy(pos);
     spray.visible = sailing && !bridge && !lantern;
+    if (wake) {
+      wake.visible = sailing;
+      if (sailing) {
+        const L = lantern ? 9 : 15;
+        wake.position.set(pos.x - dir.x * (L / 2 + 1.6), waterY + 0.07, pos.z - dir.z * (L / 2 + 1.6));
+        wake.rotation.y = yaw; wake.material.opacity = Math.min(lantern ? 0.3 : 0.6, wake.material.opacity + dt * 1.5);
+      } else wake.material.opacity = 0;
+    }
     if (lanternHalo) { const f = 0.8 + 0.2 * Math.sin(t * 7.1) * Math.sin(t * 3.3); lanternHalo.material.opacity = 0.55 + 0.4 * f; lanternHalo.scale.setScalar(4.6 + 1.2 * f); }
     if (sailing && !bridge && !lantern) {
       acc += dt * Math.min(60, 10 + speedMs * 2);
@@ -173,10 +226,10 @@ export function createFerry({ root, net, ferry, waterY = 0, quality = 'mittel', 
   }
 
   return {
-    follow, isBoat, update, boat, get sailing() { return sailing; }, get side() { return side; }, sea, inEdge: inE,
+    follow, isBoat, shotInfo, figureDrop, update, boat, get sailing() { return sailing; }, get side() { return side; }, sea, inEdge: inE,
     debug() { return { sailing, side, x: pos.x, y: pos.y, z: pos.z, speedMs, style: ferry.style }; },
     dispose() {
-      root.remove(boat, spray); if (mist) root.remove(mist);
+      root.remove(boat, spray); if (wake) root.remove(wake); if (mist) root.remove(mist);
       deckFx?.dispose();
       geos.forEach((g) => g.dispose()); mats.forEach((m) => m.dispose());
     },

@@ -16,7 +16,7 @@ nach der Installation geht es mit [BEDIENUNG.md](BEDIENUNG.md) weiter.
 
 | System | Rolle | Pakete | Python |
 |---|---|---|---|
-| Raspberry Pi OS Bookworm/Trixie, 64 bit (auch Debian, Ubuntu) | **Ziel** (Raspberry Pi 5) | `apt` | 3.13 über `uv` (nach `/opt/myrun_training/python`) |
+| Raspberry Pi OS Bookworm/Trixie, 64 bit (auch Debian, Ubuntu) | **Ziel** (Raspberry Pi 4 Model B oder Pi 5) | `apt` | 3.13 über `uv` (nach `/opt/myrun_training/python`) |
 | Fedora 43 bis 45 (x86_64) | Notebook zum Testen | `dnf` | System-Python 3.14 (`python3.14`), `uv` aus dem Fedora-Paket |
 
 Die Python-Version lässt sich mit `--python X.Y` übersteuern (mindestens 3.12). Getestet ist die gesamte
@@ -27,7 +27,12 @@ eine Variante auf eigene Gefahr (gedacht für Tests und Trockenläufe).
 
 ## 1. Voraussetzungen
 
-- **Raspberry Pi 5** mit eingebautem Bluetooth (andere Modelle sind nicht getestet), Netzteil, SD-Karte ab 16 GB.
+- **Raspberry Pi 4 Model B oder Pi 5** mit eingebautem Bluetooth, Netzteil, SD-Karte ab 16 GB (besser USB-SSD).
+  Hinweise zum **Pi 4**: Die 3D-Ansicht rechnet das anzeigende Gerät (Tablet/Laptop), nicht der Pi – ein Pi 4 reicht.
+  Unbedingt das **64-bit-System** nehmen (fertige Python-Pakete). **Offizielles 3-A-Netzteil** (Unterspannung drosselt den Pi
+  und führt zu Bluetooth-Abbrüchen). Bluetooth und 2,4-GHz-WLAN teilen sich einen Funkchip: besser **LAN-Kabel oder 5-GHz-WLAN**,
+  notfalls USB-Bluetooth-Stick. 2 GB RAM genügen, 4 GB sind bequemer. Einfacher Kühlkörper. Einen Monitor direkt am Pi
+  für die 3D-Ansicht nicht verwenden (zu schwach), stattdessen Tablet/Laptop.
 - **Raspberry Pi OS Bookworm, 64 bit** (Lite genügt), mit dem Raspberry Pi Imager aufgespielt.
   Im Imager unter „Einstellungen“ gleich Hostname (z. B. `myrun`), Benutzer, WLAN und SSH eintragen.
 - Der Pi steht in Funkreichweite des Laufbands (ein bis wenige Meter, nicht hinter Metall).

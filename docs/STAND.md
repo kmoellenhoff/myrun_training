@@ -518,3 +518,9 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   an Stadion, Stegen, Anlegern und Brückenköpfen (weiche Rampen, Stadion eben), Kulisse (Wegweiser, Palmen, Truhen) folgt der
   live angehobenen Weghöhe in Figurnähe (`3d/live_network.js`, `3d/ground_anchors.js`). 1191 Tests grün. Bekannte Schwäche →
   neue Aufgabe **C6** (Nutzer): Gelände bei „Weg folgt Band“ mit anheben (Graben an der Stadionzufahrt, Stadion wirkt schwebend).
+- 01.12.2026: C2 fertig (Agent, von Claude geprüft): Sonderkamera bei Fähre (Dreiviertelblick, Gischt, Kielwasser), Brücke
+  (Brückenhöhe, Blick geradeaus) und Nebelboot (nah, Laterne); kein Kamera-Rückstand durch den Zeitraffer; Boot liegt auf dem
+  Wasser statt auf Steghöhe; Ego vom Bug; kein Wegweiser mehr im Wasser. Echte Simulatorläufe über alle drei Überfahrten,
+  alte Insel jeweils freigegeben. C3 fertig: Nebelboot-Routen ab Wrackstrand (Überfahrt nach ~516 m), Delfine nah am Steg,
+  Lava durch G1 ausreichend, Lagune in Mini-Karten als Wasser. Phase-0-Sperre entfernt (eigener Commit). Hardware: Pi 4 Model B
+  statt Pi 5 (Hinweise in INSTALLATION.md). C4-Entscheidungen im Plan. 1200 Tests grün. Nächstes: C4, dann C6 (Codex).

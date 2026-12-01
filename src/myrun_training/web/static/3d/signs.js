@@ -9,6 +9,8 @@ export const fmtLength = (m) => (m >= 1000 ? `${fmtNum(m / 1000)} km` : `${Math.
 // title: Ortsname des Knotens; rows: [{ direction, name, length_m }] ; th: Farben (sign, signText) aus theme.js
 export function createSignpost({ title, rows, th }) {
   const group = new THREE.Group();
+  // C2: Knoten auf offenem Wasser (Anzeigekanten der Überfahrt, Knotenname „Offenes Wasser“) bekommen kein Schild: nichts im Meer
+  if (title === 'Offenes Wasser') return group;
   const W = 768, rowH = 74, titleH = 92, H = titleH + rows.length * rowH + 22;
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const c = cv.getContext('2d');

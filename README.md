@@ -61,7 +61,7 @@ Aufgenommen mit dem Simulator und einem Testnutzer.
 
 ## Schnellstart: Installation auf dem Raspberry Pi
 
-Voraussetzung: Raspberry Pi 5 mit Raspberry Pi OS Bookworm, 64 bit, im Heimnetz, per SSH erreichbar.
+Voraussetzung: Raspberry Pi 4 Model B oder Pi 5 mit Raspberry Pi OS Bookworm/Trixie, **64 bit**, im Heimnetz, per SSH erreichbar.
 Ausführlich: [docs/INSTALLATION.md](docs/INSTALLATION.md).
 
 1. Per SSH anmelden und das System aktualisieren: `sudo apt update && sudo apt full-upgrade -y`

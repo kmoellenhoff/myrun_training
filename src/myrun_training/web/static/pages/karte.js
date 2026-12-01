@@ -135,7 +135,10 @@ export async function mount(view, { query } = {}) {
     const [k, v, l, nb] = await Promise.all([api.course3dById('klaus_island_archipel'), api.course3dById('vulkaninsel_archipel'), api.course3dById('lagunen_atoll_archipel'), api.course3dById('nebelinsel_archipel')]);
     if (destroyed || my !== seq) return;
     const mod = await import('../3d/archipelago_map.js');
-    const map = mod.buildArchipelagoMap([k, v, l, nb]);
+    const res1 = await api.courses3d();
+    // C3: Routen mit eigenem Startpunkt (z. B. „Nebelboot ab Wrackstrand“) bekommen eine Start-Flagge auf der Übersicht
+    const starts = (((res1.archipelagos || [])[0] || {}).islands || []).flatMap((i) => (i.archipelago_routes || []).filter((r) => r.start_node).map((r) => ({ island: i.island, node: r.start_node, label: `Start: ${r.name.replace(/ \(.*\)$/, '')}` })));
+    const map = mod.buildArchipelagoMap([k, v, l, nb], { starts: starts.filter((x, i) => starts.findIndex((y) => y.island + y.node === x.island + x.node) === i) });
     box.append(h('div', { class: 'karte-wrap' }, map.svg));
     const km = (f) => String(f.km.toFixed(1)).replace('.', ',');
     info.textContent = `Klaus-Archipel: ${map.islands.map((i) => i.name).join(', ')}. ${map.ferries.map((f) => `${f.style === 'bridge' ? 'Brücke' : f.style === 'lantern' ? 'Nebelboot' : 'Fähre'} ${f.from} – ${f.to}: ${km(f)} km`).join('; ')}. Jede Überfahrt (Speedboot, Brücke oder Nebelboot) ist 20 m lang und unterbricht das Laufen nicht.`;
@@ -144,7 +147,7 @@ export async function mount(view, { query } = {}) {
     const rows = routes.flatMap((i) => (i.archipelago_routes || []).map((r) => h('tr', null, h('td', null, i.name), h('td', null, r.name), h('td', { class: 'num' }, fmtLen(r.length_m)))));
     const table = h('table', { class: 'karte-table' }, h('thead', null, h('tr', null, h('th', null, 'Start auf'), h('th', null, 'Route'), h('th', null, 'Länge'))), h('tbody', null, rows));
     legend.append(h('h2', null, 'Archipel-Routen'), h('div', { class: 'karte-tablewrap' }, table),
-      h('p', { class: 'muted' }, 'An der Weggabel „Fähre“ (Salzmuschelkai, Aschenkai) bzw. „Brücke“ (Atollbrücke an der Westküste von Klaus Island, Perlmuttkai) bzw. „Nebelboot“ (Wrackstrand an der Südküste von Klaus Island, Laternenkai) abbiegen; ohne Wahl bleibt es auf der Insel. Die Routen jeder Insel sind weiter direkt wählbar.'));
+      h('p', { class: 'muted' }, 'An der Weggabel „Fähre“ (Salzmuschelkai, Aschenkai) bzw. „Brücke“ (Atollbrücke an der Westküste von Klaus Island, Perlmuttkai) bzw. „Nebelboot“ (Wrackstrand an der Südküste von Klaus Island, Laternenkai) abbiegen; ohne Wahl bleibt es auf der Insel. Die Routen jeder Insel sind weiter direkt wählbar. Die rote Flagge am Wrackstrand ist der Start der Routen „… ab Wrackstrand“: nach rund 500 m kommt dort die Überfahrt zur Nebelinsel.'));
   }
   // ===== H16a Ende
   courseSel.addEventListener('change', () => { courseId = courseSel.value; selected = null; stopViews(); loadCourse(); });

@@ -5,6 +5,7 @@
 import { THREE } from './engine.js';
 import { clamp } from './noise.js';
 import { createRouteTrack } from './route.js';      // H11: Wegenetz
+import { ferryShot } from './ferrycam.js';        // C2: Kamera bei Steg und Überfahrt
 
 const STALE_S = 3.5;           // so lange gilt ein Snapshot als frisch (danach keine Extrapolation)
 const JUMP_M = 30;             // ab hier schnelles Nachziehen
@@ -86,9 +87,25 @@ export function createMotion({ engine, course, avatar, camera, ghost = null }) {
       avatar.setSpeed(onBoat ? 0 : speedKmh, !onBoat && moving && fresh); avatar.update(dt);
       // ===== H16a Ende
       placeFigure(dt, p);
-      if (course.ferry) course.ferry.follow(figure, dirV, useNet ? (net.edgeAt(p) || {}).edge_id : null);      // H16a
+      // C2: Steg und Überfahrt: Boot und Figur liegen auf dem Wasser (Steg liegt höher), Kamera an der gezeichneten Position der Figur
+      const at = course.ferry && useNet ? net.edgeAt(p) : null, fxs = course.ferry ? (course.ferry.fxs || [course.ferry]) : [];
+      if (at) {
+        for (const fx of fxs) {
+          const drop = fx.figureDrop ? fx.figureDrop(at.edge_id, at.offset, figure.y) : 0;
+          if (drop) { figure.y -= drop; avatar.group.position.y = figure.y; break; }
+        }
+      }
+      if (course.ferry) course.ferry.follow(figure, dirV, at ? at.edge_id : null);      // H16a
       posAt(p - camera.backM, backP); posAt(p + camera.aheadM, aheadP);
-      camera.follow(dt, { figure, back: backP, ahead: aheadP, dir: dirV });
+      // C2: Steg und Überfahrt: Kamera an der gezeichneten Position der Figur (Zeitraffer der Übergangskante), nicht an der Routendistanz
+      let shot = null;
+      if (at) {
+        for (const fx of fxs) {
+          const info = at && fx.shotInfo ? fx.shotInfo(at.edge_id, at.offset) : null;
+          if (info) { shot = ferryShot({ ...info, figure, dir: dirV, ego: camera.mode === 'ego' }); break; }
+        }
+      }
+      camera.follow(dt, { figure, back: backP, ahead: aheadP, dir: dirV, shot });
       focus.copy(figure);
     } else {
       // Leerlauf: langsamer Rundflug entlang des Wegs, Figur steht am Start
