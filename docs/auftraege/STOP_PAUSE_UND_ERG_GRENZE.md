@@ -12,3 +12,8 @@
    Band läuft nach START nicht an) bleiben Abbrüche. Verbindungsverlust-Regeln unverändert.
 3. **Beschriftung:** Der globale Knopf heißt künftig **„STOP / Pause“** (Wunsch des Nutzers), überall wo er erscheint
    (STOP-Leiste, 3D-Einblendung falls dort vorhanden, Doku/Screenshots). Größe/Farbe/Erreichbarkeit unverändert.
+4. **3D-Korrekturen (Claude, aus der Prüfung):** (a) Die Tempo-Leiste von „Strecke ablaufen“ in der 3D-Ansicht überdeckt die
+   Kreuzungsauswahl – so platzieren, dass sie weder Kreuzungsauswahl, HUD, Werkzeugleiste noch die Mitte des Wegs verdeckt
+   (z. B. senkrecht am Rand oder ein- und ausklappbar), auch auf Handy quer. (b) Die Intervall-Karte zeigt bei „Strecke
+   ablaufen“ „noch 999967 m“ (offenes Workout mit Platzhalter): stattdessen Route und „offen“ bzw. gelaufene Distanz/Runden;
+   gleiches auf der Live-Seite und überall, wo die Restdistanz des Schritts erscheint.
