@@ -3,7 +3,7 @@
 // Textknoten (DOM-Aufbau nur über h()).
 import { api } from './api.js';
 import { ctx } from './ctx.js';
-import { h, clear, num } from './util.js';
+import { h, clear, num, pace } from './util.js';
 
 let dismissed = null;      // Schlüssel der Beobachtung, deren Popup mit „Weiter beobachten“ geschlossen wurde
 let busy = false, lastKey = null;
@@ -51,8 +51,8 @@ export function mountObserve(box) {
     box.classList.remove('hidden');
     clear(box);
     const kids = [h('h2', { id: 'obs-title' }, m.title), h('p', { class: 'obs-text' }, m.text)];
-    const vals = [['Ist-Tempo', m.actual != null ? `${num(m.actual)} km/h` : '–']];
-    if (m.training) vals.push(['Zieltempo', m.speed != null ? `${num(m.speed)} km/h` : 'halten'], ['Zielsteigung', m.incline != null ? `${num(m.incline)} %` : '–']);
+    const vals = [['Ist-Tempo', m.actual != null ? `${num(m.actual)} km/h · ${pace(m.actual)} min/km` : '–']];
+    if (m.training) vals.push(['Zieltempo', m.speed != null ? `${num(m.speed)} km/h · ${pace(m.speed)} min/km` : 'halten'], ['Zielsteigung', m.incline != null ? `${num(m.incline)} %` : '–']);
     kids.push(h('div', { class: 'obs-vals' }, vals.map(([k, v]) => h('div', null, h('span', { class: 'k' }, k), h('strong', { class: 'num' }, v)))));
     const btns = [];
     if (m.training) {

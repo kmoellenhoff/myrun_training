@@ -434,3 +434,113 @@ def test_web_load_course_flow(client):
 def test_web_sim_console_belt_validates(client):
     assert client.post("/api/sim/console_belt", json={"action": "x"}).status_code == 400
     assert client.post("/api/sim/console_belt", json={"action": "stop"}).status_code == 409
+
+
+# --------------------------------------------------------------------------- Tempo per App (Nachtrag 01.12.2026)
+async def test_app_speed_steps_relative_to_console_setpoint(er, island):
+    await load_walk(er, island)
+    await console_run(er, 6.0)
+    eng = er.engine
+    await asyncio.sleep(0.3)
+    er.sim.console_set_speed(7.0)
+    await asyncio.sleep(0.3)
+    assert await eng.set_walk_speed(delta_kmh=0.5) == pytest.approx(7.5)
+    assert await eng.set_walk_speed(delta_kmh=-0.5) == pytest.approx(7.0)
+    assert await eng.set_walk_speed(delta_kmh=-0.5) == pytest.approx(6.5)
+    assert speeds(er.sim) == [7.5, 7.0, 6.5]
+    assert er.sim.speed_set == pytest.approx(6.5)
+    assert eng.snapshot()["manual_offsets"]["speed_kmh"] == 0.0
+    er.sim.console_set_speed(8.0)                                  # Konsole gleichberechtigt: letzter Wert gilt
+    await asyncio.sleep(0.5)
+    assert er.sim.speed_set == pytest.approx(8.0) and speeds(er.sim) == [7.5, 7.0, 6.5]
+    assert START not in er.sim.ftms_writes
+    assert eng.state == S.running
+    er.assert_whitelist()
+
+
+async def test_app_quick_speed_is_capped_by_phase0_lock(er_lock, island):
+    er = er_lock
+    await load_walk(er, island)
+    await console_run(er, 1.2)
+    await asyncio.sleep(0.3)
+    assert await er.engine.set_walk_speed(speed_kmh=10) == pytest.approx(3.0)
+    assert speeds(er.sim) == [3.0] and er.sim.speed_set == pytest.approx(3.0)
+    assert any("Phase-0-Sperre" in h for h in er.engine.snapshot()["hints"])
+    assert await er.engine.set_walk_speed(delta_kmh=0.5) == pytest.approx(3.0)      # +0,5 über der Grenze: gekappt
+    assert set(speeds(er.sim)) == {3.0}
+    er.assert_whitelist()
+
+
+async def test_app_speed_quick_values_up_to_user_limit(tmp_path, island):
+    user = UserProfile(id="anna", name="Anna", ref_paces_s_per_km={"10k": 360.0}, max_speed_kmh=13.0)
+    er = ERig(tmp_path)
+    try:
+        await load_walk(er, island, user=user)
+        await console_run(er, 2.0)
+        assert await er.engine.set_walk_speed(speed_kmh=12) == pytest.approx(12.0)
+        assert await er.engine.set_walk_speed(speed_kmh=15) == pytest.approx(13.0)
+        assert speeds(er.sim) == [12.0, 13.0]
+    finally:
+        await er.close()
+
+
+async def test_app_speed_rejects_when_not_allowed(er_lock, island):
+    er = er_lock
+    eng = er.engine
+    await load_walk(er, island)
+    with pytest.raises(EngineError):                              # Zustand ready
+        await eng.set_walk_speed(speed_kmh=10)
+    await console_run(er, 1.2)
+    for kw in ({"speed_kmh": 11}, {"speed_kmh": 10, "delta_kmh": 0.5}, {"delta_kmh": 1.0}, {}):
+        with pytest.raises(EngineError):                          # nur Schnellwahl oder ±0,5
+            await eng.set_walk_speed(**kw)
+    assert speeds(er.sim) == []
+    await eng.set_erg(False)                                      # ERG aus: nichts senden
+    with pytest.raises(EngineError, match="ERG"):
+        await eng.set_walk_speed(speed_kmh=10)
+    assert speeds(er.sim) == []
+    await eng.set_erg(True, confirm=True)
+    await console_halt(er)                                        # Pause: Zustand paused
+    with pytest.raises(EngineError):
+        await eng.set_walk_speed(delta_kmh=0.5)
+    assert speeds(er.sim) == [] and START not in er.sim.ftms_writes
+
+
+async def test_app_speed_needs_running_belt(er, island):
+    await load_walk(er, island)
+    await console_run(er, 1.2)
+    er.sim.console_stop()                                         # Band steht, Zustand noch running (Telemetrie-Takt)
+    await wait_until(lambda: not er.engine._belt_running_now(), what="Band steht")
+    if er.engine.state == S.running:
+        with pytest.raises(EngineError, match="Band"):
+            await er.engine.set_walk_speed(speed_kmh=10)
+    assert speeds(er.sim) == []
+
+
+async def test_app_speed_not_in_other_modes(tmp_path):
+    from test_engine import seg, workout
+    r = ERig(tmp_path)
+    try:
+        await r.go(workout(seg("a", dur=60, v0=2.0)))
+        with pytest.raises(EngineError, match="Strecke ablaufen"):
+            await r.engine.set_walk_speed(speed_kmh=10)
+    finally:
+        await r.close()
+
+
+def test_web_set_speed_endpoint(client):
+    client.post("/api/users", json={"id": "anna", "name": "Anna", "ref_paces": {"10k": "6:00"}})
+    assert client.post("/api/training/set_speed", json={"speed_kmh": 10}).status_code == 409      # kein Training
+    assert client.post("/api/training/load_course", json=walk_body()).status_code == 200
+    dev = client.app_state.sim_device
+    assert client.post("/api/training/set_speed", json={"speed_kmh": 10}).status_code == 409      # nicht running
+    assert client.post("/api/sim/console_belt", json={"action": "start", "speed_kmh": 2.0}).status_code == 200
+    wait(lambda: training(client)["state"] == "running", what="running")
+    for bad in ({}, {"speed_kmh": 10, "delta_kmh": 0.5}, {"speed_kmh": "x"}, {"speed_kmh": 11}, {"delta_kmh": 2}):
+        assert client.post("/api/training/set_speed", json=bad).status_code in (400, 409), bad
+    assert not [w for w in dev.ftms_writes if w[0] == P.OP_SET_SPEED]
+    r = client.post("/api/training/set_speed", json={"speed_kmh": 10})
+    assert r.status_code == 200, r.text
+    assert dev.speed_set == pytest.approx(3.0)                    # Phase-0-Sperre
+    assert [P.decode_speed_payload(w) for w in dev.ftms_writes if w[0] == P.OP_SET_SPEED] == [3.0]
+    assert P.start_payload() not in dev.ftms_writes

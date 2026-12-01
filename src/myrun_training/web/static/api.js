@@ -129,6 +129,7 @@ export const api = {
   skip: () => request('POST', '/api/training/skip', {}),
   takeControl: () => (gesture(), request('POST', '/api/training/take_control', { confirm: true }, 60000)),
   adjust: (d) => request('POST', '/api/training/adjust', d),
+  setWalkSpeed: (d) => request('POST', '/api/training/set_speed', d),      // Strecke ablaufen: Tempo per App
   resetOffsets: (which = 'all') => request('POST', '/api/training/adjust', { reset: which }),
   // ERG an braucht die Bestätigung; aus nicht (keine Befehle mehr, nie gefährlicher als vorher)
   erg: (enabled) => (enabled ? (gesture(), request('POST', '/api/training/erg', { enabled: true, confirm: true }, 60000))

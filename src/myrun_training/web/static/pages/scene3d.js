@@ -8,6 +8,7 @@ import { detectDevice } from '../3d/device.js';
 import { createHud } from '../3d/hud.js';
 import { createJunctions } from '../3d/junctions.js';      // H11
 import { createIslandSwitch } from '../island-mode.js';      // H11b
+import { createWalkSpeed } from '../walk-speed-ui.js';      // Strecke ablaufen: Tempo per App
 import { createGhostBadge } from '../3d/ghost.js';      // H12
 import { attach as attachBanter, createBubble, settingsMenu, ensureCss } from '../banter-ui.js';      // H13
 import { klangMenu, setView3d } from '../klang-ui.js';      // H15
@@ -234,6 +235,21 @@ export function mount(view, { query } = {}) {
   }
   // ===== H12 Ende =====
 
+  // ===== Strecke ablaufen Anfang: Tempo-Tasten und Schnellwahl kompakt über der Werkzeugleiste (nur in diesem Modus sichtbar) =====
+  let walkSpeed = null, offWalk = null;
+  function startWalkSpeed(host) {
+    walkSpeed = createWalkSpeed({ compact: true, idPrefix: 's3d-walk' });
+    walkSpeed.el.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);bottom:46px;z-index:6;max-width:96%;padding:4px 8px;border-radius:8px;background:rgba(11,16,24,.87);font-size:12px;text-align:center';
+    host.append(walkSpeed.el);
+    offWalk = ctx.on((c) => { if (walkSpeed) walkSpeed.update(c.snap); });
+    walkSpeed.update(ctx.snap);
+  }
+  function stopWalkSpeed() {
+    if (offWalk) { offWalk(); offWalk = null; }
+    if (walkSpeed) { walkSpeed.el.remove(); walkSpeed = null; }
+  }
+  // ===== Strecke ablaufen Ende =====
+
   // ===== H13 Anfang: Sprüche (Papagei, Geisterkapitän): Sprechblase unter dem Geist-Feld, Menü in der Werkzeugleiste (reine Anzeige) =====
   let bubble = null, bubbleMenu = null, detachBanter = null;
   function startBanter(host, tools) {
@@ -347,6 +363,7 @@ export function mount(view, { query } = {}) {
     stopArchipelago();                      // H16a
     stopIslandSwitch();                     // H11b
     stopGhostBadge();                       // H12
+    stopWalkSpeed();                        // Strecke ablaufen
     stopBanter();                           // H13
     stopKlang();                            // H15
     stopTreasure();                         // H14
@@ -412,6 +429,7 @@ export function mount(view, { query } = {}) {
     startIslandSwitch(box);                                     // H11b
     startArchipelago(box);                                      // H16a
     startGhostBadge(box);                                       // H12
+    startWalkSpeed(box);                                        // Strecke ablaufen
     startBanter(box, tools);                                    // H13
     startKlang(tools);                                          // H15
     startTreasure(box);                                         // H14

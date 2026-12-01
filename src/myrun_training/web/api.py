@@ -1318,6 +1318,20 @@ async def training_adjust(request: Request):
     return snap(st)
 
 
+@router.post("/training/set_speed")
+async def training_set_speed(request: Request):
+    """Nur Strecke ablaufen: Tempo über die App. `{"speed_kmh": 10|12|15}` (Schnellwahl) oder `{"delta_kmh": 0.5|-0.5}`
+    (gegen das aktuelle Soll am Band). Alles Weitere prüft die Engine (SafetyGuard, Zustand, Band, ERG)."""
+    st = S(request)
+    data = await body_json(request)
+    v = finite(data, "speed_kmh", 30.0)
+    d = finite(data, "delta_kmh", 5.0)
+    if (v is None) == (d is None):
+        raise err(400, "speed_kmh (Schnellwahl) oder delta_kmh (±0,5) erforderlich")
+    await need_engine(st).set_walk_speed(v, d, "App")
+    return snap(st)
+
+
 @router.post("/training/erg")
 async def training_erg(request: Request):
     """ERG-Modus: `{"enabled": false}` (keine Tempo-/Steigungsbefehle mehr) oder `{"enabled": true, "confirm": true}`

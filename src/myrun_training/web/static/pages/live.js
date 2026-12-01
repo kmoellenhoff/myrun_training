@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { ctx } from '../ctx.js';
 import { calendarRunUrl, dateKey, plannedRun, todayRuns } from '../calendar-runs.js';
 import { profileChart, legend } from '../chart.js';
+import { createWalkSpeed } from '../walk-speed-ui.js';      // Strecke ablaufen: Tempo per App
 import { h, clear, num, dur, km, pace, store, ACTIVE_STATES, UPLOAD_TEXT } from '../util.js';
 import { wake } from '../wake.js';
 import { overviewBox } from '../overview.js';
@@ -93,6 +94,7 @@ export function mount(view) {
   // ===== Strecke ablaufen Anfang: Start, Stop und Tempo an der Konsole; „Training beenden“ nur in der Pause mit Rückfrage =====
   R.walkbox = h('section', { class: 'card walkbox hidden', 'aria-label': 'Strecke ablaufen' });
   let askFinish = false;
+  const walkSpeed = createWalkSpeed({ idPrefix: 'walk' });
   function paintWalk(s, st) {
     const cw = s && s.course_walk;
     for (const e of [R.vm, R.vp, R.skip, R.chartTitle, R.chartBox, R.legend, R.stepnext, R.bar.parentElement]) if (e) e.classList.toggle('hidden', !!cw);
@@ -100,13 +102,13 @@ export function mount(view) {
     R.walkbox.classList.toggle('hidden', !cw || !['running', 'paused', 'connection_lost', 'listen_only', 'pausing'].includes(st));
     if (!cw) { askFinish = false; return; }
     const lim = ctx.limits();
-    R.speeds.textContent = 'an der Konsole eingestellt' + (lim ? ` (Grenze ${num(lim.max_speed_kmh)} km/h)` : '');
+    R.speeds.textContent = 'an Konsole oder per App eingestellt' + (lim ? ` (Grenze ${num(lim.max_speed_kmh)} km/h)` : '');
     R.paces.textContent = '';
     R.inclines.textContent = s.terrain_incline_pct != null && s.erg_enabled !== false ? `Gelände ${num(s.terrain_incline_pct)} %` : (s.erg_enabled === false ? 'ERG aus' : '');
     R.stepcur.textContent = s.workout ? s.workout.name : 'Strecke ablaufen';
     if (st === 'ready') {
       clear(R.idle).append(h('strong', null, 'Band an der Konsole starten.'),
-        h('p', null, 'Sobald das Band läuft, beginnt die Aufzeichnung automatisch. Die App sendet keinen START und keine Tempo-Befehle; Tempo, Start und Stop stellst du an der Konsole ein. Die Steigung kommt aus dem Gelände der Route.'));
+        h('p', null, 'Sobald das Band läuft, beginnt die Aufzeichnung automatisch. Die App sendet keinen START; Start und Stop stellst du an der Konsole ein, das Tempo an der Konsole oder (bei laufendem Band) in der App. Die Steigung kommt aus dem Gelände der Route.'));
     }
     if (st === 'paused') R.pause.textContent = 'Weiter: Start an der Konsole';
     else if (st === 'running') R.pause.textContent = 'Pause (STOP)';
@@ -127,7 +129,8 @@ export function mount(view) {
             h('button', { class: 'btn', type: 'button', id: 'walk-finish-no', onclick: () => { askFinish = false; paint(); } }, 'Weiter laufen'))));
       }
     } else if (st === 'running') {
-      R.walkbox.append(h('p', null, h('strong', null, 'Strecke ablaufen läuft. '), 'Tempo, Start und Stop an der Konsole. „Pause (STOP)“ hält das Band an; beendet wird erst nach einer Pause.'));
+      R.walkbox.append(h('p', null, h('strong', null, 'Strecke ablaufen läuft. '), 'Start und Stop an der Konsole, das Tempo an der Konsole oder hier. „Pause (STOP)“ hält das Band an; beendet wird erst nach einer Pause.'), walkSpeed.el);
+      walkSpeed.update(s);
     } else {
       R.walkbox.append(h('p', null, s.state_text + '.'));
     }
@@ -321,7 +324,7 @@ export function mount(view) {
       const rp = s.erg_resume || {};
       const kmh = rp.speed && rp.speed.kmh != null ? num(rp.speed.kmh) : '–';
       R.ergconfirm.append(s.course_walk
-        ? h('p', null, h('strong', null, `Die Steigung wird auf ${num(rp.incline_pct)} % gesetzt`), ' (Gelände + Versatz); das Tempo bleibt an der Konsole, nur über der Grenze setzt die App es zurück. Niemand ungesichert auf dem Band?')
+        ? h('p', null, h('strong', null, `Die Steigung wird auf ${num(rp.incline_pct)} % gesetzt`), ' (Gelände + Versatz); das Tempo kommt von der Konsole oder per App-Tasten (nur bei ERG an); über der Grenze setzt die App es zurück. Niemand ungesichert auf dem Band?')
         : h('p', null, h('strong', null, `Tempo wird auf ${kmh} km/h gesetzt`), ` und die Steigung auf ${num(rp.incline_pct)} % (Plan + Versatz). Niemand ungesichert auf dem Band?`),
         h('div', { class: 'row' },
           h('button', { class: 'btn go', type: 'button', disabled: busy, onclick: () => { askErg = false; run(() => api.erg(true)); } }, 'ERG einschalten'),

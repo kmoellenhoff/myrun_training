@@ -137,10 +137,15 @@ ab, gilt wieder `connection_lost`; nach der Wiederverbindung läuft die Entschei
 Eigener Modus der Engine (`set_course_walk()`, Abschnitt „Strecke ablaufen“ in `runner.py`; Laden über
 `POST /api/training/load_course`, Ende über `POST /api/training/finish`). Intern ist es ein offenes „Workout“ (ein Schritt,
 Tempo `hold`, 1000 km Platzhalter-Distanz, Name „Strecke ablaufen: <Route>“) plus Kurs `island_terrain`; die Engine beendet
-es nie von selbst (`_tick` überspringt Schrittende, `skip` und `adjust_speed` sind gesperrt). Gewählt statt eines echten
+es nie von selbst (`_tick` überspringt Schrittende, `skip` und `adjust_speed` sind gesperrt, Tempo per App nur über `set_walk_speed`). Gewählt statt eines echten
 Workouts, weil Historie, FIT, Geist und Aufzeichnung unverändert laufen und nur Start/Stop/Tempo-Logik abweicht.
 
-- **Befehle der App:** kein START, kein Tempo-Befehl. Ausnahme: liegt das Konsolen-Tempo (`speed_set`) über der wirksamen
+- **Tempo per App (`set_walk_speed`, `POST /api/training/set_speed`):** `{"speed_kmh": 10|12|15}` (Schnellwahl) oder
+  `{"delta_kmh": 0.5|-0.5}` (gegen `telemetry.speed_set_kmh`, sonst zuletzt gesendet). Nur in diesem Modus, nur Zustand
+  `running`, Band läuft, ERG an, sonst `EngineError` (HTTP 409) und kein Befehl; andere Werte 400/409. Gesendet wird ausschließlich
+  `tm.set_speed` (0x02, SafetyGuard): über der wirksamen Grenze (inkl. Phase-0-Sperre) wird gekappt mit Hinweis. Kein START,
+  keine neue Befehlsart, kein Versatz; Konsolen-Tempo wird weiter übernommen (letzter Wert gilt), die Kappung im Tick bleibt.
+- **Befehle der App:** kein START, sonst Tempo nur wie vorstehend. Ausnahme: liegt das Konsolen-Tempo (`speed_set`) über der wirksamen
   Grenze (inkl. Phase-0-Sperre, nur ERG an, höchstens alle 3 s), wird per 0x02 auf die Grenze gesetzt. Steigung nur über
   `_apply_targets` -> `set_incline` (SafetyGuard, nur bei laufendem Band). STOP (08 01): STOP-/Pause-Knopf, nach
   Verbindungsverlust und beim Ende.

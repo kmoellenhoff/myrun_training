@@ -2,7 +2,7 @@
 import { api } from '../api.js';
 import { ctx } from '../ctx.js';
 import { runChart, legend } from '../chart.js';
-import { h, clear, num, dur, km, dateTime, store, UPLOAD_TEXT } from '../util.js';
+import { h, clear, num, dur, km, pace, dateTime, store, UPLOAD_TEXT } from '../util.js';
 import { courseSketch } from '../course-map.js';
 import { lapTable, zoneBar, imageBlock } from '../overview.js';
 import { ghostSummaryText } from '../ghost-ui.js';      // H12
@@ -77,7 +77,7 @@ export async function mount(view, { args }) {
       h('p', { class: 'muted' }, `${name(userId)} · ${dateTime(s.start)} · ${OUTCOME[s.outcome] || s.outcome || ''}${s.reason ? ' – ' + s.reason : ''}`),
       h('div', { class: 'values' },
         stat('Zeit', dur(t.elapsed_s)), stat('Distanz km', km(t.distance_m)),
-        stat('Ø km/h', num(t.avg_speed_kmh)), stat('Pause', dur(t.paused_s)),
+        stat('Ø km/h', num(t.avg_speed_kmh)), stat('Ø Pace min/km', pace(t.avg_speed_kmh)), stat('Pause', dur(t.paused_s)),
         t.ascent_m != null ? stat('Höhenmeter ↑', String(t.ascent_m)) : null, t.descent_m ? stat('Höhenmeter ↓', String(t.descent_m)) : null,
         t.avg_hr_bpm != null ? stat('Ø HF', num(t.avg_hr_bpm, 0)) : null, t.max_hr_bpm != null ? stat('Max. HF', num(t.max_hr_bpm, 0)) : null),
       ghostSummaryText(s.ghost) ? h('p', { class: 'num', id: 'ghost-result' }, ghostSummaryText(s.ghost)) : null,

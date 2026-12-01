@@ -41,6 +41,7 @@ from .errors import (CommandNotAllowed, CommandRejected, ConfigError, InclineNot
                      MyRunError, NotConnected, StartNotAllowed)
 from .history import HistoryStore
 from .safety import SafetyGuard, de
+from .overview import fmt_pace
 from .users import (REFERENCE_KEYS, REFERENCE_NAMES, UserProfile, UserStore, format_pace, parse_pace,
                     speed_to_pace)
 from .stability import StabilityTest, summary_text, write_results
@@ -1067,16 +1068,16 @@ def cmd_history(args, cfg: Config) -> int:
         out(f"Start {_local(sm.get('start'))}, Ende {_local(sm.get('end'))} | Ergebnis: {res}"
             f"{' - ' + sm['reason'] if sm.get('reason') else ''}")
         out(f"Trainingszeit {fmt_duration(t.get('elapsed_s', 0))} min, Pausen und Anlauf {fmt_duration(t.get('paused_s', 0))} min, "
-            f"Distanz {de(t.get('distance_m', 0) / 1000, 2)} km, Durchschnitt {fmt(t.get('avg_speed_kmh'), 1, 'km/h')}")
+            f"Distanz {de(t.get('distance_m', 0) / 1000, 2)} km, Durchschnitt {fmt(t.get('avg_speed_kmh'), 1, 'km/h')} ({fmt_pace(t.get('avg_speed_kmh'))} min/km)")
         if t.get("avg_hr_bpm") is not None:
             out(f"Herzfrequenz: Ø {fmt(t['avg_hr_bpm'], 0, 'bpm')}, max. {fmt(t.get('max_hr_bpm'), 0, 'bpm')}")
         out(f"STOP bestätigt: {'ja' if sm.get('stop_confirmed') else 'NEIN' if sm.get('stop_confirmed') is False else '-'} | "
             f"Phase-0-Sperre: {'aktiv' if sm.get('phase0_lock') else 'aus'} | Software {sm.get('software_version') or '-'} | "
             f"Firmware {sm.get('firmware') or '-'}")
-        out(f"{'Nr':>3}  {'Label':<14} {'Dauer':>8} {'Distanz m':>10} {'Ø km/h':>7}  Ergebnis")
+        out(f"{'Nr':>3}  {'Label':<14} {'Dauer':>8} {'Distanz m':>10} {'Ø km/h':>7} {'Ø Pace':>7}  Ergebnis")
         for lap in sm.get("laps", []):
             out(f"{lap['index']:>3}  {lap['label'][:14]:<14} {fmt_duration(lap['duration_s'] or 0):>8} "
-                f"{fmt(lap['distance_m'], 0):>10} {fmt(lap['avg_speed_kmh'], 1):>7}  {lap['result']}")
+                f"{fmt(lap['distance_m'], 0):>10} {fmt(lap['avg_speed_kmh'], 1):>7} {fmt_pace(lap['avg_speed_kmh']):>7}  {lap['result']}")
         for a in sm.get("alarms", []):
             out(f"Alarm {a['kind']} (bei {fmt_duration(a['t'])}): {a['message']}")
         if sm.get("errorlog_new"):

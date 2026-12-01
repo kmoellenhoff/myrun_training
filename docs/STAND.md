@@ -467,3 +467,7 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Schnellwahl 10/12/15 km/h mit Pace), Pace neben aktuellem und Durchschnittstempo überall.
 - 01.12.2026: Entscheidungen des Nutzers: Tempo-Grenze gilt auch bei „ERG aus“; STOP-Knopf = Pause auch in normalen Workouts
   (Ende nur mit Bestätigung). [Auftrag](auftraege/STOP_PAUSE_UND_ERG_GRENZE.md) – startet nach dem Tempo-Nachtrag.
+- 01.12.2026: „Strecke ablaufen“: Tempo per App (±0,5 km/h, Schnellwahl 10/12/15 km/h mit Pace, `POST /api/training/set_speed`,
+  nur running/Band läuft/ERG an, SafetyGuard, Phase-0-Kappung getestet); Pace zusätzlich in Historie, Laufband-Seite,
+  Beobachten-Hinweis, CLI. 1158 Tests grün. Offen (nächster Auftrag): Tempo-Leiste in 3D überdeckt Kreuzungsauswahl,
+  Intervall-Karte zeigt „noch 999967 m“ (offenes Workout).

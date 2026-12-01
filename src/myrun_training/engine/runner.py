@@ -70,6 +70,8 @@ COURSE_WALK_STOP_TICKS = 3      # Ticks mit Ist-Tempo <= Schwelle (bei Zustand Q
 COURSE_WALK_GRACE_TICKS = 10    # nach unserem STOP: so viele Ticks darf das Band weiterlaufen, bevor die Pause endet
 COURSE_WALK_CAP_TOL_KMH = 0.05  # Konsolen-Tempo über Grenze + Toleranz: Kappung (Anzeige des Geräts hat 0,1 km/h)
 COURSE_WALK_CAP_RETRY_S = 3.0   # Engine-Zeit zwischen zwei Kappungsbefehlen
+COURSE_WALK_STEP_KMH = 0.5      # Tempo-Tasten in Strecke ablaufen (±)
+COURSE_WALK_QUICK_KMH = (10.0, 12.0, 15.0)      # Schnellwahl in Strecke ablaufen (10 = 6:00, 12 = 5:00, 15 = 4:00 min/km)
 
 HR_ZONE_LIMITS = (0.60, 0.70, 0.80, 0.90)      # Obergrenzen der Zonen 1-4 (Anteil von HFmax)
 
@@ -1353,7 +1355,7 @@ class TrainingEngine:
     async def adjust_speed(self, delta_kmh: float, source: str = "App") -> float:
         """Handversatz Tempo (gilt bis zum Trainingsende, auch über Schrittwechsel). Liefert den neuen Versatz (km/h)."""
         if self._course_walk:
-            raise EngineError("Strecke ablaufen: Das Tempo wird an der Konsole des Laufbands eingestellt")
+            raise EngineError("Strecke ablaufen: Das Tempo wird mit set_walk_speed oder an der Konsole eingestellt")
         self._require_state("Tempo ändern", S.running)
         self._require_erg("Tempo ändern")
         async with self._cmd_lock:
@@ -1377,6 +1379,51 @@ class TrainingEngine:
             if g.clamped:
                 self._hint(g.reason or "Tempo begrenzt")
             return self._off_speed
+
+    async def set_walk_speed(self, speed_kmh: float | None = None, delta_kmh: float | None = None,
+                             source: str = "App") -> float:
+        """Strecke ablaufen: Tempo über die App. Entweder `speed_kmh` aus der Schnellwahl (10, 12, 15) oder `delta_kmh`
+        = ±0,5 gegen das aktuelle Soll am Band (Konsole und App gleichberechtigt, der letzte Wert gilt). Gesendet wird
+        nur 0x02 über `tm.set_speed` (SafetyGuard: Grenzen und Phase-0-Sperre kappen mit Hinweis), nur im Zustand
+        running, bei laufendem Band und ERG an. Liefert das gesendete Tempo (km/h)."""
+        if not self._course_walk:
+            raise EngineError("Tempo per App gibt es nur im Modus Strecke ablaufen")
+        if (speed_kmh is None) == (delta_kmh is None):
+            raise EngineError("Entweder Schnellwahl-Tempo oder Schritt ±0,5 km/h angeben")
+        if speed_kmh is not None and not any(abs(float(speed_kmh) - q) < 1e-9 for q in COURSE_WALK_QUICK_KMH):
+            raise EngineError("Tempo nur aus der Schnellwahl (10, 12, 15 km/h) oder in Schritten von 0,5 km/h")
+        if delta_kmh is not None and not any(abs(float(delta_kmh) - d) < 1e-9
+                                             for d in (COURSE_WALK_STEP_KMH, -COURSE_WALK_STEP_KMH)):
+            raise EngineError("Tempo nur aus der Schnellwahl (10, 12, 15 km/h) oder in Schritten von 0,5 km/h")
+        self._require_state("Tempo ändern", S.running)
+        self._require_erg("Tempo ändern")
+        async with self._cmd_lock:
+            if self._state != S.running:
+                raise EngineError("Tempo ändern nur bei laufendem Training möglich")
+            if not self._belt_running_now():
+                raise EngineError("Tempo ändern nur bei laufendem Band möglich")
+            if speed_kmh is not None:
+                target = float(speed_kmh)
+            else:
+                cur = self.tm.telemetry.speed_set_kmh
+                if cur is None:
+                    cur = self._last_sent_speed
+                if cur is None:
+                    raise EngineError("Aktuelles Soll-Tempo unbekannt - Tempo kann nicht verstellt werden")
+                target = round(float(cur) + float(delta_kmh), 2)
+            try:
+                g = await self.tm.set_speed(round(target, 2))
+            except (LimitViolation, CommandNotAllowed, CommandRejected, NotConnected, TimeoutError) as e:
+                if isinstance(e, NotConnected):
+                    self._on_not_connected()
+                raise EngineError(f"Tempo nicht geändert: {e}") from e
+            self._last_sent_speed = g.value
+            self._last_speed_cmd_t = self._clock()
+            self._cw_cap_t = self._clock()      # keine zweite Kappung direkt hinterher
+            self._offset_event(f"Tempo per App {de(g.value, 2)} km/h", source)
+            if g.clamped:
+                self._hint(g.reason or "Tempo begrenzt")
+            return g.value
 
     async def adjust_incline(self, delta_pct: float, source: str = "App") -> float:
         """Handversatz Steigung (gilt bis zum Trainingsende). Liefert den neuen Versatz (%)."""
@@ -1470,6 +1517,8 @@ class TrainingEngine:
         what, v = d["what"], float(d["value"])
         lim = self.guard.limits
         if what == "speed":
+            if self._course_walk:           # Strecke ablaufen: Tempo ist kein Versatz (letzter Wert gilt, Kappung im Tick)
+                return
             base = self._speed_base(step)
             if base is None or v <= 0.0 or self._last_sent_speed is None:
                 return

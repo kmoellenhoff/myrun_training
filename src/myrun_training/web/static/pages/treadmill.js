@@ -1,7 +1,7 @@
 // Laufband: Verbindung, Status, Telemetrie, Fehlerspeicher.
 import { api } from '../api.js';
 import { ctx } from '../ctx.js';
-import { h, clear, num, dur, km, ACTIVE_STATES } from '../util.js';
+import { h, clear, num, dur, km, pace, ACTIVE_STATES } from '../util.js';
 
 export async function mount(view) {
   const R = { status: h('div', { class: 'card' }), log: h('div'), events: h('div') };
@@ -35,7 +35,7 @@ export async function mount(view) {
     R.status.append(...[h('p', null, 'Verbindung Pi ↔ Laufband: ', h('strong', { class: t.connected ? 'okc' : 'err' }, t.connected ? 'verbunden' : 'nicht verbunden'), t.sim ? ' (Simulator)' : ''),
       t.fault ? h('p', { class: 'err' }, 'Hardwarefehler gemeldet!') : null,
       h('table', null, h('tbody', null,
-        row('Zustand (Gerät)', tel.state || '–'), row('Tempo Ist', `${num(tel.speed_meas_kmh)} km/h`), row('Tempo Soll', `${num(tel.speed_set_kmh)} km/h`),
+        row('Zustand (Gerät)', tel.state || '–'), row('Tempo Ist', `${num(tel.speed_meas_kmh)} km/h · ${pace(tel.speed_meas_kmh)} min/km`), row('Tempo Soll', `${num(tel.speed_set_kmh)} km/h · ${pace(tel.speed_set_kmh)} min/km`),
         row('Steigung', `${num(tel.incline_meas_pct ?? tel.incline_set_pct)} %`), row('Distanz', `${km(tel.distance_m)} km`),
         row('Alter des Status', t.status_age_s == null ? '–' : `${num(t.status_age_s)} s`), row('Letzte Meldung', tel.last_message || '–')))].filter(Boolean));   // append(null) schriebe „null“
     discBtn.disabled = !t.connected || !!active;

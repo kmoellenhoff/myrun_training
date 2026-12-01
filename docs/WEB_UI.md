@@ -31,9 +31,11 @@ Querformat werden unterstützt, es gibt keine horizontale Scrollleiste.
 
 Seite „Training“: Umschalter „Workout“ | „Strecke ablaufen“ (`course-walk-launch.js`, nutzt `course-choice-ui.js` mit
 `courseWalk` und den Geist-Auswahl). Live-Seite (Abschnitt „Strecke ablaufen“ in `pages/live.js`): Hinweis „Band an der
-Konsole starten“, keine Tempo-Tasten, kein Überspringen, „Pause (STOP)“, in der Pause „Training beenden“ mit Rückfrage
+Konsole starten“, Tempo-Tasten „Tempo −0,5/+0,5“ und Schnellwahl 10/12/15 km/h mit Pace (`walk-speed-ui.js`, `api.setWalkSpeed`;
+auch kompakt im Block „Strecke ablaufen“ von `pages/scene3d.js`; über der wirksamen Grenze deaktiviert mit Hinweis), kein Überspringen, „Pause (STOP)“, in der Pause „Training beenden“ mit Rückfrage
 (`api.finish`). Bilder: `img/strecke_ablaufen_*.png`. Details: [BEDIENUNG.md](BEDIENUNG.md), [ENGINE.md](ENGINE.md).
-Offen am Gerät: Steigungsbefehle bei an der Konsole gestartetem Band.
+Pace (min/km) steht neben Tempo und Ø-Tempo in Live-Seite, 3D-Einblendung (Pace-Kachel), Historie, Laufband-Seite, Beobachten und Übersicht.
+Screenshots: `img/strecke_ablaufen_tempo*.png`.
 
 ## Herzfrequenz
 
