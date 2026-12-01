@@ -27,6 +27,33 @@ const VOLCANO_THEME = Object.freeze({
   }),
 });
 
+// Lagunen-Atoll: helles Türkis, weißer Sand, Palmen, Abendlicht. `terrain` = Gelände-Farben (lagoon.js); `waterOpacity` lässt den hellen
+// Sandboden der Lagune durchscheinen (Tiefe sichtbar: flach hellgrün, tiefer blaugrün).
+const LAGOON_THEME = Object.freeze({
+  skyZenith: '#3d5f9a',
+  skySunset: '#f3a5a0',
+  skyHorizon: '#ffd9a4',
+  sun: '#fff2c8',
+  fog: '#d6ecf0',
+  water: '#37c9c4',
+  waterShallow: '#7fe0d4',
+  waterOpacity: 0.58,
+  deepWater: 0x1a7fa8,
+  land: '#a9c46a',
+  vegetation: '#3f8f46',
+  beach: '#f4e8c0',
+  walkway: '#f6ecd0',
+  walkwayEdge: '#d2bf91',
+  sign: '#2f6f72',
+  signText: '#fff6dc',
+  lights: Object.freeze({ sun: 0xffd2a0, sunI: 3.1, hemiSky: 0xcfeaf5, hemiGround: 0xe8d6b0, hemiI: 1.75, back: 0xffe4cc, backI: 1.1 }),
+  clouds: Object.freeze({ lo: 0xe7a6b8, hi: 0xfff0d6 }),
+  terrain: Object.freeze({
+    wet: '#dcc995', sand: '#f9f0d2', sand2: '#f1e3b6', grassA: '#9ec96a', grassB: '#7fb352', grassC: '#bfd274', foam: '#f7fffb',
+    lagShallow: '#f6efd8', lagMid: '#b6e8dc', lagDeep: '#6dc7c3', seagrass: '#3f9a8c', reef: '#cde7d8', seaA: '#35a1b8', seaB: '#1c6b9c',
+  }),
+});
+
 export const THEMES = Object.freeze({
   tropical: Object.freeze({
     skyZenith: '#534776',
@@ -63,6 +90,7 @@ export const THEMES = Object.freeze({
     signText: '#FFF0D3',
   }),
   volcano: VOLCANO_THEME,
+  lagoon: LAGOON_THEME,
 });
 
 export const PLACE_NAMES = Object.freeze({
@@ -80,6 +108,13 @@ export const PLACE_NAMES = Object.freeze({
   volcanoLavaField: 'Lavafeld Schwarzfurt',
   volcanoBrewery: 'Grog-Brauerei am Krater',
   volcanoFerry: 'Fähranleger Aschenkai',
+  // Lagunen-Atoll
+  lagoonHarbor: 'Perlmuttkai',
+  lagoonBank: 'Seeschwalbenbank',
+  lagoonVillage: 'Stelzenhain',
+  lagoonDolphins: 'Delfinbucht',
+  lagoonBridgeHead: 'Brückenkopf Perlmuttkai',
+  lagoonBridgeKlaus: 'Brückenkopf Westdüne',
 });
 
 export const KM_CHEST_STYLE = Object.freeze({

@@ -418,3 +418,10 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
 - 01.12.2026: Entscheidungen des Nutzers: „Strecke ablaufen“ wie vorgeschlagen; Stop = Pause, kein automatisches Trainingsende,
   Ende nur mit Bestätigung nach Pause (grundsätzlich). GPS bei Überfahrten: 20 m geradeaus ins Meer, dann FIT-Pause, auf der
   neuen Insel wieder Start (geht an den Atoll-Agenten). Siehe [Wünsche](auftraege/NAECHSTE_WUENSCHE_0112.md).
+- 01.12.2026: Lagunen-Atoll fertig (Agent, von Claude geprüft): Ring 7 km, fast flach, 4 Routen (Ringrunde, Stegpfad über die
+  Lagune mit 2,35 km Holzsteg, Sandbankschleife, Große Lagunenrunde), Pfahlhütten, Delfine, Bar am Perlmuttkai, Gummiente,
+  Abzeichen „Über die Lagune“/„Über die Brücke“; Brücke von Klaus Island (km 4,1, Westküste; Vorgabe: auf der Insel bleiben),
+  Archipel-Routen Atoll-Hüpfer; GPS 1,7 km neben Klaus Island (geprüft). Chillout-Musik (Pads, warmer Bass, 88–104 BPM).
+  GPS bei Überfahrten (Fähre und Brücke): 20 m geradeaus ins Meer, FIT-Timer stop, auf der neuen Insel start (Test mit
+  fitdecode). 1090 Tests grün. Offen: Delfine nur aus der Ferne im Bild, Mini-Karten zeigen die Lagune als Land, Überblendung
+  nicht live durchlaufen. Nächstes: Nebelinsel, dann „Strecke ablaufen“. Codex: automatische Fotos (Prompt beim Nutzer).

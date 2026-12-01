@@ -179,6 +179,9 @@ den Wert als Versatz bis zum Trainingsende (Hinweis „Konsole: Tempo 10,4 km/h 
 dagegen an. Bei ERG aus wird nichts übernommen. Ob das MyRun solche Eingaben im Training annimmt und meldet, ist
 am Gerät noch zu prüfen.
 
+> **Lagunen-Atoll:** dritte Insel in der Auswahl (Routen Atollring, Stegpfad, Sandbankschleife, Große Lagunenrunde, siehe [LAGUNEN_ATOLL.md](LAGUNEN_ATOLL.md)); im Klaus-Archipel
+> führt an der „Weggabel Atollbrücke“ (Klaus Island, Westküste) und der „Weggabel Brücke“ (Perlmuttkai) eine Brücke zwischen den Inseln. Die Musik wechselt dort zu Chillout.
+
 ### Klaus Island und Vulkaninsel: Route, Insel-Modus und Gelände (3D-Strecke)
 
 Beim Laden eines Trainings (Seite **Training**) wählst du die **3D-Strecke** in drei Schritten (anklickbare Karten, je Nutzer gemerkt):

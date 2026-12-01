@@ -266,6 +266,26 @@ def build_fit(summary: dict, samples: list[dict], *, serial_number: int | None =
         e.timestamp = ms(seg[-1].ts)
         add(seg[-1].ts, 2, e)
 
+    # ---- Überfahrten (Fähre/Brücke, H16a): am Ende der 20-m-Übergangskante virtuell pausieren (Timer stop) und sofort auf der neuen
+    # Insel wieder starten (Timer start). Kein Record dazwischen, so entsteht im laufenden Timer kein GPS-Sprung zwischen den Inseln;
+    # die Positionen der Überfahrt selbst führt geomap.py geradeaus ins Meer. Die Distanz bleibt die gelaufene Distanz.
+    ends = course3d.transfer_ends() if course3d is not None and hasattr(course3d, "transfer_ends") else []
+    for end_m in ends:
+        prev_p = None
+        for p in active:
+            if val_of[id(p)] >= end_m - 1e-6:
+                if prev_p is not None and round(p.ts) > round(prev_p.ts):
+                    e = EventMessage()
+                    e.event, e.event_type, e.event_group = Event.TIMER, EventType.STOP_ALL, 0
+                    e.timestamp = ms(prev_p.ts)
+                    add(prev_p.ts, 2, e)
+                    e = EventMessage()
+                    e.event, e.event_type, e.event_group = Event.TIMER, EventType.START, 0
+                    e.timestamp = ms(p.ts)
+                    add(p.ts, 0, e)
+                break
+            prev_p = p
+
     # ---- Records je aktives Sample
     max_speed = 0.0
     hr_values: list[int] = []

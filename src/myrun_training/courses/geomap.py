@@ -77,6 +77,11 @@ class GeoTrack:
         (x0, y0), (x1, y1) = self._pts[i], self._pts[i + 1]
         return x0 + (x1 - x0) * f, y0 + (y1 - y0) * f
 
+    def transfer_ends(self) -> list[float]:
+        """Distanzen (gelaufene Strecke), an denen eine Überfahrt zwischen Inseln endet; sonst leer (H16a)."""
+        fn = getattr(self.route, "transfer_ends", None)
+        return fn() if fn else []
+
     def progress_from_distance(self, distance_m: float) -> float:
         """Lage aus der gelaufenen Distanz (distanzgenau; für Läufe ohne Spalte `course_progress_m`)."""
         if self.route is not None:
@@ -164,6 +169,7 @@ class ArchipelagoRoute:
         self.length_m = 0.0
         self._segs: list[tuple] = []        # (Start, Länge, Insel|None, RouteGeometry|None, (geoA, geoB)|None)
         self._courses: dict[str, tuple[dict, GeoTrack]] = {}
+        self._transfer_ends: list[float] = []      # Distanzen, an denen eine Überfahrt endet (virtuelle Pause)
 
         def island(name: str):
             if name not in self._courses:
@@ -181,14 +187,26 @@ class ArchipelagoRoute:
             tid = e.get("edge_id")
             if e.get("island") is None and tid in A.TRANSFER_BY_ID:
                 t = A.TRANSFER_BY_ID[tid]
-                geo = (node_geo(t["from_course"], t["from_node"]), node_geo(t["to_course"], t["to_node"]))
-                self._segs.append((start, length, None, None, geo))
+                # GPS während der Überfahrt: vom Abfahrtsanleger (bzw. Brückenanfang) einfach geradeaus weiter ins Meer (Richtung der letzten
+                # Stegkante, `length` m); der Sprung zur Zielinsel entfällt, der FIT-Export pausiert am Ende der Kante (fit/export.py)
+                a_geo = node_geo(t["from_course"], t["from_node"])
+                c_from, tr_from = island(t["from_course"])
+                steg = next(x for x in c_from["network"]["edges"] if x["id"] == "steg_ab" + t["from_site"])
+                j_geo = tr_from.local_to_geo(float(steg["path"][-2][0]), float(steg["path"][-2][1]))
+                jx, jy = geo_to_local(*j_geo, *a_geo)          # lokale Meter um den Anleger (x Ost, y Nord); der Anleger liegt im Ursprung
+                n = math.hypot(jx, jy) or 1.0
+                end_geo = local_to_geo(-jx / n * length, -jy / n * length, *a_geo)
+                self._segs.append((start, length, None, None, (a_geo, end_geo)))
+                self._transfer_ends.append(start + length)
             else:
                 c, _t = island(e["island"])
                 rg = RouteGeometry(c["network"], [(str(tid), 0.0)])
                 self._segs.append((start, length, e["island"], rg, None))
             self.length_m = max(self.length_m, start + length)
         self._starts = [s[0] for s in self._segs]
+
+    def transfer_ends(self) -> list[float]:
+        return list(self._transfer_ends)
 
     def island_outlines(self) -> list[list[list[float]]]:
         out = []

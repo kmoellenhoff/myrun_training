@@ -7,7 +7,10 @@
 // ein kritischer Alarm aktiv ist, „Ton aus“ gilt oder der AudioContext nicht läuft, wird der Master-Gain SOFORT auf 0 gesetzt,
 // die Musik angehalten und das Vorlesen abgebrochen. Die Lautstärke ist über MAX_OUT fest unter dem Alarmton (0,25) gedeckelt.
 //
-// Reine Logik (zum Testen exportiert): normalizeSettings, moodFor, createTriggers, isStadium, mulberry32; Controller: createKlang.
+// Stimmungen: Seemanns-Stimmung (Standard), Vulkaninsel (dunkel), Lagunen-Atoll (entspannte Chillout-/Elektro-Musik: weiche Pads, warmer
+// Bass, ruhiger Beat um 90 bis 100 BPM, Wellenrauschen; ebenfalls generativ aus eigenen Klangbausteinen).
+//
+// Reine Logik (zum Testen exportiert): normalizeSettings, moodFor, createTriggers, isStadium, isVolcano, isLagoon, mulberry32; Controller: createKlang.
 import { kmCrossed } from './3d/stadium_fun.js';
 
 export const MAX_OUT = 0.12;             // Obergrenze des Master-Gains (bei 100 %); der Alarmton schwingt mit 0,25 pro Stimme
@@ -51,7 +54,13 @@ export const isStadium = (snap) => {
 // H16b: Vulkaninsel (Kurs `vulkaninsel`, auch „folgt Band“): dunklere Stimmung (phrygisch, tiefer Grundton, Bordun, Donnergrollen)
 export const isVolcano = (snap) => {
   const sc = snap && snap.scene3d;
-  return !!sc && typeof sc.course_id === 'string' && /^vulkaninsel(_follow)?$/.test(sc.course_id);
+  return !!sc && typeof sc.course_id === 'string' && /^vulkaninsel(_follow)?(_archipel)?$/.test(sc.course_id);
+};
+
+// Lagunen-Atoll (Kurs `lagunen_atoll`, auch „folgt Band“ und als Archipel-Kurs): entspannte Chillout-Stimmung
+export const isLagoon = (snap) => {
+  const sc = snap && snap.scene3d;
+  return !!sc && typeof sc.course_id === 'string' && /^lagunen_atoll(_follow)?(_archipel)?$/.test(sc.course_id);
 };
 
 // ------------------------------------------------------------------ Stimmung der Musik je Abschnitt
@@ -59,7 +68,12 @@ export const isVolcano = (snap) => {
 // (Soll-Tempo klar unter dem Höchsttempo des Trainings oder unter 5 km/h); treibend sonst, höheres Tempo → schneller.
 export function moodFor(snap) {
   const m = baseMood(snap);
-  return m.mode !== 'off' && isVolcano(snap) ? { ...m, volcano: true } : m;
+  if (m.mode === 'off') return m;
+  if (isLagoon(snap)) {          // Atoll: Chillout um 90–94 BPM; im Intervall (treibend) leicht lebhafter, höchstens 104 BPM
+    const kmh = snap.current_step && snap.current_step.target_speed && Number.isFinite(snap.current_step.target_speed.kmh) ? snap.current_step.target_speed.kmh : 4;
+    return { ...m, lagoon: true, bpm: m.mode === 'drive' ? Math.round(96 + 8 * clamp((kmh - 4) / 10, 0, 1)) : Math.round(88 + 4 * clamp((kmh - 2) / 6, 0, 1)) };
+  }
+  return isVolcano(snap) ? { ...m, volcano: true } : m;
 }
 function baseMood(snap) {
   const off = { mode: 'off', bpm: 0, high: false };
@@ -91,13 +105,14 @@ export function createTriggers() {
         count: Number.isFinite(snap.step_count) ? snap.step_count : 0,
         dist: Number.isFinite(snap.distance_m) ? snap.distance_m : null,
         ferry: !!(snap.scene3d && snap.scene3d.transfer),      // H16a: Überfahrt läuft
+        bridge: !!(snap.scene3d && snap.scene3d.transfer && snap.scene3d.transfer.style === 'bridge'),      // Brücke (Lagunen-Atoll)
       };
       const out = [];
       if (prev) {
         const live = ACTIVE_RUN.includes(cur.state) && ACTIVE_RUN.includes(prev.state);
         if (ACTIVE_RUN.includes(cur.state) && prev.step === 0 && cur.step === 1) out.push({ type: 'cannon' });
         else if (live && prev.step > 0 && cur.step > prev.step) out.push({ type: 'bell', n: cur.step >= cur.count && cur.count > 1 ? 3 : 2 });
-        if (cur.ferry && !prev.ferry && ACTIVE_RUN.includes(cur.state)) out.push({ type: 'ferry' });      // H16a: Leinen los
+        if (cur.ferry && !prev.ferry && ACTIVE_RUN.includes(cur.state)) out.push({ type: 'ferry', bridge: cur.bridge });      // H16a: Leinen los (Brücke: Windspiel)
         if (cur.state === 'running' && prev.state === 'running' && kmCrossed(prev.dist, cur.dist)) out.push({ type: 'km' });
         if (sawActive && cur.state === 'finished' && snap.outcome === 'finished') { out.push({ type: 'finish' }); sawActive = false; }
       }
@@ -124,6 +139,22 @@ export const MOTIFS = Object.freeze([
   [[0, 3, 2], [2, 5, 2], [4, 6, 1], [5, 7, 1]],
 ]);
 const SCALE_VOLCANO = [0, 1, 3, 5, 7, 8, 10];                // H16b: phrygisch ab D (dunkler)
+// Lagunen-Atoll: A-Moll-Pentatonik, Akkordfolge (Grundton relativ zu A2, Töne) über 8 Takte; Melodiebausteine [Achtel 0–7, Stufe 0–9, Länge]
+const A2 = 110;
+const PENTA = [0, 3, 5, 7, 10];
+const lagoonNote = (st) => A2 * Math.pow(2, st / 12);
+export const LAGOON_PROGRESSION = Object.freeze([
+  [0, [0, 3, 7, 10, 14]], [0, [0, 3, 7, 10, 14]], [-4, [0, 4, 7, 11, 14]], [-4, [0, 4, 7, 11, 14]],
+  [3, [0, 4, 7, 11, 14]], [-2, [0, 4, 7, 9, 14]], [-4, [0, 4, 7, 11, 14]], [-5, [0, 3, 7, 10]],
+]);
+export const LAGOON_MOTIFS = Object.freeze([
+  [[0, 5, 2], [3, 4, 1], [4, 3, 3]],
+  [[1, 3, 2], [3, 5, 1], [5, 4, 2]],
+  [[0, 6, 3], [4, 5, 1], [5, 3, 3]],
+  [[0, 4, 1], [2, 5, 1], [3, 7, 2], [6, 5, 2]],
+  [[2, 3, 2], [4, 4, 1], [5, 6, 3]],
+  [[0, 7, 2], [3, 5, 2], [6, 4, 2]],
+]);
 const semi = (root, st) => D2 * Math.pow(2, (root + st) / 12);
 
 export function createKlang({ audio, muted = () => false, alarm = () => false, speech = null, settings = DEFAULTS, log = null } = {}) {
@@ -265,6 +296,12 @@ export function createKlang({ audio, muted = () => false, alarm = () => false, s
     return t + 3.0;
   }
 
+  // Brücke (Lagunen-Atoll): weiches Windspiel aus drei aufsteigenden Glockentönen statt Außenborder
+  function bridgeAt(b, t) {
+    [0, 0.28, 0.56].forEach((dt, i) => bellAt(b, t + dt, [880, 1175, 1568][i], 0.3, 1.5));
+    return t + 2.2;
+  }
+
   // Signal abspielen. force: Probe (ignoriert nur den Schalter „Signale“, nie die Stummschaltung)
   function signal(type, { n = 1, force = false } = {}) {
     if (!force && !cfg.signals) return false;
@@ -280,6 +317,7 @@ export function createKlang({ audio, muted = () => false, alarm = () => false, s
     else if (type === 'cheer') end = cheerAt(b, t0);
     else if (type === 'squawk') end = squawkAt(b, t0);
     else if (type === 'ferry') end = ferryAt(b, t0);      // H16a
+    else if (type === 'bridge') end = bridgeAt(b, t0);
     else return false;
     busyUntil = Math.max(busyUntil, end);
     record(type, { n });
@@ -287,7 +325,80 @@ export function createKlang({ audio, muted = () => false, alarm = () => false, s
   }
 
   // ---- Musik
+  // Lagunen-Atoll: Chillout in A-Moll-Pentatonik mit Septimen und Nonen. Takt = 4 Schläge (4/4), Achtel mit leichtem Swing.
+  // Weiche Pads (verstimmte Dreiecke, langsam einblendend), warmer Bass, ruhiger Beat (weiche Kick, Rim, Hi-Hat), pentatonische Zupfmelodie
+  // mit Echo, gelegentliche helle Glitzertöne und Wellenrauschen. Alles aus festen Bausteinen und dem festen Zufallsstrom.
+  function lagoonBar(b, t) {
+    const [rootSt, chord] = LAGOON_PROGRESSION[barIdx % LAGOON_PROGRESSION.length];
+    const beat = 60 / tempo, e = beat / 2, barDur = beat * 4, drive = mood.mode === 'drive', lvl = drive ? 1 : 0.8;
+    const sw = (pos) => t + pos * e + (pos % 2 ? e * 0.14 : 0);               // Swing auf den Achtel-Zwischenschlägen
+    const a = b.ac;
+    // Pad: jeder Akkordton zweifach leicht verstimmt, Filter öffnet sich über den Takt, Überlappung zum nächsten Takt
+    chord.forEach((st, i) => {
+      for (const det of [0.9965, 1.0035]) {
+        const o = a.createOscillator(), fl = a.createBiquadFilter(), g = a.createGain();
+        o.type = i % 2 ? 'sine' : 'triangle'; o.frequency.value = lagoonNote(rootSt + 12 + st) * det;
+        fl.type = 'lowpass'; fl.Q.value = 0.4; fl.frequency.setValueAtTime(650, t); fl.frequency.linearRampToValueAtTime(drive ? 1500 : 1150, t + barDur);
+        env(g, t, 0.055 * lvl, 1.15, barDur * 1.05);
+        o.connect(fl); fl.connect(g); g.connect(b.voices.chord);
+        o.start(t); o.stop(t + 1.15 + barDur * 1.05 + 0.4);
+      }
+    });
+    // Bass: Grundton auf 1, kurzer Nachschlag auf der Zwei-und (und im Intervall ein Auftakt vor der nächsten Eins)
+    const bassSt = rootSt < -3 ? rootSt : rootSt - 12;
+    for (const [pos, len, k] of drive ? [[0, 3, 1], [3, 1.4, 0.7], [7, 1, 0.55]] : [[0, 3.4, 1], [3, 1.2, 0.6]]) {
+      const f = lagoonNote(bassSt), tt = sw(pos);
+      const x = tone(b, b.voices.bass, 'sine', f, tt, len * e, 0.62 * k * lvl, 0.03);
+      const y = tone(b, b.voices.bass, 'triangle', f * 2, tt, len * e * 0.7, 0.1 * k * lvl, 0.03);
+      void x; void y;
+    }
+    // Beat: weiche Kick auf 1 (und 3), Rim auf 2 und 4 (mit Echo), Hi-Hat auf den Achteln
+    for (const pos of drive ? [0, 4, 5.4] : [0, 4]) {
+      const k = tone(b, b.voices.drum, 'sine', 125, t + pos * e, 0.2, pos === 4 ? 0.4 : 0.55, 0.004);
+      k.o.frequency.exponentialRampToValueAtTime(46, t + pos * e + 0.17);
+    }
+    for (const pos of [2, 6]) {
+      noiseHit(b, b.voices.drum, t + pos * e, 0.11, drive ? 0.2 : 0.14, { type: 'bandpass', f0: 1900, f1: 1500, q: 0.9 });
+      noiseHit(b, b.echo, t + pos * e, 0.09, 0.07, { type: 'bandpass', f0: 1900, f1: 1500, q: 0.9 });
+    }
+    for (let pos = 0; pos < 8; pos++) {
+      if (!drive && pos % 2 === 0) continue;                                    // ruhig: nur auf den Zwischenschlägen
+      noiseHit(b, b.voices.drum, sw(pos), 0.035, pos % 2 ? 0.07 : 0.05, { type: 'highpass', f0: 7000, f1: 6500 });
+    }
+    // Melodie (Zupfklang mit Echo), nicht in jedem Takt; dazu Glitzertöne
+    const pick = rnd(), mi = Math.floor(rnd() * LAGOON_MOTIFS.length), shift = Math.floor(rnd() * 3) - 1, sparkle = rnd();
+    if (pick < (drive ? 0.78 : 0.62)) {
+      for (const [pos, deg, len] of LAGOON_MOTIFS[mi]) {
+        const d = clamp(deg + shift, 0, 9), st = PENTA[d % 5] + 12 * Math.floor(d / 5), f = lagoonNote(24 + st), tt = sw(pos);
+        const x = tone(b, b.voices.mel, 'triangle', f, tt, len * e * 1.5, 0.3, 0.012);
+        tone(b, b.voices.mel, 'sine', f * 2, tt, len * e * 0.9, 0.08, 0.01);
+        x.g.connect(b.echo);
+      }
+    }
+    if (sparkle < (drive ? 0.55 : 0.35)) {
+      for (let i = 0; i < 3; i++) {
+        const d = Math.floor(rnd() * 5), pos = Math.floor(rnd() * 8), f = lagoonNote(48 + PENTA[d]);
+        const x = tone(b, b.voices.mel, 'sine', f, sw(pos) + 0.01, 0.9, 0.07, 0.004);
+        x.g.connect(b.echo);
+      }
+    }
+    // Wellenrauschen: jeden zweiten Takt ein langsames Anschwellen und Verebben
+    if (barIdx % 2 === 0) {
+      const s = a.createBufferSource(), fl = a.createBiquadFilter(), g = a.createGain(), dur = barDur * 1.9;
+      s.buffer = noiseBuf(a); s.loop = true; fl.type = 'lowpass'; fl.Q.value = 0.3;
+      fl.frequency.setValueAtTime(260, t); fl.frequency.linearRampToValueAtTime(1100, t + dur * 0.45); fl.frequency.linearRampToValueAtTime(240, t + dur);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.11, t + dur * 0.42); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      s.connect(fl); fl.connect(g); g.connect(b.voices.chord);
+      s.start(t); s.stop(t + dur + 0.1);
+    }
+    record('music_bars', { bar: barIdx, mode: mood.mode, lagoon: true });
+    barIdx += 1;
+    return t + barDur;
+  }
+
   function musicBar(b, t) {
+    if (mood.lagoon === true) return lagoonBar(b, t);
     const [root, q] = PROGRESSION[barIdx % PROGRESSION.length];
     const e = 60 / (tempo * 3);                     // Achtel (6/8: zwei Schläge zu je drei Achteln)
     const drive = mood.mode === 'drive', lvl = drive ? 1 : 0.6, vol = mood.volcano === true;
@@ -337,7 +448,8 @@ export function createKlang({ audio, muted = () => false, alarm = () => false, s
 
   function setMoodGains(b, now) {
     const calm = mood.mode === 'calm', drive = mood.mode === 'drive';
-    const tgt = { bass: drive ? 1 : calm ? 0.9 : 0, chord: drive ? 0.8 : calm ? 0.7 : 0, mel: drive ? 0.8 : calm ? 0.5 : 0, drum: drive ? 0.8 : 0 };
+    const tgt = { bass: drive ? 1 : calm ? 0.9 : 0, chord: drive ? 0.8 : calm ? 0.7 : 0, mel: drive ? 0.8 : calm ? 0.5 : 0,
+      drum: drive ? 0.8 : calm && mood.lagoon === true ? 0.5 : 0 };         // Atoll: auch ruhig ein leiser Beat
     for (const k of Object.keys(tgt)) b.voices[k].gain.setTargetAtTime(tgt[k], now, 1.0);          // Übergang ≈ 3 s
     b.mus.gain.setTargetAtTime(drive ? MUSIC_BUS_MAX : calm ? 0.55 : 0, now, mood.mode === 'off' ? 0.6 : 1.0);
   }
@@ -433,7 +545,7 @@ export function createKlang({ audio, muted = () => false, alarm = () => false, s
           signal('km');
           if (view3d && isStadium(snap)) signal('cheer');
         } else if (e.type === 'finish') signal('finish');
-        else if (e.type === 'ferry') signal('ferry');      // H16a
+        else if (e.type === 'ferry') signal(e.bridge ? 'bridge' : 'ferry');      // H16a
       }
       refreshMood();
       return evs;

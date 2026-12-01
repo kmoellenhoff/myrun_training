@@ -76,7 +76,10 @@ def test_ferry_junction_and_pier_edges(klaus, vulkan):
 
 
 def test_transfers_describe_both_directions():
-    assert {(t["from_course"], t["to_course"]) for t in A.TRANSFERS} == {("klaus_island", "vulkaninsel"), ("vulkaninsel", "klaus_island")}
+    assert {(t["from_course"], t["to_course"]) for t in A.TRANSFERS} == {
+        ("klaus_island", "vulkaninsel"), ("vulkaninsel", "klaus_island"),
+        ("klaus_island", "lagunen_atoll"), ("lagunen_atoll", "klaus_island")}      # Lagunen-Atoll: Brücke
+    assert {t["style"] for t in A.TRANSFERS if "lagunen_atoll" in (t["from_course"], t["to_course"])} == {"bridge"}
     assert all(t["length_m"] == 20 and t["style"] in A.STYLES for t in A.TRANSFERS)
 
 
@@ -171,14 +174,15 @@ def test_gps_crossing_is_a_straight_line_and_distance_is_run_distance():
     choice["route"] = t.summary(400)
     track = geo_track_for_choice(choice, 400.0)
     start = next(s["start_m"] for s in choice["route"]["edges"] if s["island"] is None)
-    a, b, mid = track.position_at(start), track.position_at(start + 20), track.position_at(start + 10)
-    assert haversine_m(a, b) > 10000                    # zwischen den Inseln (ca. 15 km)
+    a, b, mid = track.position_at(start), track.position_at(start + 19.999), track.position_at(start + 10)
+    assert haversine_m(a, b) == pytest.approx(20, abs=0.5)           # geradeaus ins Meer, kein Sprung zur anderen Insel (ca. 15 km)
     assert haversine_m(a, mid) == pytest.approx(haversine_m(mid, b), rel=0.01)
     before, after = track.position_at(start - 1), track.position_at(start + 21)
-    assert haversine_m(before, a) < 5 and haversine_m(b, after) < 5               # an den Anlegern stetig
+    assert haversine_m(before, a) < 5 and haversine_m(a, mid) < 12               # am Anleger stetig
+    assert haversine_m(b, after) > 10000 and track.transfer_ends() == [start + 20]      # der Sprung liegt hinter der virtuellen Pause
     assert track.route is not None and len(track.outlines()) == 2
-    x, y = track.local_at(start + 20)
-    assert math.hypot(x, y) > 10000
+    x, y = track.local_at(start + 19.999)
+    assert math.hypot(x, y) < 3000
 
 
 # ------------------------------------------------------------------ Engine
@@ -312,7 +316,7 @@ def test_badges_count_edges_per_island_and_award_first_crossing():
     assert "n_kraterrand" not in other["nodes"]
     state = badges.empty_state()
     earned = badges.apply_facts(state, facts)
-    assert "erste_ueberfahrt" in earned and "alle_inseln" in earned and "route_aschenkueste" in earned
+    assert "erste_ueberfahrt" in earned and "alle_inseln" not in earned and "route_aschenkueste" in earned      # das Atoll fehlt noch
     assert badges.coverage(state, "vulkaninsel")["covered_m"] > 6000 and badges.coverage(state, "klaus_island")["covered_m"] > 0
     ids = {b["id"] for b in badges.badge_catalog()}
     assert {"erste_ueberfahrt", "alle_inseln"} <= ids
@@ -337,9 +341,11 @@ def test_api_courses3d_lists_archipelago_routes(client):
     a = d["archipelagos"][0]
     assert a["id"] == "klaus_archipel"
     klaus = next(i for i in a["islands"] if i["island"] == "klaus_island")
-    assert {r["id"] for r in klaus["archipelago_routes"]} == {"faehre_vulkaninsel", "inselhuepfer"}
+    assert {r["id"] for r in klaus["archipelago_routes"]} == {"faehre_vulkaninsel", "inselhuepfer", "bruecke_atoll", "atoll_huepfer"}
     assert {r["id"] for r in next(i for i in a["islands"] if i["island"] == "vulkaninsel")["archipelago_routes"]} == {
         "faehre_klaus_island", "inselhuepfer_vulkan"}
+    assert {r["id"] for r in next(i for i in a["islands"] if i["island"] == "lagunen_atoll")["archipelago_routes"]} == {
+        "bruecke_klaus_island", "atoll_huepfer_atoll"}
     assert "klaus_island_archipel" not in {c["id"] for c in d["courses"]}                   # Basiskurse bleiben die Kursliste
 
 

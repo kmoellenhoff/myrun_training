@@ -1,14 +1,17 @@
 // H16a: Speedboot der Fähre zwischen den Inseln (Klaus-Archipel). Reine Anzeige ohne Netzzugriff.
 // Das Boot liegt am Fähranleger der Insel; sobald die Figur auf die Überfahrtkante (ueberfahrt_ab/ueberfahrt_an) tritt, fährt es mit ihr:
 // die Anzeigekante ist im Zeitraffer gezeichnet (Bildstrecke = 10 × gelaufene Strecke), das Boot rauscht mit Gischt über das Wasser.
-// Brücke (`style: 'bridge'`) ist als zweiter Stil vorbereitet: statt des Boots ein Brückensteg im Nebel (nur im Test/Debug im Einsatz).
-// createFerry({ root, net, ferry, waterY, quality }) → { follow(pos, dir, edgeId), isBoat(edgeId), update(dt, t), dispose(), debug() }
+// Brücke (`style: 'bridge'`, Lagunen-Atoll): statt des Boots eine lange Holzbrücke auf Pfählen über das offene Wasser (deck.js), die im
+// Zeitraffer überquert wird; an ihrem Ende liegen Nebelbänke (die Überblendung in scene3d.js blendet dort aus, drüben läuft die Figur
+// von der anderen Brücke wieder herunter). Die Figur läuft auf der Brücke weiter (kein Einsteigen).
+// createFerry({ root, net, ferry, waterY, quality, ground }) → { follow(pos, dir, edgeId), isBoat(edgeId), update(dt, t), dispose(), debug() }
 import { THREE } from './engine.js';
+import { buildDeck } from './deck.js';
 
 const DECK_DROP = -0.08;       // Bootsmitte liegt knapp über dem Fußpunkt der Figur (das Deck trägt die Figur)
 const BOARD_AHEAD = 2.2;      // Bootsmitte liegt so weit vor der Figur (Figur steht am Heck)
 
-export function createFerry({ root, net, ferry, waterY = 0, quality = 'mittel' }) {
+export function createFerry({ root, net, ferry, waterY = 0, quality = 'mittel', ground = null }) {
   const outE = net.edges.get(ferry.edges.out), inE = net.edges.get(ferry.edges.in);
   const bridge = ferry.style === 'bridge';
   const geos = [], mats = [];
@@ -18,9 +21,7 @@ export function createFerry({ root, net, ferry, waterY = 0, quality = 'mittel' }
 
   const boat = new THREE.Group();
   if (bridge) {
-    const planks = new THREE.Mesh(geo(new THREE.BoxGeometry(2.6, 0.25, 7)), wood); planks.position.set(0, -0.15, 0.6);
-    boat.add(planks);
-    for (const x of [-1.25, 1.25]) { const rail = new THREE.Mesh(geo(new THREE.BoxGeometry(0.12, 0.9, 7)), dark); rail.position.set(x, 0.3, 0.6); boat.add(rail); }
+    boat.visible = false;          // keine Bootsform: die Brücke steht fest (siehe unten)
   } else {
     const hull = new THREE.Mesh(geo(new THREE.BoxGeometry(2.0, 0.8, 4.6)), white); hull.position.set(0, -0.55, -0.4);
     const stripe = new THREE.Mesh(geo(new THREE.BoxGeometry(2.04, 0.18, 4.62)), red); stripe.position.set(0, -0.42, -0.4);
@@ -33,6 +34,33 @@ export function createFerry({ root, net, ferry, waterY = 0, quality = 'mittel' }
     boat.add(hull, stripe, bow, deck, screen, console_, motor);
   }
   root.add(boat);
+
+  // Brücke: feste Laufbahn auf Pfählen entlang der Anzeigekanten (Abfahrt und Ankunft) plus Nebelbänke an den Enden
+  let deckFx = null, mist = null;
+  if (bridge) {
+    deckFx = buildDeck({ models: [outE.model, inE.model], groundAt: ground || (() => waterY - 4), waterY, quality, width: 3.2, sea: true, lanternEvery: 36 });
+    root.add(deckFx.group);
+    mist = new THREE.Group(); root.add(mist);
+    // Nebelbänke: weiche Sprites mit Radialverlauf (kein harter Rand)
+    const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+    const cg = cv.getContext('2d'), grad = cg.createRadialGradient(32, 32, 2, 32, 32, 31);
+    grad.addColorStop(0, 'rgba(246,252,255,0.85)'); grad.addColorStop(0.55, 'rgba(240,250,255,0.35)'); grad.addColorStop(1, 'rgba(240,250,255,0)');
+    cg.fillStyle = grad; cg.fillRect(0, 0, 64, 64);
+    const mt = new THREE.CanvasTexture(cv); mt.colorSpace = THREE.SRGBColorSpace;
+    const mm = new THREE.SpriteMaterial({ map: mt, transparent: true, opacity: 0.8, depthWrite: false, fog: false }); mats.push(mm); mats.push(mt);
+    const puffs = quality === 'niedrig' ? 5 : 12;
+    for (const [m, at] of [[outE.model, 0.8], [inE.model, 0.1]]) {
+      const i = Math.min(m.count - 1, Math.round(m.count * at));
+      for (let k = 0; k < puffs; k++) {
+        const s = 26 + (k % 4) * 9, p = new THREE.Sprite(mm);
+        const ang = k * 2.4, rad = 3 + (k % 5) * 3.5;
+        p.scale.set(s * 1.5, s * 0.8, 1);
+        p.position.set(m.xs[i] + Math.cos(ang) * rad + m.tx[i] * k * 4, m.hs[i] + 2.5 + (k % 3) * 2.2, -m.ys[i] + Math.sin(ang) * rad - m.ty[i] * k * 4);
+        p.userData.base = p.position.clone(); p.userData.k = k;
+        mist.add(p);
+      }
+    }
+  }
 
   // Gischt: Punktewolke am Bug/Heck, nur während der Fahrt
   const N = quality === 'niedrig' ? 14 : 44;
@@ -63,11 +91,13 @@ export function createFerry({ root, net, ferry, waterY = 0, quality = 'mittel' }
     boat.rotation.set(Math.sin(time * 1.9) * 0.02, yaw, sailing ? -0.04 : Math.sin(time * 2.1) * 0.015, 'YXZ');
   }
 
-  const isBoat = (id) => id === ferry.edges.out || id === ferry.edges.in;
+  const isBoat = (id) => !bridge && (id === ferry.edges.out || id === ferry.edges.in);      // Brücke: die Figur läuft weiter
+
+  const id_on_route = (id) => id === ferry.edges.out || id === ferry.edges.in;
 
   // jedes Bild: Figurposition und Laufrichtung (Welt) sowie die Kante unter der Figur
   function follow(figurePos, figureDir, edgeId) {
-    sailing = isBoat(edgeId);
+    sailing = id_on_route(edgeId);
     if (sailing) {
       side = edgeId === ferry.edges.out ? 'out' : 'in';
       dir.copy(figureDir).setY(0).normalize();
@@ -93,6 +123,8 @@ export function createFerry({ root, net, ferry, waterY = 0, quality = 'mittel' }
   let acc = 0;
   function update(dt, t) {
     time = t;
+    if (mist) for (const p of mist.children) { const k = p.userData.k; p.position.y = p.userData.base.y + Math.sin(t * 0.4 + k) * 0.5; p.position.x = p.userData.base.x + Math.sin(t * 0.17 + k * 1.3) * 1.6; }
+    if (bridge) return;
     place(dt);
     if (lastPos) speedMs = Math.hypot(pos.x - lastPos.x, pos.z - lastPos.z) / Math.max(dt, 1e-3); else lastPos = new THREE.Vector3();
     lastPos.copy(pos);
@@ -114,7 +146,8 @@ export function createFerry({ root, net, ferry, waterY = 0, quality = 'mittel' }
     follow, isBoat, update, boat, get sailing() { return sailing; }, get side() { return side; }, sea, inEdge: inE,
     debug() { return { sailing, side, x: pos.x, y: pos.y, z: pos.z, speedMs, style: ferry.style }; },
     dispose() {
-      root.remove(boat, spray);
+      root.remove(boat, spray); if (mist) root.remove(mist);
+      deckFx?.dispose();
       geos.forEach((g) => g.dispose()); mats.forEach((m) => m.dispose());
     },
   };

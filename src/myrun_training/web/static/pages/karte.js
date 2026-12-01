@@ -31,11 +31,12 @@ const SYMBOLS = {
   duck: { name: 'Gummiente', draw: () => [s('circle', { cx: 0, cy: 0, r: 6, fill: '#ffd60a', stroke: '#222', 'stroke-width': 1 }), s('path', { d: 'M5 -1 L10 1 L5 3 Z', fill: '#ff8c00' })] },
   monkey_statue_5: { name: 'Affenstatue mit fünf Köpfen', draw: () => [s('path', { d: 'M0 -9 L8.5 -3 L5.2 7 L-5.2 7 L-8.5 -3 Z', fill: '#9e9e9e', stroke: '#222', 'stroke-width': 1 }), s('circle', { cx: 0, cy: -1, r: 2, fill: '#444' })] },
   brewery: { name: 'Grog-Brauerei am Krater', draw: () => [s('path', { d: 'M-8 7 V-1 L0 -8 L8 -1 V7 Z', fill: '#8c6a46', stroke: '#222', 'stroke-width': 1 }), s('circle', { cx: 0, cy: 1, r: 3, fill: '#c47a46', stroke: '#222', 'stroke-width': 1 })] },
+  bridge_head: { name: 'Brückenkopf', draw: () => [s('path', { d: 'M-7 7 V-6 H7 V7', fill: 'none', stroke: '#6b4620', 'stroke-width': 2 }), s('rect', { x: -9, y: -8, width: 18, height: 3, fill: '#2f9fa0', stroke: '#222', 'stroke-width': 1 })] },
   ferry_dock: { name: 'Fähranleger', draw: () => [s('rect', { x: -9, y: -3, width: 18, height: 6, fill: '#8a6a45', stroke: '#222', 'stroke-width': 1 }), s('path', { d: 'M-5 -3 V-8 M5 -3 V-8', stroke: '#222', 'stroke-width': 1.4 })] },
   chest: { name: 'Schatztruhe (km-Marke)', draw: () => [s('rect', { x: -6, y: -4, width: 12, height: 8, rx: 1.5, fill: '#673d27', stroke: '#daa755', 'stroke-width': 1.6 })] },
   generic: { name: 'Sehenswürdigkeit', draw: () => [s('circle', { cx: 0, cy: 0, r: 5, fill: '#fff', stroke: '#222', 'stroke-width': 1.2 })] },
 };
-const SKIP_TYPES = new Set(['palm', 'rock', 'bush', 'tree', 'chest', 'dead_tree', 'ash_bush', 'basalt']);     // Kulisse bzw. durch km-Marken vertreten
+const SKIP_TYPES = new Set(['palm', 'rock', 'bush', 'tree', 'chest', 'dead_tree', 'ash_bush', 'basalt', 'stilt_hut']);     // Kulisse bzw. durch km-Marken vertreten
 // H14: Die Gummiente bleibt versteckt (Easter Egg), bis der gewählte Nutzer sie gefunden hat (nur auf der Schatzkarte)
 const skipType = (type, duckFound) => SKIP_TYPES.has(type) || (type === 'duck' && !duckFound);
 const symbolOf = (type) => SYMBOLS[type] || SYMBOLS.generic;
@@ -128,19 +129,19 @@ export async function mount(view, { query } = {}) {
     stopViews(); clear(box); clear(chips); clear(legend);
     model = null; course = null; tab3d.disabled = true; mode = '2d';
     tab2d.setAttribute('aria-pressed', 'true'); tab3d.setAttribute('aria-pressed', 'false');
-    const [k, v] = await Promise.all([api.course3dById('klaus_island_archipel'), api.course3dById('vulkaninsel_archipel')]);
+    const [k, v, l] = await Promise.all([api.course3dById('klaus_island_archipel'), api.course3dById('vulkaninsel_archipel'), api.course3dById('lagunen_atoll_archipel')]);
     if (destroyed || my !== seq) return;
     const mod = await import('../3d/archipelago_map.js');
-    const map = mod.buildArchipelagoMap([k, v]);
+    const map = mod.buildArchipelagoMap([k, v, l]);
     box.append(h('div', { class: 'karte-wrap' }, map.svg));
-    const f = map.ferries[0];
-    info.textContent = `Klaus-Archipel: ${map.islands.map((i) => i.name).join(' und ')}, ${f ? `${String(f.km.toFixed(1)).replace('.', ',')} km auseinander` : ''}. Die Überfahrt mit dem Speedboot ist 20 m lang und unterbricht das Laufen nicht.`;
+    const km = (f) => String(f.km.toFixed(1)).replace('.', ',');
+    info.textContent = `Klaus-Archipel: ${map.islands.map((i) => i.name).join(', ')}. ${map.ferries.map((f) => `${f.style === 'bridge' ? 'Brücke' : 'Fähre'} ${f.from} – ${f.to}: ${km(f)} km`).join('; ')}. Jede Überfahrt (Speedboot oder Brücke) ist 20 m lang und unterbricht das Laufen nicht.`;
     const res = await api.courses3d();
     const routes = ((res.archipelagos || [])[0] || {}).islands || [];
     const rows = routes.flatMap((i) => (i.archipelago_routes || []).map((r) => h('tr', null, h('td', null, i.name), h('td', null, r.name), h('td', { class: 'num' }, fmtLen(r.length_m)))));
     const table = h('table', { class: 'karte-table' }, h('thead', null, h('tr', null, h('th', null, 'Start auf'), h('th', null, 'Route'), h('th', null, 'Länge'))), h('tbody', null, rows));
     legend.append(h('h2', null, 'Archipel-Routen'), h('div', { class: 'karte-tablewrap' }, table),
-      h('p', { class: 'muted' }, 'An der Weggabel „Fähre“ (am Salzmuschelkai bzw. Aschenkai) abbiegen; ohne Wahl bleibt es auf der Insel. Die Routen jeder Insel sind weiter direkt wählbar.'));
+      h('p', { class: 'muted' }, 'An der Weggabel „Fähre“ (Salzmuschelkai, Aschenkai) bzw. „Brücke“ (Atollbrücke an der Westküste von Klaus Island, Perlmuttkai) abbiegen; ohne Wahl bleibt es auf der Insel. Die Routen jeder Insel sind weiter direkt wählbar.'));
   }
   // ===== H16a Ende
   courseSel.addEventListener('change', () => { courseId = courseSel.value; selected = null; stopViews(); loadCourse(); });
@@ -298,6 +299,19 @@ export async function mount(view, { query } = {}) {
       s('polygon', { points: poly, fill: '#e3c88f', stroke: '#f2e6c4', 'stroke-width': 22, 'stroke-linejoin': 'round' }),
       s('image', { x: x0, y: -y1, width: x1 - x0, height: y1 - y0, href: cv.toDataURL(), preserveAspectRatio: 'none', 'clip-path': 'url(#karte-land)', style: 'image-rendering:auto' }),
       s('polygon', { points: poly, fill: 'none', stroke: '#f7ecd0', 'stroke-width': 3, 'vector-effect': 'non-scaling-stroke' }));
+    // Lagunen-Atoll: türkise Lagune innerhalb des Rings (Pfad nach innen versetzt), Sandbänke und Flachstellen darin
+    const lag = course && course.scenery && course.scenery.lagoon;
+    if (lag) {
+      const P = course.path, inner = [];
+      for (let i = 0; i < P.length; i += 10) {
+        const a = P[(i - 1 + P.length) % P.length], b = P[(i + 1) % P.length], n = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+        inner.push([P[i][0] - (b[1] - a[1]) / n * lag.in_half_m, P[i][1] + (b[0] - a[0]) / n * lag.in_half_m]);
+      }
+      svg.append(s('polygon', { points: inner.map((p) => `${p[0].toFixed(1)},${(-p[1]).toFixed(1)}`).join(' '), fill: '#60cec4', stroke: '#f7ecd0', 'stroke-width': 3, 'vector-effect': 'non-scaling-stroke' }));
+      for (const bar of [...lag.sandbars, ...lag.shoals]) {
+        svg.append(s('ellipse', { cx: bar.x, cy: -bar.y, rx: bar.rx, ry: bar.ry, transform: `rotate(${(-bar.rot * 180 / Math.PI).toFixed(1)} ${bar.x} ${-bar.y})`, fill: bar.h_m > 0.5 ? '#f0e4ba' : '#96decd', stroke: bar.walk ? '#f7ecd0' : 'none', 'stroke-width': 2, 'vector-effect': 'non-scaling-stroke' }));
+      }
+    }
     // Wege: Rand + Farbe; Küste zuerst, dann Abzweige
     const gEdges = s('g'), edgeEls = new Map();
     const order = [...model.edges].sort((a, b) => Number(b.coast) - Number(a.coast));

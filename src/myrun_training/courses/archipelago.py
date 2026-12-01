@@ -15,7 +15,11 @@ Jede Insel bleibt ein eigener `course3d` (eigenes Gelände, Wegenetz und `geo`-L
 
 Die Überfahrt unterbricht das Laufen nicht: sie ist eine Kante von 20 m gelaufener Strecke (die ersten `FIRST_M` m im Bild der
 Abfahrtsinsel, der Rest im Bild der Zielinsel). Ohne Wahl an der Fähr-Kreuzung bleibt es auf der Insel (Vorgabe = Küste).
-Reine Anzeige und Rechenlogik: keine Befehle ans Laufband."""
+Reine Anzeige und Rechenlogik: keine Befehle ans Laufband.
+
+Mehrere Verbindungen je Insel: jede Verbindung (`SITES[insel]`) ist eine „Stelle“ mit eigener Kreuzung, eigenem Steg und eigenen Anzeigekanten.
+Die erste Stelle jeder Insel behält die ursprünglichen IDs (`n_faehre`, `steg_ab`, …); weitere tragen ein Suffix (`suffix`, z. B. `_atoll`:
+`n_faehre_atoll`, `steg_ab_atoll`, …). Stil `speedboat` (Klaus Island – Vulkaninsel) oder `bridge` (Klaus Island – Lagunen-Atoll)."""
 
 from __future__ import annotations
 
@@ -29,8 +33,8 @@ from .network import Network, RouteChoiceError, RouteTracker
 ARCHIPELAGO_ID = "klaus_archipel"
 ARCHIPELAGO_NAME = "Klaus-Archipel"
 SUFFIX = "_archipel"
-ISLANDS = ("klaus_island", "vulkaninsel")
-ISLAND_NAMES = {"klaus_island": "Klaus Island", "vulkaninsel": "Vulkaninsel"}
+ISLANDS = ("klaus_island", "vulkaninsel", "lagunen_atoll")
+ISLAND_NAMES = {"klaus_island": "Klaus Island", "vulkaninsel": "Vulkaninsel", "lagunen_atoll": "Lagunen-Atoll"}
 TRANSFER_M = 20.0                   # gelaufene Strecke der Überfahrt (meterbasiert, ca. 7 s bei 10 km/h)
 FIRST_M = 14.0                      # davon im Bild der Abfahrtsinsel (der Rest im Bild der Zielinsel)
 LAPSE = 10.0                        # Zeitraffer: Bildstrecke = LAPSE × gelaufene Strecke
@@ -39,29 +43,58 @@ STYLES = ("speedboat", "bridge")
 DEFAULT_STYLE = "speedboat"
 NEXT_TRANSFER_RANGE_M = 300.0       # so weit voraus meldet der Snapshot die nächste Überfahrt (Vorladen der Zielinsel)
 
-# Ort der Fähre je Insel: Kante, die geteilt wird, und Abstand der Fährkreuzung vom Anfang dieser Kante (m Pfad)
-FERRY_SITES = {
-    "klaus_island": {"split_edge": "kueste_1b", "at_m": 70.0, "other": "vulkaninsel", "dock_name": "Fähranleger Salzmuschelkai"},
-    "vulkaninsel": {"split_edge": "kueste_1", "at_m": 30.0, "other": "klaus_island", "dock_name": "Fähranleger Aschenkai"},
+# Verbindungen je Insel („Stellen“): geteilte Küstenkante, Abstand der Kreuzung vom Anfang dieser Kante (m Pfad), Zielinsel, Namen, Stil.
+# `suffix` hängt an die IDs der Stelle (die erste Stelle jeder Insel hat keins); `second_id` = zweite Hälfte der geteilten Kante.
+SITES = {
+    "klaus_island": [
+        {"suffix": "", "split_edge": "kueste_1b", "at_m": 70.0, "second_id": "kueste_1c", "other": "vulkaninsel",
+         "dock_name": "Fähranleger Salzmuschelkai", "junction_name": "Weggabel Fähre", "style": "speedboat",
+         "steg_name": "Fähre zur Vulkaninsel", "steg_back": "Vom Steg zurück zur Küste"},
+        {"suffix": "_atoll", "split_edge": "kueste_6", "at_m": 640.0, "second_id": "kueste_6b", "other": "lagunen_atoll",
+         "dock_name": "Brückenkopf Westdüne", "junction_name": "Weggabel Atollbrücke", "style": "bridge",
+         "steg_name": "Brücke zum Lagunen-Atoll", "steg_back": "Von der Brücke zurück zur Küste"},
+    ],
+    "vulkaninsel": [
+        {"suffix": "", "split_edge": "kueste_1", "at_m": 30.0, "second_id": "kueste_1b", "other": "klaus_island",
+         "dock_name": "Fähranleger Aschenkai", "junction_name": "Weggabel Fähre", "style": "speedboat",
+         "steg_name": "Fähre nach Klaus Island", "steg_back": "Vom Steg zurück zur Küste"},
+    ],
+    "lagunen_atoll": [
+        {"suffix": "", "split_edge": "ring_1", "at_m": 30.0, "second_id": "ring_1b", "other": "klaus_island",
+         "dock_name": "Brückenkopf Perlmuttkai", "junction_name": "Weggabel Brücke", "style": "bridge",
+         "steg_name": "Brücke nach Klaus Island", "steg_back": "Von der Brücke zurück zum Ring"},
+    ],
 }
+# Erste Stelle je Insel (Kurzform, wie vor dem Atoll; `badges.py` und Tests lesen `split_edge` daraus)
+FERRY_SITES = {island: sites[0] for island, sites in SITES.items()}
 
-# Übergangskanten (gerichtet): Abfahrtsinsel/-knoten -> Zielinsel/-knoten
+# Übergangskanten (gerichtet): Abfahrtsinsel/-knoten -> Zielinsel/-knoten; `from_site`/`to_site` = Suffix der Stelle auf der jeweiligen Insel
 TRANSFERS = (
-    {"id": "faehre_klaus_island_vulkaninsel", "from_course": "klaus_island", "from_node": "n_anleger",
-     "to_course": "vulkaninsel", "to_node": "n_anleger_an", "length_m": TRANSFER_M, "style": DEFAULT_STYLE,
+    {"id": "faehre_klaus_island_vulkaninsel", "from_course": "klaus_island", "from_node": "n_anleger", "from_site": "",
+     "to_course": "vulkaninsel", "to_node": "n_anleger_an", "to_site": "", "length_m": TRANSFER_M, "style": "speedboat",
      "name": "Überfahrt zur Vulkaninsel"},
-    {"id": "faehre_vulkaninsel_klaus_island", "from_course": "vulkaninsel", "from_node": "n_anleger",
-     "to_course": "klaus_island", "to_node": "n_anleger_an", "length_m": TRANSFER_M, "style": DEFAULT_STYLE,
+    {"id": "faehre_vulkaninsel_klaus_island", "from_course": "vulkaninsel", "from_node": "n_anleger", "from_site": "",
+     "to_course": "klaus_island", "to_node": "n_anleger_an", "to_site": "", "length_m": TRANSFER_M, "style": "speedboat",
      "name": "Überfahrt nach Klaus Island"},
+    {"id": "bruecke_klaus_island_lagunen_atoll", "from_course": "klaus_island", "from_node": "n_anleger_atoll", "from_site": "_atoll",
+     "to_course": "lagunen_atoll", "to_node": "n_anleger_an", "to_site": "", "length_m": TRANSFER_M, "style": "bridge",
+     "name": "Brücke zum Lagunen-Atoll"},
+    {"id": "bruecke_lagunen_atoll_klaus_island", "from_course": "lagunen_atoll", "from_node": "n_anleger", "from_site": "",
+     "to_course": "klaus_island", "to_node": "n_anleger_an_atoll", "to_site": "_atoll", "length_m": TRANSFER_M, "style": "bridge",
+     "name": "Brücke nach Klaus Island"},
 )
 TRANSFER_BY_ID = {t["id"]: t for t in TRANSFERS}
 
-# Archipel-Routen (Startinsel, id, Name); Kantenfolgen entstehen aus den Inselnetzen (`archipelago_routes`)
+# Archipel-Routen (Startinsel, Zielinsel, id, Name, mit Rückfahrt); Kantenfolgen entstehen aus den Inselnetzen (`archipelago_routes`)
 ROUTE_DEFS = (
-    ("klaus_island", "faehre_vulkaninsel", "Fähre zur Vulkaninsel"),
-    ("klaus_island", "inselhuepfer", "Inselhüpfer (Klaus Island – Vulkaninsel – zurück)"),
-    ("vulkaninsel", "faehre_klaus_island", "Fähre nach Klaus Island"),
-    ("vulkaninsel", "inselhuepfer_vulkan", "Inselhüpfer (Vulkaninsel – Klaus Island – zurück)"),
+    ("klaus_island", "vulkaninsel", "faehre_vulkaninsel", "Fähre zur Vulkaninsel", False),
+    ("klaus_island", "vulkaninsel", "inselhuepfer", "Inselhüpfer (Klaus Island – Vulkaninsel – zurück)", True),
+    ("klaus_island", "lagunen_atoll", "bruecke_atoll", "Brücke zum Lagunen-Atoll", False),
+    ("klaus_island", "lagunen_atoll", "atoll_huepfer", "Atoll-Hüpfer (Klaus Island – Lagunen-Atoll – zurück)", True),
+    ("vulkaninsel", "klaus_island", "faehre_klaus_island", "Fähre nach Klaus Island", False),
+    ("vulkaninsel", "klaus_island", "inselhuepfer_vulkan", "Inselhüpfer (Vulkaninsel – Klaus Island – zurück)", True),
+    ("lagunen_atoll", "klaus_island", "bruecke_klaus_island", "Brücke nach Klaus Island", False),
+    ("lagunen_atoll", "klaus_island", "atoll_huepfer_atoll", "Atoll-Hüpfer (Lagunen-Atoll – Klaus Island – zurück)", True),
 )
 
 
@@ -91,7 +124,16 @@ def other_island(island: str) -> str:
 
 
 def transfer_from(island: str) -> dict:
+    """Erste Übergangskante, die auf `island` beginnt (die Fähre bzw. die einzige Verbindung)."""
     return next(t for t in TRANSFERS if t["from_course"] == island)
+
+
+def transfer_between(a: str, b: str) -> dict:
+    return next(t for t in TRANSFERS if t["from_course"] == a and t["to_course"] == b)
+
+
+def site_of(island: str, suffix: str) -> dict:
+    return next(x for x in SITES[island] if x["suffix"] == suffix)
 
 
 # ------------------------------------------------------------------ Erweiterter Inselkurs
@@ -143,10 +185,9 @@ def _flat(length: float, h: float) -> list[list[float]]:
     return [[0.0, _r(h)], [_r(length), _r(h)]]
 
 
-def _extend_network(base_net: dict, island: str) -> tuple[dict, dict]:
-    """Kopie des Inselnetzes mit Fährkreuzung, Stegen und Anzeigekanten. Liefert (Netz, Fährdaten für `scenery.ferry`)."""
-    site = FERRY_SITES[island]
-    net = copy.deepcopy(base_net)
+def _extend_site(net: dict, island: str, site: dict) -> dict:
+    """Setzt eine Verbindung (Kreuzung, Steg, Anzeigekanten) in das Inselnetz `net` (wird verändert). Liefert die Fährdaten der Stelle."""
+    sfx = site["suffix"]
     nodes, edges = net["nodes"], net["edges"]
     by_id = {e["id"]: e for e in edges}
     split = by_id[site["split_edge"]]
@@ -159,18 +200,20 @@ def _extend_network(base_net: dict, island: str) -> tuple[dict, dict]:
     el1, el2 = _split_profile(split["elevation"], len1, float(split["length_m"]))
     junction = tuple(second_path[0])
     h_j = el1[-1][1]
-    second_id = "kueste_1c" if island == "klaus_island" else "kueste_1b"
-    second = {"id": second_id, "from": "n_faehre", "to": split["to"], "name": "Weiter auf der Küste", "length_m": len2,
-              "path": second_path, "elevation": el2}
-    split.update(to="n_faehre", length_m=len1, path=first_path, elevation=el1)
+    second_id = site["second_id"]
+    junction_id = "n_faehre" + sfx
+    second = {"id": second_id, "from": junction_id, "to": split["to"], "name": "Weiter auf der Küste" if island != "lagunen_atoll"
+              else "Weiter auf dem Ring", "length_m": len2, "path": second_path, "elevation": el2}
+    split.update(to=junction_id, length_m=len1, path=first_path, elevation=el1)
     edges.insert(edges.index(split) + 1, second)
-    nodes.append({"id": "n_faehre", "x": junction[0], "y": junction[1], "name": "Weggabel Fähre", "default_edge": second_id})
+    nodes.append({"id": junction_id, "x": junction[0], "y": junction[1], "name": site["junction_name"], "default_edge": second_id})
     # alle Routen und die Standardroute führen über beide Hälften
     seqs = [net["default_route"]] + [r["edges"] for r in net.get("routes") or []]
     for seq in seqs:
         seq[:] = [x for e in seq for x in ((e, second_id) if e == split["id"] else (e,))]
-    # Anleger: Klaus Island berechnet ihn (Steg seewärts, rechts der Laufrichtung), die Vulkaninsel hat ihn schon
-    existing = next((n for n in nodes if n["id"] == "n_anleger"), None)
+    # Anleger: Klaus Island berechnet ihn (Steg seewärts, rechts der Laufrichtung), Vulkaninsel und Atoll haben ihn schon
+    dock_id = "n_anleger" + sfx
+    existing = next((n for n in nodes if n["id"] == dock_id), None)
     if existing is not None:
         dock = (existing["x"], existing["y"])
         d = math.dist(junction, dock)
@@ -181,57 +224,67 @@ def _extend_network(base_net: dict, island: str) -> tuple[dict, dict]:
         tx, ty = (bx - ax) / n, (by - ay) / n
         sea = (ty, -tx)
         dock = (_r(junction[0] + sea[0] * PIER_M), _r(junction[1] + sea[1] * PIER_M))
-        nodes.append({"id": "n_anleger", "x": dock[0], "y": dock[1], "name": site["dock_name"]})
-    nodes.append({"id": "n_anleger_an", "x": dock[0], "y": dock[1], "name": site["dock_name"] + " (Ankunft)"})
+        nodes.append({"id": dock_id, "x": dock[0], "y": dock[1], "name": site["dock_name"]})
+    nodes.append({"id": "n_anleger_an" + sfx, "x": dock[0], "y": dock[1], "name": site["dock_name"] + " (Ankunft)"})
     s_out = (_r(dock[0] + sea[0] * FIRST_M * LAPSE), _r(dock[1] + sea[1] * FIRST_M * LAPSE))
     s_in = (_r(dock[0] + sea[0] * (TRANSFER_M - FIRST_M) * LAPSE), _r(dock[1] + sea[1] * (TRANSFER_M - FIRST_M) * LAPSE))
-    nodes.append({"id": "n_see_ab", "x": s_out[0], "y": s_out[1], "name": "Offenes Wasser"})
-    nodes.append({"id": "n_see_an", "x": s_in[0], "y": s_in[1], "name": "Offenes Wasser"})
-    other = ISLAND_NAMES[site["other"]]
+    nodes.append({"id": "n_see_ab" + sfx, "x": s_out[0], "y": s_out[1], "name": "Offenes Wasser"})
+    nodes.append({"id": "n_see_an" + sfx, "x": s_in[0], "y": s_in[1], "name": "Offenes Wasser"})
     pier_path = _line(junction, dock)
     pier_len = _r(_poly_len(pier_path))
-    edges.append({"id": "steg_ab", "from": "n_faehre", "to": "n_anleger", "name": ("Fähre zur Vulkaninsel" if site["other"] == "vulkaninsel"
-                                                                  else "Fähre nach Klaus Island"), "length_m": pier_len, "path": pier_path, "elevation": _flat(pier_len, h_j),
-                  "ferry": True})
-    edges.append({"id": "steg_an", "from": "n_anleger_an", "to": "n_faehre", "name": "Vom Steg zurück zur Küste",
+    ids = {k: k + sfx for k in ("steg_ab", "steg_an", "ueberfahrt_ab", "ueberfahrt_an")}
+    edges.append({"id": ids["steg_ab"], "from": junction_id, "to": dock_id, "name": site["steg_name"], "length_m": pier_len, "path": pier_path,
+                  "elevation": _flat(pier_len, h_j), "ferry": True})
+    edges.append({"id": ids["steg_an"], "from": "n_anleger_an" + sfx, "to": junction_id, "name": site["steg_back"],
                   "length_m": pier_len, "path": pier_path[::-1], "elevation": _flat(pier_len, h_j), "ferry": True})
     out_path = _line(dock, s_out)
     in_path = _line(s_in, dock)
-    edges.append({"id": "ueberfahrt_ab", "from": "n_anleger", "to": "n_see_ab", "name": "Überfahrt", "length_m": FIRST_M,
+    edges.append({"id": ids["ueberfahrt_ab"], "from": dock_id, "to": "n_see_ab" + sfx, "name": "Überfahrt", "length_m": FIRST_M,
                   "display_scale": LAPSE, "path": out_path, "elevation": _flat(FIRST_M, h_j), "ferry": True, "display_only": True})
-    edges.append({"id": "ueberfahrt_an", "from": "n_see_an", "to": "n_anleger_an", "name": "Ankunft",
+    edges.append({"id": ids["ueberfahrt_an"], "from": "n_see_an" + sfx, "to": "n_anleger_an" + sfx, "name": "Ankunft",
                   "length_m": _r(TRANSFER_M - FIRST_M), "display_scale": LAPSE, "path": in_path,
                   "elevation": _flat(TRANSFER_M - FIRST_M, h_j), "ferry": True, "display_only": True})
-    ferry = {"node": "n_anleger", "arrive_node": "n_anleger_an", "junction": "n_faehre", "name": site["dock_name"],
-             "x": dock[0], "y": dock[1], "sea": [round(sea[0], 5), round(sea[1], 5)], "pier_length_m": 34.0,
-             "style": DEFAULT_STYLE, "to_island": site["other"], "to_name": other, "dock_height_m": _r(h_j),
-             "edges": {"steg_ab": "steg_ab", "steg_an": "steg_an", "out": "ueberfahrt_ab", "in": "ueberfahrt_an"},
-             "first_m": FIRST_M, "transfer_m": TRANSFER_M, "lapse": LAPSE, "split_edges": [split["id"], second_id]}
-    return net, ferry
+    return {"node": dock_id, "arrive_node": "n_anleger_an" + sfx, "junction": junction_id, "name": site["dock_name"],
+            "x": dock[0], "y": dock[1], "sea": [round(sea[0], 5), round(sea[1], 5)], "pier_length_m": 34.0,
+            "style": site["style"], "to_island": site["other"], "to_name": ISLAND_NAMES[site["other"]], "dock_height_m": _r(h_j),
+            "suffix": sfx, "edges": {"steg_ab": ids["steg_ab"], "steg_an": ids["steg_an"], "out": ids["ueberfahrt_ab"], "in": ids["ueberfahrt_an"]}, "first_m": FIRST_M, "transfer_m": TRANSFER_M, "lapse": LAPSE,
+            "split_edges": [split["id"], second_id]}
+
+
+def _extend_network(base_net: dict, island: str) -> tuple[dict, list[dict]]:
+    """Kopie des Inselnetzes mit allen Verbindungen der Insel (Kreuzung, Steg, Anzeigekanten). Liefert (Netz, Fährdaten je Stelle)."""
+    net = copy.deepcopy(base_net)
+    return net, [_extend_site(net, island, site) for site in SITES[island]]
 
 
 def extend_course(base: dict) -> dict:
-    """Erweiterter Inselkurs `<id>_archipel` zu einem Basiskurs (Klaus Island/Vulkaninsel, fest oder folgt Band). Der Basiskurs bleibt
-    unverändert; Pfad, Land, Höhenprofil und Marken werden geteilt (nur lesen)."""
+    """Erweiterter Inselkurs `<id>_archipel` zu einem Basiskurs (Klaus Island/Vulkaninsel/Lagunen-Atoll, fest oder folgt Band). Der Basiskurs
+    bleibt unverändert; Pfad, Land, Höhenprofil und Marken werden geteilt (nur lesen). `scenery.ferry` ist die erste Stelle,
+    `scenery.ferries` alle."""
     from .course3d import validate_course3d
     from .catalog import island_of
     island = island_of(base["id"])
-    if island not in FERRY_SITES:
+    if island not in SITES:
         raise ValueError(f"Keine Fähre auf {base['id']!r}")
-    net, ferry = _extend_network(base["network"], island)
+    net, ferries = _extend_network(base["network"], island)
     scenery = dict(base["scenery"])
     objects = list(scenery.get("objects") or [])
-    if island == "klaus_island":      # der Steg am Anleger (Stegmodell wie der Hafensteg); die Vulkaninsel hat ihren Anleger schon
-        j = next(n for n in net["nodes"] if n["id"] == "n_faehre")
-        objects.append({"type": "pier", "x": _r(j["x"] + ferry["sea"][0] * 6.0), "y": _r(j["y"] + ferry["sea"][1] * 6.0),
-                        "rot": 0.0, "scale": 1.0, "label": "Fähranleger"})
-        ferry["dock_model"] = "ferry"
+    if island == "klaus_island":      # der Steg am Anleger (Stegmodell wie der Hafensteg); Vulkaninsel und Atoll haben ihren Anleger schon
+        for ferry in ferries:
+            j = next(n for n in net["nodes"] if n["id"] == ferry["junction"])
+            objects.append({"type": "pier", "x": _r(j["x"] + ferry["sea"][0] * 6.0), "y": _r(j["y"] + ferry["sea"][1] * 6.0),
+                            "rot": 0.0, "scale": 1.0, "label": "Fähranleger" if ferry["style"] != "bridge" else "Brückenkopf"})
+            ferry["dock_model"] = "ferry" if ferry["style"] != "bridge" else "bridge"
+            if ferry["style"] == "bridge":      # Torbogen am Anfang der Brücke (das Atoll hat ihn als Objekt `bridge_head` schon im Basiskurs)
+                objects.append({"type": "bridge_head", "x": ferry["x"], "y": ferry["y"], "rot": 0.0, "scale": 1.0, "label": ferry["name"]})
     scenery["objects"] = objects
-    scenery["ferry"] = ferry
+    scenery["ferry"] = ferries[0]
+    scenery["ferries"] = ferries
     course = dict(base)
     course.update(id=extended_id(base["id"]), network=net, scenery=scenery,
                   archipelago={"id": ARCHIPELAGO_ID, "island": island, "name": ARCHIPELAGO_NAME,
-                               "ferry": ferry, "transfers": [dict(t) for t in TRANSFERS if t["from_course"] == island]})
+                               "ferry": ferries[0], "ferries": ferries,
+                               "transfers": [dict(t) for t in TRANSFERS if t["from_course"] == island]})
     validate_course3d(course)
     return course
 
@@ -279,13 +332,14 @@ def archipelago_routes(nets: dict[str, dict]) -> list[dict]:
     """Archipel-Routen (Kantenfolgen mit globalen IDs) aus den erweiterten Inselnetzen. Je Route: id, name, start (Insel), edges."""
     g = _gid
     out = []
-    for start, rid, name in ROUTE_DEFS:
-        other = other_island(start)
-        t_there, t_back = transfer_from(start)["id"], transfer_from(other)["id"]
-        seq = [g(start, e) for e in _edges_to(nets[start], "n_faehre")] + [g(start, "steg_ab"), t_there, g(other, "steg_an")]
-        if rid.startswith("inselhuepfer"):
-            seq += [g(other, e) for e in _lap_from(nets[other], "n_faehre")]
-            seq += [g(other, "steg_ab"), t_back, g(start, "steg_an")]
+    for start, other, rid, name, back in ROUTE_DEFS:
+        there, return_ = transfer_between(start, other), transfer_between(other, start)
+        s_from, s_to = there["from_site"], there["to_site"]
+        seq = [g(start, e) for e in _edges_to(nets[start], "n_faehre" + s_from)] + [g(start, "steg_ab" + s_from), there["id"],
+                                                                                   g(other, "steg_an" + s_to)]
+        if back:
+            seq += [g(other, e) for e in _lap_from(nets[other], "n_faehre" + s_to)]
+            seq += [g(other, "steg_ab" + s_to), return_["id"], g(start, "steg_an" + s_from)]
         out.append({"id": rid, "name": name, "start": start, "edges": seq, "sequence": True})
     return out
 
@@ -307,12 +361,12 @@ def merged_network(start_island: str, nets: dict[str, dict]) -> dict:
             if e.get("display_only"):
                 continue
             edges.append(dict(e, id=_gid(island, e["id"]), **{"from": _gid(island, e["from"]), "to": _gid(island, e["to"])},
-                              island=island, local=e["id"], flat=bool(e.get("ferry"))))
+                              island=island, local=e["id"], flat=bool(e.get("ferry") or e.get("deck"))))
     for t in TRANSFERS:
         a, b = t["from_course"], t["to_course"]
         if a not in nets or b not in nets:
             continue
-        ea = next(e for e in nets[a]["edges"] if e["id"] == "ueberfahrt_ab")
+        ea = next(e for e in nets[a]["edges"] if e["id"] == "ueberfahrt_ab" + t["from_site"])
         h = ea["elevation"][0][1]
         edges.append({"id": t["id"], "from": _gid(a, t["from_node"]), "to": _gid(b, t["to_node"]), "name": t["name"],
                       "length_m": float(t["length_m"]), "path": [list(p) for p in ea["path"]],
@@ -385,9 +439,10 @@ class ArchipelagoTracker(RouteTracker):
             tr = {"id": edge["id"], "progress": round(progress, 3), "from": edge["from_island"], "to": edge["to_island"],
                   "style": edge.get("style", DEFAULT_STYLE), "half": "out" if off < first else "in",
                   "length_m": float(edge["length_m"])}
+            t = TRANSFER_BY_ID[edge["id"]]
             if off < first:
-                return {"island": edge["from_island"], "edge_id": "ueberfahrt_ab", "offset": off, "transfer": tr}
-            return {"island": edge["to_island"], "edge_id": "ueberfahrt_an", "offset": off - first, "transfer": tr}
+                return {"island": edge["from_island"], "edge_id": "ueberfahrt_ab" + t["from_site"], "offset": off, "transfer": tr}
+            return {"island": edge["to_island"], "edge_id": "ueberfahrt_an" + t["to_site"], "offset": off - first, "transfer": tr}
         return {"island": edge["island"], "edge_id": edge["local"], "offset": off, "transfer": None}
 
     def position(self, distance_m: float) -> tuple[str, float]:

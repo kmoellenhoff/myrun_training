@@ -208,3 +208,8 @@ Upload-Antwort bei neuen FIT-Dateien tatsächlich `successes[0].internalId` lief
 „keine Aktivitäts-ID“), ob beide Fotos in der Aktivität erscheinen (Reihenfolge, Größe, Anzeige in App und Web)
 und das Entfernen alter Bilder beim erneuten Anhängen. Geklärt (29.11.2026): Die aus der Steigung
 berechnete Höhe wird bei `sub_sport = treadmill` als Höhenkurve angezeigt.
+
+## Überfahrten im Klaus-Archipel (FIT)
+
+Bei Überfahrten (Speedboot oder Brücke) führt die GPS-Spur 20 m geradeaus ins Meer; danach folgt ein virtuelles Pausieren (Timer stop) und sofort ein Timer start am Anleger der
+Zielinsel. In der Garmin-Aktivität gibt es so keinen Positionssprung von mehreren Kilometern. Details: [3D.md](3D.md#gps-und-fit-bei-überfahrten-fähre-und-brücke-entscheidung-des-nutzers).

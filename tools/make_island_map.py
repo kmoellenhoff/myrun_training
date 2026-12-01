@@ -4,6 +4,7 @@
 
     python tools/make_island_map.py [--course klaus_island] [--out docs/img/klaus_island_karte_2d.png] [--width 2400]
     python tools/make_island_map.py --course vulkaninsel          # H16b -> docs/img/vulkaninsel_karte_2d.png
+    python tools/make_island_map.py --course lagunen_atoll        # -> docs/img/lagunen_atoll_karte_2d.png
 
 Daten kommen aus `courses/island3d.py` (Kurs `island_fixed`) und dem Wegenetz darin (`course3d.network`): Land,
 Höhen (aus den Wegeprofilen interpoliert), Küstenrunde mit km-Marken, Abzweige, Kreuzungen, Orte, Wahrzeichen und
@@ -34,10 +35,10 @@ COAST = (244, 227, 193)
 SEA = (28, 111, 138)
 FOOTNOTE = ("Fiktive Insel, GPS-Lage im Mittelmeer vor Sardinien (nur für Virtual Run). "
             "Workout-Strecken liegen nicht auf der Insel.")
-SKIP_TYPES = {"palm", "rock", "bush", "tree", "chest", "duck", "dead_tree", "ash_bush", "basalt", "post"}  # Gummiente bleibt versteckt (Easter Egg)
+SKIP_TYPES = {"palm", "rock", "bush", "tree", "chest", "duck", "dead_tree", "ash_bush", "basalt", "post", "stilt_hut"}  # Gummiente bleibt versteckt (Easter Egg)
 OBJECT_NAMES = {"lighthouse": "Leuchtturm", "bar": "Bar „Zum Laufenden Fass“", "wreck": "Wrack", "pier": "Steg",
                 "duck": "Gummiente", "monkey_statue_5": "Affenstatue mit fünf Köpfen", "chest": "Schatztruhe (km-Marke)",
-                "brewery": "Grog-Brauerei am Krater", "ferry_dock": "Fähranleger"}
+                "brewery": "Grog-Brauerei am Krater", "ferry_dock": "Fähranleger", "bridge_head": "Brückenkopf"}
 RAMP = [(0, (88, 148, 84)), (0.35, (150, 176, 92)), (0.65, (205, 170, 96)), (0.85, (160, 110, 74)), (1, (240, 236, 228))]
 
 
@@ -47,7 +48,8 @@ def hexrgb(h):
 
 
 RAMP_VOLCANO = [(0, (62, 58, 56)), (0.35, (96, 88, 82)), (0.65, (128, 92, 72)), (0.85, (150, 70, 44)), (1, (236, 112, 52))]
-RAMPS = {"tropical": RAMP, "volcano": RAMP_VOLCANO}
+RAMP_LAGOON = [(0, (58, 168, 160)), (0.35, (140, 210, 186)), (0.65, (236, 226, 176)), (0.85, (226, 200, 134)), (1, (255, 250, 236))]
+RAMPS = {"tropical": RAMP, "volcano": RAMP_VOLCANO, "lagoon": RAMP_LAGOON}      # Lagunen-Atoll: türkis → Sand
 _ramp_theme = ["tropical"]       # gesetzt in render() je Kurs (Vulkan: Basalt → Glut)
 
 
@@ -346,6 +348,23 @@ def render(out, width=2400, course_id="klaus_island"):
     layer.paste(lut, (round(p.px(ox)), round(p.px(oy))))
     p.img.paste(layer, (0, 0), mask)
     p.poly(land_px, outline=(247, 236, 208), width=3)
+    lag = course["scenery"].get("lagoon")
+    if lag:          # Lagunen-Atoll: türkise Lagune innerhalb des Rings, darin Sandbänke und Flachstellen
+        import math as _m
+        path = course["path"]
+        inner = []
+        for i in range(0, len(path), 10):
+            a, b = path[i - 1], path[(i + 1) % len(path)]
+            n = _m.hypot(b[0] - a[0], b[1] - a[1]) or 1.0
+            inner.append(T(path[i][0] - (b[1] - a[1]) / n * lag["in_half_m"], path[i][1] + (b[0] - a[0]) / n * lag["in_half_m"]))
+        p.poly(inner, fill=(96, 206, 196), outline=(247, 236, 208), width=3)
+        for bar in lag["sandbars"] + lag["shoals"]:
+            pts = []
+            for k in range(36):
+                t_ = 2 * _m.pi * k / 36
+                u, v = bar["rx"] * _m.cos(t_), bar["ry"] * _m.sin(t_)
+                pts.append(T(bar["x"] + u * _m.cos(bar["rot"]) - v * _m.sin(bar["rot"]), bar["y"] + u * _m.sin(bar["rot"]) + v * _m.cos(bar["rot"])))
+            p.poly(pts, fill=(240, 228, 186) if bar["h_m"] > 0.5 else (150, 222, 205), outline=(247, 236, 208) if bar["walk"] else None, width=2)
 
     # ---- Wege (Küste zuerst), Rand dunkel
     for e in sorted(m["edges"], key=lambda e: not e["_coast"]):
@@ -453,7 +472,7 @@ def render(out, width=2400, course_id="klaus_island"):
         mx, my = bx0 + cw / 2, by0 + 14 + (chh - 96) / 2 + 10
         def Tm(x_, y_, mx=mx, my=my, msc=msc):
             return mx + (x_ - cx) * msc, my - (y_ - cy) * msc
-        p.poly([Tm(*q) for q in land], fill=(125, 160, 100) if _ramp_theme[0] != "volcano" else (88, 80, 76), outline=(240, 230, 200), width=1.5)
+        p.poly([Tm(*q) for q in land], fill={"volcano": (88, 80, 76), "lagoon": (232, 222, 176)}.get(_ramp_theme[0], (125, 160, 100)), outline=(240, 230, 200), width=1.5)
         used = set(r["edges"])
         for e in m["edges"]:
             if e["id"] not in used:
@@ -510,7 +529,7 @@ def render(out, width=2400, course_id="klaus_island"):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--course", default="klaus_island", help="Insel mit Wegenetz aus dem Katalog (klaus_island oder vulkaninsel)")
+    ap.add_argument("--course", default="klaus_island", help="Insel mit Wegenetz aus dem Katalog (klaus_island, vulkaninsel oder lagunen_atoll)")
     ap.add_argument("--out", default=None, help="Ausgabedatei (Standard: docs/img/<insel>_karte_2d.png)")
     ap.add_argument("--width", type=int, default=2400, help="Bildbreite in Pixeln (Höhe = 3/4)")
     a = ap.parse_args(argv)

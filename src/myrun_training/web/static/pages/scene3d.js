@@ -100,7 +100,7 @@ export function mount(view, { query } = {}) {
     const swapped = !courseView || !sc || courseView.courseId === sc.course_id;
     const dark = !!tr && ((tr.half === 'out' && tr.progress >= 0.6) || !swapped);
     fadeEl.style.opacity = dark ? '1' : '0';
-    if (tr) fadeText.textContent = `Überfahrt ${tr.to === 'vulkaninsel' ? 'zur Vulkaninsel' : 'nach Klaus Island'} …`;
+    if (tr) fadeText.textContent = `${tr.style === 'bridge' ? 'Über die Brücke' : 'Überfahrt'} ${tr.to === 'vulkaninsel' ? 'zur Vulkaninsel' : tr.to === 'lagunen_atoll' ? 'zum Lagunen-Atoll' : 'nach Klaus Island'} …`;
   }
   function startArchipelago(host) {
     fadeText = h('div', { class: 's3d-fade-text' });

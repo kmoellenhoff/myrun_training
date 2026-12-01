@@ -51,6 +51,9 @@ SECRET_DUCK = "gummiente"
 GOLDEN = "goldene_truhe"
 FIRST_CROSSING = "erste_ueberfahrt"       # H16a
 ALL_ISLANDS = "alle_inseln"
+BRIDGE_CROSSING = "ueber_bruecke"         # Lagunen-Atoll: Brücke
+OVER_LAGOON = "ueber_lagune"              # Lagunen-Atoll: beide Stegstücke über die Lagune in einem Lauf
+LAGOON_DECKS = ("steg_nord", "steg_sued")
 
 GROUPS = ("Inselrunden", "Archipel", "Orte", "Distanz", "Geist und Duell", "Bestleistung", "Geheimnis")
 
@@ -67,6 +70,11 @@ _STATIC = (
     ("ort_stadion", "Orte", "tribuene", "Eingelaufen", "Das Stadion am Salzmuschelkai betreten."),
     ("ort_kraterrand", "Orte", "krater", "Kraterrand erreicht", "Den Kraterrand der Vulkaninsel über die Serpentinen erreicht."),
     ("ort_lavafeld", "Orte", "lava", "Lavafeld-Läufer", "Das Lavafeld Schwarzfurt auf der Vulkaninsel durchquert."),
+    ("ort_seeschwalbenbank", "Orte", "sandbank", "Seeschwalben-Gast", "Die Seeschwalbenbank, eine Sandbank im Lagunen-Atoll, betreten."),
+    ("ort_stelzenhain", "Orte", "pfahl", "Stelzenhain-Besucher", "Den Stelzenhain mit den Pfahlhütten mitten in der Lagune erreicht."),
+    ("ort_delfinbucht", "Orte", "delfin", "Delfinfreund", "Die Delfinbucht im Lagunen-Atoll erreicht."),
+    (OVER_LAGOON, "Orte", "steg", "Über die Lagune", "Den Stegpfad einmal ganz über die Lagune gelaufen: auf den Holzstegen von Ufer zu Ufer."),
+    (BRIDGE_CROSSING, "Archipel", "bruecke", "Über die Brücke", "Zum ersten Mal über die Brücke zwischen Klaus Island und dem Lagunen-Atoll gelaufen."),
     ("stadion_10", "Orte", "tribuene", "Zehn Runden Stadion", "Zehn Stadionrunden in einem Lauf."),
     ("dist_1k", "Distanz", "strecke", "Erster Kilometer", "Einen Kilometer in einem Lauf geschafft."),
     ("dist_5k", "Distanz", "strecke", "Fünf Kilometer", "Fünf Kilometer in einem Lauf geschafft."),
@@ -85,7 +93,8 @@ SECRET_IDS = frozenset({SECRET_DUCK})
 
 # Ortsknoten des Wegenetzes -> Abzeichen (die Knoten-IDs stammen aus courses/island_network.py)
 PLACE_BADGES = {"n_gipfel": "ort_gipfel", "n_kap": "ort_kap", "n_dorf": "ort_dorf", "n_riff": "ort_riff", "n_stadion": "ort_stadion",
-                "n_kraterrand": "ort_kraterrand", "n_lava": "ort_lavafeld"}      # H16b: Vulkaninsel
+                "n_kraterrand": "ort_kraterrand", "n_lava": "ort_lavafeld",      # H16b: Vulkaninsel
+                "n_sandbank": "ort_seeschwalbenbank", "n_pfahldorf": "ort_stelzenhain", "n_delfin": "ort_delfinbucht"}      # Lagunen-Atoll
 # Namen der Routenabzeichen; unbekannte Routen heißen „<Routenname> gelaufen“
 _ROUTE_NAMES = {
     "kuestenrunde": ("Strandläufer", "Die Küstenrunde einmal vollständig um die Insel gelaufen."),
@@ -101,6 +110,11 @@ _ROUTE_NAMES = {
     "serpentinen": ("Serpentinen-Bezwinger", "Die Serpentinen zum Gipfel hinauf und auf der anderen Seite wieder hinunter gelaufen."),
     "kraterrunde": ("Kraterrunde", "Die Kraterrunde einmal ganz um den Krater gelaufen."),
     "grosse_vulkanrunde": ("Große Vulkanrunde", "Die Große Vulkanrunde mit Lavafeld und Krater einmal vollständig gelaufen."),
+    # Lagunen-Atoll
+    "ringrunde": ("Atollläufer", "Den Atollring (7 km) einmal vollständig um die Lagune gelaufen."),
+    "stegpfad": ("Stegpfad-Läufer", "Den Stegpfad über die Lagune einmal vollständig gelaufen."),
+    "sandbankschleife": ("Sandbank-Bummler", "Die Sandbankschleife über die Seeschwalbenbank einmal vollständig gelaufen."),
+    "grosse_lagunenrunde": ("Große Lagunenrunde", "Die Große Lagunenrunde mit Sandbank und Stegpfad einmal vollständig gelaufen."),
 }
 
 
@@ -333,28 +347,34 @@ def _part_facts(course_id: str, net: dict, seq: list[tuple[str, float, float]], 
 
 
 def _unsplit(island: str, ext_net: dict, base_net: dict, entries: list[tuple[str, float, float]]) -> list[tuple[str, float, float]]:
-    """Erweiterte Kanten einer Insel (H16a) auf die Kanten des Basisnetzes zurückführen: Stege entfallen, die durch die Fährkreuzung
-    geteilten Küstenkanten zählen erst, wenn beide Hälften gelaufen sind (auch nacheinander vor und nach einer Überfahrt)."""
+    """Erweiterte Kanten einer Insel (H16a) auf die Kanten des Basisnetzes zurückführen: Stege entfallen, die durch eine Fährkreuzung
+    (oder Brückenkreuzung) geteilten Küstenkanten zählen erst, wenn beide Hälften gelaufen sind (auch nacheinander vor und nach einer
+    Überfahrt). Eine Insel kann mehrere Kreuzungen haben (Klaus Island: Fähre und Atollbrücke)."""
     from .courses import archipelago
-    first = archipelago.FERRY_SITES[island]["split_edge"]
-    second = next(n for n in ext_net["nodes"] if n["id"] == "n_faehre")["default_edge"]
+    stubs: set[str] = set()
+    pair_of: dict[str, tuple[str, str]] = {}
+    for site in archipelago.SITES[island]:
+        stubs |= {k + site["suffix"] for k in ("steg_ab", "steg_an", "ueberfahrt_ab", "ueberfahrt_an")}
+        pair_of[site["split_edge"]] = pair_of[site["second_id"]] = (site["split_edge"], site["second_id"])
     out: list[tuple[str, float, float] | None] = []
-    pending: dict[str, tuple[float, float]] = {}
-    slot: int | None = None             # Platz der zuerst gelaufenen Hälfte (die Kante steht dort in der Folge)
+    pending: dict[tuple[str, str], dict[str, tuple[float, float]]] = {}
+    slots: dict[tuple[str, str], int] = {}      # Platz der zuerst gelaufenen Hälfte (die Kante steht dort in der Folge)
     for edge_id, start, length in entries:
-        if edge_id in ("steg_ab", "steg_an", "ueberfahrt_ab", "ueberfahrt_an"):
+        if edge_id in stubs:
             continue
-        if edge_id in (first, second):
-            if not pending:
-                slot = len(out)
+        pair = pair_of.get(edge_id)
+        if pair is not None:
+            first, second = pair
+            pend = pending.setdefault(pair, {})
+            if not pend:
+                slots[pair] = len(out)
                 out.append(None)
-            pending[edge_id] = (start, length)
-            if first in pending and second in pending:
-                end = max(s + ln for s, ln in pending.values())
-                size = pending[first][1] + pending[second][1]
-                out[slot] = (first, end - size, size)
-                pending.clear()
-                slot = None
+            pend[edge_id] = (start, length)
+            if first in pend and second in pend:
+                end = max(s + ln for s, ln in pend.values())
+                size = pend[first][1] + pend[second][1]
+                out[slots[pair]] = (first, end - size, size)
+                pend.clear()
             continue
         out.append((edge_id, start, length))
     return [e for e in out if e is not None]
@@ -379,6 +399,8 @@ def _evaluate_archipelago(summary: dict, course: dict, d_end: float, facts: dict
         seg_len = min(length, max(0.0, d_end - start)) if d_end < start + length else length
         visits[-1][1].append((str(e["edge_id"]), start, seg_len))
     facts["transfers"] = crossings
+    facts["bridges"] = sum(1 for e in stored if e.get("island") is None and str(e.get("edge_id", "")).startswith("bruecke_")
+                           and d_end >= float(e["start_m"]) + float(e["length_m"]) - EDGE_TOLERANCE_M)
     facts["islands"] = []
     parts: dict[str, dict] = {}
     for island, entries in visits:
@@ -473,6 +495,8 @@ def apply_facts(state: dict, facts: dict) -> list[str]:
         for node in part["nodes"]:
             if node in PLACE_BADGES:
                 award(PLACE_BADGES[node])
+        if cid == "lagunen_atoll" and all(part["edge_counts"].get(e, 0) >= 1 for e in LAGOON_DECKS):
+            award(OVER_LAGOON)
         loop = ((course or {}).get("scenery") or {}).get("stadium", {}).get("loop_edge")
         if loop and part["edge_counts"].get(loop, 0) >= STADIUM_LAPS_BADGE:
             award("stadion_10")
@@ -486,6 +510,8 @@ def apply_facts(state: dict, facts: dict) -> list[str]:
             visited.append(island)
     if (facts.get("transfers") or 0) >= 1:
         award(FIRST_CROSSING)
+    if (facts.get("bridges") or 0) >= 1:
+        award(BRIDGE_CROSSING)
     from .courses import archipelago
     if set(archipelago.ISLANDS) <= set(visited):
         award(ALL_ISLANDS) if ALL_ISLANDS not in badges else None

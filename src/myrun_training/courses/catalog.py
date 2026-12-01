@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: EUPL-1.2
-"""Katalog der festen 3D-Kurse (Klaus Island, Vulkaninsel, 400-m-Bahn, Beispielkurse).
+"""Katalog der festen 3D-Kurse (Klaus Island, Vulkaninsel, Lagunen-Atoll, 400-m-Bahn, Beispielkurse).
 
 Teure Erzeugung (Klaus Island) geschieht höchstens einmal je Prozess; die zurückgegebenen Kurse sind
 gemeinsam genutzt und dürfen nicht verändert werden."""
@@ -14,6 +14,7 @@ from importlib import resources
 
 from .course3d import Course3DError, validate_course3d
 from .island3d import klaus_island_course3d
+from .lagoon_island import lagoon_island_course3d
 from .track400 import generate_track400
 from .volcano_island import volcano_island_course3d
 
@@ -26,6 +27,7 @@ DEFAULT_ISLAND = "klaus_island"
 ISLANDS: dict[str, dict[str, str]] = {
     "klaus_island": {"scenery": "klaus_island", "follow": "klaus_island_follow", "terrain": "klaus_island"},
     "vulkaninsel": {"scenery": "vulkaninsel", "follow": "vulkaninsel_follow", "terrain": "vulkaninsel"},
+    "lagunen_atoll": {"scenery": "lagunen_atoll", "follow": "lagunen_atoll_follow", "terrain": "lagunen_atoll"},
 }
 
 
@@ -61,6 +63,8 @@ def _builders() -> dict[str, Callable[[], dict]]:
         "klaus_island_follow": lambda: klaus_island_course3d("island_follow"),
         "vulkaninsel": lambda: volcano_island_course3d("island_fixed"),
         "vulkaninsel_follow": lambda: volcano_island_course3d("island_follow"),
+        "lagunen_atoll": lambda: lagoon_island_course3d("island_fixed"),
+        "lagunen_atoll_follow": lambda: lagoon_island_course3d("island_follow"),
         "track_400": generate_track400,
     }
     return b

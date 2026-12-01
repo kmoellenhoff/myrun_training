@@ -20,6 +20,10 @@ import { createVolcanoProvider, createVolcanoFeatures } from './volcano.js';
 import { createVolcanoProps } from './volcano_props.js';
 import { createFerry } from './ferry.js';      // H16a
 // ===== H16b Ende
+// ===== Lagunen-Atoll Anfang: Theme „lagoon“ (Ring um eine Lagune, Holzstege, Delfine, Pfahlhütten, Brückenkopf)
+import { createLagoonProvider, createLagoonFeatures } from './lagoon.js';
+import { createLagoonProps } from './lagoon_props.js';
+// ===== Lagunen-Atoll Ende
 
 const STADIUM_Y = 1.52;
 
@@ -75,10 +79,10 @@ function makeClouds(sunDir, rand, palette = null) {
   return g;
 }
 
-function makeWater(waterY, color, size = 2600, calm = false) {
+function makeWater(waterY, color, size = 2600, calm = false, opacity = 0.8) {
   const seg = Math.min(110, Math.max(64, Math.round(size / 40))), cell = size / seg;
   const g = new THREE.PlaneGeometry(size, size, seg, seg); g.rotateX(-Math.PI / 2);
-  const mat = new THREE.MeshPhongMaterial({ color, flatShading: true, shininess: calm ? 12 : 70, specular: calm ? 0x1a1410 : 0xffd9a8, transparent: true, opacity: 0.8, depthWrite: false });      // calm (Karte): kein Sonnenglanz über dem weiten Meer
+  const mat = new THREE.MeshPhongMaterial({ color, flatShading: true, shininess: calm ? 12 : 70, specular: calm ? 0x1a1410 : 0xffd9a8, transparent: true, opacity, depthWrite: false });      // calm (Karte): kein Sonnenglanz über dem weiten Meer
   const mesh = new THREE.Mesh(g, mat); mesh.renderOrder = 2; mesh.position.y = waterY;
   const pos = g.attributes.position, bx = new Float32Array(pos.count), bz = new Float32Array(pos.count);
   for (let i = 0; i < pos.count; i++) { bx[i] = pos.getX(i); bz[i] = pos.getZ(i); }
@@ -105,9 +109,11 @@ export function buildCourse(engine, course, props, opts = {}) {
   const stadium = course.kind === 'track_400' || scn.theme === 'stadium';
   const th = THEMES[stadium ? 'stadium' : (scn.theme in THEMES ? scn.theme : 'tropical')];    // Farben aus theme.js (H9)
   const volcanoData = !stadium && scn.volcano && th.terrain ? scn.volcano : null;      // H16b: Vulkaninsel
+  const lagoonData = !stadium && scn.lagoon && th.terrain ? scn.lagoon : null;      // Lagunen-Atoll
   const lights = th.lights || {};
   const model = createPathModel(course, { exag: opts.exag ?? 3, waterY, ...(opts.maxDisplayRange != null ? { maxDisplayRange: opts.maxDisplayRange } : {}) });
   if (volcanoData && scene.fog) { scene.fog.near *= 1.2; scene.fog.far *= 1.35; }      // H16b: der Vulkan soll von weitem sichtbar bleiben
+  if (lagoonData && scene.fog) { scene.fog.near *= 1.3; scene.fog.far *= 1.3; }      // Lagunen-Atoll: weiter Blick über das Wasser
   if (stadium) { model.hs.fill(STADIUM_Y); model.meanY = model.maxY = model.minDispY = STADIUM_Y; }
   const L = course.length_m, closed = !!course.closed;
   // ---- H11 Anfang: Wegenetz (Kantenmodelle, Index der Abzweige); nur bei festen Inselstrecken mit `network`
@@ -123,7 +129,7 @@ export function buildCourse(engine, course, props, opts = {}) {
       const m = createEdgeModel(e, model);
       edges.set(e.id, { id: e.id, from: e.from, to: e.to, len: e.length_m, model: m, data: e, flat: flatIds.has(e.id) });
       out.get(e.from).push(e.id);
-      if (defIds.has(e.id)) { if (!defAt.has(e.from)) defAt.set(e.from, e.id); } else if (!e.ferry) branchModels.push(m);      // H16a: Stege und Überfahrt ohne Wegband (der Steg liegt als Modell im Wasser)
+      if (defIds.has(e.id)) { if (!defAt.has(e.from)) defAt.set(e.from, e.id); } else if (!e.ferry && !e.deck) branchModels.push(m);      // H16a: Stege und Überfahrt ohne Wegband (der Steg liegt als Modell im Wasser); Lagunen-Atoll: Holzstege (`deck`) ebenso
     }
     const prev = (id) => {
       const from = edges.get(id).from;
@@ -155,7 +161,7 @@ export function buildCourse(engine, course, props, opts = {}) {
   const hemi = new THREE.HemisphereLight(lights.hemiSky ?? 0xffd7bd, lights.hemiGround ?? 0x8a6f78, lights.hemiI ?? 1.6);
   const back = new THREE.DirectionalLight(lights.back ?? 0xffe0cc, lights.backI ?? 1.25);
   root.add(sky, clouds, sun, sun.target, hemi, back, back.target);
-  const water = makeWater(waterY, th.water, opts.waterSize || 2600, !!opts.fineCell);      // opts.waterSize: Inselkarte (Wasser über alle Kacheln)
+  const water = makeWater(waterY, th.water, opts.waterSize || 2600, !!opts.fineCell, th.waterOpacity ?? 0.8);      // opts.waterSize: Inselkarte (Wasser über alle Kacheln)
   const deep = new THREE.Mesh(new THREE.PlaneGeometry(7000, 7000).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: th.deepWater ?? 0x16709f }));
   deep.position.y = waterY - SEA_DEPTH - 0.06;
   root.add(water, deep);
@@ -171,6 +177,7 @@ export function buildCourse(engine, course, props, opts = {}) {
     bounds = { x0: -300, x1: 300, z0: -300, z1: 300 };
   } else {
     provider = volcanoData ? createVolcanoProvider(model, course, branchIndex, th)          // H16b
+      : lagoonData ? createLagoonProvider(model, course, branchIndex, th)          // Lagunen-Atoll
       : createIslandProvider(model, course, branchIndex, opts.fineCell ? Math.max(1, (model.maxY - waterY) / 90) : 1);      // Karte: Fels erst ab dem Vielfachen der Höhengrenzen
     if (stadiumData && net && net.edges.has(stadiumData.loop_edge)) {          // H11c: Fläche für das Stadion einebnen
       plateauLevel = net.edges.get(stadiumData.loop_edge).model.hs[0];
@@ -343,8 +350,14 @@ export function buildCourse(engine, course, props, opts = {}) {
 
   // ===== H16b Anfang: Vulkaninsel – eigene Modelle, kahle Bäume/Aschesträucher/Basalt, Lava, Rauch, Glutlicht
   // ===== H16a Anfang: Speedboot der Fähre (nur Inselkurse mit Fähr-Anzeigekanten, siehe courses/archipelago.py)
-  const ferryData = !stadium && scn.ferry && net && scn.ferry.edges && net.edges.has(scn.ferry.edges.out) ? scn.ferry : null;
-  const ferryFx = ferryData ? createFerry({ root, net, ferry: ferryData, waterY, quality }) : null;
+  const ferryList = !stadium && net ? (scn.ferries && scn.ferries.length ? scn.ferries : scn.ferry ? [scn.ferry] : []).filter((f) => f.edges && net.edges.has(f.edges.out)) : [];
+  const ferryFxs = ferryList.map((f) => createFerry({ root, net, ferry: f, waterY, quality, ground: groundWorld }));
+  // Mehrere Verbindungen je Insel (Klaus Island: Fähre und Atollbrücke): eine Hülle mit der Schnittstelle von createFerry
+  const ferryFx = ferryFxs.length === 0 ? null : ferryFxs.length === 1 ? ferryFxs[0] : {
+    isBoat: (id) => ferryFxs.some((f) => f.isBoat(id)), follow: (p, d, id) => ferryFxs.forEach((f) => f.follow(p, d, id)),
+    update: (dt, t) => ferryFxs.forEach((f) => f.update(dt, t)), dispose: () => ferryFxs.forEach((f) => f.dispose()),
+    debug: () => ferryFxs.map((f) => f.debug()), get sailing() { return ferryFxs.some((f) => f.sailing); }, fxs: ferryFxs,
+  };
   // ===== H16a Ende
   let vprops = null, volcanoFx = null;
   if (volcanoData) {
@@ -353,6 +366,10 @@ export function buildCourse(engine, course, props, opts = {}) {
     volcanoFx = createVolcanoFeatures({ root, course, ground: groundWorld, model, quality: engine.quality, th });
   }
   // ===== H16b Ende
+  // ===== Lagunen-Atoll Anfang: Stege und Delfine; Modelle (Pfahlhütte, Brückenkopf auch auf Klaus Island)
+  const lprops = lagoonData || objects.some((o) => o.type === 'bridge_head') ? createLagoonProps(engine.quality) : null;
+  const lagoonFx = lagoonData ? createLagoonFeatures({ root, course, ground: groundWorld, net, quality: engine.quality, waterY }) : null;
+  // ===== Lagunen-Atoll Ende
 
   // benannte Objekte
   const barYaw = (cx, cy) => { const n = nearestPath(cx, cy); return n ? yawFacing(n.x - cx, -(n.y - cy)) : 0; };
@@ -375,6 +392,18 @@ export function buildCourse(engine, course, props, opts = {}) {
         }
       }
     }
+    else if (type === 'stilt_hut' && lprops) {      // Lagunen-Atoll: Pfahlhütte auf der Sandbank oder auf Pfählen im Wasser
+      const g = groundWorld(ob.x, -ob.y), dry = g > waterY + 0.9, floor = dry ? g + 0.8 : waterY + 2.0;
+      place(lprops.make('stilt_hut', { pile: Math.max(1.2, floor - g + 0.5), scale: s, variant: Math.abs(Math.round(ob.x + ob.y)) % 3 }), ob.x, ob.y, { h: floor, yaw: (ob.rot || 0) + Math.PI / 2 });
+    }
+    else if (type === 'bridge_head' && lprops) {      // Lagunen-Atoll und Klaus Island: Torbogen am Anfang der Brücke
+      const n = nearestPath(ob.x, ob.y);
+      if (n) {
+        const i = tmpC.i, sx = model.ty[i] * model.landSign, sy = -model.tx[i] * model.landSign;      // seewärts wie beim Steg
+        const lines = scn.lagoon ? ['Brücke nach', 'Klaus Island'] : ['Brücke zum', 'Lagunen-Atoll'];
+        place(lprops.make('bridge_head', { lines }), ob.x, ob.y, { h: n.ph - 0.1, yaw: Math.atan2(-sx, sy) });
+      }
+    }
     else if (type === 'wreck') place(props.make('wreck', { scale: s }), ob.x, ob.y, { h: Math.max(groundWorld(ob.x, -ob.y), waterY - 1.0), dy: 0.55, yaw: ob.rot || 0 });
     else if (type === 'pier') {
       const n = nearestPath(ob.x, ob.y);
@@ -393,7 +422,7 @@ export function buildCourse(engine, course, props, opts = {}) {
     const defIds = new Set(net.data.default_route), order = { links: 0, geradeaus: 1, rechts: 2 };
     for (const node of net.data.nodes) {
       const outIds = net.out.get(node.id) || [];
-      if (!outIds.length || ['n_anleger', 'n_anleger_an'].includes(node.id) && net.data.edges.some((e) => e.display_only)) continue;      // H16a: am Anleger kein Wegweiser
+      if (!outIds.length || /^n_anleger/.test(node.id) && net.data.edges.some((e) => e.display_only)) continue;      // H16a: am Anleger kein Wegweiser
       const inc = net.data.default_route.map((id) => net.edges.get(id)).find((e) => e.to === node.id) || [...net.edges.values()].find((e) => e.to === node.id);
       const outEdges = outIds.map((id) => net.edges.get(id).data), dirs = directions(inc ? inc.data : null, outEdges);
       const rows = outEdges.map((e) => ({ direction: dirs.get(e.id), name: e.name, length_m: e.length_m })).sort((a, b) => order[a.direction] - order[b.direction]);
@@ -559,6 +588,7 @@ export function buildCourse(engine, course, props, opts = {}) {
     terrain.step(live.dirty ? 2 : 3);
     if (volcanoFx) volcanoFx.update(dt, t, focus);      // H16b
     if (ferryFx) ferryFx.update(dt, t);      // H16a
+    if (lagoonFx) lagoonFx.update(dt, t, focus);      // Lagunen-Atoll
     // ===== H17 Anfang
     if (infieldFun) infieldFun.tick(dt, t, infield.group.worldToLocal(infieldFocus.copy(focus)));
     // ===== H17 Ende
@@ -581,6 +611,7 @@ export function buildCourse(engine, course, props, opts = {}) {
     dispose() {
       volcanoFx?.dispose(); vprops?.dispose();        // H16b
       ferryFx?.dispose();        // H16a
+      lagoonFx?.dispose(); lprops?.dispose();        // Lagunen-Atoll
       infield?.dispose();        // H17
       h17cDispose.forEach((f) => f());        // H17c
       terrain.dispose(); ribbon?.dispose(); branchRibbons.forEach((r) => r.dispose());

@@ -43,7 +43,7 @@ bekannt) das Patent auf das dynamische Musiksystem iMUSE – das **Prinzip** ada
 | Nordlicht-Fjord | Schnee, Polarlichter, Holzbrücken | Dauerläufe im Winter |
 | Hafenstadt | Kopfsteinpflaster, Laternen, Markt | flache Tempoläufe |
 | Pixel-Insel | eigene 8-Bit-Pixelgrafik im Stil der frühen 90er | Hommage-Insel |
-| Lagunen-Atoll | Stege übers Wasser, Delfine | Erholungsläufe |
+| Lagunen-Atoll (erledigt, [LAGUNEN_ATOLL.md](LAGUNEN_ATOLL.md)) | Stege übers Wasser, Delfine | Erholungsläufe |
 
 Inselwechsel per **Fähre/Steg** in langen Läufen. Jede Insel = eigener `course3d` (mit Wegenetz H11) + Theme (H9);
 GPS-Lage je Insel wie Klaus Island prüfen (Wasser, Zeitzone des Nutzers).
