@@ -471,3 +471,10 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   nur running/Band läuft/ERG an, SafetyGuard, Phase-0-Kappung getestet); Pace zusätzlich in Historie, Laufband-Seite,
   Beobachten-Hinweis, CLI. 1158 Tests grün. Offen (nächster Auftrag): Tempo-Leiste in 3D überdeckt Kreuzungsauswahl,
   Intervall-Karte zeigt „noch 999967 m“ (offenes Workout).
+- 01.12.2026: STOP / Pause umgesetzt (Agent, von Claude geprüft und ergänzt): Knopf heißt „STOP / Pause“, sendet wie bisher
+  sofort STOP, das Training geht in Pause statt Abbruch (alle Modi); Ende nur über „Training beenden“ mit Rückfrage
+  (`/api/training/finish`, `can_finish`). Sicherheitsabbrüche bleiben (Fault, Sicherheitsschlüssel, unbestätigter STOP,
+  3 abgelehnte Befehle, Band läuft nach START nicht an, STOP während `starting`). Claude: bei dauerhaft verlorener Verbindung
+  ist „Training beenden“ ebenfalls möglich (sonst Sackgasse; gemerkter STOP geht bei Rückkehr weiter raus). Tempo-Kappung
+  über der Grenze jetzt auch bei „ERG aus“ (nur 0x02, nur bei laufendem Band); „nur beobachten“ unverändert. 3D: Tempo-Tafel
+  einklappbar am rechten Rand, „offen“ statt Platzhalter-Restdistanz. 1167 Tests grün.

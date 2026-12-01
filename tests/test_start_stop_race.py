@@ -86,7 +86,7 @@ async def test_resume_then_stop_race(tmp_path):
         except Exception:       # noqa: BLE001 - Meldung egal, wichtig ist: das Band steht
             pass
         await asyncio.sleep(0.5)
-        assert r.engine.state == S.aborted
+        assert r.engine.state == S.paused           # STOP / Pause beim Fortsetzen: Pause statt Abbruch
         assert sum(w == START for w in r.sim.ftms_writes) >= n_starts
         assert_stopped_after_race(r.sim.ftms_writes)
         assert r.sim.meas_speed < 0.3

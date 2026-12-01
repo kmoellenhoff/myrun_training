@@ -32,10 +32,11 @@ Querformat werden unterstützt, es gibt keine horizontale Scrollleiste.
 Seite „Training“: Umschalter „Workout“ | „Strecke ablaufen“ (`course-walk-launch.js`, nutzt `course-choice-ui.js` mit
 `courseWalk` und den Geist-Auswahl). Live-Seite (Abschnitt „Strecke ablaufen“ in `pages/live.js`): Hinweis „Band an der
 Konsole starten“, Tempo-Tasten „Tempo −0,5/+0,5“ und Schnellwahl 10/12/15 km/h mit Pace (`walk-speed-ui.js`, `api.setWalkSpeed`;
-auch kompakt im Block „Strecke ablaufen“ von `pages/scene3d.js`; über der wirksamen Grenze deaktiviert mit Hinweis), kein Überspringen, „Pause (STOP)“, in der Pause „Training beenden“ mit Rückfrage
+in der 3D-Ansicht als einklappbare Spalte am rechten Rand über der Werkzeugleiste (Knopf „Tempo“; verdeckt weder Kreuzungsauswahl noch HUD noch die Mitte des Wegs; Block „Strecke ablaufen“ von `pages/scene3d.js`); über der wirksamen Grenze deaktiviert mit Hinweis), kein Überspringen, „Pause (STOP)“, statt der Restdistanz „offen“ (auch in der 3D-Einblendung), in der Pause „Training beenden“ mit Rückfrage
 (`api.finish`). Bilder: `img/strecke_ablaufen_*.png`. Details: [BEDIENUNG.md](BEDIENUNG.md), [ENGINE.md](ENGINE.md).
 Pace (min/km) steht neben Tempo und Ø-Tempo in Live-Seite, 3D-Einblendung (Pace-Kachel), Historie, Laufband-Seite, Beobachten und Übersicht.
 Screenshots: `img/strecke_ablaufen_tempo*.png`.
+STOP / Pause (01.12.2026): Screenshots `img/stop_pause_*.png` (Lauf, Pause mit „Fortsetzen“, Rückfrage „Training beenden“, Ende, ERG aus mit gekappter Konsolen-Tempo, Strecke ablaufen live und in 3D mit ausklappbarer Tempo-Tafel neben der Kreuzungsauswahl).
 
 ## Herzfrequenz
 
@@ -107,7 +108,7 @@ den jeweiligen Termin direkt im Wochenkalender. [Kalender einrichten](BEDIENUNG.
 
 ## Sicherheitsverhalten
 
-- **STOP**: roter Knopf fest am unteren Rand **jeder** Seite, ruft `POST /api/stop`. Nie hinter einer Rückfrage,
+- **STOP / Pause**: roter Knopf (Beschriftung „STOP / Pause“) fest am unteren Rand **jeder** Seite, ruft `POST /api/stop`; das Band hält an, ein aktives Training geht in Pause (Live-Seite: „Fortsetzen“ oder „Training beenden“ mit Rückfrage, Bereich `walkbox`). Nie hinter einer Rückfrage,
   nie gesperrt (auch wiederholtes Drücken ist möglich). Das Ergebnis erscheint groß über der Leiste: grün
   „STOP bestätigt. Band physisch prüfen.“ (verschwindet nach 8 s) oder rot „STOP NICHT bestätigt“ bzw.
   „STOP konnte nicht gesendet werden“ (bleibt, bis geschlossen) mit dem Hinweis, den Not-Stopp-Schlüssel zu ziehen.
@@ -127,7 +128,7 @@ den jeweiligen Termin direkt im Wochenkalender. [Kalender einrichten](BEDIENUNG.
   erscheint ein eigenes Banner.
 - **Popup „nur beobachten“** (`observe.js`): modal, die rote STOP-Leiste bleibt darunter bedienbar. Im Zustand
   `listen_only` (lange Trennung oder veralteter Status) zeigt es den Text, das gemessene **Ist-Tempo**, **Zieltempo
-  und -steigung** und die Knöpfe **„Steuerung übernehmen (X km/h, Y %)“** und **„Training beenden (STOP)“**; bei
+  und -steigung** und die Knöpfe **„Steuerung übernehmen (X km/h, Y %)“** und **„STOP / Pause (Training pausieren)“**; bei
   veraltetem Status ist „Steuerung übernehmen“ gesperrt (mit Hinweis), bis wieder ein Status vorliegt. Beim
   Dienststart mit laufendem Band (und bei unlesbarem Zustand) zeigt es **„Band stoppen (STOP)“** und **„Weiter
   beobachten“** (schließt nur das Popup; der Alarm bleibt, bis das Band steht). Warnton wie bei jedem kritischen

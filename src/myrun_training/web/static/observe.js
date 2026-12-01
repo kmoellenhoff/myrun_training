@@ -59,7 +59,7 @@ export function mountObserve(box) {
       btns.push(h('button', { class: 'btn go', type: 'button', disabled: busy || !m.canTake, onclick: () => takeControl() },
         m.speed != null ? `Steuerung übernehmen (${num(m.speed)} km/h, ${num(m.incline)} %)` : 'Steuerung übernehmen'));
       if (m.takeHint) kids.push(h('p', { class: 'muted' }, m.takeHint));
-      btns.push(h('button', { class: 'btn danger', type: 'button', onclick: () => stopBar() }, 'Training beenden (STOP)'));
+      btns.push(h('button', { class: 'btn danger', type: 'button', onclick: () => stopBar() }, 'STOP / Pause (Training pausieren)'));
     } else {
       btns.push(h('button', { class: 'btn danger', type: 'button', onclick: () => stopBar() }, 'Band stoppen (STOP)'));
       btns.push(h('button', { class: 'btn', type: 'button', onclick: () => { dismissed = m.key; paint(); } }, 'Weiter beobachten'));

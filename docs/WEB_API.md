@@ -93,8 +93,9 @@ Nutzer/Workout existiert), **413** zu groß, **503** Laufband nicht erreichbar. 
 | `POST /api/training/take_control` `{"confirm": true}` | „Steuerung übernehmen“ aus dem Zustand `listen_only` (nur beobachten); ohne `confirm: true` → 400, in anderen Zuständen oder bei stehendem Band bzw. ohne frischen Status → 409. Antwort: Snapshot |
 | `POST /api/training/adjust` `{speed_delta_kmh?, incline_delta_pct?}` oder `{"reset": "speed"\|"incline"\|"all"}` | Handversatz ± (je Befehl höchstens ±5), gilt **bis zum Trainingsende** (auch über Schrittwechsel); `reset` setzt ihn zurück. Bei ERG aus → 409 |
 | `POST /api/training/erg` `{"enabled": false}` bzw. `{"enabled": true, "confirm": true}` | ERG-Modus aus (keine Tempo-/Steigungsbefehle mehr) / an (Plan + Versatz wird sofort gesendet; ohne `confirm` → 400). Snapshot: `erg_enabled`, bei aus `erg_resume` (Sollwerte, die beim Einschalten gesendet würden), `manual_offsets` |
-| `POST /api/training/stop` | Training beenden (Nutzer-STOP) |
-| `POST /api/stop` | **Not-STOP**, siehe unten |
+| `POST /api/training/stop` | Nutzer-STOP: sendet STOP, ein aktives Training geht in **Pause** (nicht ins Ende; Ausnahme: STOP während des Anlaufs `starting` bricht ab); ohne Training nur STOP |
+| `POST /api/training/finish` `{"confirm": true}` | „Training beenden“ (alle Modi): nur im Zustand `paused` bei stehendem Band (Snapshot `can_finish`), sonst 409; ohne `confirm` 400. Speichert den Lauf (`aborted` im Workout, `finished` bei „Strecke ablaufen“) |
+| `POST /api/stop` | **Not-STOP** („STOP / Pause“), siehe unten; Wirkung auf das Training wie `/api/training/stop` |
 | `GET /api/training` | aktueller Snapshot (ohne Training `{"state": "idle", …}`) |
 
 ### Läuferfigur im Nutzerprofil

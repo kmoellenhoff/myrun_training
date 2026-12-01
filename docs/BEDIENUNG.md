@@ -16,7 +16,7 @@ Laptop und Handy; die Seite lässt sich auch als Lesezeichen oder „Zum Home-Bi
 Oben stehen die Menüpunkte **Live, Training, Kalender, Bibliothek, Historie, Nutzer, Laufband** (am Telefon hinter dem
 Menü-Knopf oben rechts), darunter der Hinweis zum Not-Stopp-Schlüssel und die **aktiven Grenzen** (Tempo,
 Steigung, Quelle; die Phase-0-Sperre ist orange markiert). Am unteren Rand jeder Seite sitzt der **rote
-STOP-Knopf**. Er ist nie hinter einer Rückfrage und nie gesperrt.
+STOP-Knopf** („STOP / Pause“). Er ist nie hinter einer Rückfrage und nie gesperrt.
 
 ## 1. Laufband verbinden
 
@@ -128,11 +128,20 @@ Herzfrequenz (mit Zone). Dazu den aktuellen und nächsten Schritt, ein Profil mi
 | **Versatz zurücksetzen** | Tempo- und Steigungsversatz auf 0, der Plan-Sollwert wird gesendet |
 | **ERG-Modus an/aus** | Aus: die Software sendet kein Tempo/keine Steigung mehr, du steuerst am Laufband; der Plan läuft weiter und das Training wird aufgezeichnet. Wieder an: nach Rückfrage („Tempo wird auf X km/h gesetzt“) wird Plan + Versatz gesendet. |
 | **Überspringen** | zum nächsten Schritt (im letzten Schritt: Training beenden) |
-| **STOP** (roter Knopf unten) | **Training sofort beenden:** Steigung auf 0 %, STOP, Historie wird gespeichert |
+| **STOP / Pause** (roter Knopf unten) | **Band sofort anhalten:** Steigung auf 0 %, STOP – das Training geht in **Pause** (nicht in den Abbruch). Dann **Fortsetzen** (wie nach „Pause“) oder **Training beenden** (mit Rückfrage, Lauf wird gespeichert). Ohne geladenes Training ist es nur ein STOP. |
+| **Training beenden** (nur in der Pause, Band steht) | Rückfrage „Training wirklich beenden?“; danach wird der Lauf gespeichert (Historie, FIT, Garmin) und kann nicht fortgesetzt werden. In normalen Workouts steht der Lauf dann als „abgebrochen“, bei „Strecke ablaufen“ als „beendet“. |
 
 Nach einer **Pause** ist das Band wirklich still. Der Neustart braucht einen Moment – stelle dich während der Pause neben das Band bzw. auf die
 Seitenränder und erst wieder aufs Band, wenn es sicher läuft. Das Training läuft auf dem Pi weiter, auch wenn du die Seite schließt oder
 das WLAN kurz ausfällt; beim erneuten Öffnen siehst du den aktuellen Stand.
+
+**STOP / Pause in allen Trainings (Entscheidung 01.12.2026):** Der rote Knopf sendet wie bisher sofort STOP, das Band hält an.
+Das Training bleibt aber erhalten (Zustand „pausiert“). Abbrüche gibt es nur noch bei Sicherheitsfällen: Hardwarefehler,
+Sicherheitsschlüssel gezogen, ein STOP, der bei laufendem Training nicht bestätigt wird, drei abgelehnte Befehle in Folge, ein Band, das nach
+dem START nicht anläuft, sowie ein STOP während des Anlaufs (START). Bei Verbindungsverlust wird STOP nach der Wiederverbindung gesendet
+(danach Pause). **Tempo-Grenze auch bei „ERG aus“:** Stellst du an der Konsole ein Tempo über der wirksamen Grenze ein (Nutzer, global,
+Phase-0-Sperre), setzt die App es per Tempo-Befehl auf die Grenze zurück (Hinweis, höchstens alle 3 s, nur bei laufendem Band); sonst sendet „ERG aus“
+nichts. Im Zustand „nur beobachten“ bleibt es bei „nichts senden“.
 
 Am Ende erscheint das Ergebnis mit einem Link zum Lauf in der **Historie**.
 
@@ -150,7 +159,7 @@ noch nicht freigeschaltet“. Der Schalter „Ton an/aus“ im Kopf wird im Brow
   - War die Trennung länger und das Band läuft, erscheint das Popup **„nur beobachten“**: Die Software sendet nichts
     mehr, das Band läuft mit dem zuletzt eingestellten Tempo weiter und lässt sich über die **Konsole des Laufbands**
     bedienen. Du wählst **„Steuerung übernehmen“** (setzt Tempo und Steigung des Plans wieder, das Workout geht am
-    selben Punkt weiter) oder **„Training beenden (STOP)“**. Läuft das Band in der Zwischenzeit aus, wird das
+    selben Punkt weiter) oder **„STOP / Pause (Training pausieren)“**. Läuft das Band in der Zwischenzeit aus, wird das
     Training pausiert.
   - Steht das Band nach der Wiederverbindung, ist das Training pausiert (Fortsetzen mit START).
   - Hast du während der Trennung STOP gedrückt, wird der STOP nach der Wiederverbindung gesendet.
@@ -247,10 +256,11 @@ Start und Stop bedienst du **an der Konsole des Laufbands**, das Tempo an der Ko
    Grenze (Nutzer, global, Phase-0-Sperre 3,0 km/h) sind die Knöpfe deaktiviert („Grenze 3,0 km/h – Phase-0-Sperre“); der
    Server kappt zusätzlich auf die Grenze. Konsole und App sind gleichberechtigt, der letzte Wert gilt.
 3. **Stopp an der Konsole = Pause** (Zeit und Distanz halten an). Weiter durch erneuten Start an der Konsole. Der rote
-   STOP-Knopf (und „Pause (STOP)“) sendet STOP wie immer und führt ebenfalls nur in die Pause.
+   STOP-Knopf („STOP / Pause“) und „Pause (STOP)“ senden STOP wie immer und führen ebenfalls nur in die Pause (wie in jedem Training).
 4. **Beenden** nur in der Pause über „Training beenden“ mit Rückfrage; der Lauf wird dann gespeichert. Es gibt kein
    Zeitlimit und kein automatisches Ende (auch nicht nach langem Stillstand oder am Routenende, Runden laufen weiter).
-5. „ERG aus“ heißt hier: keine Befehle der App mehr (auch keine Steigung, keine Tempo-Begrenzung, keine Tempo-Tasten).
+5. „ERG aus“ heißt hier: keine Steigungsbefehle und keine Tempo-Tasten mehr; nur die Kappung eines Konsolen-Tempos über der Grenze bleibt (wie in allen Modi mit ERG-Schalter).
+6. Die Live-Seite und die 3D-Einblendung zeigen statt einer Restdistanz **„offen“** (Route, gelaufene Distanz).
 
 Der Gerätetest (01.12.2026) bestätigt: Der MyRun nimmt Steigungsbefehle an. Lehnt er sie dennoch dreimal in Folge ab, stellt die App die Steigungsbefehle ein (Hinweis), das Training läuft weiter.
 

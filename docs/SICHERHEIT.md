@@ -171,7 +171,7 @@ Konfiguration `[treadmill] on_reconnect` (Standard `resume_if_short`) und `resum
 | Band steht (nicht mehr `QSRunning*`, Ist-Tempo ≤ 0,2 km/h) | Training **pausiert**; Fortsetzen über START (Bedienung, Bestätigung) |
 | Richtlinie `stop` | altes Verhalten: Laufband-Schicht sendet STOP, Training pausiert |
 | Band läuft, `resume_if_short`, Trennung ≤ `resume_window_s` | Training **läuft weiter**: Trennungsdauer zählt zur Trainingszeit, aktuelle Soll-Werte werden neu gesendet, Warnung „Verbindung nach X s wiederhergestellt – Training läuft weiter“ |
-| Band läuft, sonst (länger, oder Richtlinie `listen_only`) | **nur beobachten** (`listen_only`): keine Tempo-/Steigungsbefehle, Aufzeichnung läuft weiter, Schrittfortschritt eingefroren, Popup „Steuerung übernehmen“ / „Training beenden (STOP)“, kritischer Alarm mit Warnton |
+| Band läuft, sonst (länger, oder Richtlinie `listen_only`) | **nur beobachten** (`listen_only`): keine Tempo-/Steigungsbefehle, Aufzeichnung läuft weiter, Schrittfortschritt eingefroren, Popup „Steuerung übernehmen“ / „STOP / Pause (Training pausieren)“, kritischer Alarm mit Warnton |
 
 Dazu gilt immer:
 
@@ -206,7 +206,7 @@ Details: [CLI.md](CLI.md) (Abschnitt „Verhalten bei Verbindungsverlust“), [E
   `status_stale`): keine Tempo-/Steigungsbefehle mehr, Schrittfortschritt eingefroren, Aufzeichnung soweit Daten
   da sind. Das Popup sagt „Das Laufband antwortet nicht auf Statusabfragen – es wird nicht mehr gesteuert.“ mit
   „Steuerung übernehmen“ (erst möglich, wenn wieder ein frischer Status vorliegt; `status_ok` hebt den Zustand
-  **nicht** auf, sondern aktiviert nur den Knopf) und „Training beenden (STOP)“ (der FTMS-Kanal arbeitet unabhängig
+  **nicht** auf, sondern aktiviert nur den Knopf) und „STOP / Pause (Training pausieren)“ (der FTMS-Kanal arbeitet unabhängig
   vom Textkanal). `on_status_stale = "stop"` stellt das alte Verhalten her (Watchdog-STOP, Zustand pausiert).
   Beim Fortsetzen (`resuming`) bleibt es beim Watchdog-STOP.
 - **Hardwarefehler** (`QSHardwareFault`) und **gezogener Sicherheitsschlüssel:** sofort STOP, Training wird

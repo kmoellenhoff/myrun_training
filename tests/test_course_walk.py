@@ -192,8 +192,10 @@ async def test_erg_off_sends_no_commands_at_all(er_lock, island):
     er.sim.console_set_speed(8.0)
     er.engine._distance = start_of(island, "gipfelrunde", "gipfel_a") + 500.0
     await asyncio.sleep(0.8)
-    assert er.sim.speed_set == pytest.approx(8.0)                  # ERG aus: auch keine Kappung
-    assert [w for w in er.sim.ftms_writes if w[0] in (P.OP_START, P.OP_SET_SPEED, P.OP_SET_INCLINE)] == []
+    # ERG aus (Entscheidung 01.12.2026): keine Steigungs-/START-Befehle; nur die Kappung über der Grenze bleibt
+    await wait_until(lambda: er.sim.speed_set == pytest.approx(3.0), what="Kappung auf die Phase-0-Grenze")
+    assert [w for w in er.sim.ftms_writes if w[0] in (P.OP_START, P.OP_SET_INCLINE)] == []
+    assert len(speeds(er.sim)) == 1 and speeds(er.sim)[0] == pytest.approx(3.0)
     assert er.engine.state == S.running
 
 
@@ -343,12 +345,16 @@ async def test_other_modes_keep_old_behaviour(tmp_path):
     r = ERig(tmp_path)
     try:
         await r.go(workout(seg("a", dur=60, v0=2.0)))
+        await r.settled(2.0)
         assert r.engine.snapshot()["course_walk"] is None
-        with pytest.raises(EngineError, match="Strecke ablaufen"):
+        with pytest.raises(EngineError, match="nur in der Pause"):
             await r.engine.finish()
         assert START in r.sim.ftms_writes
         assert await r.engine.stop() is True
-        assert r.engine.state == S.aborted                         # STOP beendet hier weiterhin das Training
+        assert r.engine.state == S.paused                          # STOP = Pause auch im normalen Workout
+        await wait_until(lambda: r.engine.snapshot()["can_finish"], what="Band steht")
+        assert await r.engine.finish() is True                     # Ende nur über „Training beenden“
+        assert r.engine.state == S.aborted
     finally:
         await r.close()
 

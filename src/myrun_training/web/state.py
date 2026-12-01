@@ -499,6 +499,8 @@ class AppState:
         msg = ("STOP bestätigt. Band physisch prüfen." if ok else
                "STOP NICHT bestätigt (keine Verbindung oder Gerät antwortet nicht) - "
                "Band physisch prüfen, Not-Stopp-Schlüssel ziehen!")
+        if e is not None and e.state == EngineState.paused:
+            msg += " Training pausiert: Fortsetzen oder „Training beenden“ auf der Seite „Live“."
         return {"stop_confirmed": bool(ok), "message": msg}
 
     # ------------------------------------------------------------------ Schnappschüsse / WebSocket

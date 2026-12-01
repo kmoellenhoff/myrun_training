@@ -28,7 +28,7 @@ export function walkSpeedState(s) {
   };
 }
 
-export function createWalkSpeed({ compact = false, idPrefix = 'walk' } = {}) {
+export function createWalkSpeed({ compact = false, idPrefix = 'walk', stack = false } = {}) {
   let busy = false;
   const note = h('p', { class: 'muted', id: idPrefix + '-speed-note', role: 'status', style: compact ? 'margin:2px 0 0' : '' });
   const cls = compact ? 'btn small' : 'btn';
@@ -42,9 +42,10 @@ export function createWalkSpeed({ compact = false, idPrefix = 'walk' } = {}) {
   const minus = h('button', { class: cls, type: 'button', id: idPrefix + '-speed-minus', 'aria-label': 'Tempo minus 0,5 km/h', onclick: () => send({ delta_kmh: -WALK_STEP_KMH }) }, compact ? '−0,5' : 'Tempo −0,5');
   const plus = h('button', { class: cls, type: 'button', id: idPrefix + '-speed-plus', 'aria-label': 'Tempo plus 0,5 km/h', onclick: () => send({ delta_kmh: WALK_STEP_KMH }) }, compact ? '+0,5' : 'Tempo +0,5');
   const quick = WALK_QUICK_KMH.map((v) => h('button', { class: cls, type: 'button', title: `${v} km/h · ${pace(v)} min/km`, id: `${idPrefix}-speed-${v}`, 'data-kmh': String(v), onclick: () => send({ speed_kmh: v }) }, compact ? `${v} · ${pace(v)}` : `${v} km/h · ${pace(v)} min/km`));
-  const row = (kids) => h('div', { class: 'row', style: 'display:flex;flex-wrap:wrap;gap:6px;margin:4px 0' + (compact ? ';flex-wrap:nowrap;justify-content:center;margin:0' : '') }, ...kids);
+  if (stack) { minus.style.gridColumn = plus.style.gridColumn = 'span 3'; quick.forEach((b) => { b.style.gridColumn = 'span 2'; b.style.padding = '2px 1px'; }); }      // 3D-Tafel: zwei Zeilen
+  const row = (kids) => h('div', { class: 'row', style: 'display:flex;flex-wrap:wrap;gap:6px;margin:4px 0' + (stack ? ';display:grid;grid-template-columns:repeat(6,1fr);margin:0' : compact ? ';flex-wrap:nowrap;justify-content:center;margin:0' : '') }, ...kids);
   const el = compact
-    ? h('div', { class: 'walk-speed', 'aria-label': 'Tempo per App' }, row([minus, plus, ...quick]), note)      // 3D: eine Zeile (min/km je Knopf)
+    ? h('div', { class: 'walk-speed', 'aria-label': 'Tempo per App' }, stack ? row([minus, plus, ...quick]) : row([minus, plus, ...quick]), note)      // 3D: Spalte am Rand bzw. eine Zeile (min/km je Knopf)
     : h('div', { class: 'walk-speed', 'aria-label': 'Tempo per App' }, row([minus, plus]), row(quick), note);
   function update(s) {
     const st = walkSpeedState(s);

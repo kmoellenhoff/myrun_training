@@ -95,12 +95,30 @@ export function mount(view) {
   R.walkbox = h('section', { class: 'card walkbox hidden', 'aria-label': 'Strecke ablaufen' });
   let askFinish = false;
   const walkSpeed = createWalkSpeed({ idPrefix: 'walk' });
+  // „Training beenden“ mit Rückfrage (alle Modi, nur in der Pause bei stehendem Band)
+  function finishBlock(s) {
+    const canFinish = s.can_finish === true && !busy;
+    if (!askFinish) {
+      return [h('button', { class: 'btn danger', type: 'button', id: 'walk-finish', disabled: !canFinish, onclick: () => { askFinish = true; paint(); } }, 'Training beenden'),
+        ...(!canFinish && s.state !== 'connection_lost' ? [h('p', { class: 'muted' }, 'Das Band läuft noch aus – gleich möglich.')] : [])];
+    }
+    return [h('div', { class: 'card', role: 'alertdialog', 'aria-label': 'Training beenden' },
+      h('p', null, h('strong', null, 'Training wirklich beenden?'), ' Der Lauf wird gespeichert (Historie, FIT, Garmin) und kann danach nicht fortgesetzt werden.'),
+      h('div', { class: 'row' },
+        h('button', { class: 'btn danger', type: 'button', id: 'walk-finish-yes', disabled: !canFinish, onclick: () => { askFinish = false; run(async () => (await api.finish()).snapshot); } }, 'Ja, beenden'),
+        h('button', { class: 'btn', type: 'button', id: 'walk-finish-no', onclick: () => { askFinish = false; paint(); } }, 'Weiter laufen')))];
+  }
   function paintWalk(s, st) {
     const cw = s && s.course_walk;
     for (const e of [R.vm, R.vp, R.skip, R.chartTitle, R.chartBox, R.legend, R.stepnext, R.bar.parentElement]) if (e) e.classList.toggle('hidden', !!cw);
-    R.remain.parentElement.classList.toggle('hidden', !!cw);
-    R.walkbox.classList.toggle('hidden', !cw || !['running', 'paused', 'connection_lost', 'listen_only', 'pausing'].includes(st));
-    if (!cw) { askFinish = false; return; }
+    R.remain.parentElement.classList.toggle('hidden', false);
+    R.walkbox.classList.toggle('hidden', cw ? !['running', 'paused', 'connection_lost', 'listen_only', 'pausing'].includes(st) : !['paused', 'connection_lost'].includes(st));
+    if (!cw) {      // normales Workout: nach STOP / Pause nur das Beenden mit Rückfrage anbieten (Fortsetzen: Knopf oben)
+      if (st === 'connection_lost') { clear(R.walkbox).append(h('p', null, h('strong', null, 'Verbindung verloren. '), 'Band physisch prüfen (Not-Stopp-Schlüssel). Kommt die Verbindung zurück, geht ein gemerkter STOP sofort raus. Das Training kann auch jetzt beendet werden.'), ...finishBlock(s)); return; }
+      if (st !== 'paused') { askFinish = false; return; }
+      clear(R.walkbox).append(h('p', null, h('strong', null, 'Pause. '), 'Mit „Fortsetzen“ läuft das Training weiter. Oder das Training beenden.'), ...finishBlock(s));
+      return;
+    }
     const lim = ctx.limits();
     R.speeds.textContent = 'an Konsole oder per App eingestellt' + (lim ? ` (Grenze ${num(lim.max_speed_kmh)} km/h)` : '');
     R.paces.textContent = '';
@@ -113,24 +131,15 @@ export function mount(view) {
     if (st === 'paused') R.pause.textContent = 'Weiter: Start an der Konsole';
     else if (st === 'running') R.pause.textContent = 'Pause (STOP)';
     if (st === 'paused') R.pause.disabled = true;
-    if (st !== 'paused') askFinish = false;
+    if (st !== 'paused' && st !== 'connection_lost') askFinish = false;
     clear(R.walkbox);
     if (st === 'paused') {
-      const canFinish = s.course_walk.can_finish && !busy;
-      R.walkbox.append(h('p', null, h('strong', null, 'Pause. '), 'Zum Weiterlaufen das Band an der Konsole starten (die App sendet keinen START). Oder das Training beenden.'));
-      if (!askFinish) {
-        R.walkbox.append(h('button', { class: 'btn danger', type: 'button', id: 'walk-finish', disabled: !canFinish, onclick: () => { askFinish = true; paint(); } }, 'Training beenden'));
-        if (!canFinish) R.walkbox.append(h('p', { class: 'muted' }, 'Das Band läuft noch aus – gleich möglich.'));
-      } else {
-        R.walkbox.append(h('div', { class: 'card', role: 'alertdialog', 'aria-label': 'Training beenden' },
-          h('p', null, h('strong', null, 'Training wirklich beenden?'), ' Der Lauf wird gespeichert (Historie, FIT, Garmin) und kann danach nicht fortgesetzt werden.'),
-          h('div', { class: 'row' },
-            h('button', { class: 'btn danger', type: 'button', id: 'walk-finish-yes', disabled: !canFinish, onclick: () => { askFinish = false; run(async () => (await api.finish()).snapshot); } }, 'Ja, beenden'),
-            h('button', { class: 'btn', type: 'button', id: 'walk-finish-no', onclick: () => { askFinish = false; paint(); } }, 'Weiter laufen'))));
-      }
+      R.walkbox.append(h('p', null, h('strong', null, 'Pause. '), 'Zum Weiterlaufen das Band an der Konsole starten (die App sendet keinen START). Oder das Training beenden.'), ...finishBlock(s));
     } else if (st === 'running') {
       R.walkbox.append(h('p', null, h('strong', null, 'Strecke ablaufen läuft. '), 'Start und Stop an der Konsole, das Tempo an der Konsole oder hier. „Pause (STOP)“ hält das Band an; beendet wird erst nach einer Pause.'), walkSpeed.el);
       walkSpeed.update(s);
+    } else if (st === 'connection_lost') {
+      R.walkbox.append(h('p', null, h('strong', null, 'Verbindung verloren. '), 'Band physisch prüfen (Not-Stopp-Schlüssel). Kommt die Verbindung zurück, geht ein gemerkter STOP sofort raus. Das Training kann auch jetzt beendet werden.'), ...finishBlock(s));
     } else {
       R.walkbox.append(h('p', null, s.state_text + '.'));
     }
@@ -243,7 +252,9 @@ export function mount(view) {
     const incl = tel.incline_meas_pct != null ? tel.incline_meas_pct : tel.incline_set_pct;
     R.incline.textContent = connected ? num(incl) : '–';
     R.inclines.textContent = cur ? `Soll ${num(cur.target_incline_pct)} %` : '';
-    if (cur && cur.remaining_s != null) { R.remain.textContent = dur(cur.remaining_s); R.remains.textContent = 'Restzeit im Intervall'; }
+    R.remain.parentElement.querySelector('.k').textContent = s && s.course_walk ? 'Restdistanz' : 'Restzeit Intervall';
+    if (s && s.course_walk) { R.remain.textContent = 'offen'; R.remains.textContent = 'Strecke ablaufen – kein Ziel, Ende nur mit „Training beenden“'; }
+    else if (cur && cur.remaining_s != null) { R.remain.textContent = dur(cur.remaining_s); R.remains.textContent = 'Restzeit im Intervall'; }
     else if (cur && cur.remaining_m != null) { R.remain.textContent = `${Math.round(cur.remaining_m)} m`; R.remains.textContent = 'Restdistanz im Intervall'; }
     else { R.remain.textContent = '–'; R.remains.textContent = ''; }
     const dm = s && active || (s && s.distance_m > 0) ? s.distance_m : tel.distance_m;

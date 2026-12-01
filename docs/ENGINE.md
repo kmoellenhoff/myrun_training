@@ -12,10 +12,10 @@ ersetzt nie den physischen Stopp.
 |---|---|---|
 | `idle` | nichts geladen bzw. Laufband nicht bereit | `load`, `prepare`, `stop` (sendet nur ein zusätzliches STOP) |
 | `ready` | Workout und Nutzer geladen, Laufband vorbereitet | `start`, `prepare`, `load`, `stop` |
-| `starting` | START gesendet, Band läuft an (Zeit zählt noch nicht) | `stop` |
+| `starting` | START gesendet, Band läuft an (Zeit zählt noch nicht) | `stop` (Abbruch, Schutz vor START/STOP-Rennen) |
 | `running` | Training läuft, Trainingszeit zählt | `pause`, `skip`, `adjust_speed`, `adjust_incline`, `reset_offsets`, `set_erg`, `stop` |
 | `pausing` | STOP für die Pause ist unterwegs | `stop` |
-| `paused` | Band steht, Zeit angehalten | `resume`, `skip`, `stop` |
+| `paused` | Band steht, Zeit angehalten | `resume`, `skip`, `finish`, `stop` (sendet STOP, bleibt `paused`) |
 | `resuming` | wartet auf Stillstand (`QSWaitForStart*`), sendet START | `stop` |
 | `connection_lost` | Verbindung weg, Zeit angehalten, Alarm | `stop` (ohne Verbindung nicht bestätigbar; der STOP wird nach der Wiederverbindung nachgeholt) |
 | `listen_only` | „nur beobachten“: Band läuft, die Engine sendet **keine** Tempo-/Steigungsbefehle; Aufzeichnung läuft weiter, Schrittfortschritt eingefroren (Grund `reconnect_long` oder `status_stale`) | `take_control`, `pause` (= STOP, dann `paused`), `stop` |
@@ -23,6 +23,15 @@ ersetzt nie den physischen Stopp.
 | `finished` / `aborted` | Ende (regulär / abgebrochen); Historie gespeichert | `load` für ein neues Training |
 
 Bedienung im falschen Zustand wirft `EngineError` mit deutscher Meldung. Nutzer-STOP geht jederzeit.
+
+**STOP = Pause (01.12.2026, `docs/auftraege/STOP_PAUSE_UND_ERG_GRENZE.md`):** `stop()` (REST `/api/stop`, `/api/training/stop`) sendet
+sofort STOP (08 01) und führt bei aktivem Training in `paused`, nie ins Ende (`_stop_to_pause`):
+`running`/`listen_only` -> `pause()` (nicht bestätigter STOP bleibt ein Abbruch `aborted`, Alarm `stop_unconfirmed`);
+`pausing`/`paused` -> nur ein weiteres STOP, Zustand bleibt; `resuming` -> `paused` (`resume()` hält das Band gestoppt);
+`connection_lost` -> STOP wird gemerkt (`stop_pending_sent`), Zustand bleibt, nach der Wiederverbindung `paused` (Alarm
+`stop_unconfirmed` bis dahin); `starting` bleibt Abbruch (START/STOP-Rennen, `_stop_seq`). Ohne aktives Training (`idle`, `ready`):
+reiner STOP. Das Ende gibt es nur über `finish()` (nur `paused`, Band steht, REST `POST /api/training/finish` mit `confirm`;
+Snapshot `can_finish`): Ergebnis `aborted` („vom Nutzer beendet“) im normalen Workout, `finished` bei „Strecke ablaufen“.
 Nach `finished`/`aborted` ist die Engine erst nach erneutem `load` wieder benutzbar.
 
 ## Pause = STOP/START
@@ -68,6 +77,9 @@ wird nur im Zustand `running` angerechnet; `summary.json` weist `elapsed_s` (Tra
   werden nicht zum Versatz. An (nur mit Bestätigung; Snapshot `erg_resume` zeigt vorab die Sollwerte) = aktueller
   Schritt, Plan + Versatz wird sofort gesendet. Pause/Fortsetzen, STOP, Sicherheitsreaktionen und
   Verbindungsverlust-Logik gelten unverändert; nach einer Wiederverbindung bleibt ERG aus, wenn es aus war.
+  **Einzige Ausnahme bei ERG aus (01.12.2026):** Liegt das an der Konsole eingestellte Tempo (`speed_set`) über der wirksamen
+  Grenze (Nutzer, global, Phase-0-Sperre), setzt `_cap_only` es per 0x02 auf die Grenze (Hinweis, nur `running` und laufendes Band,
+  höchstens alle 3 s Engine-Zeit); sonst sendet ERG aus nichts. `listen_only` sendet weiterhin nichts.
   „Steuerung übernehmen“ (`listen_only`) schaltet ERG an. Zeiträume mit ERG aus stehen als Ereignisse
   (`erg`) und in `summary.json` unter `erg_off_periods`.
 - **Begrenzung** (z. B. Phase-0-Sperre 3 km/h) meldet das Laufband als Ereignis `limited`; die Engine zeigt
@@ -123,7 +135,7 @@ ab, gilt wieder `connection_lost`; nach der Wiederverbindung läuft die Entschei
   `c`): liest einen frischen Status; bei Grund `status_stale` zusätzlich erst möglich, wenn wieder ein gültiger
   Status vorliegt. Band läuft: Runde „Konsole“ schließen, Workout am eingefrorenen Schritt fortsetzen, Soll-Werte
   senden, Zustand `running`. Band steht: `paused` und `EngineError`. Hardwarefehler: `EngineError`.
-- `stop()` aus `listen_only` beendet wie gewohnt (STOP, Historie). `pause()` ist STOP, danach `paused`.
+- `stop()` aus `listen_only` sendet STOP und pausiert (`paused`, wie `pause()`); beendet wird über `finish()`.
 - **Aufgestaute Befehle werden nie nachgeholt.** Ein während der Trennung angeforderter STOP wird nach der
   Wiederverbindung immer gesendet (Merker `_stop_pending` in `MyRunTreadmill`, unabhängig von der Richtlinie).
 - Snapshot (zusätzlich): `state: "listen_only"`, `listen_reason` (`reconnect_long` | `status_stale`),
@@ -146,14 +158,14 @@ Workouts, weil Historie, FIT, Geist und Aufzeichnung unverändert laufen und nur
   `tm.set_speed` (0x02, SafetyGuard): über der wirksamen Grenze (inkl. Phase-0-Sperre) wird gekappt mit Hinweis. Kein START,
   keine neue Befehlsart, kein Versatz; Konsolen-Tempo wird weiter übernommen (letzter Wert gilt), die Kappung im Tick bleibt.
 - **Befehle der App:** kein START, sonst Tempo nur wie vorstehend. Ausnahme: liegt das Konsolen-Tempo (`speed_set`) über der wirksamen
-  Grenze (inkl. Phase-0-Sperre, nur ERG an, höchstens alle 3 s), wird per 0x02 auf die Grenze gesetzt. Steigung nur über
+  Grenze (inkl. Phase-0-Sperre, `_cap_speed`, höchstens alle 3 s; auch bei ERG aus), wird per 0x02 auf die Grenze gesetzt. Steigung nur über
   `_apply_targets` -> `set_incline` (SafetyGuard, nur bei laufendem Band). STOP (08 01): STOP-/Pause-Knopf, nach
   Verbindungsverlust und beim Ende.
 - **Zustände folgen dem Band:** `ready` (wartet; Hinweis „Band an der Konsole starten“) -> `running` sobald das Band läuft
   (kein `starting`) <-> `paused`, wenn der Gerätezustand nicht mehr `QSRunning*` ist bzw. das Ist-Tempo 3 Takte <= 0,2 km/h
   bleibt (ohne Befehl). Zurück nach `running`, wenn das Band wieder läuft, nachdem es einmal stand (oder nach 10 Takten
   Weiterlauf trotz STOP). `resume()`/`start()` sind gesperrt.
-- **STOP-Knopf:** `stop()` sendet STOP und pausiert, beendet nie. Nicht bestätigter STOP: Alarm, Pause, kein Abbruch.
+- **STOP-Knopf:** `stop()` sendet STOP und pausiert, beendet nie (in diesem Modus ist auch ein nicht bestätigter STOP kein Abbruch: Alarm, Pause). Snapshot: bei offenem Workout `current_step.open = true`, `remaining_m`/`distance_m` leer (kein Platzhalter „noch 999967 m“).
 - **Ende:** nur `finish()` (nur `paused`, Band steht, `confirm` in der API), Ergebnis `finished`, `summary.json` mit
   `course_walk: true`.
 - Abgelehnte Steigungsbefehle brechen nicht ab (dreimal in Folge: keine weiteren Steigungsbefehle, Hinweis).

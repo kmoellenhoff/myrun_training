@@ -123,7 +123,7 @@ function buildStop() {
       showStop(false, `STOP konnte nicht gesendet werden: ${e.message}. Band physisch prüfen, Not-Stopp-Schlüssel ziehen!`);
     } finally {
       btn.classList.remove('sending');
-      label.textContent = 'STOP';
+      label.textContent = 'STOP / Pause';
     }
     res.focus?.();
   });

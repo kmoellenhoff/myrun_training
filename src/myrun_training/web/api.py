@@ -1194,7 +1194,7 @@ async def training_load_course(request: Request):
 
 @router.post("/training/finish")
 async def training_finish(request: Request):
-    """„Training beenden“ im Modus Strecke ablaufen (nur in der Pause bei stehendem Band; Bestätigung Pflicht)."""
+    """„Training beenden“ (alle Modi; nur in der Pause bei stehendem Band; Bestätigung Pflicht, Rückfrage in der Oberfläche)."""
     st = S(request)
     data = await body_json(request)
     if data.get("confirm") is not True:

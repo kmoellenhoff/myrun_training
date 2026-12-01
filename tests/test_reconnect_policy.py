@@ -180,6 +180,9 @@ async def test_long_loss_listen_only_no_commands_then_take_control(er):
     await wait_until(lambda: e._step_elapsed > step_el, what="Schritt läuft weiter")
     assert e._step_elapsed - step_el < e._elapsed - el  # der Konsolenabschnitt zählte nicht zum Schritt
     assert await e.stop() is True
+    assert e.state == S.paused                          # STOP / Pause statt Abbruch
+    await wait_until(lambda: e.snapshot()["can_finish"], what="Band steht")
+    assert await e.finish() is True
     sm = er.history_summary()
     assert "Konsole" in [lap["label"] for lap in sm["laps"]]
     er.assert_whitelist()
@@ -254,7 +257,7 @@ async def test_stop_and_pause_from_listen_only(tmp_path):
             n = len(er.sim.ftms_writes)
             if how == "stop":
                 assert await er.engine.stop() is True
-                assert er.engine.state == S.aborted
+                assert er.engine.state == S.paused          # STOP = Pause, kein Abbruch
             else:
                 await er.engine.pause()
                 assert er.engine.state == S.paused
@@ -283,14 +286,15 @@ async def test_stop_requested_during_loss_is_sent_after_reconnect(er):
     er.sim.allow_reconnect = False
     er.sim.inject_disconnect()
     await er.until(S.connection_lost, timeout=5)
-    assert await er.engine.stop() is False              # nicht bestätigt (keine Verbindung)
-    assert er.engine.state == S.aborted
+    assert await er.engine.stop() is False              # nicht bestätigt (keine Verbindung), STOP wird gemerkt
+    assert er.engine.state == S.connection_lost         # Verbindungsverlust-Logik unverändert
     n = len(er.sim.ftms_writes)
     er.sim.allow_reconnect = True
     await wait_until(lambda: STOP in er.sim.ftms_writes[n:], timeout=8, what="STOP nach Wiederverbindung")
     await wait_until(lambda: not er.sim.running, what="Band steht")
     assert control_writes(er.sim, n) == []
-    assert er.engine.state == S.aborted
+    await er.until(S.paused, timeout=8)                 # nach der Wiederverbindung: Pause (gemerkter STOP gesendet)
+    assert not any(a["kind"] == "stop_unconfirmed" and a["active"] for a in er.engine.snapshot()["alarms"])
 
 
 async def test_belt_stopped_during_loss_goes_paused(er):
@@ -361,7 +365,7 @@ async def test_stop_works_with_silent_text_channel_in_listen_only(er, fast_text_
     er.sim.inject_text_silence(True)
     await er.until(S.listen_only, timeout=8)
     assert await er.engine.stop() is True                # FTMS-STOP unabhängig vom Textkanal
-    assert STOP in er.sim.ftms_writes and er.engine.state == S.aborted
+    assert STOP in er.sim.ftms_writes and er.engine.state == S.paused
 
 
 # --------------------------------------------------------------------------- Konfiguration
@@ -423,7 +427,7 @@ def test_api_stop_during_disconnect_is_sent_after_reconnect(client):
     assert client.post("/api/stop").json()["stop_confirmed"] is False
     n = len(sim.ftms_writes)
     wait(lambda: STOP in sim.ftms_writes[n:], timeout=15, what="STOP nach Wiederverbindung")
-    assert training(client)["state"] == "aborted"
+    wait(lambda: training(client)["state"] == "paused", what="Pause nach Wiederverbindung")   # statt Abbruch
     wait(lambda: not sim.running, what="Band steht")
     for w in sim.ftms_writes:
         P.check_ftms_payload(w)

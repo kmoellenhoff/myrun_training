@@ -459,6 +459,9 @@ def test_api_island_mode_switch_and_preview(client):
     r = client.post("/api/training/load", json={"user": "anna", "workout": "kurz"})  # Training läuft: nicht neu laden
     assert r.status_code == 409
     client.post("/api/training/stop")
+    wait(lambda: training(client)["state"] == "paused", what="Pause")
+    wait(lambda: client.get("/api/training").json()["can_finish"], what="Band steht")
+    assert client.post("/api/training/finish", json={"confirm": True}).status_code == 200
     wait(lambda: training(client)["state"] in ("aborted", "finished"), what="Ende")
     assert load_with(client, {"kind": "island_fixed", "route_id": "gipfelrunde"}).status_code == 200
     r = client.post("/api/training/start", json={"confirm": True})

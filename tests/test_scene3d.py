@@ -128,6 +128,9 @@ def test_summary_records_choice(client):
     start_running(client)
     assert "course3d" not in client.app_state.engine.build_summary()      # ohne Wahl kein Vermerk
     assert client.post("/api/stop").status_code == 200
+    wait(lambda: training(client)["state"] == "paused", what="Pause")
+    wait(lambda: client.get("/api/training").json()["can_finish"], what="Band steht")
+    assert client.post("/api/training/finish", json={"confirm": True}).status_code == 200
     wait(lambda: training(client)["state"] in ("aborted", "finished"), what="Ende")
     assert load_with(client, {"kind": "track_400"}).status_code == 200
     s = client.app_state.engine.build_summary()

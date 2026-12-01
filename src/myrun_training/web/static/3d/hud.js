@@ -147,7 +147,7 @@ export function createHud(container, { onStop, showStop = false } = {}) {
 
   const elevation = createElevationPanel();
   const lap = createLapPanel();
-  const stop = showStop ? h('button', { type: 'button', class: 's3d-hud-stop' }, 'STOP') : null;
+  const stop = showStop ? h('button', { type: 'button', class: 's3d-hud-stop' }, 'STOP / Pause') : null;
   const stopClick = () => onStop?.();
   if (stop) stop.addEventListener('click', stopClick);
   const root = h('section', { class: 's3d-hud', 'aria-label': 'Trainingswerte' }, left, right,
@@ -184,7 +184,14 @@ export function createHud(container, { onStop, showStop = false } = {}) {
     speedTarget.textContent = speedTarget.hidden ? ''
       : `Soll ${num(shownTarget)} km/h${s.erg_enabled === false ? ' laut Plan' : ''}`;
     interval.hidden = !current;
-    if (current) {
+    if (current && s.course_walk) {
+      // Strecke ablaufen: offenes Workout ohne Restdistanz, ohne Fortschritt, ohne Folgeschritt
+      step.textContent = 'Strecke ablaufen';
+      stepName.textContent = cleanText(s.workout?.name) || 'Strecke ablaufen';
+      remaining.textContent = Number.isFinite(distanceM) && distanceM > 0 ? `offen · ${km(distanceM)} km` : 'offen';
+      progress.hidden = true;
+      next.textContent = '';
+    } else if (current) {
       const index = firstNumber(s.step_index, current.index);
       step.textContent = Number.isFinite(index) && index > 0
         ? `Intervall ${index}${Number.isFinite(s.step_count) && s.step_count > 0 ? `/${s.step_count}` : ''}` : 'Intervall';

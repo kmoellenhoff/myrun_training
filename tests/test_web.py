@@ -246,6 +246,10 @@ def test_training_flow(client):
     assert r.status_code == 200
     r = client.post("/api/training/stop")
     assert r.status_code == 200 and r.json()["stop_confirmed"] is True
+    assert training(client)["state"] == "paused"                       # STOP / Pause: Band hält, Training bleibt
+    assert client.post("/api/training/finish", json={}).status_code == 400          # Bestätigung Pflicht
+    wait(lambda: client.get("/api/training").json()["can_finish"], what="Band steht")
+    assert client.post("/api/training/finish", json={"confirm": True}).status_code == 200
     assert training(client)["state"] == "aborted" and training(client)["run_id"]
     hist = client.get("/api/history/anna").json()
     assert hist and hist[0]["run_id"] == training(client)["run_id"] and hist[0]["outcome"] == "aborted"
@@ -307,8 +311,7 @@ def test_emergency_stop_during_training_ignores_lock(client):
         assert r.status_code == 200 and r.json()["stop_confirmed"] is True
     finally:
         client.portal.call(st.lock.release)
-    wait(lambda: training(client)["state"] == "aborted", what="aborted")
-    assert training(client)["run_id"]
+    wait(lambda: training(client)["state"] == "paused", what="paused")      # STOP / Pause statt Abbruch
     assert bytes(P.stop_payload()) in sim.ftms_writes
 
 

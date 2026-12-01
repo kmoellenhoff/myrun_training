@@ -296,8 +296,13 @@ async def test_user_stop_aborts_with_reason_and_history(er):
     await er.until_step(1)
     await wait_until(lambda: er.sim.incline_set == 1.0, what="Steigung")
     assert await er.engine.stop() is True
+    assert er.engine.state == S.paused                          # STOP / Pause: Band hält, Training bleibt
+    assert er.sim.ftms_writes[-1] == STOP
+    await wait_until(lambda: er.engine.snapshot()["can_finish"], what="Band steht")
+    assert await er.engine.finish() is True                     # Ende nur über „Training beenden“
     assert er.engine.state == S.aborted
-    assert er.sim.ftms_writes[-2:] == [P.incline_payload(0.0), STOP]
+    assert er.sim.ftms_writes[-2:] == [STOP, STOP]               # Pause-STOP und STOP beim Beenden
+    assert P.incline_payload(0.0) in er.sim.ftms_writes
     sm = er.history_summary()
     assert sm["outcome"] == "aborted" and sm["reason"] == "vom Nutzer beendet"
     assert sm["laps"][-1]["result"] == "abgebrochen"
@@ -370,7 +375,12 @@ async def test_connection_never_returns_alarm_and_stop_unconfirmed(tmp_path):
                                      for a in er.engine.snapshot()["alarms"]), timeout=6, what="Alarm reconnect_failed")
         await asyncio.sleep(0.2)
         assert er.engine.state == S.connection_lost             # kein Weiterlaufen, kein stilles Ende
-        assert await er.engine.stop() is False                  # STOP ohne Verbindung nicht möglich
+        assert await er.engine.stop() is False                  # STOP ohne Verbindung nicht möglich (wird gemerkt)
+        assert er.engine.state == S.connection_lost             # Verbindungsverlust-Logik unverändert, kein Abbruch
+        assert any(a["kind"] == "stop_unconfirmed" and a["active"] for a in er.engine.snapshot()["alarms"])
+        # keine Sackgasse: „Training beenden“ bleibt bei verlorener Verbindung möglich und speichert den Lauf
+        assert er.engine.snapshot()["can_finish"] is True
+        await er.engine.finish()
         assert er.engine.state == S.aborted
         sm = er.history_summary()
         assert sm["stop_confirmed"] is False

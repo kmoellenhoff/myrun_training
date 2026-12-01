@@ -189,6 +189,10 @@ def test_calendar_load_requires_current_confirmation_and_preserves_the_training_
     assert client.post(load_url).status_code == 409
     assert training(client)["load_id"] == load_id
     assert client.post("/api/stop").json()["stop_confirmed"]
+    wait(lambda: training(client)["state"] == "paused", what="Pause")
+    wait(lambda: client.get("/api/training").json()["can_finish"], what="Band steht")
+    assert client.post("/api/training/finish", json={"confirm": True}).status_code == 200
+    wait(lambda: training(client)["state"] in ("aborted", "finished"), what="Ende")
     assert client.get(history_url).json()[0]["workout_id"] == "icu-314"
     assert client.get("/api/workouts").json() == library
 

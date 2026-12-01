@@ -211,6 +211,8 @@ async def test_off_has_no_ghost_field_and_summary(er):
     await run_with_ghost(er, None)
     assert "ghost" not in er.engine.snapshot()
     assert await er.engine.stop() is True
+    await wait_until(lambda: er.engine.snapshot()["can_finish"], what="Band steht")
+    assert await er.engine.finish() is True                  # STOP = Pause, Ende über „Training beenden“
     assert "ghost" not in hist(er)
 
 
@@ -229,6 +231,8 @@ async def test_pace_ghost_distance_gap_signs_and_summary(er):
     assert g["gap_m"] == pytest.approx(-66.7, abs=0.1) and g["gap_s"] == pytest.approx(-24.0, abs=0.1)   # Geist vorn
     er.assert_whitelist()
     assert await eng.stop() is True
+    await wait_until(lambda: eng.snapshot()["can_finish"], what="Band steht")
+    assert await eng.finish() is True
     sg = hist(er)["ghost"]
     assert sg["mode"] == "pace" and "final_gap_m" in sg and "final_gap_s" in sg and "source_run_id" not in sg
 
@@ -259,6 +263,8 @@ async def test_series_ghost_stops_at_end(er):
     eng._distance = 300.0
     assert eng.snapshot()["ghost"]["gap_s"] == pytest.approx(90.0 - 500.0)
     assert await eng.stop() is True
+    await wait_until(lambda: eng.snapshot()["can_finish"], what="Band steht")
+    assert await eng.finish() is True
     assert hist(er)["ghost"]["source_run_id"] == "20261101_080000_kurz"
 
 

@@ -555,6 +555,9 @@ def test_api_scan_conflicts_during_training(client):
     assert r.status_code == 409 and "Training" in r.json()["detail"]
     assert client.get("/api/hr").status_code == 200
     client.post("/api/stop")
+    wait(lambda: client.get("/api/training").json()["state"] == "paused", what="Pause")
+    wait(lambda: client.get("/api/training").json()["can_finish"], what="Band steht")
+    assert client.post("/api/training/finish", json={"confirm": True}).status_code == 200
     wait(lambda: client.get("/api/training").json()["state"] in ("aborted", "finished"), what="Ende")
     assert client.get("/api/hr/scan").status_code == 200
 
@@ -576,6 +579,9 @@ def test_api_training_with_paired_sensor_shows_hr_and_saves_it(client):
     assert snap["hr"]["connected"] and snap["hr"]["hr_max"] == 190
     assert client.post("/api/treadmill/disconnect", json={}).status_code == 409         # unverändert
     client.post("/api/stop")
+    wait(lambda: client.get("/api/training").json()["state"] == "paused", what="Pause")
+    wait(lambda: client.get("/api/training").json()["can_finish"], what="Band steht")
+    assert client.post("/api/training/finish", json={"confirm": True}).status_code == 200
     wait(lambda: client.get("/api/training").json()["state"] == "aborted", what="abgebrochen")
     run_id = client.get("/api/history/anna").json()[0]["run_id"]
     sm = client.get(f"/api/history/anna/{run_id}").json()

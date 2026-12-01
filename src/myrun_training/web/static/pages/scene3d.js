@@ -235,18 +235,40 @@ export function mount(view, { query } = {}) {
   }
   // ===== H12 Ende =====
 
-  // ===== Strecke ablaufen Anfang: Tempo-Tasten und Schnellwahl kompakt über der Werkzeugleiste (nur in diesem Modus sichtbar) =====
-  let walkSpeed = null, offWalk = null;
-  function startWalkSpeed(host) {
-    walkSpeed = createWalkSpeed({ compact: true, idPrefix: 's3d-walk' });
-    walkSpeed.el.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);bottom:46px;z-index:6;max-width:96%;padding:4px 8px;border-radius:8px;background:rgba(11,16,24,.87);font-size:12px;text-align:center';
-    host.append(walkSpeed.el);
-    offWalk = ctx.on((c) => { if (walkSpeed) walkSpeed.update(c.snap); });
-    walkSpeed.update(ctx.snap);
+  // ===== Strecke ablaufen Anfang: Tempo-Tasten und Schnellwahl als einklappbare Spalte am rechten Rand über der Werkzeugleiste
+  // (nur in diesem Modus; verdeckt weder Kreuzungsauswahl, HUD, Werkzeugleiste noch die Mitte des Wegs) =====
+  let walkSpeed = null, offWalk = null, walkToggle = null, walkOpen = false, walkStyle = null;
+  function startWalkSpeed(host, tools) {
+    walkSpeed = createWalkSpeed({ compact: true, stack: true, idPrefix: 's3d-walk' });
+    walkSpeed.el.classList.add('s3d-walk-panel');
+    // Bei offener Tafel rückt die Kreuzungsauswahl (schmale Ansicht) nach links, damit beide frei bleiben.
+    walkStyle = h('style', null, '.s3d-walk-panel{position:absolute;right:8px;bottom:70px;z-index:6;width:216px;padding:5px;border-radius:8px;background:rgba(11,16,24,.87);font-size:12px;text-align:center;max-height:calc(100% - 150px);overflow:auto}.s3d-walk-panel p{margin:4px 0 0;font-size:11px}'
+      + '.s3d-walk-panel .btn{min-height:34px}'
+      + '@media (max-width:1100px){.s3d-box.walk-open .s3d-junc{left:8px;transform:none;width:calc(100% - 240px)}}');
+    walkToggle = h('button', { type: 'button', class: 'btn small', id: 's3d-walk-toggle', 'aria-expanded': 'false', 'aria-controls': 's3d-walk-panel', onclick: () => { walkOpen = !walkOpen; paintWalkPanel(ctx.snap); } }, 'Tempo');
+    walkSpeed.el.id = 's3d-walk-panel';
+    host.append(walkStyle, walkSpeed.el);
+    tools.prepend(walkToggle);
+    offWalk = ctx.on((c) => paintWalkPanel(c.snap));
+    paintWalkPanel(ctx.snap);
+  }
+  function paintWalkPanel(s) {
+    if (!walkSpeed) return;
+    const cw = !!(s && s.course_walk);
+    walkToggle.classList.toggle('hidden', !cw);
+    const open = cw && walkOpen;
+    walkToggle.setAttribute('aria-expanded', String(open));
+    walkToggle.classList.toggle('primary', open);
+    walkSpeed.el.style.display = open ? '' : 'none';
+    walkSpeed.el.parentElement?.classList.toggle('walk-open', open);
+    walkSpeed.update(s);
+    if (!open) walkSpeed.el.style.display = 'none';
   }
   function stopWalkSpeed() {
     if (offWalk) { offWalk(); offWalk = null; }
     if (walkSpeed) { walkSpeed.el.remove(); walkSpeed = null; }
+    if (walkToggle) { walkToggle.remove(); walkToggle = null; }
+    if (walkStyle) { walkStyle.remove(); walkStyle = null; }
   }
   // ===== Strecke ablaufen Ende =====
 
@@ -429,7 +451,7 @@ export function mount(view, { query } = {}) {
     startIslandSwitch(box);                                     // H11b
     startArchipelago(box);                                      // H16a
     startGhostBadge(box);                                       // H12
-    startWalkSpeed(box);                                        // Strecke ablaufen
+    startWalkSpeed(box, tools);                                 // Strecke ablaufen
     startBanter(box, tools);                                    // H13
     startKlang(tools);                                          // H15
     startTreasure(box);                                         // H14

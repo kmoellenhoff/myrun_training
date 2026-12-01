@@ -1044,7 +1044,10 @@ class TrainingEngine:
 
     async def _apply_targets(self) -> None:
         async with self._cmd_lock:
-            if self._state != S.running or not self._erg:
+            if self._state != S.running:
+                return
+            if not self._erg:
+                await self._cap_only()      # ERG aus: sonst nichts senden, nur das Tempo über der Grenze zurücksetzen
                 return
             gen = self._gen
             step = self._step()
@@ -1069,6 +1072,16 @@ class TrainingEngine:
                 self._alarm("command_not_allowed", f"Befehl nicht zulässig: {e}", "critical")
                 await self._end("aborted", f"Befehl nicht zulässig: {e}")
 
+    async def _cap_only(self) -> None:
+        """ERG aus (Entscheidung des Nutzers, 01.12.2026): einzige Ausnahme vom „es wird nichts gesendet“ ist die
+        Kappung eines Konsolen-Tempos über der wirksamen Grenze (Nutzer, global, Phase-0-Sperre) per 0x02."""
+        try:
+            await self._cap_speed()
+        except NotConnected:
+            self._on_not_connected()
+        except (CommandRejected, CommandNotAllowed, TimeoutError) as e:
+            log.info("Kappung bei ERG aus vorerst nicht gesendet (%s): nächster Versuch nach der Wartezeit", e)
+
     def _on_not_connected(self) -> None:
         if self._state == S.running and not self.tm.connected:
             self._set_state(S.connection_lost)
@@ -1076,7 +1089,7 @@ class TrainingEngine:
 
     async def _apply_speed(self, step: ResolvedStep) -> None:
         if self._course_walk:               # Strecke ablaufen: nur Kappung über der Grenze, sonst kein Tempo-Befehl
-            await self._cw_cap_speed()
+            await self._cap_speed()
             return
         base = self._speed_base(step)
         first = not self._speed_sent_for_step
@@ -1574,13 +1587,17 @@ class TrainingEngine:
         self._course_walk = True
         self._push_snapshot()
 
+    def _can_finish(self) -> bool:
+        """„Training beenden“ möglich: in der Pause bei stehendem Band – oder bei verlorener Verbindung (sonst Sackgasse)."""
+        return self._state == S.connection_lost or (self._state == S.paused and not self._belt_running_now())
+
     def _cw_info(self) -> dict | None:
         if not self._course_walk:
             return None
         st = self._state
         phase = {S.ready: "wait_start", S.running: "running", S.paused: "paused"}.get(st, st.value)
         lim = self.guard.limits
-        return {"phase": phase, "can_finish": st == S.paused and not self._belt_running_now(),
+        return {"phase": phase, "can_finish": self._can_finish(),
                 "speed_limit_kmh": lim.max_speed_kmh, "speed_limit_source": lim.speed_limit_source,
                 "name": self.workout.name if self.workout else None}
 
@@ -1683,9 +1700,10 @@ class TrainingEngine:
             self.hints.remove(h)
         self._event("Fortgesetzt (Start an der Konsole, die App sendet keinen START)")
 
-    async def _cw_cap_speed(self) -> None:
-        """Einzige Tempo-Ausnahme: Das Konsolen-Tempo liegt über der wirksamen Grenze (Nutzer, global, Phase-0-Sperre):
-        per 0x02 auf die Grenze zurücksetzen. Aufgerufen aus `_apply_targets` (Zustand running, ERG an)."""
+    async def _cap_speed(self) -> None:
+        """Tempo-Kappung: Das Konsolen-Tempo liegt über der wirksamen Grenze (Nutzer, global, Phase-0-Sperre): per 0x02
+        auf die Grenze zurücksetzen. Aufgerufen aus `_apply_targets` (Zustand running): in Strecke ablaufen (ERG an) und
+        in allen Modi bei ERG aus (`_cap_only`). Nur bei laufendem Band, Wiederholung frühestens nach der Wartezeit."""
         lim = self.guard.limits
         v = self.tm.telemetry.speed_set_kmh
         if v is None or v <= lim.max_speed_kmh + COURSE_WALK_CAP_TOL_KMH or not self._belt_running_now():
@@ -1705,32 +1723,61 @@ class TrainingEngine:
         self.recorder.event("info", text, self._elapsed)
         self._push_snapshot()
 
-    async def _cw_stop(self) -> bool:
-        """STOP-Knopf im Modus Strecke ablaufen: STOP senden, danach Pause (nie das Ende)."""
-        if self._state in (S.running, S.listen_only) and not self._op_lock.locked():
-            await self.pause()
-            return bool(self._cw_last_stop_ok)
-        return await self._safe_stop()      # Pause, Verbindungsverlust, laufende Bedienung: STOP geht immer raus
+    async def _stop_to_pause(self) -> bool:
+        """STOP-Knopf bei aktivem Training (Entscheidung des Nutzers, 01.12.2026): STOP (08 01) geht sofort raus, das Training
+        geht danach in Pause statt ins Ende. Sicherheitsabbrüche bleiben Abbrüche (nicht bestätigter STOP bei laufendem
+        Training = `pause()` beendet als „abgebrochen“). Verbindungsverlust: STOP wird gemerkt und nach der Wiederverbindung
+        gesendet (Zustand bleibt, danach Pause); `starting` bleibt ein Abbruch (START/STOP-Rennen)."""
+        st = self._state
+        if st in (S.running, S.listen_only):
+            if not self._op_lock.locked():
+                try:
+                    await self.pause()
+                except EngineError:
+                    pass                    # nicht bestätigt (-> Abbruch) oder Zustand hat gewechselt: Ergebnis unten
+                if self._state == S.finishing and self._end_task is not None:
+                    return await asyncio.shield(self._end_task)
+                if self._state in ENDED:
+                    return bool(self._stop_confirmed)
+                return bool(self._cw_last_stop_ok)
+            self._set_state(S.paused)       # laufende Bedienung (z. B. Steuerung übernehmen) bricht damit ab
+            self._event("STOP / Pause")
+        elif st == S.resuming:
+            self._set_state(S.paused)       # `resume()` sieht den Wechsel und hält das Band gestoppt
+            self._event("STOP / Pause (beim Fortsetzen)")
+        ok = await self._safe_stop()        # Pause, Pausieren, Verbindungsverlust, laufende Bedienung: STOP geht immer raus
+        if not ok:
+            self._alarm("stop_unconfirmed", "STOP nicht bestätigt - Band physisch prüfen, Not-Stopp-Schlüssel!",
+                        "critical")
+            if not self._course_walk and self._state == S.paused and st in (S.running, S.listen_only):
+                return await self._end("aborted", "STOP nicht bestätigt")
+        return ok
 
     async def finish(self) -> bool:
-        """„Training beenden“ (nur Strecke ablaufen, nur in der Pause bei stehendem Band; die Rückfrage macht die
-        Oberfläche, die API verlangt `confirm`). Speichert den Lauf als beendet."""
-        if not self._course_walk:
-            raise EngineError("„Training beenden“ gibt es nur im Modus Strecke ablaufen")
+        """„Training beenden“ (nur in der Pause bei stehendem Band; die Rückfrage macht die Oberfläche, die API verlangt
+        `confirm`). Strecke ablaufen: Ende „beendet“ (gespeichert). Normales Workout: Ende „abgebrochen“ (vom Nutzer
+        beendet, wie früher der STOP-Knopf), ebenfalls gespeichert."""
+        if self._state == S.connection_lost:
+            # Verbindung weg (z. B. kommt nie zurück): Beenden mit Bestätigung muss möglich bleiben, sonst lässt sich der
+            # Lauf nie abschließen/speichern. Ein gemerkter STOP wird wie bisher gesendet, falls die Verbindung zurückkommt;
+            # das Band physisch prüfen (Not-Stopp-Schlüssel).
+            return await self._end("aborted", "vom Nutzer beendet (Verbindung verloren, Band physisch prüfen)")
         if self._state != S.paused:
             raise EngineError(f"Beenden nur in der Pause möglich (aktuell: {STATE_TEXT[self._state]}) - "
-                              "bei laufendem Band zuerst STOP")
+                              "bei laufendem Band zuerst STOP / Pause")
         if self._belt_running_now():
-            raise EngineError("Das Band läuft noch - zuerst STOP, dann beenden")
-        return await self._end("finished", "Strecke ablaufen beendet (vom Nutzer bestätigt)")
+            raise EngineError("Das Band läuft noch - zuerst STOP / Pause, dann beenden")
+        if self._course_walk:
+            return await self._end("finished", "Strecke ablaufen beendet (vom Nutzer bestätigt)")
+        return await self._end("aborted", "vom Nutzer beendet")
 
     async def stop(self) -> bool:
-        """Nutzer-STOP, jederzeit. Aktives Training: Ende als „abgebrochen“. Liefert, ob STOP bestätigt wurde.
-        Strecke ablaufen: STOP wird gesendet, danach Pause - nie das Ende (das gibt es nur über `finish()`)."""
-        if self._course_walk and self._state in ACTIVE:
-            return await self._cw_stop()
+        """Nutzer-STOP, jederzeit; sendet sofort STOP. Aktives Training: danach Pause, nie das Ende (das gibt es nur über
+        `finish()`); Ausnahmen siehe `_stop_to_pause`. Liefert, ob STOP bestätigt wurde."""
+        if self._state == S.starting:
+            return await self._end("aborted", "vom Nutzer beendet")     # START/STOP-Rennen: wie bisher
         if self._state in ACTIVE:
-            return await self._end("aborted", "vom Nutzer beendet")
+            return await self._stop_to_pause()
         if self._state == S.finishing and self._end_task is not None:
             return await asyncio.shield(self._end_task)
         if self._state in (S.idle, S.ready):
@@ -1793,6 +1840,8 @@ class TrainingEngine:
             return                          # Hardwarefehler: Abbruch läuft (Ereignis `fault`), wie bisher
         prev = self._lost_prev
         if d.get("stop_pending_sent") or policy == "stop":
+            if d.get("stop_pending_sent"):
+                self._clear_alarm("stop_unconfirmed")       # der gemerkte STOP ist jetzt gesendet
             self._set_state(S.paused)
             self._hint("Verbindung wiederhergestellt. Das Band wurde gestoppt; Fortsetzen mit „p“ (Pause/Fortsetzen).")
         elif not belt:
@@ -2069,7 +2118,9 @@ class TrainingEngine:
                                    if s.distance_m is not None else None),
                    "messages": [{"offset_s": m.offset_s, "text": m.text, "reached": i in self._msg_seen}
                                 for i, m in enumerate(s.messages)]}
-            if self._step_idx + 1 < len(self.steps):
+            if self._course_walk:           # offenes Workout: keine Platzhalter-Restdistanz, kein Folgeschritt
+                cur.update(distance_m=None, remaining_m=None, remaining_s=None, open=True)
+            elif self._step_idx + 1 < len(self.steps):
                 nxt = self._step_brief(self.steps[self._step_idx + 1])
             remaining = (s.duration_s - self._step_elapsed if s.duration_s is not None
                          else s.est_duration_s * (1.0 - p))
@@ -2100,6 +2151,7 @@ class TrainingEngine:
                                  and not (self._listen_reason == "status_stale" and self.tm.status_is_stale)),
             "takeover": self._step_targets() if self._state == S.listen_only else None,
             "course_walk": self._cw_info(),
+            "can_finish": self._can_finish(),     # „Training beenden“ (alle Modi; auch bei verlorener Verbindung)
         }
         if self._course_walk:               # Strecke ablaufen: kein Workout-Ende, keine Restzeit
             out["remaining_est_s"] = None
