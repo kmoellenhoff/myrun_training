@@ -27,6 +27,14 @@ Start: `myrun-training serve --host 0.0.0.0 --port 8080` (Simulator: `--sim`), d
 Bedienung am Telefon: Menü-Knopf oben rechts. Bedienflächen sind mindestens 48 px hoch; Hoch- und
 Querformat werden unterstützt, es gibt keine horizontale Scrollleiste.
 
+## App-Symbol
+
+Eigenes Motiv „Insel-Band“ (Insel mit Palme im Sonnenuntergang, oranges Laufband als Weg um die Insel; Entscheidung des
+Nutzers 01.12.2026, überall verwendet): `static/icons/icon.svg` (Quelle, abgerundet) und `icon-full.svg` (randlos für
+iOS und „maskable“), daraus PNGs 32/192/512, `apple-touch-icon.png` (180), `icon-maskable-512.png` und `static/favicon.ico`.
+`manifest.json` macht die Oberfläche auf dem Handy als Web-App installierbar („Zum Startbildschirm hinzufügen“, Name
+„myrun“, startet auf „Live“). Kopfzeile zeigt das Symbol neben „myrun“. Für Strava/Readme: `docs/img/app-icon-512.png`.
+
 ## Automatisch zur 3D-Ansicht (Nutzereinstellung)
 
 Profilfeld `auto_3d_on_start` (Seite „Nutzer“, Abschnitt „Anzeige“, Standard aus; `auto-3d.js`, eingebunden in `app.js`). Der Snapshot

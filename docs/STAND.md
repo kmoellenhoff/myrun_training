@@ -552,3 +552,5 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Training nur ruhige Hinweise – auch bei laufendem Band (Training an der Konsole ohne App), gezogenem Schlüssel,
   Hardwarefehler, Dienststart ohne Verbindung, Status-Aussetzern. Nur Darstellung; Befehle/STOP/Wiederverbindung
   unverändert. 1343 Tests grün.
+- 01.12.2026: App-Symbol „Insel-Band“ (Entscheidung des Nutzers: überall): Favicon, Apple-Touch-Icon, Web-App-Manifest
+  (installierbar), Kopfzeile, README; `docs/img/app-icon-512.png` für Strava. Siehe WEB_UI.md.

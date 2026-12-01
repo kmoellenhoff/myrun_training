@@ -6,13 +6,18 @@
 <meta name="theme-color" content="#0b0d10">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' ws: wss:; img-src 'self' data:; media-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'none'">
 <title>myrun_training</title>
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/icon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-title" content="myrun">
 <link rel="stylesheet" href="vendor/uplot/uPlot.min.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="top">
   <div class="bar">
-    <a class="brand" href="#/live">myrun</a>
+    <a class="brand" href="#/live"><img class="brand-icon" src="icons/icon.svg" alt="" width="24" height="24">myrun</a>
     <button id="sound" class="chip" type="button" aria-pressed="false">Ton an</button>
     <button id="menu" class="chip menu" type="button" aria-controls="nav" aria-expanded="false">Menü</button>
   </div>

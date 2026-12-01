@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff9a5a"/><stop offset=".55" stop-color="#ff5f6d"/><stop offset="1" stop-color="#6b3fa0"/></linearGradient>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1fb5c9"/><stop offset="1" stop-color="#0b5d8a"/></linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#sky)"/>
+  <circle cx="256" cy="250" r="78" fill="#ffd36b"/>
+  <path d="M0 300 H512 V512 H0Z" fill="url(#sea)"/>
+  <ellipse cx="256" cy="318" rx="150" ry="34" fill="#f3d39a"/>
+  <!-- Laufband als Weg um die Insel (App-Symbol, Entwurf 1 „Insel-Band“, eigenes Motiv) -->
+  <ellipse cx="256" cy="320" rx="122" ry="22" fill="none" stroke="#fc5200" stroke-width="12" stroke-dasharray="26 10"/>
+  <!-- Palme -->
+  <path d="M262 316 C258 260 270 210 292 176" stroke="#5a3a1e" stroke-width="13" fill="none" stroke-linecap="round"/>
+  <g fill="#1f8a4c">
+    <path d="M292 176 C250 150 214 160 196 186 C232 170 262 172 292 176Z"/>
+    <path d="M292 176 C300 132 336 118 368 130 C336 140 312 152 292 176Z"/>
+    <path d="M292 176 C334 162 372 178 386 210 C354 192 322 184 292 176Z"/>
+    <path d="M292 176 C270 140 240 122 210 126 C244 140 268 156 292 176Z"/>
+  </g>
+  <path d="M40 420 q30 -14 60 0 t60 0" stroke="#ffffff" stroke-opacity=".5" stroke-width="7" fill="none" stroke-linecap="round"/>
+  <path d="M330 456 q30 -14 60 0 t60 0" stroke="#ffffff" stroke-opacity=".5" stroke-width="7" fill="none" stroke-linecap="round"/>
+</svg>

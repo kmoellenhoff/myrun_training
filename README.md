@@ -1,3 +1,5 @@
+<img src="docs/img/app-icon-512.png" alt="App-Symbol: Insel mit Laufband" width="96" align="right">
+
 # myrun_training
 
 Trainingssteuerung für ein **Technogym MyRun** über einen Raspberry Pi. Der Pi verbindet sich per Bluetooth
