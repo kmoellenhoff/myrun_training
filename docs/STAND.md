@@ -452,3 +452,6 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Nebelrunde 9,8 km, max. 2,7 %), Abzeichen „Durch den Nebel“. Anbindung per Nebelboot (Stil `lantern`) von Klaus Islands
   Südküste/Wrackstrand, 2,3 km Luftlinie (GPS geprüft), Archipel-Routen Nebel-Hüpfer. Chillout-Stimmung „Nebel“ (E-Moll,
   tiefe Pads, Hall, 80–90 BPM). 1103 Tests grün (vor dem Zusammenführen mit Codex' Fotos). Offen: Hörprobe, echte FPS.
+- 01.12.2026: Nebelinsel + Codex' Aktivitätsfotos zusammengeführt (1130 Tests grün). Modus „Strecke ablaufen“ beauftragt
+  ([Auftrag](auftraege/STRECKE_ABLAUFEN.md)): Start/Stop an der Konsole, Tempo von der Konsole (App kappt nur über der Grenze),
+  Steigung aus dem Gelände, Stop = Pause, Ende nur mit Bestätigung.
