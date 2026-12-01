@@ -68,6 +68,13 @@ class GarminSettings:
 
 
 @dataclass
+class PhotoSettings:
+    enabled: bool = True
+    max_count: int = 12
+    upload_garmin: bool = True
+
+
+@dataclass
 class HrSensorSettings:
     address: str = ""
     name: str = ""
@@ -99,6 +106,7 @@ class UserProfile:
     hr_sensor: HrSensorSettings = field(default_factory=HrSensorSettings)
     virtual_course: VirtualCourseSettings = field(default_factory=VirtualCourseSettings)
     avatar: str = DEFAULT_AVATAR
+    photos: PhotoSettings = field(default_factory=PhotoSettings)
 
     def validate(self) -> None:
         if not isinstance(self.id, str) or not SLUG_RE.match(self.id):
@@ -120,6 +128,11 @@ class UserProfile:
             raise UserError("Höchsttempo muss zwischen 1 und 25 km/h liegen")
         if self.max_incline_pct is not None and not 0 <= _num(self.max_incline_pct, "Höchststeigung") <= 15:
             raise UserError("Höchststeigung muss zwischen 0 und 15 % liegen")
+        photos = self.photos
+        if not isinstance(photos.enabled, bool) or not isinstance(photos.upload_garmin, bool):
+            raise UserError("photos.enabled und photos.upload_garmin müssen true/false sein")
+        if isinstance(photos.max_count, bool) or not isinstance(photos.max_count, int) or not 3 <= photos.max_count <= 30:
+            raise UserError("photos.max_count muss eine ganze Zahl zwischen 3 und 30 sein")
         g = self.garmin
         if not isinstance(g.upload_enabled, bool):
             raise UserError("garmin.upload_enabled muss true/false sein")
@@ -155,6 +168,8 @@ class UserProfile:
             "hr_max": self.hr_max, "avatar": self.avatar,
             "garmin": {"upload_enabled": self.garmin.upload_enabled, "device": self.garmin.device,
                        "serial_number": self.garmin.serial_number, "upload_images": self.garmin.upload_images},
+            "photos": {"enabled": self.photos.enabled, "max_count": self.photos.max_count,
+                       "upload_garmin": self.photos.upload_garmin},
             "hr_sensor": {"address": self.hr_sensor.address, "name": self.hr_sensor.name},
             "virtual_course": {"enabled": self.virtual_course.enabled, "course": self.virtual_course.course,
                                "start_offset_m": self.virtual_course.start_offset_m},
@@ -167,12 +182,17 @@ class UserProfile:
         g, h, vc = d.get("garmin") or {}, d.get("hr_sensor") or {}, d.get("virtual_course") or {}
         if not isinstance(g, dict) or not isinstance(h, dict) or not isinstance(vc, dict):
             raise UserError("garmin/hr_sensor/virtual_course müssen Objekte sein")
+        photos = d.get("photos", {})
+        if not isinstance(photos, dict):
+            raise UserError("photos muss ein Objekt sein")
         p = cls(id=d.get("id", ""), name=d.get("name", ""),
                 ref_paces_s_per_km=dict(d.get("ref_paces_s_per_km") or {}),
                 max_speed_kmh=d.get("max_speed_kmh"), max_incline_pct=d.get("max_incline_pct"),
                 hr_max=d.get("hr_max"), avatar=d.get("avatar", DEFAULT_AVATAR),
                 garmin=GarminSettings(bool(g.get("upload_enabled", False)), str(g.get("device", "")),
                                       g.get("serial_number"), g.get("upload_images", True)),
+                photos=PhotoSettings(photos.get("enabled", True), photos.get("max_count", 12),
+                                     photos.get("upload_garmin", True)),
                 hr_sensor=HrSensorSettings(str(h.get("address", "")), str(h.get("name", ""))),
                 virtual_course=VirtualCourseSettings(vc.get("enabled", False), vc.get("course", DEFAULT_COURSE),
                                                      vc.get("start_offset_m", 0.0)))

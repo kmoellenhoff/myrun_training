@@ -160,6 +160,7 @@ async def users_put(request: Request, user_id: str):
     data = await body_json(request)
     current = st.users.get(user_id)       # 404, wenn unbekannt
     data.setdefault("avatar", current.avatar)    # ältere Clients senden die Figur nicht
+    data.setdefault("photos", current.to_dict()["photos"])  # ältere Clients senden keine Fotoeinstellungen
     u = user_from_body(data, user_id)
     if st.engine_busy() and st.engine.user is not None and st.engine.user.id == user_id:
         raise err(409, "Das Profil kann während des Trainings nicht geändert werden")

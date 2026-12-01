@@ -425,3 +425,5 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   GPS bei Überfahrten (Fähre und Brücke): 20 m geradeaus ins Meer, FIT-Timer stop, auf der neuen Insel start (Test mit
   fitdecode). 1090 Tests grün. Offen: Delfine nur aus der Ferne im Bild, Mini-Karten zeigen die Lagune als Land, Überblendung
   nicht live durchlaufen. Nächstes: Nebelinsel, dann „Strecke ablaufen“. Codex: automatische Fotos (Prompt beim Nutzer).
+- 01.12.2026: Foto-Profiloptionen geprüft: Altprofile erhalten die Vorgaben (Aufnahme an, 12 Fotos, Garmin an),
+  die Höchstzahl ist von 3 bis 30 einstellbar und der Garmin-Schalter unabhängig. 35 gezielte Tests waren vor dem Pull grün.

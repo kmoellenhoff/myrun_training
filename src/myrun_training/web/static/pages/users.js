@@ -72,6 +72,7 @@ export function mount(view) {
       h('p', { class: 'muted' }, 'Garmin kann nach dem Speichern des Nutzers eingerichtet werden.'));
     const vc = u.virtual_course || { enabled: false, course: 'klaus_island', start_offset_m: 0 };
     const courseBox = courseSection(vc);
+    const photoBox = photoSection(u.photos || { enabled: true, max_count: 12, upload_garmin: true });
     const preview = createFigurePreview(u.avatar);
     figurePreview = preview;
     form.append(h('div', { class: 'card' },
@@ -81,7 +82,7 @@ export function mount(view) {
       h('h3', null, 'Persönliche Grenzen (nur strenger als global)'),
       h('div', { class: 'grid2' }, L('Höchsttempo km/h', f.maxv), L('Höchststeigung %', f.maxi)),
       L('Maximalpuls (optional, für die Zonen)', f.hrmax),
-      hrBox, garminBox, courseBox.el,
+      hrBox, garminBox, courseBox.el, photoBox.el,
       h('div', { class: 'row' }, h('button', { class: 'btn go', type: 'button', onclick: save }, 'Speichern'),
         h('button', { class: 'btn', type: 'button', onclick: closeForm }, 'Abbrechen'))));
     f.name.scrollIntoView?.({ block: 'center' });
@@ -94,7 +95,7 @@ export function mount(view) {
         const body = { ...u, id: id || f.id.value.trim(), name: f.name.value.trim(), ref_paces: paces,
           max_speed_kmh: numOrNull(f.maxv, 'Höchsttempo'), max_incline_pct: numOrNull(f.maxi, 'Höchststeigung'),
           hr_max: f.hrmax.value.trim() ? Math.round(numOrNull(f.hrmax, 'Maximalpuls')) : null,
-          virtual_course: courseBox.value(), avatar: preview.value() };
+          virtual_course: courseBox.value(), photos: photoBox.value(), avatar: preview.value() };
         delete body.ref_paces_s_per_km; delete body.ref_speeds_kmh;
         if (id) await api.userSave(id, body); else await api.userCreate(body);
         ctx.notify('Nutzer gespeichert.', 'ok');
@@ -297,6 +298,25 @@ function courseSection(vc) {
       const v = parseNum(f.offset.value);
       if (Number.isNaN(v)) throw new Error('Startpunkt: Zahl erwartet');
       return { enabled: f.on.checked, course: course.id, start_offset_m: v == null ? 0 : v };
+    },
+  };
+}
+
+// Aktivitätsfotos werden nur bei geöffneter 3D-Ansicht aufgenommen.
+function photoSection(photos) {
+  const enabled = h('input', { type: 'checkbox', id: 'photos-enabled', checked: photos.enabled });
+  const maxCount = h('input', { type: 'number', id: 'photos-max-count', min: '3', max: '30', step: '1', value: String(photos.max_count) });
+  const garmin = h('input', { type: 'checkbox', id: 'photos-garmin', checked: photos.upload_garmin });
+  return {
+    el: h('div', { class: 'card' }, h('h3', null, 'Aktivitätsfotos'),
+      h('label', { class: 'switch', for: 'photos-enabled' }, enabled, h('span', null, 'Fotos automatisch aufnehmen')),
+      h('label', { for: 'photos-max-count' }, 'Höchstzahl der Fotos (3–30)'), maxCount,
+      h('label', { class: 'switch', for: 'photos-garmin' }, garmin, h('span', null, 'Aktivitätsfotos an Garmin anhängen')),
+      h('p', { class: 'muted' }, 'Fotos entstehen nur bei geöffneter 3D-Ansicht. Die Karte nach dem Ziel zählt nicht zur Höchstzahl. Der Garmin-Anhang setzt einen erfolgreichen Upload der Aktivität voraus.')),
+    value() {
+      const n = Number(maxCount.value);
+      if (!maxCount.value || !Number.isInteger(n) || n < 3 || n > 30) throw new Error('Höchstzahl der Fotos: ganze Zahl zwischen 3 und 30 erwartet');
+      return { enabled: enabled.checked, max_count: n, upload_garmin: garmin.checked };
     },
   };
 }

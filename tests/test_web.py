@@ -469,3 +469,15 @@ def test_lifespan_end_waits_for_reconnect(tmp_path):
         writes = sim.ftms_writes
     assert sum(w == bytes(P.stop_payload()) for w in writes) > n_before
     assert not app.state.app_state.tm.connected
+
+
+def test_photo_settings_api_and_legacy_put(client):
+    url = '/api/users/anna'
+    default = {'enabled': True, 'max_count': 12, 'upload_garmin': True}
+    assert client.post('/api/users', json=USER).json()['photos'] == default
+    photos = {'enabled': False, 'max_count': 30, 'upload_garmin': False}
+    assert client.put(url, json={**USER, 'photos': photos}).json()['photos'] == photos
+    assert client.put(url, json=USER).json()['photos'] == photos
+    for bad in ({'max_count': 2}, {'max_count': True}, {'enabled': 1}, None):
+        assert client.put(url, json={**USER, 'photos': bad}).status_code == 400
+    assert client.get(url).json()['photos'] == photos

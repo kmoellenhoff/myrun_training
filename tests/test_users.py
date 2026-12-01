@@ -53,7 +53,7 @@ def test_store_roundtrip_multiple_users(tmp_path):
     assert not list((tmp_path / "users").glob("*.tmp"))
     data = json.loads((tmp_path / "users" / "anna.json").read_text(encoding="utf-8"))
     assert set(data) == {"id", "name", "ref_paces_s_per_km", "max_speed_kmh", "max_incline_pct", "hr_max",
-                         "garmin", "hr_sensor", "virtual_course", "avatar"}
+                         "garmin", "hr_sensor", "virtual_course", "avatar", "photos"}
     assert data["avatar"] == "runner"
     st.delete("anna")
     assert [u.id for u in st.list()] == ["ben"]
@@ -85,3 +85,23 @@ def test_invalid_avatar(avatar):
 def test_store_rejects_path_traversal(tmp_path):
     with pytest.raises(UserError):
         UserStore(tmp_path).get("../x")
+
+
+def test_photo_settings_defaults_roundtrip_and_legacy(tmp_path):
+    store = UserStore(tmp_path)
+    profile = make()
+    assert profile.to_dict()["photos"] == {"enabled": True, "max_count": 12, "upload_garmin": True}
+    data = profile.to_dict()
+    del data["photos"]
+    assert UserProfile.from_dict(data).to_dict()["photos"] == profile.to_dict()["photos"]
+    data["photos"] = {"enabled": False, "max_count": 3, "upload_garmin": False}
+    store.save(UserProfile.from_dict(data))
+    assert store.get(profile.id).to_dict()["photos"] == data["photos"]
+
+
+@pytest.mark.parametrize("photos", [None, [], {"enabled": 1}, {"upload_garmin": "false"},
+                                    {"max_count": True}, {"max_count": 2}, {"max_count": 31},
+                                    {"max_count": 12.0}])
+def test_invalid_photo_settings(photos):
+    with pytest.raises(UserError, match="photos"):
+        UserProfile.from_dict({**make().to_dict(), "photos": photos})
