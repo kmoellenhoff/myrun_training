@@ -198,6 +198,106 @@
    "Spitze der Insel: Atem holen und genießen.",
    "Die Palmen winken, du hast den Gipfel erreicht.",
    "Oben ist es am schönsten – jetzt in Ruhe wieder hinunter."
+  ],
+  "crater": [
+   "Am Kraterrand hat selbst der Wind Aussicht gebucht.",
+   "Ahoi, hier oben dampft die Aussicht ganz von allein!",
+   "Der Krater hält sein Feuer tief unter deinem Kurs.",
+   "Hier am Rand trägt dich Schritt für Schritt der Wolkenwind.",
+   "Ein Rundblick für die Mannschaft am Kraterrand!",
+   "Der Vulkan brummt leise seinen eigenen Marschtakt.",
+   "Über dem Krater kreisen Wolken wie neugierige Möwen.",
+   "Gut Kurs halten, der Kraterrand zeigt sein schönstes Panorama!"
+  ],
+  "lava": [
+   "Das Lavafeld glimmt wie eine Schatzkarte bei Nacht.",
+   "Schwarzes Gestein und rote Funken: ein warmer Empfang!",
+   "Ahoi, hier zeichnet die Erde ihre eigenen Glutlinien.",
+   "Auf Schwarzfurt leuchtet sogar der Boden fürs Weiterlaufen.",
+   "Die Glut winkt von weitem, der Weg bleibt unter deinen Füßen.",
+   "Durchs Lavafeld geht es mit ruhigem Schritt und heißer Aussicht.",
+   "Basalt an Backbord, Glutfunken an Steuerbord!",
+   "Das Lavafeld hat heute seine roten Laternen angezündet."
+  ],
+  "lagoon_deck": [
+   "Die Planken tragen dich mitten über die Lagune.",
+   "Ahoi, unter diesem Steg schimmert das Wasser türkis!",
+   "Hier klappert kein Schiff, hier singt der Holzsteg.",
+   "Auf dem Lagunensteg darf der Blick über die Wellen wandern.",
+   "Ein Schritt auf den Planken, ein Gruß an die Lagune!",
+   "Der Steg spannt seinen Holzkurs über klares Wasser.",
+   "Zwischen Himmel und Lagune läuft es sich prächtig.",
+   "An Deck des Stegpfads ist jeder Schritt willkommen!"
+  ],
+  "dolphin_bay": [
+   "Ahoi Delfinbucht, wer zeigt uns heute einen Sprung?",
+   "In der Delfinbucht grüßt das Wasser mit kleinen Wellen.",
+   "Die Bucht hält Ausschau nach flinken Flossen.",
+   "Hier könnten Delfine deinen Laufschritt mit einem Sprung begrüßen.",
+   "An der Delfinbucht steht das Meer auf Empfang.",
+   "Ein Blick zur Bucht: Vielleicht winkt eine Flosse zurück.",
+   "Die Delfinbucht sammelt Wellen statt Goldstücke.",
+   "Ahoi, die Delfinbucht liegt direkt auf unserem Kurs!"
+  ],
+  "bridge": [
+   "Über die Brücke geht es auf geradem Kurs zur nächsten Insel.",
+   "Ahoi, die Brücke verbindet heute zwei Ufer für dich!",
+   "Schritt für Schritt zieht die Brücke über das Wasser.",
+   "Hier trägt dich die Brücke durchs Meer aus Wellen.",
+   "Ein fester Kurs auf der Brücke, und ein neues Ufer voraus!",
+   "Die Brücke macht aus zwei Inseln eine Laufstrecke.",
+   "Auf der Brücke grüßt das Meer von beiden Seiten.",
+   "Weiter über die Brücke, die nächste Küste wartet schon!"
+  ],
+  "ferry": [
+   "Ahoi, das Speedboot bringt uns zur nächsten Insel!",
+   "Leinen los, die Fähre nimmt Kurs auf ein neues Ufer.",
+   "Das Boot saust übers Wasser, während dein Schritt den Takt hält.",
+   "Eine Prise Fahrtwind für die Überfahrt gefällig?",
+   "Das Speedboot zieht eine weiße Spur durch die Wellen.",
+   "Alle an Bord: Die nächste Insel liegt voraus!",
+   "Die Fähre kennt den Weg, du hältst den Lauftakt.",
+   "Überfahrt voraus, das Meer macht Platz für unser Boot!"
+  ],
+  "mist_boat": [
+   "Das Nebelboot folgt dem Schein seiner Laterne.",
+   "Ahoi, durch den Dunst trägt uns ein stilles Boot.",
+   "Die Laterne weist den Weg über das neblige Wasser.",
+   "Das Nebelboot zieht leise seine Bahn zur nächsten Küste.",
+   "Ein warmer Lichtpunkt tanzt vor uns auf den Wellen.",
+   "Im Nebel wird aus jedem Wellenschlag ein leiser Gruß.",
+   "Das Boot kennt den Kurs, auch wenn der Nebel mitfährt.",
+   "Leinen los am Nebelboot, die Laterne hält Wache!"
+  ],
+  "fireflies": [
+   "Auf der Lichtung tanzen Glühwürmchen um die Wette.",
+   "Ahoi, die Lichtung hat ihre kleinsten Laternen angezündet!",
+   "Zwischen den Bäumen schwirren winzige Lichtpunkte.",
+   "Die Glühwürmchen begrüßen dich mit einem stillen Lichtertanz.",
+   "Hier funkelt der Wald ganz ohne Schatzkiste.",
+   "Ein Schwarm kleiner Lichter begleitet dich über die Lichtung.",
+   "Die Glühwürmchen tragen Sternenstaub durch den Wald.",
+   "Auf dieser Lichtung leuchten sogar die Gäste."
+  ],
+  "ghost_bay": [
+   "In der Geisterbucht liegt ein Schiff im Dunst.",
+   "Ahoi Geisterbucht, dein Schiff hält still die Wache!",
+   "Ein blasser Segler grüßt von draußen aus der Bucht.",
+   "Der Nebel gibt den Blick auf die Geisterbucht frei.",
+   "Hier bewacht ein stilles Schiff die Wellen.",
+   "Die Geisterbucht flüstert ihre Geschichten dem Meer.",
+   "Ein Schiff aus Schimmer liegt auf unserem Kurs durch die Bucht.",
+   "An der Geisterbucht ist heute Nebel als Matrose dabei."
+  ],
+  "beacon": [
+   "Das Leuchtfeuer dreht seinen Gruß über die Insel.",
+   "Ahoi, die Irrlichthöhe zeigt ihr Feuer weithin!",
+   "Der Lichtstrahl des Leuchtfeuers sucht die Küste ab.",
+   "Am Leuchtfeuer brennt ein heller Gruß für alle Schiffe.",
+   "Hier oben hält das Feuer Ausschau über den Nebel.",
+   "Die Turmruine trägt ein Licht für deinen weiteren Kurs.",
+   "Ein Feuerkorb und ein weiter Blick: willkommen am Leuchtfeuer!",
+   "Der Strahl kreist weiter, während du deinen Weg fortsetzt."
   ]
  }
 }

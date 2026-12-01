@@ -19,6 +19,8 @@ export const DEFAULT_SETTINGS = Object.freeze({ enabled: true, frequency: 'norma
 
 export const SPEAKER = Object.freeze({
   start: 'papagei', km: 'papagei', finish: 'papagei', pause: 'papagei', resume: 'papagei', stadium: 'papagei', summit: 'papagei',
+  crater: 'papagei', lava: 'papagei', lagoon_deck: 'papagei', dolphin_bay: 'papagei', bridge: 'papagei',
+  ferry: 'papagei', mist_boat: 'papagei', fireflies: 'papagei', ghost_bay: 'papagei', beacon: 'papagei',
   ghost_overtaken_by_you: 'papagei', ghost_gap_shrinks: 'papagei', you_gap_grows: 'papagei',
   interval_start_hard: 'kapitaen', interval_held: 'kapitaen', interval_missed: 'kapitaen',
   ghost_overtakes_you: 'kapitaen', ghost_gap_grows: 'kapitaen', ghost_finished: 'kapitaen',
@@ -28,7 +30,8 @@ export const GHOST_ONLY = Object.freeze(new Set(['interval_start_hard', 'interva
   'ghost_overtakes_you', 'ghost_gap_grows', 'ghost_gap_shrinks', 'you_gap_grows', 'ghost_finished']));
 export const PRIORITY = Object.freeze({
   finish: 100, ghost_finished: 90, ghost_overtakes_you: 80, ghost_overtaken_by_you: 80, interval_start_hard: 70,
-  stadium: 60, summit: 60, interval_held: 55, interval_missed: 55, start: 50, ghost_gap_grows: 40, ghost_gap_shrinks: 40,
+  stadium: 60, summit: 60, crater: 60, lava: 60, lagoon_deck: 60, dolphin_bay: 60, bridge: 60,
+  ferry: 60, mist_boat: 60, fireflies: 60, ghost_bay: 60, beacon: 60, interval_held: 55, interval_missed: 55, start: 50, ghost_gap_grows: 40, ghost_gap_shrinks: 40,
   you_gap_grows: 40, km: 30,
   pause: 20, resume: 20,
 });
@@ -91,6 +94,8 @@ export function extract(snap) {
     meas: finite(tel.speed_meas_kmh),
     ghost: g && finite(g.gap_m) != null ? { gap: g.gap_m, gapS: finite(g.gap_s), finished: !!g.finished } : null,
     edge: typeof s3.edge_id === 'string' ? s3.edge_id : null,
+    island: s3.island || (typeof s3.course_id === 'string' ? s3.course_id.replace(/_archipel$/, '').replace(/_follow$/, '') : null),
+    transfer: s3.transfer && typeof s3.transfer.id === 'string' ? s3.transfer.id : null,
   };
 }
 
@@ -102,6 +107,27 @@ export function gapLevel(absGap, level = 0) {      // Stufe 0…3 mit Hysterese
   return l;
 }
 
+// Zusammenhängende Kanten gelten als eine Passage; Überfahrten behalten ihre ID beim Inselwechsel.
+const TRANSFERS = Object.freeze({
+  bridge: new Set(['bruecke_klaus_island_lagunen_atoll', 'bruecke_lagunen_atoll_klaus_island']),
+  ferry: new Set(['faehre_klaus_island_vulkaninsel', 'faehre_vulkaninsel_klaus_island']),
+  mist_boat: new Set(['nebelboot_klaus_island_nebelinsel', 'nebelboot_nebelinsel_klaus_island']),
+});
+function places(c) {
+  const inEdges = (island, edges) => c.island === island && edges.includes(c.edge);
+  return {
+    crater: inEdges('vulkaninsel', ['rim_kurz', 'rim_voll']),
+    lava: inEdges('vulkaninsel', ['lava_a', 'lava_b']),
+    lagoon_deck: inEdges('lagunen_atoll', ['steg_nord', 'steg_sued']),
+    dolphin_bay: inEdges('lagunen_atoll', ['ring_5']),
+    fireflies: inEdges('nebelinsel', ['wald_b']),
+    ghost_bay: inEdges('nebelinsel', ['kueste_5']),
+    beacon: inEdges('nebelinsel', ['feuer_b']),
+    bridge: TRANSFERS.bridge.has(c.transfer), ferry: TRANSFERS.ferry.has(c.transfer),
+    mist_boat: TRANSFERS.mist_boat.has(c.transfer),
+  };
+}
+
 // Ausgangslage aus dem ersten Snapshot (setzt nur den Stand, löst nichts aus – kein Nachholen nach Neuladen)
 function baseline(c) {
   const side = c.ghost ? (c.ghost.gap > HYSTERESIS_M ? 1 : c.ghost.gap < -HYSTERESIS_M ? -1 : 0) : 0;
@@ -109,6 +135,7 @@ function baseline(c) {
     state: c.state, dist: c.dist, elapsed: c.elapsed, stepIndex: c.stepIndex, target: c.target, duel: null,
     side, level: c.ghost && c.ghost.gap < 0 ? gapLevel(-c.ghost.gap) : 0,
     leadLevel: c.ghost && c.ghost.gap > 0 ? gapLevel(c.ghost.gap) : 0, ghostFinished: !!(c.ghost && c.ghost.finished),
+    places: places(c),
     inStadium: !!(c.edge && STADIUM_EDGE.test(c.edge)), inSummit: !!(c.edge && SUMMIT_EDGE.test(c.edge)),
   };
 }
@@ -175,6 +202,9 @@ export function createBanter({ seed = 'lauf', settings = {}, texts = SPRUECHE } 
     if (inSt && !p.inStadium) ev.push({ cat: 'stadium' });
     if (inSu && !p.inSummit) ev.push({ cat: 'summit' });
     p.inStadium = inSt; p.inSummit = inSu;
+    const currentPlaces = places(c);
+    for (const cat of Object.keys(currentPlaces)) if (currentPlaces[cat] && !p.places[cat]) ev.push({ cat });
+    p.places = currentPlaces;
     p.state = c.state; p.dist = c.dist; p.elapsed = c.elapsed; p.stepIndex = c.stepIndex; p.target = c.target;
     return ev;
   }

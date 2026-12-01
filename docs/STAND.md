@@ -484,3 +484,7 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
 - 01.12.2026: Entscheidungen: Standardfigur = ursprüngliche Klötzchenfigur `classic` (umgesetzt, andere wählbar, bestehende
   Profile behalten ihre Figur); Nebelinsel per eigener Route mit Start nahe dem Nebelboot-Anleger (C3); Grafik Stufe 1 (G1)
   vor C1 gestartet. Rückfall-Erinnerung 9:41 Uhr (Nutzungslimit).
+- 01.12.2026: X1 ergänzt je acht Papagei-Sprüche für zehn Orte und Überfahrten auf Vulkaninsel, Lagunen-Atoll und Nebelinsel
+  (80 Sprüche insgesamt).
+  Zusammenhängende Kanten zählen als eine Passage; Überfahrten bleiben beim Inselwechsel anhand ihrer ID erkennbar.
+  22 H13-Tests bestanden; [Papagei beim Nebelboot im Simulator](img/3d_x1_inselspruch.png).

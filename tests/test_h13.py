@@ -14,7 +14,8 @@ STATIC = Path(__file__).resolve().parents[1] / "src" / "myrun_training" / "web" 
 NODE = shutil.which("node")
 REQUIRED = ["start", "km", "interval_start_hard", "interval_held", "interval_missed", "ghost_overtaken_by_you",
             "ghost_overtakes_you", "ghost_gap_grows", "ghost_gap_shrinks", "you_gap_grows", "ghost_finished", "finish", "pause", "resume",
-            "stadium", "summit"]
+            "stadium", "summit", "crater", "lava", "lagoon_deck", "dolphin_bay", "bridge", "ferry",
+            "mist_boat", "fireflies", "ghost_bay", "beacon"]
 KNOWN_PLACEHOLDERS = {"gap_m", "gap_s", "km", "kmh"}
 # Geschützte Namen und Zitate-Stichworte (Leitfaden docs/3D_THEMEN.md), als ganze Wörter
 FORBIDDEN = ["monkey", "island", "guybrush", "threepwood", "lechuck", "elaine", "stan", "murray", "melee", "scumm", "kampfst", "kämpfst",
@@ -51,6 +52,8 @@ def test_json_valid_with_required_categories():
         assert c in cats, c
         assert 8 <= len(cats[c]) <= 15, (c, len(cats[c]))
     assert set(cats) == set(REQUIRED)
+    for c in REQUIRED[-10:]:
+        assert 8 <= len(cats[c]) <= 12
 
 
 def test_texts_unique_short_known_placeholders_and_clean():
@@ -348,6 +351,71 @@ const a = b.onSnapshot(snap({ state: 'idle', distance_m: 0, elapsed_s: 0, step_i
 const z = [b.onSnapshot(null, 0), b.onSnapshot({}, 2e6), b.onSnapshot({ state: 'running', telemetry: null, ghost: { gap_m: 'x' } }, 3e6)];
 console.log(JSON.stringify([a, z]));""")
     assert out == [None, [None, None, None]]
+
+
+def test_island_places_and_transfers_once_per_passage():
+    out = _node(HEAD + """
+const cases = [
+  ['vulkaninsel', ['rim_kurz', 'rim_voll'], 'crater'],
+  ['vulkaninsel', ['lava_a', 'lava_b'], 'lava'],
+  ['lagunen_atoll', ['steg_nord', 'steg_sued'], 'lagoon_deck'],
+  ['lagunen_atoll', ['ring_5'], 'dolphin_bay'],
+  ['nebelinsel', ['wald_b'], 'fireflies'], ['nebelinsel', ['kueste_5'], 'ghost_bay'],
+  ['nebelinsel', ['feuer_b'], 'beacon'],
+];
+const result = cases.map(([island, edges, cat]) => {
+  const b = createBanter({ settings: { frequency: 'oft' } }); let t = 0;
+  const f = (edge, course = island) => b.onSnapshot(snap({ scene3d: { course_id: course, edge_id: edge } }), (t += 30) * 1000)?.category ?? null;
+  const seq = [f('other'), f(edges[0]), f(edges[edges.length - 1]), f('other'), f(edges[0])];
+  const reload = createBanter();
+  const sc = (edge) => snap({ scene3d: { course_id: island, edge_id: edge } });
+  const afterReload = [reload.onSnapshot(sc(edges[0]), 0), reload.onSnapshot(sc(edges[edges.length - 1]), 1e6)];
+  return { cat, seq, afterReload };
+});
+const transfers = [
+ ['bruecke_klaus_island_lagunen_atoll', 'bridge'], ['bruecke_lagunen_atoll_klaus_island', 'bridge'],
+ ['faehre_klaus_island_vulkaninsel', 'ferry'], ['faehre_vulkaninsel_klaus_island', 'ferry'],
+ ['nebelboot_klaus_island_nebelinsel', 'mist_boat'], ['nebelboot_nebelinsel_klaus_island', 'mist_boat']
+].map(([id, cat]) => {
+  const b = createBanter(); const f = (transfer, island, time) => b.onSnapshot(snap({scene3d: {island, edge_id: 'ueberfahrt_ab', transfer}}), time)?.category ?? null;
+  const tr = {id}; const seq = [f(null, 'klaus_island', 0), f(tr, 'klaus_island', 60000), f(tr, 'nebelinsel', 120000), f(null, 'nebelinsel', 180000), f(tr, 'nebelinsel', 240000)];
+  const reload = createBanter(); reload.onSnapshot(snap({scene3d: {island: 'klaus_island', transfer: tr}}), 0);
+  const middle = reload.onSnapshot(snap({scene3d: {island: 'nebelinsel', transfer: tr}}), 1e6);
+  return {cat, seq, middle};
+});
+const other = createBanter(); other.onSnapshot(snap({scene3d: {course_id:'klaus_island', edge_id:'kueste_4'}}), 0);
+const wrongIsland = other.onSnapshot(snap({scene3d: {course_id:'klaus_island', edge_id:'kueste_5'}}), 1e6);
+console.log(JSON.stringify({ result, transfers, wrongIsland }));""")
+    for case in out["result"] + out["transfers"]:
+        assert case["seq"] == [None, case["cat"], None, None, case["cat"]]
+    assert all(case["afterReload"] == [None, None] for case in out["result"])
+    assert all(case["middle"] is None for case in out["transfers"])
+    assert out["wrongIsland"] is None
+
+
+def test_island_places_obey_frequency_and_do_not_catch_up_after_mute():
+    out = _node(HEAD + """
+const b = createBanter({settings: {frequency: 'normal'}});
+const f = (edge, t) => b.onSnapshot(snap({scene3d: {course_id:'vulkaninsel', edge_id:edge}}), t * 1000)?.category ?? null;
+const seq = [f('other', 0), f('rim_kurz', 1), f('lava_a', 2), f('lava_b', 60), f('other', 61)];
+b.setSettings({enabled:false}); seq.push(f('lava_a', 120));
+b.setSettings({enabled:true}); seq.push(f('lava_b', 180), f('other', 181), f('lava_a', 240));
+console.log(JSON.stringify(seq));""")
+    assert out == [None, "crater", None, None, None, None, None, None, "lava"]
+
+
+def test_island_trigger_ids_match_course_networks():
+    from myrun_training.courses import archipelago, catalog
+
+    edges = lambda island: {e["id"] for e in catalog.get_course(island)["network"]["edges"]}
+    assert {"rim_kurz", "rim_voll", "lava_a", "lava_b"} <= edges("vulkaninsel")
+    assert {"steg_nord", "steg_sued", "ring_5"} <= edges("lagunen_atoll")
+    assert {"wald_b", "kueste_5", "feuer_b"} <= edges("nebelinsel")
+    assert {t["id"] for t in archipelago.TRANSFERS} == {
+        "bruecke_klaus_island_lagunen_atoll", "bruecke_lagunen_atoll_klaus_island",
+        "faehre_klaus_island_vulkaninsel", "faehre_vulkaninsel_klaus_island",
+        "nebelboot_klaus_island_nebelinsel", "nebelboot_nebelinsel_klaus_island",
+    }
 
 
 # ------------------------------------------------------------------ Einbindung / Regeln

@@ -286,7 +286,9 @@ du läufst (Pause hält ihn an) und steuert das Laufband nie. In der Historie st
 ### Sprüche und Laufduell
 
 Beim Laufen kommentiert der **Papagei** den Lauf (Start, volle Kilometer, Pause und Weiter, Stadion, Gipfel, Ziel) und – mit Geist –
-den Abstand. Der **Geisterkapitän** (nur mit Geist) fordert dich zu Beginn eines schnelleren Intervalls heraus und sagt am Ende, ob
+den Abstand. Auch Kraterrand, Lavafeld, Stegpfad und Delfinbucht, Brücke, Fähre und Nebelboot sowie Glühwürmchen,
+Geisterbucht und Leuchtfeuer haben eigene Sprüche. Der **Geisterkapitän** (nur mit Geist) fordert dich zu Beginn eines
+schnelleren Intervalls heraus und sagt am Ende, ob
 du das Tempo gehalten hast; beantwortet wird das Duell durch Laufen, nicht durch Antippen. In der 3D-Ansicht erscheint der Spruch
 etwa 6 Sekunden als Sprechblase oben mittig, auf der **Live-Seite** steht der letzte Spruch in einer Zeile unter der Statuszeile.
 Über das Menü **Sprüche** (3D-Werkzeugleiste und Live-Seite) schaltest du Sprüche aus, wählst die Häufigkeit (selten alle 90 s,
