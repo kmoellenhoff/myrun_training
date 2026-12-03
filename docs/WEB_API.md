@@ -260,6 +260,10 @@ Server → Client (JSON):
   kommende Schritte inkl. `repeat_index`/`repeat_count` bei Wiederholungen). Reine Anzeige; `workout_remaining`
   fehlt im Leerlauf, nach Trainingsende und bei „Strecke ablaufen“ (`course_walk`), `upcoming_steps` ist dort
   und am letzten Schritt leer (`[]`).
+- In Rad-Snapshots enthalten `current_step`, `next_step` und `upcoming_steps` die aufgelösten Ziele
+  `power_w_start` und `power_w_end` in Watt (`null` bei freien Schritten). Jede `profile`-Zeile hat die Form
+  `[t0, t1, tempo0, tempo1, steigung0, steigung1, power_w_start, power_w_end]`. Lauf-Snapshots behalten die
+  ersten sechs Profilwerte und die bisherigen Schrittfelder.
 - Beim Verbinden sofort ein `snapshot` (Engine-Snapshot, sonst `state: "idle"` mit `telemetry`/`connected`),
   danach ca. 1/s und bei jedem Engine-Snapshot bzw. Laufband-Ereignis (zusätzlich `event`).
 - `snapshot.hr` (auch ohne Training): `{bpm, connected, state, zone, hr_max}`; `zone` 1–5 aus dem Maximalpuls

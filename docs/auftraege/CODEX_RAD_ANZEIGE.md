@@ -47,3 +47,8 @@ Doku: docs/WEB_API.md (Felder), docs/RAD.md, docs/ENGINE.md. Relative Links prü
   Fünf gezielte Tests bestanden. In der Vollsuite und dem Nachlauf ab einem Timeout im bestehenden
   Rollentreibertest zusammen 1569 bestanden, 31 optionale übersprungen. Node: 88 bestanden.
   Als Nächstes folgen die Wattziele in Schritten und Profil.
+- Punkt 2 erledigt. Rad-Snapshots zeigen aufgelöste Wattziele in aktuellen und folgenden Schritten sowie
+  als zwei zusätzliche Werte am Ende jeder Profilzeile. Freie Abschnitte liefern `null`. Die REST-Vorschau
+  bleibt beim bisherigen Profilformat. Lauf-Snapshot und Laufprofil stimmen mit `main` überein.
+  Python-Vollsuite: 1572 bestanden, 31 optionale übersprungen. Node: 88 bestanden.
+  Als Nächstes folgen Rad-Kennzahlen in Zusammenfassung und Historie.

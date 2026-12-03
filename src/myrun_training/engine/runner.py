@@ -2329,6 +2329,8 @@ class TrainingEngine:
         out = {"index": s.index, "label": s.label, "duration_s": s.duration_s, "distance_m": s.distance_m,
                "speed_start_kmh": s.speed_start_kmh, "speed_end_kmh": s.speed_end_kmh,
                "incline_start_pct": s.incline_start_pct, "incline_end_pct": s.incline_end_pct}
+        if self.sport == "bike":
+            out.update(power_w_start=s.power_w_start, power_w_end=s.power_w_end)
         if s.repeat_index is not None and s.repeat_count is not None:
             out["repeat_index"] = s.repeat_index
             out["repeat_count"] = s.repeat_count
@@ -2436,7 +2438,7 @@ class TrainingEngine:
             "hr": self._hr_info(),
             "alarms": [self._presented_alarm(a) for a in self.alarms],
             "hints": list(self.hints),
-            "profile": [list(p) for p in profile_points(self.steps)] if self.steps else [],
+            "profile": [list(p) for p in profile_points(self.steps, sport=self.sport)] if self.steps else [],
             "manual_offsets": {"speed_kmh": self._off_speed, "incline_pct": self._off_incline},
             "erg_enabled": self._erg,
             "erg_resume": None if self._erg else self.erg_preview(),

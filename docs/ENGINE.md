@@ -206,6 +206,9 @@ an, führt Runden je Schritt (`Lap`) und eine Ereignisliste.
 - **`upcoming_steps`**: bis zu 3 kommende Schritte (inkl. `repeat_index`/`repeat_count` bei Wiederholungsblöcken);
   leer (`[]`) am letzten Schritt, ohne aktives Training und bei `course_walk`. Beide Felder dienen ausschließlich
   der Anzeige und ändern weder Befehle ans Laufband noch die Sicherheitslogik.
+- Rad-Snapshots liefern die aufgelösten Wattziele `power_w_start` und `power_w_end` in `current_step`,
+  `next_step` und `upcoming_steps`. Im `profile` folgen sie in jeder Zeile als siebter und achter Wert auf
+  Zeit, Tempo und Steigung. Freie Abschnitte liefern `null` für beide Ziele. Laufprofile behalten sechs Werte.
 
 ### Wegenetz und Wenden
 
