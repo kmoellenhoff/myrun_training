@@ -30,3 +30,15 @@ def test_bike_ui_model_is_pure_es_module():
     for forbidden in ("window", "document", "fetch", "api.", "innerHTML", "insertAdjacentHTML", "WebSocket"):
         assert forbidden not in src, f"Verbotener Bezeichner in bike-ui-model.js: {forbidden}"
     assert not re.search(r"https?://", src), "Keine externen URLs in bike-ui-model.js erlaubt"
+
+
+def test_settings_trainer_panel_and_bike_profile_fields_wired():
+    treadmill = (STATIC / "pages" / "treadmill.js").read_text(encoding="utf-8")
+    assert "mountTrainerPanel" in treadmill and "./trainer_panel.js" in treadmill
+    panel = (STATIC / "pages" / "trainer_panel.js").read_text(encoding="utf-8")
+    for token in ("api.trainer", "api.trainerScan", "api.trainerSaveKnown", "api.trainerForgetKnown", "api.trainerConnect", "api.trainerDisconnect"):
+        assert token in panel, token
+    users = (STATIC / "pages" / "users.js").read_text(encoding="utf-8")
+    for token in ("user-ftp-w", "user-weight-kg", "user-max-power-w", "ftp_w:", "weight_kg:", "max_power_w:"):
+        assert token in users, token
+
