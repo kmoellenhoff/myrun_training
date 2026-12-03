@@ -483,7 +483,7 @@ def resolve_ghost(st: AppState, user: UserProfile, workout: Workout, ghost: dict
         return {"mode": "pace", "pace_s_per_km": pace, "label": f"Pace {format_pace(pace)} min/km"}, None
     if course3d is None or course is None:
         return None, "Ohne 3D-Strecke gibt es keinen Vergleichslauf (nur feste Pace). Geist aus."
-    key = ghost_course_key({**course3d, "id": course["id"]}, workout.id)
+    key = ghost_course_key({**course3d, "id": course["id"]}, workout.id, sport=getattr(workout, "sport", "run"))
     run = None
     if ghost.get("run_id"):
         run = next((r for r in (st.history.ghost_candidates(user.id, key) + st.history.ghost_variants(user.id, key))
@@ -741,7 +741,7 @@ def workout_from_body(data: dict, workout_id: str | None = None, draft: bool = F
 def resolved_json(st: AppState, w: Workout, user: UserProfile) -> dict:
     steps = resolve(w, user)
     limits = effective_limits(st.config.limits, user.max_speed_kmh, user.max_incline_pct)
-    return {"workout": w.to_dict(), "user": {"id": user.id, "name": user.name},
+    return {"workout": {**w.to_dict(), "sport": w.sport}, "user": {"id": user.id, "name": user.name},
             "steps": [dataclasses.asdict(s) for s in steps], "summary": summary(steps),
             "profile_points": [list(p) for p in profile_points(steps)], "limits": limits_dict(limits)}
 
@@ -759,7 +759,7 @@ async def workouts_create(request: Request):
     if st.library.exists(w.id):
         raise err(409, f"Workout „{w.id}“ existiert bereits")
     st.library.save(w)
-    return w.to_dict()
+    return {**w.to_dict(), "sport": w.sport}
 
 
 # feste Pfade vor den Pfaden mit {workout_id}
@@ -770,28 +770,34 @@ async def workouts_validate(request: Request, user: str | None = None):
     try:
         w = workout_from_body(await body_json(request), draft=True)
         if u is None:
-            return {"valid": True, "workout": w.to_dict()}
+            return {"valid": True, "workout": {**w.to_dict(), "sport": w.sport}}
         return {"valid": True, **resolved_json(st, w, u)}
     except (WorkoutError, UserError) as e:
         return {"valid": False, "error": str(e)}
 
 
 @router.post("/workouts/import", status_code=201)
-async def workouts_import(request: Request, file: UploadFile = File(...), overwrite: bool = False):
+async def workouts_import(request: Request, file: UploadFile = File(...), overwrite: bool = False,
+                          sport: str = "run"):
+    if sport not in ("run", "bike"):
+        raise err(400, "sport: run oder bike erwartet")
     st = S(request)
     data = await file.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:
         raise err(413, f"Workout-Datei zu groß (höchstens {MAX_BYTES} Bytes)")
-    w, warns = await asyncio.to_thread(parse_workout, data, file.filename or "")
+    w, warns = await asyncio.to_thread(parse_workout, data, file.filename or "", allow_non_run=sport == "bike")
+    if w.sport != sport:
+        raise err(400, "Workout und Sportart stimmen nicht überein")
     if st.library.exists(w.id) and not overwrite:
         raise err(409, f"Workout „{w.id}“ existiert bereits (überschreiben mit ?overwrite=true)")
     st.library.save(w, overwrite=True)
-    return {"workout": w.to_dict(), "warnings": warns}
+    return {"workout": {**w.to_dict(), "sport": w.sport}, "warnings": warns}
 
 
 @router.get("/workouts/{workout_id}")
 async def workouts_get(request: Request, workout_id: str):
-    return S(request).library.get(workout_id).to_dict()
+    w = S(request).library.get(workout_id)
+    return {**w.to_dict(), "sport": w.sport}
 
 
 @router.put("/workouts/{workout_id}")
@@ -800,7 +806,7 @@ async def workouts_put(request: Request, workout_id: str):
     st.library.get(workout_id)      # 404, wenn unbekannt
     w = workout_from_body(await body_json(request), workout_id)
     st.library.save(w, overwrite=True)
-    return w.to_dict()
+    return {**w.to_dict(), "sport": w.sport}
 
 
 @router.delete("/workouts/{workout_id}")
@@ -827,21 +833,23 @@ async def workouts_export(request: Request, workout_id: str, user: str | None = 
 
 
 # --------------------------------------------------------------------------- Kalender
-async def calendar_events(st: AppState, user_id: str, start: date, end: date, *, include_fit: bool = False):
+async def calendar_events(st: AppState, user_id: str, start: date, end: date, *, include_fit: bool = False, sport: str = "run"):
+    if sport not in ("run", "bike"):
+        raise err(400, "sport: run oder bike erwartet")
     user = st.users.get(user_id)
     try:
         key = read_api_key(st.users.intervals_key_path(user.id))
-        return await running_events(key, start, end, include_fit=include_fit)
+        return await running_events(key, start, end, include_fit=include_fit, **({"sport": sport} if sport != "run" else {}))
     except CalendarError as e:
         raise err(e.status, str(e)) from None
 
 
 @router.get("/calendar/{user_id}")
-async def calendar_week(request: Request, user_id: str, start: date, end: date):
+async def calendar_week(request: Request, user_id: str, start: date, end: date, sport: str = "run"):
     if not 0 <= (end - start).days <= 6:
         raise err(400, "Kalenderzeitraum muss zwischen einem und sieben Tagen liegen.")
     st = S(request)
-    events = await calendar_events(st, user_id, start, end)
+    events = await calendar_events(st, user_id, start, end, sport=sport)
     rows = []
     for event in events:
         event_id = str(event["id"])
@@ -853,21 +861,21 @@ async def calendar_week(request: Request, user_id: str, start: date, end: date):
             imported = False
         rows.append({"id": event_id, "date": event["date"],
                      "name": name[:200] if isinstance(name, str) and name.strip() else "Geplanter Lauf",
-                     "workout_id": workout_id if imported else None})
+                     "workout_id": workout_id if imported else None, "sport": sport})
     return {"events": rows}
 
 
-async def calendar_event(st: AppState, user_id: str, event_id: int, day: date) -> dict:
+async def calendar_event(st: AppState, user_id: str, event_id: int, day: date, sport: str = "run") -> dict:
     if not 0 < event_id < 10**19:
         raise err(400, "Ungültige Kalender-ID.")
-    events = await calendar_events(st, user_id, day, day, include_fit=True)
+    events = await calendar_events(st, user_id, day, day, include_fit=True, sport=sport)
     event = next((item for item in events if item["id"] == event_id), None)
     if event is None:
         raise err(404, "Die geplante Einheit ist an diesem Tag nicht mehr im Kalender.")
     return event
 
 
-async def calendar_workout(event: dict) -> tuple[Workout, list[str]]:
+async def calendar_workout(event: dict, sport: str = "run") -> tuple[Workout, list[str]]:
     encoded = event.get("workout_file_base64")
     if not isinstance(encoded, str) or not encoded:
         raise err(422, "Intervals.icu liefert für diese Einheit keine FIT-Workout-Datei.")
@@ -882,26 +890,28 @@ async def calendar_workout(event: dict) -> tuple[Workout, list[str]]:
     name = event.get("name")
     filename = f"{name}.fit" if isinstance(name, str) else ""
     workout, warnings = await asyncio.to_thread(import_fit, data, filename, workout_id=f"icu-{event['id']}")
+    if workout.sport != sport:
+        raise err(400, "Kalendereintrag und FIT-Workout haben unterschiedliche Sportarten")
     workout.source = "intervals.icu"
     return workout, warnings
 
 
 @router.post("/calendar/{user_id}/{event_id}/import", status_code=201)
-async def calendar_import(request: Request, user_id: str, event_id: int, day: date):
+async def calendar_import(request: Request, user_id: str, event_id: int, day: date, sport: str = "run"):
     st = S(request)
-    event = await calendar_event(st, user_id, event_id, day)
+    event = await calendar_event(st, user_id, event_id, day, sport)
     if st.library.exists(f"icu-{event_id}"):
         raise err(409, "Für diesen Kalendereintrag existiert bereits ein Workout.")
-    workout, warnings = await calendar_workout(event)
+    workout, warnings = await calendar_workout(event, sport)
     st.library.save(workout)
-    return {"workout": workout.to_dict(), "warnings": warnings}
+    return {"workout": {**workout.to_dict(), "sport": workout.sport}, "warnings": warnings}
 
 
 @router.get("/calendar/{user_id}/{event_id}/preview")
-async def calendar_preview(request: Request, user_id: str, event_id: int, day: date):
+async def calendar_preview(request: Request, user_id: str, event_id: int, day: date, sport: str = "run"):
     st = S(request)
-    event = await calendar_event(st, user_id, event_id, day)
-    workout, warnings = await calendar_workout(event)
+    event = await calendar_event(st, user_id, event_id, day, sport)
+    workout, warnings = await calendar_workout(event, sport)
     return await asyncio.to_thread(calendar_preview_json, st, workout, st.users.get(user_id), warnings, day)
 
 
@@ -912,20 +922,22 @@ def calendar_preview_json(st: AppState, workout: Workout, user: UserProfile, war
 
 
 @router.post("/calendar/{user_id}/{event_id}/load")
-async def calendar_load(request: Request, user_id: str, event_id: int, day: date, revision: str):
+async def calendar_load(request: Request, user_id: str, event_id: int, day: date, revision: str, sport: str = "run"):
     st = S(request)
     data = await body_json(request) if await request.body() else {}
+    sport = data.get("sport", sport)
     choice = parse_course3d_choice(data)
     ghost = parse_ghost(data)
     # Kalenderabruf und FIT-Parsing laufen außerhalb der Lebenszyklus-Sperre.
-    event = await calendar_event(st, user_id, event_id, day)
-    workout, warnings = await calendar_workout(event)
+    event = await calendar_event(st, user_id, event_id, day, sport)
+    workout, warnings = await calendar_workout(event, sport)
     user = st.users.get(user_id)
     preview = await asyncio.to_thread(calendar_preview_json, st, workout, user, warnings, day)
     async with st.lock:
         if preview["revision"] != revision or user != st.users.get(user_id):
             raise err(409, "Die Kalender-Einheit hat sich geändert. Bitte die Vorschau erneut öffnen.")
-        return await prepare_workout(st, user, workout, require_load_id=True, course3d=choice, ghost=ghost)
+        return await prepare_workout(st, user, workout, require_load_id=True, course3d=choice, ghost=ghost,
+                                     sport=sport)
 
 
 # --------------------------------------------------------------------------- Historie
@@ -937,9 +949,11 @@ async def history_list(request: Request, user_id: str):
 @router.get("/history/{user_id}/ghost_candidates")
 async def history_ghost_candidates(request: Request, user_id: str, kind: str, id: str | None = None,
                                    route_id: str | None = None, workout_id: str | None = None,
-                                   loop_km: float | None = None, island: str | None = None):
+                                   loop_km: float | None = None, island: str | None = None, sport: str = "run"):
     """H12: bester und letzter frühere Lauf des Nutzers auf demselben Kurs (Schlüssel wie beim Laden mit `ghost`);
     `best`/`last` sind None ohne passenden Lauf (kein Fehler). `id` entfällt, wo sie aus `kind` folgt."""
+    if sport not in ("run", "bike"):
+        raise err(400, "sport: run oder bike erwartet")
     if kind not in COURSE3D_KINDS:
         raise err(400, "kind: " + ", ".join(COURSE3D_KINDS) + " erwartet")
     if loop_km is not None and not math.isfinite(loop_km):
@@ -951,7 +965,7 @@ async def history_ghost_candidates(request: Request, user_id: str, kind: str, id
     if not id:
         raise err(400, "id: Kurs-ID erwartet")
     st = S(request)
-    key = ghost_course_key({"kind": kind, "id": id, "route_id": route_id, "loop_km": loop_km}, workout_id)
+    key = ghost_course_key({"kind": kind, "id": id, "route_id": route_id, "loop_km": loop_km}, workout_id, sport=sport)
     rows = await asyncio.to_thread(st.history.ghost_candidates, user_id, key)
     best = max(rows, key=lambda r: (r["avg_speed_kmh"], r["run_id"])) if rows else None
     variants = await asyncio.to_thread(st.history.ghost_variants, user_id, key)
@@ -1098,24 +1112,28 @@ async def history_delete(request: Request, user_id: str, run_id: str):
 
 # --------------------------------------------------------------------------- Schatzkarte und Abzeichen (H14)
 @router.get("/users/{user_id}/treasure")
-async def treasure_get(request: Request, user_id: str):
+async def treasure_get(request: Request, user_id: str, sport: str = "run"):
     """H14: gelaufene Wege je Kurs mit Wegenetz (Passagen, Abdeckung in %), Orte, Abzeichen und die neuen des letzten Laufs.
     Reine Auswertung der Historie; die Gummiente erscheint erst nach dem Finden."""
     from .. import badges
     st = S(request)
     st.users.get(user_id)       # 404, wenn unbekannt
-    return await asyncio.to_thread(badges.view, st.history, user_id)
+    if sport not in ("run", "bike"):
+        raise err(400, "sport: run oder bike erwartet")
+    return await asyncio.to_thread(badges.view, st.history, user_id, sport)
 
 
 @router.post("/users/{user_id}/treasure/rebuild")
-async def treasure_rebuild(request: Request, user_id: str):
+async def treasure_rebuild(request: Request, user_id: str, sport: str = "run"):
     """H14/C4: Wege-Karte aus allen gespeicherten Läufen neu berechnen (idempotent); Abzeichen nur hinzufügen, nie entfernen.
     In der Oberfläche gibt es dafür keinen Knopf mehr (die App rechnet beim Start und beim Löschen von selbst)."""
     from .. import badges
     st = S(request)
     st.users.get(user_id)
-    await asyncio.to_thread(badges.rebuild, st.history, user_id)
-    return await asyncio.to_thread(badges.view, st.history, user_id)
+    if sport not in ("run", "bike"):
+        raise err(400, "sport: run oder bike erwartet")
+    await asyncio.to_thread(badges.rebuild, st.history, user_id, sport)
+    return await asyncio.to_thread(badges.view, st.history, user_id, sport)
 
 
 # --------------------------------------------------------------------------- Laufband
@@ -1227,37 +1245,43 @@ def course_walk_route_name(course: dict, choice: dict) -> str:
     return re.sub(r"\s+\d+(,\d+)?\s*km$", "", name)
 
 
-def course_walk_workout(course: dict, choice: dict) -> Workout:
+def course_walk_workout(course: dict, choice: dict, sport: str = "run") -> Workout:
     """Internes offenes „Workout“ für den Modus Strecke ablaufen: ein Schritt ohne Tempo-Vorgabe (hold) mit 1000 km
     Platzhalter-Distanz. Die Engine beendet es nie von selbst."""
     name = f"Strecke ablaufen: {course_walk_route_name(course, choice)}"
-    seg = Segment(label=name, distance_m=1_000_000.0, speed_mode="hold")
+    seg = (Segment(label=name, duration_s=1_000_000.0, speed_mode="hold") if sport == "bike"
+           else Segment(label=name, distance_m=1_000_000.0, speed_mode="hold"))
     wk = Workout(id=COURSE_WALK_ID, name=name, description="Start, Stop und Tempo an der Konsole, Steigung aus dem Gelände",
-                 tags=["strecke-ablaufen"], blocks=[seg], source="strecke_ablaufen")
+                 tags=["strecke-ablaufen"], blocks=[seg], source="strecke_ablaufen", sport=sport)
     wk.validate()
     return wk
 # ===== Strecke ablaufen Ende =====
 
 
 async def prepare_workout(st: AppState, user: UserProfile, workout: Workout | None, *, require_load_id: bool = False,
-                          course3d: dict | None = None, ghost: dict | None = None, course_walk: bool = False) -> dict:
+                          course3d: dict | None = None, ghost: dict | None = None, course_walk: bool = False,
+                          sport: str = "run") -> dict:
     """Lädt und bereitet ein Training unter der Lebenszyklus-Sperre vor. `course3d`: geprüfte Auswahl oder None.
     `ghost`: geprüfte Geist-Vorgabe (H12) oder None; reine Anzeige. `course_walk`: Modus Strecke ablaufen (ohne Workout,
     mit Kurs `island_terrain`)."""
+    if sport not in ("run", "bike"):
+        raise err(400, "sport: run oder bike erwartet")
+    if workout is not None and getattr(workout, "sport", "run") != sport:
+        raise err(400, "Workout und Sportart stimmen nicht überein")
     if st.engine_busy():
         raise err(409, "Es läuft bereits ein Training - zuerst beenden")
-    blocked = st.band_observed_running()
+    blocked = st.band_observed_running() if sport == "run" else None
     if blocked:
         raise err(409, blocked)
     course = None
     if course3d is not None:        # Kurs vor dem Austausch der Engine erzeugen: Fehler lassen das alte Training stehen
         course = await asyncio.to_thread(build_course3d, course3d, user, workout)
     if course_walk:                 # Strecke ablaufen: das offene Workout entsteht aus der gewählten Route
-        workout = course_walk_workout(course, course3d)
+        workout = course_walk_workout(course, course3d, sport)
     ghost_spec = ghost_note = None
     if ghost is not None:           # H12: Zeitreihe vor dem Austausch der Engine lesen
         ghost_spec, ghost_note = await asyncio.to_thread(resolve_ghost, st, user, workout, ghost, course3d, course)
-    eng = await st.replace_engine(require_load_id=require_load_id)
+    eng = await st.replace_engine(require_load_id=require_load_id, sport=sport)
     eng.load(workout, user)
     if ghost_spec is not None:
         eng.set_ghost(ghost_spec)
@@ -1281,7 +1305,7 @@ async def prepare_workout(st: AppState, user: UserProfile, workout: Workout | No
     st.configure_photos(eng, user)
     await st.hr_start(user)     # HF-Gurt des Nutzers verbinden (nur Anzeige; Fehler stören nie)
     try:
-        rep = await eng.prepare(defer_band=not st.config.treadmill.connect_on_start)
+        rep = await eng.prepare(defer_band=(sport == "bike" or not st.config.treadmill.connect_on_start))
     except EngineError:
         raise
     except Exception as e:      # noqa: BLE001
@@ -1303,7 +1327,7 @@ async def training_load(request: Request):
     ghost = parse_ghost(data)
     async with st.lock:
         user, workout = st.users.get(user_id), st.library.get(workout_id)
-        return await prepare_workout(st, user, workout, course3d=choice, ghost=ghost)
+        return await prepare_workout(st, user, workout, course3d=choice, ghost=ghost, sport=data.get("sport", "run"))
 
 
 # ===== Strecke ablaufen Anfang =====
@@ -1322,7 +1346,8 @@ async def training_load_course(request: Request):
     ghost = parse_ghost(data)
     async with st.lock:
         user = st.users.get(user_id)
-        return await prepare_workout(st, user, None, course3d=choice, ghost=ghost, course_walk=True)
+        return await prepare_workout(st, user, None, course3d=choice, ghost=ghost, course_walk=True,
+                                     sport=data.get("sport", "run"))
 
 
 @router.post("/training/finish")
@@ -1395,6 +1420,8 @@ async def ensure_band_for_start(st: AppState, eng) -> None:
     """Beim Druck auf „Start“ (Rückfall, wenn der Schritt „Gerät“ übersprungen wurde oder die Verbindung abriss): Ist das Band
     nicht verbunden oder nicht vorbereitet, verbinden und vorbereiten (siehe `ensure_band_ready`).
     Mit `connect_on_start = true` (altes Verhalten) entfällt das; `engine.start()` prüft wie bisher."""
+    if getattr(eng, "sport", "run") == "bike":
+        return
     if st.config.treadmill.connect_on_start or eng.state != EngineState.ready:
         return
     await ensure_band_ready(st, eng, for_start=True)
@@ -1453,6 +1480,18 @@ async def training_connect(request: Request):
         eng = need_engine(st)
         if eng.state != EngineState.ready:
             raise err(409, f"Verbinden nur bei bereitem Training möglich (Zustand „{STATE_TEXT[eng.state]}“)")
+        if getattr(eng, "sport", "run") == "bike":
+            try:
+                st.trainer_service.cancel_timer()
+                rep = await eng.prepare_band()
+                if not rep.ready:
+                    raise err(409, "STOP wurde während des Verbindens ausgelöst")
+            except HTTPException:
+                raise
+            except Exception as e:
+                raise err(503, f"Rolle nicht verbunden: {e or type(e).__name__}") from e
+            st.trainer_service.arm_prestart()
+            return snap(st)
         await ensure_band_ready(st, eng, for_start=False)
         st.arm_prestart_disconnect()        # Frist (neu) starten; ein Start hebt sie auf
         return snap(st)
@@ -1470,7 +1509,10 @@ async def training_start(request: Request):
             raise err(409, "Das geladene Training hat sich geändert. Bitte erneut prüfen und bestätigen.")
         eng = need_engine(st)
         await ensure_band_for_start(st, eng)
-        st.cancel_prestart_disconnect()
+        if getattr(eng, "sport", "run") == "bike":
+            st.trainer_service.cancel_timer()
+        else:
+            st.cancel_prestart_disconnect()
         await eng.start()
         return snap(st)
 
@@ -1535,6 +1577,7 @@ async def training_set_speed(request: Request):
     return snap(st)
 
 
+@router.put("/training/erg")
 @router.post("/training/erg")
 async def training_erg(request: Request):
     """ERG-Modus: `{"enabled": false}` (keine Tempo-/Steigungsbefehle mehr) oder `{"enabled": true, "confirm": true}`
@@ -1547,6 +1590,45 @@ async def training_erg(request: Request):
     if enabled and data.get("confirm") is not True:
         raise err(400, "Bestätigung fehlt: {\"confirm\": true} (das Tempo wird am Band gesetzt)")
     await need_engine(st).set_erg(enabled, confirm=data.get("confirm") is True)
+    return snap(st)
+
+
+def need_bike(st: AppState):
+    eng = need_engine(st)
+    if getattr(eng, "sport", "run") != "bike":
+        raise err(409, "Kein Radtraining geladen")
+    return eng
+
+
+@router.put("/training/bike/mode")
+async def training_bike_mode(request: Request):
+    st = S(request)
+    data = await body_json(request)
+    if data.get("mode") not in ("erg", "sim"):
+        raise err(400, "mode: erg oder sim erwartet")
+    await need_bike(st).set_bike_mode(data["mode"])
+    return snap(st)
+
+
+@router.put("/training/bike/target_power")
+async def training_bike_power(request: Request):
+    st = S(request)
+    data = await body_json(request)
+    watts = finite(data, "watts", 10000)
+    if watts is None or watts < 0:
+        raise err(400, "watts: nichtnegative Zahl erwartet")
+    await need_bike(st).set_target_power(watts)
+    return snap(st)
+
+
+@router.post("/training/bike/gear")
+async def training_bike_gear(request: Request):
+    st = S(request)
+    data = await body_json(request)
+    delta = data.get("delta")
+    if type(delta) is not int or delta not in (-1, 1):
+        raise err(400, "delta: -1 oder 1 erwartet")
+    await need_bike(st).shift_gear(delta)
     return snap(st)
 
 
@@ -1600,7 +1682,8 @@ async def training_take_control(request: Request):
 async def training_stop(request: Request):
     st = S(request)
     eng = need_engine(st)
-    await st.connect_for_stop()
+    if getattr(eng, "sport", "run") != "bike":
+        await st.connect_for_stop()
     ok = await eng.stop()
     return {"stop_confirmed": bool(ok), "snapshot": snap(st)}
 

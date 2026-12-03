@@ -16,7 +16,8 @@ from ..users import REFERENCE_KEYS, REFERENCE_NAMES, SLUG_RE, UserProfile
 FORMAT = "myrun_training.workout"
 VERSION = 1
 
-SPEED_MODES = ("pace_pct", "absolute", "hold")
+SPEED_MODES = ("pace_pct", "absolute", "hold", "power_pct", "power_absolute")
+POWER_PCT_RANGE = (0.0, 1000.0)
 PACE_PCT_RANGE = (30.0, 200.0)
 SPEED_RANGE = (0.8, 25.0)
 INCLINE_RANGE = (-3.0, 15.0)
@@ -56,11 +57,20 @@ class Segment:
     reference: str = "10k"
     messages: list[Message] = field(default_factory=list)
 
+    power_pct_start: float | None = None
+    power_pct_end: float | None = None
+    power_w_start: float | None = None
+    power_w_end: float | None = None
+
     def __post_init__(self):
         if self.pace_pct_end is None:
             self.pace_pct_end = self.pace_pct_start
         if self.speed_kmh_end is None:
             self.speed_kmh_end = self.speed_kmh_start
+        if self.power_pct_end is None:
+            self.power_pct_end = self.power_pct_start
+        if self.power_w_end is None:
+            self.power_w_end = self.power_w_start
 
     def validate(self, where: str = "Segment") -> None:
         def bad(msg: str):
@@ -100,6 +110,16 @@ class Segment:
                 self.speed_kmh_end = self.speed_kmh_start
             num(self.speed_kmh_start, "speed_kmh_start", *SPEED_RANGE, unit=" km/h")
             num(self.speed_kmh_end, "speed_kmh_end", *SPEED_RANGE, unit=" km/h")
+        elif self.speed_mode == "power_pct":
+            if self.power_pct_start is None:
+                bad("power_pct_start fehlt")
+            num(self.power_pct_start, "power_pct_start", *POWER_PCT_RANGE, unit=" % FTP")
+            num(self.power_pct_end, "power_pct_end", *POWER_PCT_RANGE, unit=" % FTP")
+        elif self.speed_mode == "power_absolute":
+            if self.power_w_start is None:
+                bad("power_w_start fehlt")
+            num(self.power_w_start, "power_w_start", 0, 2000, unit=" W")
+            num(self.power_w_end, "power_w_end", 0, 2000, unit=" W")
         num(self.incline_pct_start, "incline_pct_start", *INCLINE_RANGE, unit=" %")
         num(self.incline_pct_end, "incline_pct_end", *INCLINE_RANGE, unit=" %")
         if self.reference not in REFERENCE_KEYS:
@@ -121,6 +141,10 @@ class Segment:
             d["pace_pct_start"], d["pace_pct_end"] = self.pace_pct_start, self.pace_pct_end
         elif self.speed_mode == "absolute":
             d["speed_kmh_start"], d["speed_kmh_end"] = self.speed_kmh_start, self.speed_kmh_end
+        elif self.speed_mode == "power_pct":
+            d["power_pct_start"], d["power_pct_end"] = self.power_pct_start, self.power_pct_end
+        elif self.speed_mode == "power_absolute":
+            d["power_w_start"], d["power_w_end"] = self.power_w_start, self.power_w_end
         d["incline_pct_start"], d["incline_pct_end"] = self.incline_pct_start, self.incline_pct_end
         d["reference"] = self.reference
         d["messages"] = [{"offset_s": m.offset_s, "text": m.text} for m in self.messages]
@@ -143,6 +167,8 @@ class Segment:
                   speed_mode=d.get("speed_mode", "pace_pct"),
                   pace_pct_start=d.get("pace_pct_start"), pace_pct_end=d.get("pace_pct_end"),
                   speed_kmh_start=d.get("speed_kmh_start"), speed_kmh_end=d.get("speed_kmh_end"),
+                  power_pct_start=d.get("power_pct_start"), power_pct_end=d.get("power_pct_end"),
+                  power_w_start=d.get("power_w_start"), power_w_end=d.get("power_w_end"),
                   incline_pct_start=inc_s, incline_pct_end=d.get("incline_pct_end", inc_s),
                   reference=d.get("reference", "10k"), messages=msgs)
         seg.validate(where)
@@ -161,6 +187,8 @@ class Repeat:
         if not self.segments:
             raise WorkoutError(f"{where}: mindestens ein Segment erforderlich")
         for j, s in enumerate(self.segments, 1):
+            if not isinstance(s, Segment):
+                raise WorkoutError(f"{where}, Segment {j}: Segment erwartet")
             s.validate(f"{where}, Segment {j}")
 
     def to_dict(self) -> dict:
@@ -179,6 +207,7 @@ class Workout:
     tags: list[str] = field(default_factory=list)
     blocks: list[Block] = field(default_factory=list)
     source: str = "editor"
+    sport: str = "run"
 
     def validate(self) -> None:
         if not isinstance(self.id, str) or not SLUG_RE.match(self.id):
@@ -187,18 +216,40 @@ class Workout:
             raise WorkoutError("Name darf nicht leer sein")
         if not isinstance(self.tags, list) or not all(isinstance(t, str) for t in self.tags):
             raise WorkoutError("tags muss eine Liste von Texten sein")
-        if not self.blocks:
+        if self.sport not in ("run", "bike"):
+            raise WorkoutError("sport muss run oder bike sein")
+        if not isinstance(self.blocks, list) or not self.blocks:
             raise WorkoutError("Das Workout enthält keine Blöcke")
         for i, b in enumerate(self.blocks, 1):
-            if isinstance(b, Repeat):
-                b.validate(f"Block {i}")
-            else:
-                b.validate(f"Block {i}")
+            if not isinstance(b, (Segment, Repeat)):
+                raise WorkoutError(f"Block {i}: Segment oder Wiederholung erwartet")
+            b.validate(f"Block {i}")
+            for seg in b.segments if isinstance(b, Repeat) else [b]:
+                if self.sport == "run" and seg.speed_mode in ("power_pct", "power_absolute"):
+                    raise WorkoutError(f"Block {i}: power_pct ist nur für Radworkouts erlaubt")
+                if self.sport == "bike":
+                    if seg.speed_mode not in ("power_pct", "power_absolute", "hold"):
+                        raise WorkoutError(f"Block {i}: Radworkouts erlauben nur power_pct, power_absolute oder hold")
+                    if any(v is not None for v in (seg.pace_pct_start, seg.pace_pct_end, seg.speed_kmh_start, seg.speed_kmh_end)):
+                        raise WorkoutError(f"Block {i}: Tempovorgaben sind für Radworkouts nicht erlaubt")
+                    if seg.speed_mode == "hold" and (seg.power_pct_start is not None or seg.power_pct_end is not None):
+                        raise WorkoutError(f"Block {i}: hold darf keine Leistungsvorgabe enthalten")
+                    if seg.speed_mode == "power_absolute" and (seg.power_pct_start is not None or seg.power_pct_end is not None):
+                        raise WorkoutError(f"Block {i}: Watt und FTP-Prozent dürfen nicht gemischt werden")
+                    if seg.speed_mode != "power_absolute" and (seg.power_w_start is not None or seg.power_w_end is not None):
+                        raise WorkoutError(f"Block {i}: Wattvorgaben passen nicht zum Modus")
+                    if seg.distance_m is not None:
+                        raise WorkoutError(f"Block {i}: Radworkouts benötigen duration_s")
+                    if seg.incline_pct_start != 0 or seg.incline_pct_end != 0:
+                        raise WorkoutError(f"Block {i}: Steigung ist für Radworkouts nicht erlaubt")
 
     def to_dict(self) -> dict:
-        return {"format": FORMAT, "version": VERSION, "id": self.id, "name": self.name,
-                "description": self.description, "author": self.author, "tags": list(self.tags),
-                "source": self.source, "blocks": [b.to_dict() for b in self.blocks]}
+        d = {"format": FORMAT, "version": VERSION, "id": self.id, "name": self.name,
+             "description": self.description, "author": self.author, "tags": list(self.tags),
+             "source": self.source, "blocks": [b.to_dict() for b in self.blocks]}
+        if self.sport != "run":
+            d["sport"] = self.sport
+        return d
 
     @classmethod
     def from_dict(cls, d: dict) -> "Workout":
@@ -235,7 +286,7 @@ class Workout:
                 raise WorkoutError(f"{where}: unbekannter Typ „{kind}“")
         w = cls(id=d.get("id", ""), name=d.get("name", ""), description=str(d.get("description", "")),
                 author=str(d.get("author", "")), tags=d.get("tags") or [], blocks=blocks,
-                source=str(d.get("source", "editor")))
+                source=str(d.get("source", "editor")), sport=d.get("sport", "run"))
         w.validate()
         return w
 
@@ -259,14 +310,35 @@ class ResolvedStep:
     est_distance_m: float | None
     reference: str = "10k"
     notes: list[str] = field(default_factory=list)
+    power_w_start: float | None = None
+    power_w_end: float | None = None
 
 
 def resolve(workout: Workout, user: UserProfile, use_reference_keys: bool = False) -> list[ResolvedStep]:
     """Rollt Wiederholungen aus und rechnet Tempi für den Nutzer in km/h um."""
     steps: list[ResolvedStep] = []
+    if workout.sport == "bike":
+        workout.validate()
+        segments = [s for b in workout.blocks for s in (b.segments if isinstance(b, Repeat) else [b])]
+        if any(s.speed_mode == "power_pct" for s in segments):
+            ftp = getattr(user, "ftp_w", None)
+            if isinstance(ftp, bool) or not isinstance(ftp, (int, float)) or not math.isfinite(ftp) or not 1 <= ftp <= 2000:
+                raise WorkoutError("Für Radworkouts mit Leistungsziel muss FTP (ftp_w) im Profil gültig angegeben sein")
 
     def one(seg: Segment, block_i: int, rep_i: int | None, rep_n: int | None) -> None:
         notes: list[str] = []
+        if workout.sport == "bike":
+            ftp = getattr(user, "ftp_w", None)
+            p0 = float(ftp * seg.power_pct_start / 100) if seg.speed_mode == "power_pct" else None
+            p1 = float(ftp * seg.power_pct_end / 100) if seg.speed_mode == "power_pct" else None
+            if seg.speed_mode == "power_absolute":
+                p0, p1 = float(seg.power_w_start), float(seg.power_w_end)
+            steps.append(ResolvedStep(index=len(steps) + 1, label=seg.label, block_index=block_i,
+                repeat_index=rep_i, repeat_count=rep_n, duration_s=seg.duration_s, distance_m=None,
+                speed_start_kmh=None, speed_end_kmh=None, incline_start_pct=0.0, incline_end_pct=0.0,
+                messages=list(seg.messages), est_duration_s=seg.duration_s, est_distance_m=None,
+                power_w_start=p0, power_w_end=p1))
+            return
         key = seg.reference if use_reference_keys else "10k"
         if key not in user.ref_paces_s_per_km:
             notes.append(f"Referenz {REFERENCE_NAMES[key]} fehlt im Profil - 10-km-Pace verwendet")
@@ -323,3 +395,11 @@ def profile_points(steps: list[ResolvedStep]) -> list[tuple]:
         t += s.est_duration_s
         last = s1
     return pts
+
+
+def power_at(step: ResolvedStep, progress: float) -> float | None:
+    """Linearer Watt-Sollwert für einen Schritt; hold hat keinen Sollwert."""
+    if step.power_w_start is None:
+        return None
+    p = max(0.0, min(1.0, progress))
+    return step.power_w_start + (step.power_w_end - step.power_w_start) * p

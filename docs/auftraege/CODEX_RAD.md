@@ -86,4 +86,53 @@ docs/GARMIN.md/STRAVA.md (Sportart), docs/SICHERHEIT.md (Regeln für die Rolle).
 
 ## Fortschritt (vom Bearbeiter bei jedem Commit gepflegt)
 
-- (noch nichts)
+- Ausgangspunkt: `codex/rad` basiert auf `origin/main` bei `d91f00d`. Die unveränderte Python-Vollsuite meldete
+  1468 bestandene und 31 übersprungene Tests. Alle zwölf Node-Testdateien bestanden.
+- R1.1: `ble/trainer_protocol.py` kodiert ausschließlich die freigegebenen FTMS-Steuerpunkte und dekodiert
+  Indoor-Bike-Daten, Merkmale, Bereiche, Quittungen sowie Statusdaten. `ble/cycling_sensors.py` verarbeitet
+  Cycling Power und CSC ausschließlich lesend. Elf gezielte Byte- und Sensortests bestanden. Nächster Schritt:
+  Rolle und Simulator über den Bluetooth-Koordinator anbinden und Verbindungsfehler prüfen.
+- R1.2: `ble/trainer.py` verbindet passiv und begrenzt Steuerbefehle auf bestätigte, freigegebene FTMS-Transaktionen.
+  Nach Linkverlust oder einer unklaren Quittung ist eine neue ausdrückliche Verbindung erforderlich. Die Rolle kann
+  auch bei ausgeschaltetem Laufband verbinden. Der Vorrang endet nach der Suche beziehungsweise dem Aufbau.
+  Treiber, Simulator und Koordinator bestanden zwölf gezielte Tests, darunter Timeout, verspätete Quittung,
+  Sensorverbindung und Abbruch. Nächster Schritt: Geräte-API und CLI mit Zeitlimits als R1 abschließen.
+- R1.3 abgeschlossen: Geräte-API und CLI können die Rolle suchen, merken, passiv verbinden und Messwerte
+  ausgeben. Die Adresse bleibt lokal in `trainer.json` (600). Rollenverbindungen werden nur ausdrücklich
+  gestartet und nach der Vorstart- beziehungsweise Leerlauffrist getrennt. Der REST-Simulator lieferte nach
+  Scan, Geräteauswahl und passiver Verbindung 175 W bei 85 rpm. `trainer scan` und `trainer status` im Simulator
+  erfolgreich. Gezielter Geräte-/HF-/Laufband-Lauf: 117 bestanden. Python-Vollsuite: 1497 bestanden,
+  31 optionale Tests übersprungen (Garmin, Geografie, ShellCheck). Zwölf Node-Testdateien bestanden.
+  [Rollen-Dokumentation](../RAD.md)
+- R2.1: Optionale Profilfelder für FTP, Gewicht und Leistungsgrenze sowie ein eigener Abschnitt `[trainer]`
+  für globale Leistung, Steigung und Radgewicht sind validiert. Bestehende Profile bleiben lesbar.
+  82 gezielte Profil-, Konfigurations- und Geräte-API-Tests bestanden. Nächster Schritt: Physik, FTP-Workouts
+  und Radaufzeichnung ergänzen. Die Freischaltung folgt nach der Prüfung des vollständigen Simulator-Trainings.
+- R2.2: Reines Physikmodell mit Trägheit, Luft- und Rollwiderstand, richtungsabhängiger Steigung, 24 virtuellen
+  Gängen und Rampenfunktion. Der Treiber liefert je Messgröße nur frische FTMS-/CP-/CSC-Werte und prüft
+  bekannte Gerätefähigkeiten vor Zielbefehlen. 31 gezielte Physik-, Treiber- und Sensortests bestanden.
+  Nächster Schritt: Leistungsworkouts und sportartspezifische Aufzeichnung anbinden.
+- R2.3: Das Workout-Modell und ZWO verarbeiten `bike` mit Leistungszielen in Prozent der hinterlegten FTP.
+  Leistungsworkouts benötigen vor dem Laden eine gültige FTP. Bibliothek und Kalender können Lauf und Rad
+  unterscheiden. Der Import von Rad-Workouts ist für ZWO umgesetzt. 36 gezielte Modell- und ZWO-Tests
+  bestanden. Nächster Schritt: Aufzeichnung, Rad-Engine und Lade-Endpunkte verbinden.
+- R2.4: Historie und Rad-FIT enthalten Sportart, Watt und Trittfrequenz. FIT nutzt bei Inselkursen die
+  vorhandene GPS-Spur. Geister, Abzeichen und Kartenfortschritt sind nach Sportart getrennt; die Strava-Zuordnung
+  kennt `VirtualRide`. FIT wurde mit `fitdecode` geprüft, alte Lauf-FIT-Daten blieben bytegleich.
+  98 gezielte Aufzeichnungs-, Historien-, FIT- und Strava-Tests bestanden. Nächster Schritt: Rad-Engine und API
+  im Simulator gemeinsam prüfen.
+- R2.5: Eine eigene Rad-Engine nutzt Kurs und Aufzeichnung der bestehenden Engine mit einem reinen
+  Anzeigeadapter. Sie hält keine Laufbandverbindung und steuert die Rolle getrennt. Das hält die Änderungen
+  am Laufbandpfad auf die Abweisung von Rad-Workouts vor dem Gerätezugriff beschränkt. Der Startablauf aus
+  `d91f00d` dient als Basis. Laden, Verbinden, Starten und die Moduswechsel sind über die API verfügbar.
+  Rad-FIT-Workouts aus dem Kalender unterstützen auch absolute Wattziele. Mit `trainer ride` lässt sich ein
+  Workout oder eine freie Fahrt per CLI ausführen. Inselrouten werden über die Trainings-API ausgewählt.
+- Simulator-Abnahme: Die Leistungsgrenze von 220 W griff bei einem Workout mit 120 % FTP. Die Fahrt lieferte
+  85 U/min und Insel-GPS in einem als Radfahrt dekodierten FIT. Geprüft wurden auch der Start ohne vorheriges
+  Verbinden, Steigungsmodus mit Gangwechsel und passives Weiterfahren nach „ERG aus“. Das Laufband blieb
+  getrennt. Radfahren ist in `/api/sports` freigeschaltet. Die Rad-Oberfläche und die Prüfung an realer Hardware
+  sind Folgeaufgaben. [Bedienung und Schnittstellen](../RAD.md)
+- R2 abgeschlossen: `f425a2f` ist nach dem erneuten Simulatorlauf geprüft. Die Python-Vollsuite meldet
+  1553 bestandene Tests und 31 übersprungene optionale Tests (Garmin, Geografie, ShellCheck).
+  Alle zwölf Node-Testdateien bestanden. Die Nachtests bestätigen den bestehenden Garmin-CLI-Bericht
+  und die bisherige Auflösung von Laufworkouts. Offene Folgearbeit: Rad-Oberfläche und Hardware-Abnahme.

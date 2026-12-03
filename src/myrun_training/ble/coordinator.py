@@ -5,11 +5,12 @@ BlueZ verträgt Scannen und Verbinden gleichzeitig schlecht (Raspberry Pi mit ei
 Laufband und HF-Gurt). Wer scannt oder eine Verbindung aufbaut, hält dafür die Sperre; normale
 Lese-/Schreibvorgänge auf bestehenden Verbindungen laufen unabhängig davon und nehmen sie nie.
 
-Das Laufband hat immer Vorrang (`priority=True`): Wartet ein Vorrang-Vorgang, werden laufende
+Standardmäßig hat das Laufband Vorrang (`priority=True`): Wartet ein Vorrang-Vorgang, werden laufende
 Nicht-Vorrang-Vorgänge (HF-Scan/-Verbindungsaufbau) abgebrochen (`OperationPreempted`), und neue
 Nicht-Vorrang-Vorgänge warten, bis kein Vorrang-Vorgang mehr wartet oder läuft. Vorrang-Vorgänge laufen
 untereinander der Reihe nach. Außerdem merkt sich der Koordinator, ob das Vorrang-Gerät gerade getrennt ist
-(`priority_offline`): dann starten Nicht-Vorrang-Geräte keine Versuche."""
+(`priority_offline`): dann starten Nicht-Vorrang-Geräte keine Versuche. Eine explizite
+Trainer-Vorrangübergabe lässt Laufband-Vorgänge bis zur Freigabe warten."""
 
 from __future__ import annotations
 
@@ -25,7 +26,7 @@ log = logging.getLogger("myrun_training.ble")
 
 
 class OperationPreempted(MyRunError):
-    """Ein Nicht-Vorrang-Vorgang wurde für das Laufband abgebrochen."""
+    """Ein Nicht-Vorrang-Vorgang wurde für ein Trainingsgerät abgebrochen."""
 
 
 @dataclass
@@ -40,6 +41,10 @@ class _LoopState:
         self.lock = asyncio.Lock()
         self.clear = asyncio.Event()        # gesetzt: kein Vorrang-Vorgang wartet/läuft
         self.clear.set()
+        self.trainer_lock = asyncio.Lock()
+        self.treadmill_allowed = asyncio.Event()
+        self.treadmill_allowed.set()
+        self.trainer_owner: object | None = None
 
 
 class BleCoordinator:
@@ -71,11 +76,37 @@ class BleCoordinator:
         self.priority_offline = bool(offline)
 
     @asynccontextmanager
-    async def operation(self, what: str = "BLE-Vorgang", priority: bool = False):
+    async def trainer_priority(self):
+        """Exklusive, explizite Vorrangübergabe für Gerät-Auswahl und Radtraining.
+
+        Der zurückgegebene Schlüssel gilt nur bis zum Verlassen des Kontexts und nur
+        in dieser Ereignisschleife. Laufende Laufband-Vorgänge dürfen fertig werden;
+        neue warten, bis der Kontext auch bei Abbruch wieder freigegeben wird.
+        """
+        st = self._state()
+        async with st.trainer_lock:
+            owner = object()
+            st.trainer_owner = owner
+            st.treadmill_allowed.clear()
+            try:
+                yield owner
+            finally:
+                st.trainer_owner = None
+                st.treadmill_allowed.set()
+
+    @asynccontextmanager
+    async def operation(self, what: str = "BLE-Vorgang", priority: bool = False, *, owner: object | None = None):
         """`async with coordinator.operation("Scan"): ...` - ein Vorgang nach dem anderen.
         Mit `priority=True` verdrängt der Vorgang laufende Nicht-Vorrang-Vorgänge."""
         st = self._state()
+        if owner is not None and (not priority or owner is not st.trainer_owner):
+            raise ValueError("Ungültiger oder abgelaufener Trainer-Vorrang")
         if priority:
+            if owner is None:
+                while True:
+                    await st.treadmill_allowed.wait()
+                    if st.trainer_owner is None:
+                        break
             async with self._priority(st, what):
                 yield
         else:

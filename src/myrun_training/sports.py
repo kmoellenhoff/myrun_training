@@ -3,7 +3,8 @@
 
 from __future__ import annotations
 
-# Wird auf dem Branch codex/rad auf True gestellt, sobald der Radmodus fertig ist.
+# Rad-Engine und Rollen-API sind fertig (codex/rad, über API/CLI/Simulator nutzbar). In der Oberfläche bleibt Radfahren
+# „kommt bald“, bis die Rad-Oberfläche (Startablauf Schritt 3/4 für Rad, HUD, Live) gemergt ist; dann auf True stellen.
 BIKE_AVAILABLE = False
 
 

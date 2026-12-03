@@ -44,12 +44,13 @@ def test_sport_type_case(sport):
     assert len(w.blocks) == 1
 
 
-def test_bike_rejected_unless_allowed():
+def test_bike_power_import():
     data = zwo('<SteadyState Duration="60" Power="0.8"/>', sport="bike")
-    with pytest.raises(ZwoError, match="kein Laufworkout"):
-        import_zwo(data, "a.zwo")
-    w, warns = import_zwo(data, "a.zwo", allow_non_run=True)
-    assert any("kein Lauf" in x for x in warns)
+    w, warns = import_zwo(data, "a.zwo")
+    assert w.sport == "bike"
+    assert w.blocks[0].power_pct_start == 80
+    assert w.blocks[0].speed_mode == "power_pct"
+    assert not warns
 
 
 def test_entity_attacks_rejected():

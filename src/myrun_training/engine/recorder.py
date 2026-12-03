@@ -12,6 +12,8 @@ SAMPLE_COLUMNS = ("elapsed_s", "wallclock", "state", "step_index", "speed_set_km
                   "incline_set_pct", "incline_meas_pct", "distance_m", "hr_bpm", "connected",
                   "course_progress_m", "course_edge_id")   # nur mit gewähltem 3D-Kurs (H10) bzw. Wegenetz (H11); ältere Läufe ohne
 
+BIKE_SAMPLE_COLUMNS = SAMPLE_COLUMNS + ("power_w", "cadence_rpm")
+
 
 def utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -37,7 +39,8 @@ class Lap:
 
 
 class Recorder:
-    def __init__(self, sample_interval_s: float = 1.0):
+    def __init__(self, sample_interval_s: float = 1.0, *, sport: str = "run"):
+        self.sport = sport
         self.sample_interval_s = sample_interval_s
         self.samples: list[dict] = []
         self.laps: list[Lap] = []
@@ -61,7 +64,7 @@ class Recorder:
         return True
 
     def add_sample(self, **values) -> None:
-        row = {c: values.get(c) for c in SAMPLE_COLUMNS}
+        row = {c: values.get(c) for c in (BIKE_SAMPLE_COLUMNS if self.sport == "bike" else SAMPLE_COLUMNS)}
         row["wallclock"] = row["wallclock"] or utc_now_iso()
         self.samples.append(row)
 

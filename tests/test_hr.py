@@ -705,3 +705,22 @@ def test_cli_train_uses_paired_sensor(cfg, capsys, tmp_path):
     o = capsys.readouterr().out
     assert rc == 0, o
     assert "HF-Gurt" in o
+
+
+async def test_hr_offline_predicate_allows_trainer_while_preserving_coordination():
+    coord = BleCoordinator()
+    coord.set_priority_offline(True)
+    dev = SimulatedHrDevice(time_scale=TIME_SCALE)
+    bike = False
+    mon = H.HeartRateMonitor(dev.address, client_factory=sim_hr_client_factory(dev), time_scale=TIME_SCALE,
+                             coordinator=coord, priority_offline=lambda: coord.priority_offline and not bike)
+    try:
+        mon.start()
+        await asyncio.sleep(0.1)
+        assert mon.attempts == 0
+        bike = True
+        await wait_until(lambda: mon.connected, timeout=5, what="HF am Rad verbunden")
+        assert coord.priority_offline
+    finally:
+        await mon.stop()
+        await dev.close()

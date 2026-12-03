@@ -578,7 +578,9 @@ def cmd_users(args, cfg: Config) -> int:
                 paces[key] = parse_pace(val)
         if not store.exists(args.id) or args.overwrite:
             prof = UserProfile(id=args.id, name=args.name, ref_paces_s_per_km=paces,
-                               max_speed_kmh=args.max_speed, max_incline_pct=args.max_incline, hr_max=args.hr_max)
+                               max_speed_kmh=args.max_speed, max_incline_pct=args.max_incline, hr_max=args.hr_max,
+                               ftp_w=getattr(args, "ftp_w", None), weight_kg=getattr(args, "weight_kg", None),
+                               max_power_w=getattr(args, "max_power_w", None))
             store.save(prof)
             out(f"Nutzer „{args.id}“ gespeichert.")
             return RC_OK
@@ -589,6 +591,9 @@ def cmd_users(args, cfg: Config) -> int:
         out(_user_text(u))
         out(f"Höchsttempo: {fmt(u.max_speed_kmh, 1, 'km/h')} | Höchststeigung: {fmt(u.max_incline_pct, 1, '%')} | "
             f"Maximalpuls: {u.hr_max if u.hr_max is not None else '-'}")
+        if any(value is not None for value in (u.ftp_w, u.weight_kg, u.max_power_w)):
+            out(f"FTP: {fmt(u.ftp_w, 0, 'W')} | Gewicht: {fmt(u.weight_kg, 1, 'kg')} | "
+                f"Leistungsgrenze: {fmt(u.max_power_w, 0, 'W')}")
         out(f"Garmin-Upload: {'ein' if u.garmin.upload_enabled else 'aus'}"
             f"{' (Gerät ' + u.garmin.device + ')' if u.garmin.device else ''}")
         vc = u.virtual_course
@@ -646,7 +651,9 @@ def cmd_workouts(args, cfg: Config) -> int:
                 continue
             line = f"{r['id']}: {r['name']}"
             if r["est_duration_s"] is not None:
-                line += f" | ca. {fmt_duration(r['est_duration_s'])} min, {de(r['est_distance_m'] / 1000, 2)} km"
+                line += f" | ca. {fmt_duration(r['est_duration_s'])} min"
+                if r["est_distance_m"] is not None:
+                    line += f", {de(r['est_distance_m'] / 1000, 2)} km"
             else:
                 line += f" | {r['segments']} Segmente"
             if r["tags"]:
@@ -657,6 +664,15 @@ def cmd_workouts(args, cfg: Config) -> int:
         w = lib.get(args.id)
         user = store.get(args.user)
         steps = resolve(w, user)
+        if w.sport == "bike":
+            out(f"{w.name} ({w.id}) - Nutzer {user.name}, FTP {fmt(user.ftp_w, 0, 'W')}")
+            for step in steps:
+                duration = fmt_duration(step.duration_s) if step.duration_s is not None else "-"
+                power = fmt(step.power_w_start, 0, "W")
+                if step.power_w_end is not None and step.power_w_end != step.power_w_start:
+                    power += f" bis {fmt(step.power_w_end, 0, 'W')}"
+                out(f"{step.index:>3}  {step.label}  {duration} min  {power}")
+            return RC_OK
         out(f"{w.name} ({w.id}) - Nutzer {user.name}, Referenz 10-km-Pace {format_pace(user.ref_paces_s_per_km['10k'])}")
         out(f"{'Nr':>3}  {'Label':<14} {'Dauer/Distanz':>14}  {'Tempo km/h':>12}  {'Pace min/km':>12}  {'Steigung %':>11}")
         for s in steps:
@@ -841,6 +857,9 @@ async def cmd_train(args, cfg: Config) -> int:
         user = store.get(args.user)
         lib.ensure_examples(_examples_dir())
         workout = lib.get(args.workout)
+        if workout.sport != "run":
+            out("Fehler: Rad-Workouts mit `trainer ride --workout ...` starten")
+            return RC_ARGS
         steps = resolve(workout, user)
     except MyRunError as e:
         out(f"Fehler: {e}")
@@ -1274,6 +1293,147 @@ async def _hr_monitor(args, backend) -> int:
     return RC_OK if n_ok else RC_ARGS
 
 
+async def cmd_trainer(args, cfg: Config) -> int:
+    """Rolle suchen, Messwerte anzeigen oder Radtraining starten."""
+    if args.trainer_command == "ride":
+        return await cmd_bike_ride(args, cfg)
+    from .ble.trainer import Trainer, scan_trainer_devices
+    from .ble.sim_trainer import SimulatedTrainerDevice, sim_scan_trainer_devices, sim_trainer_client_factory
+
+    scale = _sim_scale(args, cfg)
+    if scale <= 0:
+        out("Fehler: --time-scale muss positiv sein")
+        return RC_ARGS
+    device = SimulatedTrainerDevice(time_scale=scale) if args.sim else None
+    trainer = None
+    try:
+        if args.trainer_command == "scan":
+            rows = await (sim_scan_trainer_devices(device) if device else scan_trainer_devices())
+            for row in rows:
+                out(f"  {row['name'] or '-'}  {row['address']}  RSSI {row['rssi']}  "
+                    f"Dienste: {', '.join(row['services'])}")
+            out(f"{len(rows)} Gerät(e) gefunden.")
+            return RC_OK
+        address = args.trainer_address or (device.address if device else None)
+        if not address:
+            out("Fehler: --address ADR erforderlich (Adresse aus `trainer scan`)")
+            return RC_ARGS
+        seconds = args.seconds if args.trainer_command == "monitor" else 1
+        if seconds is not None and seconds <= 0:
+            out("Fehler: --seconds muss positiv sein")
+            return RC_ARGS
+        factory = sim_trainer_client_factory(device) if device else None
+        # Nur lesen: Steuerung bleibt deaktiviert; die Grenzen werden nicht angewandt.
+        trainer = Trainer(address, max_power_w=0, min_grade_pct=0, max_grade_pct=0,
+                          client_factory=factory)
+        await trainer.connect()
+        count = 0
+        # Benachrichtigungen treffen asynchron ein; beim ersten Bild kurz darauf warten.
+        for _ in range(30):
+            if not trainer.connected or any((trainer.telemetry, trainer.power_sample, trainer.csc_sample)):
+                break
+            await asyncio.sleep(.1 / scale)
+        while seconds is None or count < seconds:
+            if count:
+                await asyncio.sleep(1.0 / scale)
+            if not trainer.connected:
+                out("Rolle getrennt.")
+                return RC_ARGS
+            sample = trainer.telemetry
+            power = sample.power_w if sample else None
+            cadence = sample.cadence_rpm if sample else None
+            speed = sample.speed_kmh if sample else None
+            if power is None and trainer.power_sample is not None:
+                power = trainer.power_sample.power_w
+            if cadence is None and trainer.csc_sample is not None:
+                cadence = trainer.csc_sample.cadence_rpm
+            count += 1
+            out(f"[{count:4d} s] Leistung {fmt(power, 0, 'W')} | "
+                f"Trittfrequenz {fmt(cadence, 1, 'rpm')} | Tempo {fmt(speed, 1, 'km/h')}")
+        return RC_OK
+    finally:
+        try:
+            if trainer is not None:
+                await trainer.disconnect()
+        finally:
+            if device is not None:
+                await device.close()
+
+
+async def cmd_bike_ride(args, cfg: Config) -> int:
+    """Explizites, zeitlich begrenztes Radtraining ohne Laufbandverbindung."""
+    from .engine.bike import BikeTrainingEngine
+    from .web.trainer_state import TrainerService
+    from .workouts.model import Workout, Segment
+
+    if not args.yes:
+        out("Fehler: Radtraining und Rollensteuerung mit --yes bestätigen")
+        return RC_DECLINED
+    scale = _sim_scale(args, cfg)
+    if scale <= 0 or args.seconds <= 0 or args.watts < 0:
+        out("Fehler: Dauer und Zeitskala müssen positiv, Leistung nichtnegativ sein")
+        return RC_ARGS
+    paths = resolve_paths(cfg)
+    users, library = _stores(cfg)
+    user = users.get(args.user)
+    if args.workout:
+        workout = library.get(args.workout)
+        if workout.sport != "bike":
+            out("Fehler: Workout ist kein Rad-Workout")
+            return RC_ARGS
+    else:
+        workout = Workout(id="freie-radfahrt", name="Freie Radfahrt", sport="bike",
+                          blocks=[Segment(label="Freie Fahrt", duration_s=1_000_000, speed_mode="hold")])
+    workout.validate()
+    resolve(workout, user)
+    service = TrainerService(paths["data"], sim=args.sim, time_scale=scale, config=cfg)
+    known = service.store.load()
+    address = args.trainer_address or (service._sim_device().address if args.sim else
+                                       (known or {}).get("address"))
+    if not address:
+        out("Fehler: --address oder eine gemerkte Rolle erforderlich")
+        await service.close()
+        return RC_ARGS
+    # Die CLI-Auswahl gilt nur für diesen Aufruf und ändert kein gemerktes Gerät.
+    service.store.load = lambda: {"address": address, "name": ""}
+    history = HistoryStore(paths["data"], fit_options=dataclasses.asdict(cfg.fit))
+    engine = BikeTrainingEngine(service, cfg.trainer, time_scale=scale, history=history,
+                                software_version=__version__)
+    started = False
+    try:
+        engine.load(workout, user)
+        await engine.set_bike_mode(args.mode)
+        if args.free:
+            await engine.set_target_power(args.watts)
+        await engine.prepare()
+        await engine.start()
+        started = True
+        for second in range(args.seconds):
+            await asyncio.sleep(1.0 / scale)
+            snap = engine.snapshot()
+            telemetry = snap["telemetry"]
+            out(f"[{second + 1:4d} s] Leistung {fmt(telemetry.get('power_w'), 0, 'W')} | "
+                f"Trittfrequenz {fmt(telemetry.get('cadence_rpm'), 1, 'rpm')} | "
+                f"Tempo {fmt(telemetry.get('speed_kmh'), 1, 'km/h')}")
+            if engine.state in (EngineState.finished, EngineState.aborted):
+                break
+            if engine.state == EngineState.connection_lost:
+                out("Rolle getrennt oder Steuerung fehlgeschlagen.")
+                return RC_FAULT
+        return RC_OK
+    finally:
+        try:
+            if started and engine.state not in (EngineState.finished, EngineState.aborted):
+                await engine.stop()
+                if engine.state in (EngineState.paused, EngineState.connection_lost):
+                    await engine.finish()
+        finally:
+            try:
+                await engine.close()
+            finally:
+                await service.close()
+
+
 async def cmd_stability(args, cfg: Config) -> int:
     """Laufband (nur prepare, KEIN START) und HF-Gurt gleichzeitig; alle 2 s @STATUS#, Auswertung am Ende."""
     s = Session(args, cfg)
@@ -1348,6 +1508,9 @@ def build_parser() -> argparse.ArgumentParser:
     ua.add_argument("--max-speed", type=float, help="Höchsttempo in km/h")
     ua.add_argument("--max-incline", type=float, help="Höchststeigung in %%")
     ua.add_argument("--hr-max", type=int, help="Maximalpuls")
+    ua.add_argument("--ftp-w", type=float, help="FTP in Watt")
+    ua.add_argument("--weight-kg", type=float, help="Körpergewicht in kg")
+    ua.add_argument("--max-power-w", type=float, help="Leistungsgrenze in Watt")
     ua.add_argument("--overwrite", action="store_true", help="vorhandenen Nutzer ersetzen")
     ush = usub.add_parser("show", help="Nutzer anzeigen")
     ush.add_argument("id")
@@ -1389,6 +1552,24 @@ def build_parser() -> argparse.ArgumentParser:
     hm = hsub_hr.add_parser("monitor", help="HF anzeigen (je Sekunde eine Zeile)")
     hm.add_argument("--address", help="BLE-Adresse des Gurts (aus `hr scan`); mit --sim optional")
     hm.add_argument("--seconds", type=int, help="Dauer in Sekunden (ohne Angabe bis Strg+C)")
+    trainer = sub.add_parser("trainer", help="Rolle: scan, status, monitor und ride")
+    trainer_sub = trainer.add_subparsers(dest="trainer_command", required=True)
+    trainer_sub.add_parser("scan", help="Rollen und Radsensoren suchen")
+    for name in ("status", "monitor"):
+        tp = trainer_sub.add_parser(name, help="Rollen-Messwerte passiv anzeigen")
+        tp.add_argument("--address", dest="trainer_address", help="BLE-Adresse aus trainer scan; bei --sim optional")
+        if name == "monitor":
+            tp.add_argument("--seconds", type=int, help="Dauer in Sekunden (ohne Angabe bis Strg+C)")
+    ride = trainer_sub.add_parser("ride", help="zeitlich begrenztes Radtraining")
+    ride.add_argument("--user", required=True, help="Nutzer-ID")
+    selection = ride.add_mutually_exclusive_group(required=True)
+    selection.add_argument("--workout", help="Rad-Workout-ID")
+    selection.add_argument("--free", action="store_true", help="freie Fahrt")
+    ride.add_argument("--mode", choices=("erg", "sim"), default="erg")
+    ride.add_argument("--watts", type=int, default=100, help="Zielleistung der freien ERG-Fahrt")
+    ride.add_argument("--seconds", type=int, default=60, help="Dauer in Trainingssekunden")
+    ride.add_argument("--address", dest="trainer_address", help="Rollenadresse; alternativ gemerktes Gerät")
+    ride.add_argument("--yes", action="store_true", help="Radtraining und Rollensteuerung ausdrücklich bestätigen")
     st = sub.add_parser("stability", help="Stabilitätstest: Laufband (kein START) und HF-Gurt gleichzeitig verbunden")
     st.add_argument("--minutes", type=float, default=60.0, help="Dauer in Minuten (Standard 60)")
     st.add_argument("--hr-address", help="BLE-Adresse des HF-Gurts (ohne Angabe nur Laufband)")
@@ -1469,7 +1650,7 @@ def main(argv: list[str] | None = None) -> int:
             out(f"Fehler: {e}")
             return RC_ARGS
     handler = {"scan": cmd_scan, "status": cmd_status, "console": cmd_console, "run": cmd_run,
-               "train": cmd_train, "hr": cmd_hr, "stability": cmd_stability}[args.command]
+               "train": cmd_train, "hr": cmd_hr, "trainer": cmd_trainer, "stability": cmd_stability}[args.command]
     try:
         rc = asyncio.run(handler(args, cfg))
     except KeyboardInterrupt:

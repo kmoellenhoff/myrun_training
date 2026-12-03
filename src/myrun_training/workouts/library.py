@@ -88,13 +88,16 @@ class WorkoutLibrary:
             except WorkoutError as e:
                 out.append({"id": p.stem, "name": p.stem, "tags": [], "error": str(e)})
                 continue
-            entry = {"id": w.id, "name": w.name, "tags": list(w.tags),
+            entry = {"id": w.id, "name": w.name, "tags": list(w.tags), "sport": w.sport,
                      "blocks": len(w.blocks),
                      "segments": sum(len(b.segments) * b.count if isinstance(b, Repeat) else 1 for b in w.blocks),
                      "est_duration_s": None, "est_distance_m": None}
             if user is not None:
-                s = summary(resolve(w, user))
-                entry["est_duration_s"], entry["est_distance_m"] = s["total_est_duration_s"], s["total_est_distance_m"]
+                try:
+                    s = summary(resolve(w, user))
+                    entry["est_duration_s"], entry["est_distance_m"] = s["total_est_duration_s"], s["total_est_distance_m"]
+                except WorkoutError as e:
+                    entry["error"] = str(e)
             out.append(entry)
         return out
 

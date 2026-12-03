@@ -517,7 +517,9 @@ class StravaService:
             return None, False
         mapped = [{"activityId": a.get("id"), "startTimeGMT": a.get("start_date"),
                    "duration": a.get("elapsed_time"), "distance": a.get("distance")}
-                  for a in activities if isinstance(a, dict)]
+                  for a in activities if isinstance(a, dict)
+                  and (a.get("sport_type") or a.get("type")) in
+                  (("Ride", "VirtualRide") if summary.get("sport") == "bike" else ("Run", "VirtualRun"))]
         return GarminService.match_activity(mapped, summary)
 
     # ------------------------------------------------------------------ Status je Lauf
@@ -639,7 +641,7 @@ class StravaService:
             name, block = build_text(summary)
             body = {"name": name,
                     "description": merge_description(detail.get("description") if isinstance(detail, dict) else None, block),
-                    "sport_type": "VirtualRun", "trainer": True}
+                    "sport_type": "VirtualRide" if summary.get("sport") == "bike" else "VirtualRun", "trainer": True}
             self._api(user_id, "PUT", f"/activities/{activity_id}", json_body=body)
         except StravaError as e:
             return self._set(user_id, run_id, "failed", str(e), activity_id=activity_id)

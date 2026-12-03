@@ -3,5 +3,6 @@
 
 from .recorder import Lap, Recorder
 from .runner import EngineError, EngineState, TrainingEngine
+from .bike import BikeTrainingEngine
 
-__all__ = ["EngineError", "EngineState", "Lap", "Recorder", "TrainingEngine"]
+__all__ = ["BikeTrainingEngine", "EngineError", "EngineState", "Lap", "Recorder", "TrainingEngine"]

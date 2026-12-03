@@ -36,7 +36,11 @@ def read_api_key(path: Path) -> str:
     return key
 
 
-async def running_events(key: str, start: date, end: date, *, include_fit: bool = False) -> list[dict]:
+async def running_events(key: str, start: date, end: date, *, include_fit: bool = False, sport: str = "run") -> list[dict]:
+    if sport not in ("run", "bike"):
+        raise ValueError("sport muss run oder bike sein")
+    types = ("Run", "TrailRun", "VirtualRun", "Treadmill") if sport == "run" else (
+        "Ride", "VirtualRide", "EBikeRide", "MountainBikeRide", "GravelRide")
     params = {"category": "WORKOUT", "oldest": start.isoformat(), "newest": end.isoformat()}
     if include_fit:
         params.update(ext="fit", resolve="true")
@@ -63,9 +67,7 @@ async def running_events(key: str, start: date, end: date, *, include_fit: bool 
 
     runs = []
     for event in events:
-        if not isinstance(event, dict) or event.get("category") != "WORKOUT" or event.get("type") not in (
-            "Run", "TrailRun", "VirtualRun", "Treadmill",
-        ):
+        if not isinstance(event, dict) or event.get("category") != "WORKOUT" or event.get("type") not in types:
             continue
         event_id, local_start = event.get("id"), event.get("start_date_local")
         if type(event_id) is not int or not 0 < event_id < 10**19 or not isinstance(local_start, str):

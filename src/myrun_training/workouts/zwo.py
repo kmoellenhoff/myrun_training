@@ -12,7 +12,7 @@ from defusedxml import ElementTree as DET
 from defusedxml.common import DefusedXmlException
 
 from ..users import UserProfile
-from .model import (PACE_PCT_RANGE, Message, Repeat, Segment, Workout, WorkoutError,
+from .model import (PACE_PCT_RANGE, POWER_PCT_RANGE, Message, Repeat, Segment, Workout, WorkoutError,
                     slugify)
 
 MAX_BYTES = 1_000_000
@@ -33,6 +33,7 @@ class _Ctx:
     def __init__(self):
         self.warnings: list[str] = []
         self.distance_mode = False
+        self.sport = "run"
 
     def warn(self, msg: str):
         if msg not in self.warnings:
@@ -54,9 +55,10 @@ def _float(attrs: dict, key: str, el: str, required: bool = True, default: float
 
 
 def _power_pct(v: float, el: str, ctx: _Ctx) -> float:
-    if v < POWER_MIN or v > POWER_MAX:
-        ctx.warn(f"{el}: Power {v:g} außerhalb von {POWER_MIN:g} bis {POWER_MAX:g} - begrenzt")
-        v = min(max(v, POWER_MIN), POWER_MAX)
+    lo, hi = (POWER_MIN, POWER_MAX) if ctx.sport == "run" else (POWER_PCT_RANGE[0] / 100, POWER_PCT_RANGE[1] / 100)
+    if v < lo or v > hi:
+        ctx.warn(f"{el}: Power {v:g} außerhalb von {lo:g} bis {hi:g} - begrenzt")
+        v = min(max(v, lo), hi)
     return round(v * 100.0, 4)
 
 
@@ -115,6 +117,11 @@ def _import_element(node, ctx: _Ctx) -> Segment | Repeat | None:
     ref = _reference(a, el, ctx)
     msgs = _messages(node, ctx)
     base = {"reference": ref, "messages": msgs}
+
+    def target(start, end):
+        if ctx.sport == "bike":
+            return {"speed_mode": "power_pct", "power_pct_start": start, "power_pct_end": end}
+        return {"speed_mode": "pace_pct", "pace_pct_start": start, "pace_pct_end": end}
     if name in ("steadystate", "warmup", "cooldown", "ramp", "freeride", "maxeffort"):
         d = _float(a, "duration", el)
         if d <= 0:
@@ -124,7 +131,7 @@ def _import_element(node, ctx: _Ctx) -> Segment | Repeat | None:
     if name == "steadystate":
         _warn_unknown(node, {"duration", "power", "pace"}, ctx, el)
         p = _power_pct(_float(a, "power", el), el, ctx)
-        return Segment(label="Gleichmäßig", speed_mode="pace_pct", pace_pct_start=p, pace_pct_end=p, **base)
+        return Segment(label="Gleichmäßig", **target(p, p), **base)
     if name in ("warmup", "cooldown", "ramp"):
         _warn_unknown(node, {"duration", "powerlow", "powerhigh", "power", "pace"}, ctx, el)
         if "powerlow" in a or "powerhigh" in a:
@@ -133,11 +140,10 @@ def _import_element(node, ctx: _Ctx) -> Segment | Repeat | None:
         else:
             lo = hi = _float(a, "power", el)
         label = {"warmup": "Einlaufen", "cooldown": "Auslaufen", "ramp": "Rampe"}[name]
-        return Segment(label=label, speed_mode="pace_pct", pace_pct_start=_power_pct(lo, el, ctx),
-                       pace_pct_end=_power_pct(hi, el, ctx), **base)
+        return Segment(label=label, **target(_power_pct(lo, el, ctx), _power_pct(hi, el, ctx)), **base)
     if name in ("freeride", "maxeffort"):
         _warn_unknown(node, {"duration", "pace", "flatroad", "ftptest"}, ctx, el)
-        ctx.warn(f"{el}: kein Sollwert - Tempo bleibt wie zuvor, bitte manuell steuern")
+        ctx.warn(f"{el}: kein Sollwert - " + ("Leistung" if ctx.sport == "bike" else "Tempo") + " bleibt wie zuvor, bitte manuell steuern")
         return Segment(label="Frei" if name == "freeride" else "Maximal", speed_mode="hold", **base)
     if name == "intervalst":
         _warn_unknown(node, {"repeat", "onduration", "offduration", "onpower", "offpower", "pace",
@@ -157,8 +163,8 @@ def _import_element(node, ctx: _Ctx) -> Segment | Repeat | None:
         _dur(on_kw, on_d, ctx)
         _dur(off_kw, off_d, ctx)
         return Repeat(count=int(n), segments=[
-            Segment(label="An", speed_mode="pace_pct", pace_pct_start=on_p, pace_pct_end=on_p, **on_kw),
-            Segment(label="Aus", speed_mode="pace_pct", pace_pct_start=off_p, pace_pct_end=off_p, **off_kw)])
+            Segment(label="An", **target(on_p, on_p), **on_kw),
+            Segment(label="Aus", **target(off_p, off_p), **off_kw)])
     ctx.warn(f"Unbekanntes Element {el} übersprungen")
     return None
 
@@ -194,6 +200,8 @@ def import_zwo(data: bytes, filename: str = "", allow_non_run: bool = False) -> 
     sport = meta.get("sporttype", "")
     if not sport:
         ctx.warn("sportType fehlt - als Lauf angenommen")
+    elif sport.lower() == "bike":
+        ctx.sport = "bike"
     elif sport.lower() != "run":
         if not allow_non_run:
             raise ZwoError(f"sportType „{sport}\" ist kein Laufworkout (nur „run“ wird importiert)")
@@ -215,7 +223,7 @@ def import_zwo(data: bytes, filename: str = "", allow_non_run: bool = False) -> 
     stem = re.sub(r"\.zwo$", "", filename.replace("\\", "/").split("/")[-1], flags=re.I)
     name = meta.get("name") or stem or "Workout"
     w = Workout(id=slugify(stem or name), name=name, description=meta.get("description", ""),
-                author=meta.get("author", ""), tags=tags, blocks=blocks,
+                author=meta.get("author", ""), tags=tags, blocks=blocks, sport=ctx.sport,
                 source=f"zwo:{filename.replace(chr(92), '/').split('/')[-1]}" if filename else "zwo")
     try:
         w.validate()
@@ -235,6 +243,13 @@ def _pct_range(seg: Segment, user: UserProfile | None, what: str) -> tuple[float
         return None
     if seg.speed_mode == "pace_pct":
         return seg.pace_pct_start, seg.pace_pct_end
+    if seg.speed_mode == "power_pct":
+        return seg.power_pct_start, seg.power_pct_end
+    if seg.speed_mode == "power_absolute":
+        ftp = getattr(user, "ftp_w", None)
+        if isinstance(ftp, bool) or not isinstance(ftp, (int, float)) or not 1 <= ftp <= 2000:
+            raise ZwoError(f"{what}: Wattziel benötigt eine gültige FTP für den ZWO-Export")
+        return seg.power_w_start / ftp * 100, seg.power_w_end / ftp * 100
     if user is None:
         raise ZwoError(f"{what}: absolutes Tempo lässt sich ohne Nutzer (Referenzpace) nicht als Power "
                        f"ausdrücken - bitte einen Nutzer angeben")
@@ -264,12 +279,14 @@ def _add_messages(el: ET.Element, seg: Segment):
 
 
 def export_zwo(workout: Workout, user: UserProfile | None = None) -> tuple[str, list[str]]:
+    if workout.sport == "bike":
+        workout.validate()
     warns: list[str] = []
     root = ET.Element("workout_file")
     ET.SubElement(root, "author").text = workout.author
     ET.SubElement(root, "name").text = workout.name
     ET.SubElement(root, "description").text = workout.description
-    ET.SubElement(root, "sportType").text = "run"
+    ET.SubElement(root, "sportType").text = workout.sport
     ET.SubElement(root, "durationType").text = "time"
     tags = ET.SubElement(root, "tags")
     for t in workout.tags:
@@ -277,7 +294,7 @@ def export_zwo(workout: Workout, user: UserProfile | None = None) -> tuple[str, 
     wo = ET.SubElement(root, "workout")
 
     def pace_attr(seg: Segment) -> dict:
-        return {"pace": str(PACE_INDEX_REV[seg.reference])}
+        return {"pace": str(PACE_INDEX_REV[seg.reference])} if workout.sport == "run" else {}
 
     def emit(seg: Segment, what: str, first: bool, last: bool):
         dur = _seconds(seg, user, what, warns)

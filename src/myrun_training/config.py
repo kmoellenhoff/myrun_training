@@ -58,6 +58,14 @@ class LimitsConfig:
 
 
 @dataclass
+class TrainerConfig:
+    max_power_w: float = 400.0
+    min_grade_pct: float = -10.0
+    max_grade_pct: float = 15.0
+    bike_weight_kg: float = 9.0
+
+
+@dataclass
 class PathsConfig:
     data_dir: str = "~/.local/share/myrun_training"
     workouts_dir: str = ""      # leer -> <data_dir>/workouts
@@ -105,6 +113,7 @@ class Config:
     fit: FitConfig = field(default_factory=FitConfig)
     strava: StravaConfig = field(default_factory=StravaConfig)
     source: Path | None = None      # geladene Datei (None = Standardwerte)
+    trainer: TrainerConfig = field(default_factory=TrainerConfig)
 
     @property
     def data_path(self) -> Path:
@@ -119,6 +128,7 @@ class Config:
 
 _SECTIONS = {
     "treadmill": TreadmillConfig,
+    "trainer": TrainerConfig,
     "limits": LimitsConfig,
     "paths": PathsConfig,
     "web": WebConfig,
@@ -229,6 +239,11 @@ def validate(cfg: Config) -> None:
          "[limits] min_speed_kmh muss > 0 und kleiner als max_speed_kmh sein")
     need(0 <= lim.min_incline_pct <= lim.max_incline_pct,
          "[limits] min_incline_pct muss zwischen 0 und max_incline_pct liegen")
+    trainer = cfg.trainer
+    need(0 < trainer.max_power_w <= 2000, "[trainer] max_power_w muss > 0 und höchstens 2000 sein")
+    need(-30 <= trainer.min_grade_pct <= 0, "[trainer] min_grade_pct muss zwischen -30 und 0 liegen")
+    need(0 <= trainer.max_grade_pct <= 30, "[trainer] max_grade_pct muss zwischen 0 und 30 liegen")
+    need(1 <= trainer.bike_weight_kg <= 100, "[trainer] bike_weight_kg muss zwischen 1 und 100 liegen")
     need(0 < w.port < 65536, "[web] port muss zwischen 1 und 65535 liegen")
     need(len(w.allowed_origins) <= 10, "[web] allowed_origins darf höchstens 10 Einträge enthalten")
     for o in w.allowed_origins:

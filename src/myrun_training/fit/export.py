@@ -61,6 +61,8 @@ class _Point:
     distance_m: float | None
     hr: int | None
     grade: float | None
+    power: int | None = None
+    cadence: int | None = None
     progress_m: float | None = None      # Lage auf dem 3D-Kurs (Spalte course_progress_m), sonst None
 
 
@@ -93,7 +95,9 @@ def _timeline(samples: list[dict], time_scale: float) -> list[_Point]:
                           speed_ms=None if spd is None else max(0.0, spd) / 3.6,
                           distance_m=_float(row, "distance_m"),
                           hr=int(round(hr)) if hr is not None and 20 <= hr <= 250 else None,
-                          grade=inc, progress_m=_float(row, "course_progress_m")))
+                          grade=inc, progress_m=_float(row, "course_progress_m"),
+                          power=int(round(v)) if (v := _float(row, "power_w")) is not None and 0 <= v <= 65534 else None,
+                          cadence=int(round(v)) if (v := _float(row, "cadence_rpm")) is not None and 0 <= v <= 254 else None))
         prev_wc = wc if wc is not None else prev_wc
         prev_el = el
     return pts
@@ -124,6 +128,7 @@ def build_fit(summary: dict, samples: list[dict], *, serial_number: int | None =
     3D-Strecke (`course3d`, ein `courses.geomap.GeoTrack`): Die Position folgt der in der 3D-Ansicht gezeigten Lage
     (Spalte `course_progress_m`, intervall- bzw. distanzgenau); fehlt die Spalte (ältere Läufe), wird sie aus der
     Distanz berechnet. Vorrang vor `course`. Die Höhe bleibt die aus der Steigung (nicht das Kursprofil)."""
+    bike = summary.get("sport") == "bike"
     if sub_sport not in SUB_SPORTS:
         raise FitExportError(f"sub_sport muss einer von {', '.join(SUB_SPORTS)} sein (gefunden {sub_sport!r})")
     if course3d is not None:
@@ -145,8 +150,11 @@ def build_fit(summary: dict, samples: list[dict], *, serial_number: int | None =
     except ImportError as e:
         raise FitExportError("Paket „fit-tool“ fehlt (pip install fit-tool)") from e
 
-    sub_sport_enum = {"treadmill": SubSport.TREADMILL, "indoor_running": SubSport.INDOOR_RUNNING,
+    if bike and course is None and course3d is None:
+        sub_sport = "indoor_cycling"
+    sub_sport_enum = {"indoor_cycling": SubSport.INDOOR_CYCLING, "treadmill": SubSport.TREADMILL, "indoor_running": SubSport.INDOOR_RUNNING,
                       "virtual_activity": SubSport.VIRTUAL_ACTIVITY}[sub_sport]
+    sport_enum = Sport.CYCLING if bike else Sport.RUNNING
     time_scale = float(summary.get("time_scale") or 1.0)
     pts = _timeline(samples, time_scale)
     active = [p for p in pts if p.active]
@@ -306,6 +314,10 @@ def build_fit(summary: dict, samples: list[dict], *, serial_number: int | None =
         if p.hr is not None:
             r.heart_rate = p.hr
             hr_values.append(p.hr)
+        if bike and p.power is not None:
+            r.power = p.power
+        if bike and p.cadence is not None:
+            r.cadence = p.cadence
         if p.grade is not None:
             r.grade = round(max(-100.0, min(100.0, p.grade)), 2)
         r.altitude = r.enhanced_altitude = round(alt_of[id(p)], 1)
@@ -351,7 +363,7 @@ def build_fit(summary: dict, samples: list[dict], *, serial_number: int | None =
         lm.timestamp = ms(l_end)
         lm.start_time = ms(l_start)
         lm.event, lm.event_type = Event.LAP, EventType.STOP
-        lm.sport, lm.sub_sport = Sport.RUNNING, sub_sport_enum
+        lm.sport, lm.sub_sport = sport_enum, sub_sport_enum
         lm.total_elapsed_time = round(l_end - l_start, 3)
         dur = _float(lp, "duration_s")
         lm.total_timer_time = round(dur if dur is not None else l_end - l_start, 3)
@@ -396,7 +408,7 @@ def build_fit(summary: dict, samples: list[dict], *, serial_number: int | None =
     sess.timestamp = ms(last_ts)
     sess.start_time = ms(first_ts)
     sess.event, sess.event_type = Event.SESSION, EventType.STOP
-    sess.sport, sess.sub_sport = Sport.RUNNING, sub_sport_enum
+    sess.sport, sess.sub_sport = sport_enum, sub_sport_enum
     sess.trigger = SessionTrigger.ACTIVITY_END
     sess.first_lap_index = 0
     sess.num_laps = len(laps_out)

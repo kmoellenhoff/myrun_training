@@ -106,3 +106,9 @@ beim Schreiben als `failed`.
 - Die API-Nutzung ist rate-limitiert (kurzes und tägliches Limit); für einen Lauf braucht es wenige Aufrufe.
 - Diese Anbindung ist **nicht mit einem echten Strava-Konto erprobt** (Stand 01.12.2026); getestet ist sie nur mit
   simuliertem HTTP (`tests/test_strava.py`).
+
+## Radtraining
+
+Radtrainings werden nach dem Garmin-Transfer als `VirtualRide` und Trainer-Aktivität nachgebessert. Bei der Suche
+werden nur passende Lauf- beziehungsweise Rad-Sportarten berücksichtigt, damit zeitgleiche Aktivitäten nicht
+verwechselt werden. Die Anbindung wurde mit simuliertem HTTP geprüft, nicht mit einem echten Konto.
