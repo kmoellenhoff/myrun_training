@@ -812,10 +812,10 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
         h('div', { class: 'banner start-ready-banner' },
           h('strong', { class: 'okc' }, sport === 'bike' ? 'Rolle bereit' : 'Laufband bereit'),
           ' – Verbindung steht, du kannst weiter zum Start.'),
-        ctx.snap?.hints?.length
-          ? h('ul', { class: 'hints' }, ctx.snap.hints.map((hint) => h('li', null, hint)))
-          : null,
       );
+      if (ctx.snap?.hints?.length) {
+        statusBox.append(h('ul', { class: 'hints' }, ctx.snap.hints.map((hint) => h('li', null, hint))));
+      }
       return;
     }
 
@@ -1063,7 +1063,7 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
       ctx.snap?.bike?.trainer_connected === true
         ? h('p', { class: 'muted num', id: 'start-bike-live' }, `Leistung ${formatPower(powerW)} · Trittfrequenz ${formatCadence(cadenceRpm)}`)
         : null,
-    ];
+    ].filter(Boolean);
   }
 
   function renderStep4() {
@@ -1209,10 +1209,10 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
 
     clear(step5Refs.summaryCard).append(
       h('table', { class: 'start-summary-table' }, h('tbody', null, rows)),
-      snap?.hints?.length
-        ? h('ul', { class: 'hints' }, snap.hints.map((hint) => h('li', null, hint)))
-        : null,
     );
+    if (snap?.hints?.length) {
+      step5Refs.summaryCard.append(h('ul', { class: 'hints' }, snap.hints.map((hint) => h('li', null, hint))));
+    }
   }
 
   function updateStep5Controls() {

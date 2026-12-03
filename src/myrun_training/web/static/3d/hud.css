@@ -56,7 +56,8 @@
 .s3d-hud .s3d-hud-profile-bounds { color: var(--hud-muted); font-size: .8em; }
 .s3d-hud .s3d-hud-label,
 .s3d-hud .s3d-hud-zone { overflow-wrap: anywhere; }
-.s3d-hud .s3d-hud-unit { font-weight: 500; }
+.s3d-hud .s3d-hud-vitals .s3d-hud-label { font-size: .72em; overflow-wrap: break-word; }
+.s3d-hud .s3d-hud-unit { font-weight: 500; white-space: nowrap; }
 .s3d-hud .s3d-hud-value { display: block; font-size: clamp(1.05rem, 2.35vw, 2rem); font-weight: 800; line-height: 1.1; }
 .s3d-hud .s3d-hud-vitals .s3d-hud-value { font-size: clamp(.9rem, 1.9vw, 1.65rem); }
 .s3d-hud [data-metric="speed"] .s3d-hud-value { color: var(--hud-blue); font-size: clamp(2.2rem, 5.3vw, 5.5rem); }

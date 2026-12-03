@@ -418,11 +418,12 @@ button.start-step.done:focus-visible { outline: 2px solid var(--accent); outline
 .bike-ctrl.compact .btn { min-height: 38px; min-width: 38px; padding: 4px 10px; font-size: 13px; }
 .bike-ctrl .num { min-width: 4.5em; text-align: center; font-weight: 600; }
 .bike-ctrl-state { font-size: 12px; }
+.s3d-tools .bike-ctrl-state { display: none; }
+.s3d-tools:has(.bike-ctrl:not([hidden])) label { display: none; }
 @media (max-height: 500px) and (orientation: landscape) {
   .s3d-tools .bike-ctrl.compact { gap: 4px 6px; }
   .s3d-tools .bike-ctrl-group { gap: 3px; }
   .s3d-tools .bike-ctrl.compact .btn { min-height: 28px; min-width: 28px; padding: 0 5px; font-size: 10.5px; }
   .s3d-tools .bike-ctrl .num { min-width: auto; font-size: 10.5px; }
-  .s3d-tools .bike-ctrl-state { display: none; }
 }
 

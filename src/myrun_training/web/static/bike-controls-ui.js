@@ -45,11 +45,16 @@ export function createBikeControls({ compact = false, enableKeyboard = false, on
     return h('button', { type: 'button', class: 'btn' + (extra.cls ? ` ${extra.cls}` : ''), 'aria-label': label, title: label, disabled: extra.disabled, onclick }, text);
   }
 
+  let gearVal = null;
+  let powerVal = null;
+
   function paint() {
     if (disposed) return;
     const bike = isBikeSnap(snap);
     root.hidden = !bike;
     clear(root);
+    gearVal = null;
+    powerVal = null;
     if (!bike) return;
     const b = snap.bike || {};
     const active = snap.state === 'running' || snap.state === 'paused';
@@ -61,19 +66,27 @@ export function createBikeControls({ compact = false, enableKeyboard = false, on
         btn('Steigung', 'Steigungsmodus (Gelände, Gangschaltung)', () => setMode('sim'), { cls: sim ? 'primary' : '', disabled: off || sim }),
         h('span', { class: 'bike-ctrl-state muted', role: 'status' }, formatBikeMode(b.mode))));
     if (canUseBikeGear(snap)) {
+      gearVal = h('span', { class: 'num bike-gear-val' }, `${formatGear(b.gear, b.gears)} · ${formatGrade(b.grade_pct)}`);
       root.append(h('div', { class: 'bike-ctrl-group bike-gear', role: 'group', 'aria-label': 'Gang' },
         btn('Gang −', 'Gang herunterschalten', () => gear(-1), { disabled: off }),
-        h('span', { class: 'num bike-gear-val' }, `${formatGear(b.gear, b.gears)} · ${formatGrade(b.grade_pct)}`),
+        gearVal,
         btn('Gang +', 'Gang hochschalten', () => gear(1), { disabled: off })));
     }
     if (canAdjustFreeTargetPower(snap)) {
+      powerVal = h('span', { class: 'num bike-power-val' }, formatPower(b.target_power_w));
       root.append(h('div', { class: 'bike-ctrl-group bike-power', role: 'group', 'aria-label': 'Zielleistung' },
         btn(`−${BIKE_POWER_STEP_LARGE}`, `Zielleistung um ${BIKE_POWER_STEP_LARGE} Watt senken`, () => power(-BIKE_POWER_STEP_LARGE), { disabled: off }),
         btn(`−${BIKE_POWER_STEP_SMALL}`, `Zielleistung um ${BIKE_POWER_STEP_SMALL} Watt senken`, () => power(-BIKE_POWER_STEP_SMALL), { disabled: off }),
-        h('span', { class: 'num bike-power-val' }, formatPower(b.target_power_w)),
+        powerVal,
         btn(`+${BIKE_POWER_STEP_SMALL}`, `Zielleistung um ${BIKE_POWER_STEP_SMALL} Watt erhöhen`, () => power(BIKE_POWER_STEP_SMALL), { disabled: off }),
         btn(`+${BIKE_POWER_STEP_LARGE}`, `Zielleistung um ${BIKE_POWER_STEP_LARGE} Watt erhöhen`, () => power(BIKE_POWER_STEP_LARGE), { disabled: off })));
     }
+  }
+
+  function updateValues() {
+    const b = snap?.bike || {};
+    if (gearVal) gearVal.textContent = `${formatGear(b.gear, b.gears)} · ${formatGrade(b.grade_pct)}`;
+    if (powerVal) powerVal.textContent = formatPower(b.target_power_w);
   }
 
   function onKey(e) {
@@ -86,7 +99,7 @@ export function createBikeControls({ compact = false, enableKeyboard = false, on
   }
   if (enableKeyboard) window.addEventListener('keydown', onKey);
 
-  const keyOf = (s) => (isBikeSnap(s) ? [s.state, s.erg_enabled, s.course_walk ? 1 : 0, s.bike?.mode, s.bike?.target_power_w, s.bike?.gear, s.bike?.grade_pct].join('~') : '');
+  const keyOf = (s) => (isBikeSnap(s) ? [s.state, s.erg_enabled, s.course_walk ? 1 : 0, s.bike?.mode, canUseBikeGear(s) ? 1 : 0, canAdjustFreeTargetPower(s) ? 1 : 0].join('~') : '');
   let lastKey = null;
   paint();
   return {
@@ -94,7 +107,10 @@ export function createBikeControls({ compact = false, enableKeyboard = false, on
     update(next) {
       snap = next;
       const key = keyOf(next) + (busy ? 'b' : '') + ctx.link;
-      if (key === lastKey) return;
+      if (key === lastKey) {
+        updateValues();
+        return;
+      }
       lastKey = key;
       paint();
     },
