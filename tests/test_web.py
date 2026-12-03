@@ -125,7 +125,7 @@ def test_avatar_profile_and_loaded_user_snapshot(client):
     assert {u["id"]: u["avatar"] for u in client.get("/api/users").json()}[runner["id"]] == "classic"
 
     loaded = setup_training(client, user=runner)
-    expected = {"id": runner["id"], "name": runner["name"], "avatar": "classic", "auto_3d_on_start": False}
+    expected = {"id": runner["id"], "name": runner["name"], "avatar": "classic", "auto_3d_on_start": False, "bots": "off"}
     assert loaded["snapshot"]["user"] == training(client)["user"] == expected
     with client.websocket_connect("/ws") as ws:
         assert ws.receive_json()["data"]["user"] == expected

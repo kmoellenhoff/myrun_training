@@ -21,6 +21,7 @@ PACE_MIN_S, PACE_MAX_S = 120.0, 900.0          # 2:00 .. 15:00 min/km
 SLUG_RE = re.compile(r"^[a-z0-9_-]{1,32}$")
 DEFAULT_AVATAR = "classic"      # ursprüngliche Klötzchenfigur (Entscheidung des Nutzers, 01.12.2026)
 AVATAR_IDS = ("runner", "classic", "kenney-sailor", "kenney-navigator", "kenney-scout")
+BOT_LEVELS = ("off", "few", "medium", "many")   # Mitläufer (Bots) in der 3D-Ansicht, reine Anzeige
 
 
 class UserError(MyRunError):
@@ -114,6 +115,7 @@ class UserProfile:
     virtual_course: VirtualCourseSettings = field(default_factory=VirtualCourseSettings)
     avatar: str = DEFAULT_AVATAR
     photos: PhotoSettings = field(default_factory=PhotoSettings)
+    bots: str = "off"                # Mitläufer (Bots) in der 3D-Ansicht: off/few/medium/many (reine Anzeige)
     auto_3d_on_start: bool = False   # Beim Trainingsstart automatisch zur 3D-Ansicht wechseln (reine Anzeige, Standard aus)
 
     def validate(self) -> None:
@@ -138,6 +140,8 @@ class UserProfile:
             raise UserError("Höchststeigung muss zwischen 0 und 15 % liegen")
         if not isinstance(self.auto_3d_on_start, bool):
             raise UserError("auto_3d_on_start muss true/false sein")
+        if not isinstance(self.bots, str) or self.bots not in BOT_LEVELS:
+            raise UserError(f"bots: unbekannte Stufe (erlaubt: {', '.join(BOT_LEVELS)})")
         photos = self.photos
         if not isinstance(photos.enabled, bool) or not isinstance(photos.upload_garmin, bool):
             raise UserError("photos.enabled und photos.upload_garmin müssen true/false sein")
@@ -178,6 +182,7 @@ class UserProfile:
                                    if k in self.ref_paces_s_per_km},
             "max_speed_kmh": self.max_speed_kmh, "max_incline_pct": self.max_incline_pct,
             "hr_max": self.hr_max, "avatar": self.avatar, "auto_3d_on_start": self.auto_3d_on_start,
+            "bots": self.bots,
             "garmin": {"upload_enabled": self.garmin.upload_enabled, "device": self.garmin.device,
                        "serial_number": self.garmin.serial_number, "upload_images": self.garmin.upload_images},
             "strava": {"post_enabled": self.strava.post_enabled},
@@ -205,6 +210,7 @@ class UserProfile:
                 ref_paces_s_per_km=dict(d.get("ref_paces_s_per_km") or {}),
                 max_speed_kmh=d.get("max_speed_kmh"), max_incline_pct=d.get("max_incline_pct"),
                 hr_max=d.get("hr_max"), avatar=d.get("avatar", DEFAULT_AVATAR),
+                bots=d.get("bots", "off"),                              # fehlend (ältere Profile) = aus
                 auto_3d_on_start=d.get("auto_3d_on_start", False),      # fehlend (ältere Profile) = aus
                 garmin=GarminSettings(bool(g.get("upload_enabled", False)), str(g.get("device", "")),
                                       g.get("serial_number"), g.get("upload_images", True)),

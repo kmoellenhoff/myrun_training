@@ -2169,7 +2169,8 @@ class TrainingEngine:
         out = {
             "state": self._state.value, "state_text": STATE_TEXT[self._state],
             "user": ({"id": self.user.id, "name": self.user.name, "avatar": self.user.avatar,
-                     "auto_3d_on_start": self.user.auto_3d_on_start} if self.user else None),
+                     "auto_3d_on_start": self.user.auto_3d_on_start,
+                     "bots": getattr(self.user, "bots", "off")} if self.user else None),
             "workout": {"id": self.workout.id, "name": self.workout.name} if self.workout else None,
             "step_index": (self._step_idx + 1) if (self.steps and self._state in ACTIVE) else 0,
             "step_count": len(self.steps),

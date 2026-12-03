@@ -30,7 +30,7 @@ from ..fit.garmin import list_devices, packages_status, resolve_device
 from ..history import RUN_ID_RE, ghost_course_key
 from ..photos import PhotoError, MAX_PHOTO_BYTES, photo_path, read_manifest
 from ..safety import effective_limits
-from ..users import (REFERENCE_KEYS, GarminSettings, HrSensorSettings, UserError, UserProfile, format_pace,
+from ..users import (BOT_LEVELS, REFERENCE_KEYS, GarminSettings, HrSensorSettings, UserError, UserProfile, format_pace,
                      parse_pace, pace_to_speed_kmh)
 from ..workouts.fit import import_fit
 from ..workouts.intervals import CalendarError, read_api_key, running_events
@@ -214,6 +214,7 @@ async def users_put(request: Request, user_id: str):
     data.setdefault("avatar", current.avatar)    # ältere Clients senden die Figur nicht
     data.setdefault("photos", current.to_dict()["photos"])  # ältere Clients senden keine Fotoeinstellungen
     data.setdefault("auto_3d_on_start", current.auto_3d_on_start)   # ältere Clients kennen die Einstellung nicht
+    data.setdefault("bots", current.bots)                           # ältere Clients kennen die Einstellung nicht
     data.setdefault("strava", current.to_dict()["strava"])          # ältere Clients kennen den Strava-Schalter nicht
     u = user_from_body(data, user_id)
     if st.engine_busy() and st.engine.user is not None and st.engine.user.id == user_id:
@@ -223,7 +224,29 @@ async def users_put(request: Request, user_id: str):
     if eng_user is not None and eng_user.id == user_id:
         # Reine Anzeige-Einstellung: gilt sofort auch für ein bereits geladenes Training (sonst erst beim nächsten Laden).
         eng_user.auto_3d_on_start = u.auto_3d_on_start
+        eng_user.bots = u.bots
     return user_json(u)
+
+
+@router.put("/users/{user_id}/bots")
+async def users_put_bots(request: Request, user_id: str):
+    """Mitläufer-Stufe ändern. Reine Anzeige (steuert nichts am Band), daher auch während des Trainings erlaubt."""
+    st = S(request)
+    data = await body_json(request)
+    current = st.users.get(user_id)       # 404, wenn unbekannt
+    level = data.get("level")
+    if not isinstance(level, str) or level not in BOT_LEVELS:
+        raise err(400, f"level: unbekannte Stufe (erlaubt: {', '.join(BOT_LEVELS)})")
+    current.bots = level
+    try:
+        current.validate()
+    except UserError as e:
+        raise err(400, str(e))
+    st.users.save(current)
+    eng_user = st.engine.user if st.engine is not None else None
+    if eng_user is not None and eng_user.id == user_id:
+        eng_user.bots = level
+    return {"id": user_id, "bots": level}
 
 
 @router.delete("/users/{user_id}")

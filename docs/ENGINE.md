@@ -180,6 +180,7 @@ Workouts, weil Historie, FIT, Geist und Aufzeichnung unverändert laufen und nur
 - Simulator: `POST /api/sim/console_belt` (`{"action": "start"|"stop", "speed_kmh"?, "works_after_init"?}`, nur `--sim`). Wie am Gerät ignoriert
   er den Konsolenstart nach dem FTMS-Init (`console_start_after_init=False`); `True` erlaubt ihn für Fallback-Tests.
 - Snapshot `user.auto_3d_on_start` (Profilfeld, nur Anzeige in der Weboberfläche).
+- Snapshot `user.bots` (Profilfeld `off|few|medium|many`, Mitläufer in der 3D-Ansicht, nur Anzeige).
 
 ## Distanzmessung
 

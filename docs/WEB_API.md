@@ -128,6 +128,14 @@ als `user.avatar`. Sie wird beim nächsten Laden des Trainings übernommen.
 3D-Ansicht“, reine Anzeige in der Weboberfläche. Ein PUT ohne das Feld behält den gespeicherten Wert, Nicht-Boolesches ergibt HTTP
 400. Der Trainings-Snapshot liefert `user.auto_3d_on_start`.
 
+`bots` (String `off` | `few` | `medium` | `many`, Standard `off`; fehlend in älteren Profil-Dateien = `off`): „Mitläufer (Bots)“ in
+der 3D-Ansicht, reine Anzeige. Ein PUT `/api/users/{id}` ohne das Feld behält den gespeicherten Wert, andere Werte ergeben HTTP 400.
+Der Trainings-Snapshot liefert `user.bots`.
+
+`PUT /api/users/{id}/bots` mit Body `{"level": "few"}` ändert nur dieses Feld und ist **auch während eines laufenden Trainings**
+erlaubt (steuert nichts am Band; das übrige Profil bleibt dann gesperrt, HTTP 409). Antwort `{"id": "…", "bots": "few"}`;
+unbekannter Nutzer HTTP 404, ungültige Stufe HTTP 400. Ein geladenes Training übernimmt die Stufe sofort im Snapshot.
+
 ### 3D-Strecken
 
 Reine Daten für die Seite „Strecke 3D“ ([3D.md](3D.md#h7--server-und-auswahl)); keine Befehle ans Laufband.
