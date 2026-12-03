@@ -63,6 +63,17 @@ modellierte Geschwindigkeit `telemetry.speed_kmh`; `bike` enthält `mode`, `targ
 [RAD.md](RAD.md). Historie, Geister und Abzeichen berücksichtigen die Sportart;
 Kalender- und Schatz-Endpunkte akzeptieren `sport=run|bike`.
 
+## Simulator-Schalter (vorübergehend, Entwicklung)
+
+Wird nach der Entwicklungsphase entfernt (`web/devsim.py`).
+
+| Endpunkt | Wirkung |
+|---|---|
+| `GET /api/dev/sim` | `{"sim": bool, "forced_by_cli": bool, "switchable": bool, "reason": str\|null}` |
+| `POST /api/dev/sim` `{"enabled": bool, "confirm": true}` | ohne `confirm: true` 400; 409 bei aktivem Training, beobachtet laufendem Band oder per `--sim` erzwungenem Simulator (deutsche Begründung); gleicher Zustand → 200 `{"restarting": false}`; sonst Merker `<data_dir>/dev-sim` (Rechte 600) schreiben/löschen, 202 `{"restarting": true}` und nach ca. 0,5 s SIGTERM an den eigenen Prozess (geordnetes Herunterfahren, `serve` endet mit Exit-Code 75, systemd startet neu) |
+
+In `summary.json` steht bei Simulator-Läufen `"simulated": true` (echte Läufe: Feld fehlt).
+
 ## Fehlerformat
 
 Fehler sind immer `{"detail": "deutsche Meldung"}`: **400** Eingabe ungültig (auch ungültige IDs),
@@ -116,7 +127,7 @@ Nutzer/Workout existiert), **413** zu groß, **503** Laufband nicht erreichbar. 
 | `POST /api/calendar/{user}/{event}/import?day=YYYY-MM-DD` | Geplante FIT-Einheit als Workout speichern → **201** `{workout, warnings}`. 404 bei verschobenem/gelöschtem Termin, 409 bei bereits vorhandener Kopie, 422 ohne FIT-Datei |
 | `GET /api/calendar/{user}/{event}/preview?day=YYYY-MM-DD` | Geplante FIT-Einheit auflösen → `{workout, user, steps, summary, profile_points, limits, warnings, revision}` |
 | `POST /api/calendar/{user}/{event}/load?day=YYYY-MM-DD&revision=…` | FIT-Einheit direkt laden und Laufband vorbereiten → `{snapshot, prepare}`. Bei 409 wegen einer geänderten Einheit oder Vorschau erneut prüfen |
-| `GET /api/history/{user}` | Läufe, neueste zuerst |
+| `GET /api/history/{user}` | Läufe, neueste zuerst; je Lauf `simulated` (true bei Simulator-Läufen; vorübergehend, Entwicklung) |
 | `GET /api/history/{user}/{run}` | `summary.json` |
 | `GET /api/history/{user}/{run}/track` | gelaufene Strecke auf dem virtuellen Kurs (`course`, `start_offset_m`, `distance_m`, `points [[lat, lon], …]`, ausgedünnt); `null` ohne Kurs |
 | `GET /api/history/{user}/{run}/samples.csv` | Rohdaten |

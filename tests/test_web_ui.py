@@ -13,7 +13,7 @@ from myrun_training.web.app import STATIC_DIR, create_app
 FILES = ["index.html", "app.js", "api.js", "ws.js", "style.css", "util.js", "chart.js", "sound.js", "ctx.js", "observe.js",
          "start-flow.js", "pages/start.js", "pages/settings.js",
          "pages/live.js", "pages/training.js", "pages/calendar.js", "pages/library.js", "pages/editor.js", "pages/history.js",
-         "pages/users.js", "pages/treadmill.js", "pages/update_panel.js", "wake.js",
+         "pages/users.js", "pages/treadmill.js", "pages/update_panel.js", "pages/devsim_panel.js", "wake.js",
          "vendor/uplot/uPlot.iife.min.js", "vendor/uplot/uPlot.min.css", "vendor/uplot/LICENSE",
          "vendor/nosleep/NoSleep.min.js", "vendor/nosleep/LICENSE",
          "pages/scene3d.js", "3d/engine.js", "3d/device.js",

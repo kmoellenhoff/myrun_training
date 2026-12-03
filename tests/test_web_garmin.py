@@ -186,6 +186,7 @@ def test_auto_upload_after_training_in_simulator(client, caplog):
     caplog.set_level(logging.DEBUG)
     assert login(client).status_code == 200
     assert client.put("/api/users/anna/garmin", json={"upload_enabled": True}).status_code == 200
+    client.app_state.sim = False        # Läufe gelten als echt (Simulator-Läufe laden nicht automatisch hoch, test_devsim.py)
     run = run_training(client, "auto30")
     wait(lambda: client.get(f"/api/history/anna/{run}").json().get("upload", {}).get("state") == "ok", timeout=60,
          what="Auto-Upload")
@@ -206,6 +207,7 @@ def test_auto_upload_off_by_default_and_failure_keeps_run(client):
     s = client.get(f"/api/history/anna/{run}").json()
     assert "upload" not in s                                # Standard: aus
     assert client.put("/api/users/anna/garmin", json={"upload_enabled": True}).status_code == 200
+    client.app_state.sim = False        # Läufe gelten als echt (siehe test_auto_upload_after_training_in_simulator)
     FakeGarmin.cfg = {"upload": "net"}
     run2 = run_training(client, "fehler30")
     wait(lambda: client.get(f"/api/history/anna/{run2}").json().get("upload", {}).get("state") == "failed", timeout=60,
