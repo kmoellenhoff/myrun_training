@@ -8,6 +8,11 @@ import {
   formatWorkoutRemaining,
   selectUpcomingSteps,
 } from '../workout-steps.js';
+import {
+  formatRouteProgress,
+  interpolateAltitude,
+  resolveElevationData,
+} from '../route-progress.js';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const firstNumber = (...values) => values.find(Number.isFinite);
@@ -35,17 +40,18 @@ function createElevationPanel() {
   svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
   const [fill, line, marker] = svg.children;
   const node = h('div', { class: 's3d-hud-panel s3d-hud-profile', hidden: true }, title, svg, bounds);
-  let input, profile = [], end = 0, min = 0, span = 1;
-  const x = (metres) => inset + (width - 2 * inset) * clamp(metres / end, 0, 1);
+  let profileKey = '', profile = [], start = 0, end = 0, xSpan = 1, min = 0, span = 1;
+  const x = (metres) => inset + (width - 2 * inset) * clamp((metres - start) / xSpan, 0, 1);
   const y = (altitude) => height - inset - (height - 2 * inset) * clamp((altitude - min) / span, 0, 1);
 
-  function setProfile(points) {
-    if (input === points) return;
-    input = points;
-    profile = Array.isArray(points)
-      ? points.filter((p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])) : [];
-    end = profile[profile.length - 1]?.[0] ?? 0;
-    if (profile.length < 2 || end <= 0) return;
+  function setProfile(points, nextStart, nextEnd) {
+    const key = `${nextStart}:${nextEnd}:${points.map(([a, b]) => `${a},${b}`).join(';')}`;
+    if (key === profileKey) return;
+    profileKey = key;
+    profile = points;
+    start = nextStart;
+    end = nextEnd;
+    xSpan = Math.max(1e-6, end - start);
     let low = profile[0][1], high = low;
     for (const [, altitude] of profile) {
       low = Math.min(low, altitude);
@@ -55,29 +61,32 @@ function createElevationPanel() {
     span = high - low || 1;
     const coords = profile.map(([metres, altitude]) => `${x(metres).toFixed(1)},${y(altitude).toFixed(1)}`);
     line.setAttribute('points', coords.join(' '));
-    fill.setAttribute('d', `M${coords.join(' L')} L${x(end)},${height - inset} L${x(profile[0][0])},${height - inset}Z`);
+    fill.setAttribute('d', `M${coords.join(' L')} L${x(end)},${height - inset} L${x(start)},${height - inset}Z`);
   }
 
   function update(course, scene) {
-    setProfile(course?.elevation?.profile ?? scene?.elevation?.profile);
-    node.hidden = profile.length < 2 || end <= 0;
-    if (node.hidden) return;
-    const name = cleanText(course?.name);
-    title.textContent = name ? `Höhenprofil · ${name}` : 'Höhenprofil';
-    const position = scene?.course_progress_m;
-    const knownPosition = Number.isFinite(position);
-    marker.setAttribute('visibility', knownPosition ? 'visible' : 'hidden');
-    const at = knownPosition ? clamp(position, 0, end) : 0;
-    if (knownPosition) {
-      // Interpolation entlang derselben Linie, die das Profil zeichnet.
-      const right = profile.findIndex(([metres]) => metres >= at);
-      const [m1, h1] = profile[Math.max(0, right - 1)];
-      const [m2, h2] = profile[Math.max(0, right)];
-      const altitude = m2 > m1 ? h1 + (h2 - h1) * (at - m1) / (m2 - m1) : h2;
-      marker.setAttribute('cx', x(at));
-      marker.setAttribute('cy', y(altitude));
+    const data = resolveElevationData(course, scene);
+    if (data === null) {
+      node.hidden = true;
+      return;
     }
-    bounds.textContent = knownPosition ? `${km(at)} von ${km(end)} km` : `Strecke ${km(end)} km`;
+    setProfile(data.points, data.start, data.end);
+    node.hidden = false;
+    title.textContent = data.title;
+    bounds.textContent = data.bounds;
+    if (data.position != null) {
+      const at = clamp(data.position, start, end);
+      const altitude = interpolateAltitude(profile, at);
+      if (Number.isFinite(altitude)) {
+        marker.setAttribute('cx', x(at));
+        marker.setAttribute('cy', y(altitude));
+        marker.setAttribute('visibility', 'visible');
+      } else {
+        marker.setAttribute('visibility', 'hidden');
+      }
+    } else {
+      marker.setAttribute('visibility', 'hidden');
+    }
   }
 
   return { node, update };
@@ -198,20 +207,48 @@ export function createHud(container, { onStop, showStop = false } = {}) {
       : `Soll ${num(shownTarget)} km/h${s.erg_enabled === false ? ' laut Plan' : ''}`;
     interval.hidden = !current;
     if (current && s.course_walk) {
-      // Strecke ablaufen: offenes Workout ohne Restdistanz, ohne Fortschritt, ohne Folgeschritt
+      // Strecke ablaufen: mit gewählter Route Rest und Fortschritt, sonst offen
+      const rp = formatRouteProgress(s.scene3d?.route_progress, distanceM);
       step.textContent = 'Strecke ablaufen';
-      totalRem.hidden = true;
-      totalRem.textContent = '';
-      stepName.textContent = cleanText(s.workout?.name) || 'Strecke ablaufen';
-      remaining.textContent = Number.isFinite(distanceM) && distanceM > 0 ? `offen · ${km(distanceM)} km` : 'offen';
-      progress.hidden = true;
+      stepName.textContent = rp.name || cleanText(s.workout?.name) || 'Strecke ablaufen';
       if (lastUpcomingKey) {
         upcomingList.replaceChildren();
         lastUpcomingKey = '';
       }
       upcomingList.hidden = true;
-      next.hidden = true;
-      next.textContent = '';
+      if (rp.hasRoute) {
+        if (rp.state === 'on') {
+          totalRem.hidden = true;
+          totalRem.textContent = '';
+          remaining.textContent = rp.remainingText;
+          progress.hidden = false;
+          progress.value = clamp(rp.progress, 0, 1);
+          next.hidden = false;
+          next.textContent = rp.line;
+        } else if (rp.state === 'done') {
+          totalRem.hidden = false;
+          totalRem.textContent = 'Route geschafft';
+          remaining.textContent = rp.remainingText;
+          progress.hidden = false;
+          progress.value = 1;
+          next.hidden = false;
+          next.textContent = rp.line;
+        } else {
+          totalRem.hidden = true;
+          totalRem.textContent = '';
+          remaining.textContent = rp.remainingText;
+          progress.hidden = true;
+          next.hidden = false;
+          next.textContent = rp.line;
+        }
+      } else {
+        totalRem.hidden = true;
+        totalRem.textContent = '';
+        remaining.textContent = rp.remainingText;
+        progress.hidden = true;
+        next.hidden = true;
+        next.textContent = '';
+      }
     } else if (current) {
       const index = firstNumber(s.step_index, current.index);
       step.textContent = Number.isFinite(index) && index > 0
