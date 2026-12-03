@@ -567,3 +567,11 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
 - 03.12.2026: Aufträge für eigene Branches angelegt (docs/auftraege/BRANCHES_0312.md): Codex `codex/zweiseitige-wege`
   (Wege in beide Richtungen, Wenden, danach Routenrest/Höhenprofil), Gemini `gemini/3d-leiste` (Bedienleiste, Statusanzeigen,
   ERG-Knopf, Minikarte), Gemini `gemini/workout-rest` (Schritte, Gesamt-Restdauer). Merge erst nach Prüfung durch Claude.
+- 03.12.2026: Branches von Claude geprüft (noch nicht gemergt):
+  - `codex/zweiseitige-wege` @39434f7, Teil 1 (zweiseitiges Netz, Wenden): 1385 Tests grün (31 übersprungen), Node grün.
+    Teil 2 (Routenrest, Höhenprofil) wartet auf Freigabe durch den Nutzer. Beim Mergen: Knopf „Umkehren“ ohne nahe
+    Kreuzung in die ausblendende 3D-Leiste verlegen.
+  - `gemini/3d-leiste` @12f4778 (aus Bundle übernommen): 1365 grün, Node grün, Playwright Desktop/Tablet/Smartphone OK.
+  - `gemini/workout-rest` @b413197: Server-Feld nur lesend, 1371 grün (31 übersprungen), Node 39/39, Playwright OK.
+  - Probe-Merges: nur triviale Konflikte (live.js; hud.js-Importe, hud.css, WEB_UI.md zwischen den Gemini-Branches;
+    docs/ENGINE.md mit Codex).
