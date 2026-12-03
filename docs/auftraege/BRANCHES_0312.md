@@ -3,7 +3,7 @@
 Voneinander unabhängige Aufträge, jeder auf **einem eigenen Branch**. Gemergt wird erst nach Prüfung durch Claude
 (Code lesen, Tests, Simulator). Bis dahin bleibt `main` unverändert und voll funktionsfähig.
 
-**Stand 03.12.2026:** Die ersten vier Branches (inkl. Routenrest) sind geprüft und in `main` gemergt; neu: Radfahren und Startablauf (Plan: [PLAN_CYCLING.md](../PLAN_CYCLING.md)). Neue Arbeit zweigt vom aktuellen `main` ab.
+**Stand 03.12.2026:** Alle bisherigen Branches sind geprüft und in `main` gemergt, zuletzt `codex/rad` (Rad-Engine) und `gemini/startablauf` (Startablauf). Neu: Rad-Oberfläche `gemini/rad-ui` (Plan: [PLAN_CYCLING.md](../PLAN_CYCLING.md)). Neue Arbeit zweigt vom aktuellen `main` ab.
 
 | Auftrag | Branch | Werkzeug | Schwierigkeit |
 |---|---|---|---|
@@ -13,6 +13,7 @@ Voneinander unabhängige Aufträge, jeder auf **einem eigenen Branch**. Gemergt 
 | [Routenrest und Höhenprofil (Teil 2)](GEMINI_ROUTENREST.md) | `gemini/routenrest` | Google Antigravity (sonst Codex) | mittel |
 | [Radfahren: Bluetooth Rolle + Radmodus Engine](CODEX_RAD.md) | `codex/rad` | Codex (ChatGPT) | komplex |
 | [Neuer Startablauf und Menü](GEMINI_STARTABLAUF.md) | `gemini/startablauf` | Google Antigravity | mittel |
+| [Rad-Oberfläche (S2): Startablauf Rad, Rolle, Profil, HUD, Radfigur](GEMINI_RAD_UI.md) | `gemini/rad-ui` | Google Antigravity (sonst Codex) | mittel bis komplex |
 
 ## Gemeinsame Regeln für alle
 
@@ -36,8 +37,8 @@ Voneinander unabhängige Aufträge, jeder auf **einem eigenen Branch**. Gemergt 
 
 ## Überschneidungen (zur Kenntnis, Claude löst sie beim Mergen)
 
-- Rad/Startablauf: `sports.py` und `GET /api/sports` legt Gemini an; Codex setzt nur `BIKE_AVAILABLE`. Codex ändert keine
-  Oberfläche, Gemini keine Engine/Bluetooth. Beide halten sich an [PLAN_CYCLING.md](../PLAN_CYCLING.md) Abschnitt 5.
+- Rad-Oberfläche: Gemini ändert nur Oberfläche (plus `BIKE_AVAILABLE` und Tests), keine Engine/Bluetooth. Fehlende
+  Server-Felder im Fortschritt notieren; Schnittstellen nach [PLAN_CYCLING.md](../PLAN_CYCLING.md) Abschnitt 5.
 
 - `web/static/3d/hud.js` / `hud.css`: `gemini/3d-leiste` ändert Transparenz und Statusanzeigen, `gemini/workout-rest` das
   Intervall-Feld. Jeweils nur den eigenen Bereich ändern.

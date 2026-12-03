@@ -64,7 +64,8 @@ Kalender, Bibliothek, Inselkarte, Einstellungen (Nutzer, Geräte = bisherige Lau
 | S1 Neuer Startablauf (zuerst nur Laufen, Rad sichtbar „bald“) | Gemini (parallel zu R1) | `gemini/startablauf` | 1–1,5 Tage |
 | S2 Rad-Oberfläche: HUD, Live, Profil (FTP, Gewicht), Radfigur in 3D | Gemini (später, nach Merge von S1 und R2) | `gemini/rad-ui` | 1,5–2 Tage |
 
-Aufträge: [CODEX_RAD.md](auftraege/CODEX_RAD.md), [GEMINI_STARTABLAUF.md](auftraege/GEMINI_STARTABLAUF.md).
+Aufträge: [CODEX_RAD.md](auftraege/CODEX_RAD.md), [GEMINI_STARTABLAUF.md](auftraege/GEMINI_STARTABLAUF.md) (beide
+fertig und in `main`, 03.12.2026), [GEMINI_RAD_UI.md](auftraege/GEMINI_RAD_UI.md) (S2).
 Claude legt die Schnittstellen fest (Abschnitt 5) (API und Snapshot-Felder für Sportart und Rad), prüft und mergt jeden Branch.
 Das Laufband und seine Sicherheitslogik bleiben unverändert; alle bestehenden Tests bleiben grün.
 

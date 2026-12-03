@@ -1,0 +1,115 @@
+# Auftrag für Google Antigravity (Gemini): Rad-Oberfläche (S2)
+
+**Branch:** `gemini/rad-ui` (vom aktuellen `main`). Gemeinsame Regeln: [BRANCHES_0312.md](BRANCHES_0312.md) – bitte zuerst
+lesen, ebenso [CLAUDE.md](../../CLAUDE.md) (Regeln „Smarttrainer“ und „Fremde Sensoren nur lesend“), [AGENTS.md](../../AGENTS.md),
+[docs/STAND.md](../STAND.md), [docs/PLAN_CYCLING.md](../PLAN_CYCLING.md) (Abschnitt 5 Schnittstellen – verbindlich),
+[docs/RAD.md](../RAD.md) (Rolle, Rad-Engine, API, Simulator), [docs/WEB_UI.md](../WEB_UI.md), [docs/BEDIENUNG.md](../BEDIENUNG.md),
+[docs/3D.md](../3D.md).
+
+Ausgangslage auf `main`: Der neue Startablauf (`#/start`, `pages/start.js`, `start-flow.js`) und die Rad-Engine von Codex
+(Rolle per FTMS, Simulator, `/api/trainer…`, `/api/training/bike/…`, Snapshot `sport`, `telemetry.power_w`,
+`telemetry.cadence_rpm`, `telemetry.speed_kmh`, `bike {mode, target_power_w, sent_power_w, gear, gears, grade_pct, ftp_w,
+trainer_connected}`) sind gemergt. Radfahren ist über API, CLI und Simulator nutzbar, in der Oberfläche aber noch
+„kommt bald“ (`src/myrun_training/sports.py`, `BIKE_AVAILABLE = False`). Du baust die Oberfläche und schaltest frei.
+
+**Nur Oberfläche.** Keine Änderung an Engine, Bluetooth, Sicherheitslogik oder Laufband-Abläufen. Fehlt dir ein Feld oder
+Endpunkt, nicht selbst im Server bauen, sondern im Fortschritt notieren (Claude/Codex ergänzt). Ausnahme: `BIKE_AVAILABLE`
+auf `True` am Ende und Tests.
+
+## Sehr oft committen und pushen
+
+Dein Kontingent kann mitten in der Arbeit enden. Nach **jedem** kleinen Teilschritt committen und sofort pushen
+(`git push -u origin gemini/rad-ui`), spätestens alle 15–20 Minuten. Jeder Commit lauffähig, Tests grün; Unfertiges hinter
+eine Abfrage legen (z. B. Rad-Zweig erst sichtbar, wenn `available`), statt halbfertig einzuhängen. Den Abschnitt
+„Fortschritt“ unten bei jedem Commit pflegen (erledigt, offen, nächster konkreter Schritt, Testergebnis, Abweichungen), so
+dass Codex oder Claude ohne deinen Verlauf übernehmen können. Wenn `git push` scheitert: nach jedem Commit zusätzlich
+`git bundle create ../gemini-rad-ui.bundle origin/main..HEAD` und im Fortschritt vermerken.
+
+## Sicherheit (verbindlich)
+
+- Die Grenzen erzwingt der Server (Leistung: Nutzer-, globale und Gerätegrenze, Rampe 10 W/s; Steigung begrenzt, 0,5 %/s).
+  Die Oberfläche zeigt sie an, rechnet aber nichts davon selbst nach und sendet nichts an der API vorbei.
+- **ERG:** Ausschalten sofort, Einschalten nur nach Rückfrage (`PUT /api/training/erg` mit `{"enabled": true, "confirm": true}`)
+  – wie beim Laufband (vorhandenes `ergCtrl` in der 3D-Leiste wiederverwenden).
+- Keine eigene Verbindungslogik im Browser (kein Web Bluetooth, keine Trenn-Timer); verbinden nur über die Server-Endpunkte.
+- STOP-Leiste, Alarme, Banner und `auto-3d.js` funktionieren unverändert, beim Laufen ändert sich nichts.
+- Keine Geräteadressen, Namen oder Kontodaten im Repo; Tests und Screenshots nur mit Simulator und synthetischen Nutzern.
+- Hommage-Regeln wie bisher (keine geschützten Namen, Figuren, Logos, Musik).
+
+## Teil A: Startablauf – Rad-Zweig
+
+1. **Schritt 3 „Training“ für Rad** (heute Platzhalter „Radfahren kommt bald“ in `pages/start.js`):
+   - „Heute geplant“: Kalender mit `sport=bike` (`GET /api/calendar/{user}?…&sport=bike`, Laden mit `sport`).
+   - „Workout aus der Bibliothek“: nur Rad-Workouts (Feld `sport` der Workouts); Vorschau zeigt Watt bzw. % FTP.
+   - **Freies Fahren** auf einer Insel (wie „Strecke ablaufen“, `POST /api/training/load_course` mit `"sport": "bike"`),
+     Routenwahl und Geist wie beim Laufen (Geister sind nach Sportart getrennt, `sport=bike` bei `ghost_candidates`).
+   - „Sonstiges“: ZWO-Import für Rad (`POST /api/workouts/import?sport=bike`), Links zu Bibliothek/Kalender.
+   - Ohne FTP im Profil: Leistungsworkouts nicht ladbar → verständlicher Hinweis mit Link zum Profil; freies Fahren geht.
+   - Vorhandene Bausteine wiederverwenden und um `sport` erweitern (`workout-launch.js`, `course-walk-launch.js`,
+     `calendar-runs.js`, `course-choice-ui.js`, `ghost-ui.js`), nicht kopieren. Laufen bleibt unverändert.
+2. **Schritt 4 „Gerät“ für Rad:** gemerkte Rolle aus `GET /api/trainer` (`known`); ohne gemerkte Rolle „Rolle suchen“
+   (`POST /api/trainer/scan`, Liste mit Name/Signal, Auswahl → `PUT /api/trainer/known`). Dann wie beim Laufen: Training
+   laden, `POST /api/training/connect`, Status „verbindet …“ / „Rolle bereit“ / Fehler mit „Erneut versuchen“; „Weiter zum
+   Start“ erst bei `band_ready === true` und `bike.trainer_connected === true`. HF-Gurt wie beim Laufen anzeigen.
+   Optional sichtbar: aktuelle Messwerte (Watt, Trittfrequenz) als Lebenszeichen.
+3. **Schritt 5 „Start“:** Zusammenfassung mit Sportart Rad, Modus (ERG/Steigung), Ziel bzw. FTP, Leistungsgrenze. Eigener
+   Bestätigungstext für das Rad (z. B. „Rad sicher in der Rolle eingespannt, Umfeld frei.“) statt des Laufband-Texts;
+   Bestätigungspflicht bleibt. START → 3D (bzw. Live, wo 3D nicht verfügbar).
+4. Erst wenn A–D im Simulator vollständig laufen: `BIKE_AVAILABLE = True` in `src/myrun_training/sports.py` und die Tests
+   (`tests/test_sports.py`, `tests/test_bike_api_integration.py`) anpassen.
+
+## Teil B: Einstellungen und Profil
+
+1. **Einstellungen → Geräte:** neuer Bereich „Rolle“ unter dem Laufband: Status (`GET /api/trainer`), gemerkte Rolle,
+   „Suchen“, „Merken“, „Vergessen“ (`DELETE /api/trainer/known`, nur getrennt), „Verbinden“/„Trennen“ zum Ausprobieren
+   (`POST /api/trainer/connect|disconnect`) mit Messwerten. Laufband-Bereich und Software-Update unverändert.
+2. **Profil (Einstellungen → Nutzer):** Felder FTP (W), Gewicht (kg), Leistungsgrenze (W) (`ftp_w`, `weight_kg`,
+   `max_power_w`, Server validiert; leer = nicht gesetzt), mit kurzer Erklärung (FTP für % FTP-Workouts, Gewicht für die
+   Geschwindigkeit, Leistungsgrenze als Obergrenze im ERG).
+
+## Teil C: Training – 3D und Live
+
+1. **HUD im Radtraining** (`web/static/3d/hud.js`, `hud.css`, Snapshot `sport === "bike"`): Leistung (W), Trittfrequenz
+   (U/min), Geschwindigkeit (km/h statt Pace), im ERG Ziel-Watt (`bike.target_power_w`), im Steigungsmodus Gang
+   (`bike.gear` von `bike.gears`) und Steigung (`bike.grade_pct`), HF wie bisher. Intervall-/Workout-Anzeigen mit
+   Watt-Zielen statt Tempo. Laufanzeigen beim Laufen unverändert.
+2. **Bedienleiste im Radtraining:** Modus ERG ↔ Steigung (`PUT /api/training/bike/mode`), Gang −/+ (`POST
+   /api/training/bike/gear` mit `{"delta": -1|1}`, auch Tastatur, z. B. Pfeil hoch/runter oder +/−), beim freien Fahren
+   im ERG Ziel-Watt −/+ (`PUT /api/training/bike/target_power`, Schritte 5 bzw. 10 W), ERG-Knopf wie beim Laufband.
+   Laufband-Bedienelemente (Tempo, Steigung, Insel-Modus-Umschaltung, sofern sie nur das Laufband betreffen) im
+   Radtraining ausblenden. Große Knöpfe, Bedienung mit dem Finger am Tablet; Leiste blendet wie heute aus.
+3. **Live-Seite** (`pages/live.js`): dieselben Werte und Bedienelemente für das Rad; Leistungs- statt Tempoverlauf im Diagramm.
+4. **Figur auf dem Rad:** eigene, schlichte Radfahrer-Figur (Rad + Fahrer, eigene Low-Poly-Geometrie, Muster
+   `3d/figures.js`/`avatar.js`), Tretbewegung nach `cadence_rpm`, Fortbewegung wie heute aus der Strecke; im Radtraining
+   Mitläufer (`bots.js`) und Geist als Radfahrer. Qualitätsstufen beachten (`quality.js`), kein Ruckeln auf dem Pi.
+5. **Historie, Bibliothek, Kalender:** Sportart anzeigen (Symbol/Bezeichnung), Filter „Laufen/Rad“; Lauf-Werte (Pace) nur
+   bei Läufen, bei Radfahrten Ø-Leistung/Geschwindigkeit, soweit im Lauf vorhanden. Schatzkarte/Abzeichen: Umschalter
+   Laufen/Rad (`?sport=bike`), Standard Laufen.
+
+## Teil D: Aufräumen
+
+Die alte Seite `web/static/pages/training.js` ist seit dem Startablauf nicht mehr erreichbar. Entfernen, sofern alle
+Prüfungen aus Tests, die sich darauf beziehen, auf `pages/start.js` übertragen sind (Sicherheitsbestätigung, Start-Ablauf) –
+Prüfungen nicht abschwächen. Wenn das nicht sauber geht: lassen und im Fortschritt begründen.
+
+## Tests
+
+- Node-Tests für reine Logik (Anzeigeformate Rad, Gang-/Moduslogik der Leiste, Schrittfolge mit Rad), Python-Tests für
+  Verdrahtung (Muster `tests/test_startablauf.py`, `tests/test_web_ui.py`).
+- Playwright-Sichtprüfung `tests/rad_ui_check.mjs` mit Simulator (Muster `tests/startablauf_check.mjs`; Rolle im Simulator:
+  `POST /api/sim/trainer/console` mit `{"power_w", "cadence_rpm"}`): Startablauf Rad mit Rollensuche und Merken, Workout
+  (% FTP) und freies Fahren, Start → 3D mit Rad-HUD, ERG ↔ Steigung, Gang +/−, Ziel-Watt, ERG aus/an mit Rückfrage, STOP;
+  Profilfelder; Einstellungen → Geräte → Rolle; Laufen unverändert (Kurzdurchlauf). Tablet 1280×800 und Smartphone quer.
+  Screenshots `docs/img/rad_*.png`.
+- Bestehende Prüfungen bleiben grün: `tests/startablauf_check.mjs`, `tests/leiste3d_check.mjs`,
+  `tests/workout_rest_check.mjs`, `tests/routenrest_check.mjs`.
+- Alle Tests grün: `uv run --extra dev python -m pytest -q -x -p no:cacheprovider` und `node --test tests/*.test.mjs`.
+
+## Doku
+
+docs/RAD.md (Bedienung in der App), docs/BEDIENUNG.md, docs/WEB_UI.md, docs/3D.md (Radfigur). Relative Links prüfen.
+`docs/STAND.md` **nicht** ändern.
+
+## Fortschritt (vom Bearbeiter bei jedem Commit gepflegt)
+
+- (noch nichts)

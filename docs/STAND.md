@@ -3,7 +3,7 @@
 Diese Datei ist die Übergabe für jeden, der weiterarbeitet (Claude, Codex oder Mensch). Nach jedem
 Arbeitsschritt aktualisieren und mit committen.
 
-**Stand: 28.11.2026**
+**Stand: 03.12.2026**
 
 ## Überblick
 
@@ -608,7 +608,7 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   „Verbinden“ auf der Laufband-Seite). Oberfläche folgt im Startablauf (Gemini), Rolle ergänzt Codex an derselben Stelle.
   Agent (Sonnet), von Claude geprüft; pytest 1507 grün, Node 75/75.
 - 03.12.2026: **Startablauf (Gemini) und Radfahren (Codex) geprüft und zusammengeführt** – zunächst nur auf dem
-  Prüf-Branch `ccr-4376a6b9-9wvo4q`, `main` bleibt bis zum OK des Nutzers unverändert. Startablauf: neue Startseite
+  Prüf-Branch `ccr-4376a6b9-9wvo4q`, nach OK des Nutzers in `main` übernommen (Fast-Forward). Startablauf: neue Startseite
   `#/start` (Nutzer → Sportart → Training → Gerät mit Verbinden → Start → 3D), Menü mit „Einstellungen“ (Nutzer, Geräte),
   Weiterleitungen der alten Links. Rad: FTMS-Rolle (nur 0x00/0x05/0x11/0x07/0x08 02), CP/CSC nur lesend, Simulator,
   `/api/trainer…`, Rad-Engine mit Physik, ERG/Steigungsmodus, 24 virtuelle Gänge, Grenzen und Rampen (10 W/s,
@@ -617,3 +617,9 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   (`BIKE_AVAILABLE = False`), per API/CLI/Simulator voll nutzbar. pytest auf dem Prüf-Branch grün, Node grün,
   Playwright startablauf/leiste3d/workout_rest/routenrest OK, Links OK. Offen: Rad-Oberfläche (S2, inkl. Rad-Zweig im
   Startablauf und Freischalten), Hardwaretest Rolle, alte Seite `pages/training.js` ist nicht mehr verlinkt (später entfernen).
+- 03.12.2026: Auftrag **Rad-Oberfläche (S2)** für Gemini: [GEMINI_RAD_UI.md](auftraege/GEMINI_RAD_UI.md) (`gemini/rad-ui`):
+  Rad-Zweig im Startablauf (Rollensuche/-merken, Verbinden im Schritt „Gerät“), Profil FTP/Gewicht/Leistungsgrenze,
+  Einstellungen → Geräte → Rolle, Rad-HUD und -Leiste (Watt, Trittfrequenz, Modus, Gang, Ziel-Watt), Live, Radfigur,
+  Sportart in Historie/Bibliothek/Kalender, Freischalten (`BIKE_AVAILABLE`), alte Seite „Training“ entfernen. Hinweis zum
+  Prüfen am Gerät: Strava-Zuordnung nach dem Garmin-Upload berücksichtigt jetzt nur passende Aktivitätstypen
+  (Run/VirtualRun bzw. Ride/VirtualRide).
