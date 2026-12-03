@@ -62,13 +62,26 @@ export function formatStepIncline(step) {
   return `${num(step.incline_start_pct)} %`;
 }
 
+// Planleistung (konstant oder Rampe) in Watt für Rad-Schritte.
+export function formatStepPower(step) {
+  if (!step) return '';
+  const hasStart = Number.isFinite(step.power_w_start) && step.power_w_start >= 0;
+  const hasEnd = Number.isFinite(step.power_w_end) && step.power_w_end >= 0;
+  if (!hasStart && !hasEnd) return '';
+  const w0 = Math.round(hasStart ? step.power_w_start : step.power_w_end) || 0;
+  const w1 = Math.round(hasEnd ? step.power_w_end : step.power_w_start) || 0;
+  return w0 === w1 ? `${w0} W` : `${w0}→${w1} W`;
+}
+
 // Aufbereitete Darstellung eines kommenden Schritts als Einzelfelder und kompakte Zeile.
 export function formatUpcomingStep(step) {
   if (!step) return null;
   const label = formatStepLabel(step);
   const amount = formatStepAmount(step.duration_s, step.distance_m);
-  const speed = formatStepSpeed(step);
-  const incline = formatStepIncline(step);
+  const hasPower = step.speed_start_kmh == null && (step.power_w_start != null || step.power_w_end != null);
+  const power = hasPower ? formatStepPower(step) : '';
+  const speed = power || formatStepSpeed(step);
+  const incline = power ? '' : formatStepIncline(step);
   const meta = [amount, speed, incline].filter(Boolean).join(' · ');
   const line = [label, meta].filter(Boolean).join(' · ');
   return { label, amount, speed, incline, meta, line };

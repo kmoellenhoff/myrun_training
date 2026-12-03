@@ -201,6 +201,46 @@ test('initialStartStep: Deep-Links ?workout=... und ?modus=strecke springen zu S
     initialMode: 'walk',
     initialWorkout: '',
   });
+
+  // Rad-Workout-Deep-Link (?workout=...&sport=bike) öffnet direkt im Rad-Zweig auf Schritt 3
+  const qBikeWorkout = new URLSearchParams('workout=sweet_spot&sport=bike');
+  assert.deepEqual(initialStartStep({ users: TWO_USERS, query: qBikeWorkout, savedUserId: 'bernd' }), {
+    step: 3,
+    userId: 'bernd',
+    skipUserStep: false,
+    sport: 'bike',
+    initialMode: 'workout',
+    initialWorkout: 'sweet_spot',
+  });
+
+  // Freies Fahren auf dem Rad (?modus=strecke&sport=bike)
+  const qBikeFree = new URLSearchParams('modus=strecke&sport=bike');
+  assert.deepEqual(initialStartStep({ users: ONE_USER, query: qBikeFree }), {
+    step: 3,
+    userId: 'anna',
+    skipUserStep: true,
+    sport: 'bike',
+    initialMode: 'walk',
+    initialWorkout: '',
+  });
+
+  // Nur ?sport=bike ohne Training übernimmt Sportart-Vorauswahl; unbekannte Werte fallen auf run zurück
+  assert.deepEqual(initialStartStep({ users: ONE_USER, query: new URLSearchParams('sport=bike') }), {
+    step: 2,
+    userId: 'anna',
+    skipUserStep: true,
+    sport: 'bike',
+    initialMode: null,
+    initialWorkout: '',
+  });
+  assert.deepEqual(initialStartStep({ users: ONE_USER, query: new URLSearchParams('sport=swim') }), {
+    step: 2,
+    userId: 'anna',
+    skipUserStep: true,
+    sport: 'run',
+    initialMode: null,
+    initialWorkout: '',
+  });
 });
 
 test('previousStep und canGoToStep: Rückwärtsnavigation mit und ohne skipUserStep', () => {
@@ -278,11 +318,31 @@ test('canContinueFromDevice: prüft Bereitschaft, Verbindungsstatus und load_id'
   assert.equal(canContinueFromDevice({ sport: 'run', snap: { state: 'idle', band_ready: true } }), false);
   assert.equal(canContinueFromDevice({ sport: 'run', snap: null }), false);
 
-  // Radfahren (bike): prüft bike.trainer_connected
-  const readyBike = { state: 'ready', load_id: 'b-1', bike: { trainer_connected: true } };
+  // Radfahren (bike): prüft band_ready UND bike.trainer_connected
+  const readyBike = { state: 'ready', band_ready: true, load_id: 'b-1', bike: { trainer_connected: true } };
   assert.equal(canContinueFromDevice({ sport: 'bike', snap: readyBike, loadId: 'b-1' }), true);
   assert.equal(
-    canContinueFromDevice({ sport: 'bike', snap: { state: 'ready', load_id: 'b-1', bike: { trainer_connected: false } }, loadId: 'b-1' }),
+    canContinueFromDevice({
+      sport: 'bike',
+      snap: { state: 'ready', band_ready: false, load_id: 'b-1', bike: { trainer_connected: true } },
+      loadId: 'b-1',
+    }),
+    false,
+  );
+  assert.equal(
+    canContinueFromDevice({
+      sport: 'bike',
+      snap: { state: 'ready', load_id: 'b-1', bike: { trainer_connected: true } },
+      loadId: 'b-1',
+    }),
+    false,
+  );
+  assert.equal(
+    canContinueFromDevice({
+      sport: 'bike',
+      snap: { state: 'ready', band_ready: true, load_id: 'b-1', bike: { trainer_connected: false } },
+      loadId: 'b-1',
+    }),
     false,
   );
   assert.equal(canContinueFromDevice({ sport: 'bike', snap: readyBike, connecting: true, loadId: 'b-1' }), false);

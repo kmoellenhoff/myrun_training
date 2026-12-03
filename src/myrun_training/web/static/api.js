@@ -36,6 +36,8 @@ async function request(method, path, body, timeoutMs = 30000) {
 }
 
 const q = encodeURIComponent;
+const sportQuery = (sport, sep = '&') => (sport && sport !== 'run' ? `${sep}sport=${q(sport)}` : '');
+const sportBody = (sport) => (sport && sport !== 'run' ? { sport } : {});
 
 // Bildschirm anlassen: nur synchron aus der Benutzergeste (der Aufruf der api-Funktion erfolgt im Klick-Handler)
 const gesture = () => { wake.activate(); };
@@ -56,25 +58,28 @@ export const api = {
   workoutDelete: (id) => request('DELETE', `/api/workouts/${q(id)}`),
   resolved: (id, user) => request('GET', `/api/workouts/${q(id)}/resolved?user=${q(user)}`),
   validate: (w, user) => request('POST', '/api/workouts/validate' + (user ? `?user=${q(user)}` : ''), w),
-  importWorkout: (file, overwrite) => {
+  importWorkout: (file, overwrite = false, sport = 'run') => {
     const fd = new FormData(); fd.append('file', file);
-    return request('POST', '/api/workouts/import' + (overwrite ? '?overwrite=true' : ''), fd);
+    return request('POST', `/api/workouts/import?overwrite=${Boolean(overwrite)}&sport=${q(sport || 'run')}`, fd);
   },
-  calendar: (user, start, end) => request('GET', `/api/calendar/${q(user)}?start=${q(start)}&end=${q(end)}`),
-  previewCalendarWorkout: (user, event, day) =>
-    request('GET', `/api/calendar/${q(user)}/${q(event)}/preview?day=${q(day)}`),
-  loadCalendarWorkout: (user, event, day, revision, { course3d, ghost } = {}) =>
-    request('POST', `/api/calendar/${q(user)}/${q(event)}/load?day=${q(day)}&revision=${q(revision)}`,
-      { ...(course3d ? { course3d } : {}), ...(ghost ? { ghost } : {}) }, 60000),
-  importCalendarWorkout: (user, event, day) =>
-    request('POST', `/api/calendar/${q(user)}/${q(event)}/import?day=${q(day)}`, {}),
+  calendar: (user, start, end, sport = 'run') =>
+    request('GET', `/api/calendar/${q(user)}?start=${q(start)}&end=${q(end)}${sportQuery(sport)}`, undefined, 30000),
+  previewCalendarWorkout: (user, event, day, sport = 'run') =>
+    request('GET', `/api/calendar/${q(user)}/${q(event)}/preview?day=${q(day)}${sportQuery(sport)}`),
+  loadCalendarWorkout: (user, event, day, revision, choices = {}, sport = 'run') => {
+    const { course3d, ghost, ...rest } = choices || {};
+    return request('POST', `/api/calendar/${q(user)}/${q(event)}/load?day=${q(day)}&revision=${q(revision)}${sportQuery(sport)}`,
+      { ...rest, ...(course3d ? { course3d } : {}), ...(ghost ? { ghost } : {}), ...sportBody(sport) }, 60000);
+  },
+  importCalendarWorkout: (user, event, day, sport = 'run') =>
+    request('POST', `/api/calendar/${q(user)}/${q(event)}/import?day=${q(day)}${sportQuery(sport)}`, {}),
   exportUrl: (id, user) => `/api/workouts/${q(id)}/export.zwo` + (user ? `?user=${q(user)}` : ''),
   courses: () => request('GET', '/api/courses'),
   course: (id) => request('GET', `/api/courses/${q(id)}`),
   courseGpxUrl: (id) => `/api/courses/${q(id)}.gpx`,
   runTrack: (user, run) => request('GET', `/api/history/${q(user)}/${q(run)}/track`),
-  treasure: (user) => request('GET', `/api/users/${q(user)}/treasure`, undefined, 60000),      // H14
-  treasureRebuild: (user) => request('POST', `/api/users/${q(user)}/treasure/rebuild`, {}, 120000),
+  treasure: (user, sport = 'run') => request('GET', `/api/users/${q(user)}/treasure` + sportQuery(sport, '?'), undefined, 60000),      // H14
+  treasureRebuild: (user, sport = 'run') => request('POST', `/api/users/${q(user)}/treasure/rebuild` + sportQuery(sport, '?'), {}, 120000),
   history: (user) => request('GET', `/api/history/${q(user)}`),
   run: (user, run) => request('GET', `/api/history/${q(user)}/${q(run)}`),
   runDelete: (user, run) => request('DELETE', `/api/history/${q(user)}/${q(run)}`),
@@ -119,17 +124,30 @@ export const api = {
   disconnect: () => request('POST', '/api/treadmill/disconnect', {}),
   treadmillKnown: () => request('GET', '/api/treadmill/known'),
   treadmillForget: () => request('DELETE', '/api/treadmill/known'),
+  // Rolle (FTMS-Smart-Trainer): explizite Geräteauswahl und Verbindung
+  trainer: () => request('GET', '/api/trainer'),
+  trainerScan: (timeout = 10) => request('POST', `/api/trainer/scan?timeout=${q(timeout)}`, {}, 40000),
+  trainerSaveKnown: (address, name = '') => request('PUT', '/api/trainer/known', { address, name }),
+  trainerForgetKnown: () => request('DELETE', '/api/trainer/known'),
+  trainerConnect: () => request('POST', '/api/trainer/connect', {}, 60000),
+  trainerDisconnect: () => request('POST', '/api/trainer/disconnect', {}, 60000),
   systemUpdate: () => request('GET', '/api/system/update', undefined, 8000),
   systemUpdateCheck: () => request('POST', '/api/system/update/check', {}),
   systemUpdateRun: () => request('POST', '/api/system/update', { confirm: true }),
   errorlog: () => request('GET', '/api/treadmill/errorlog', undefined, 15000),
-  load: (user, workout, course3d = null, ghost = null) => request('POST', '/api/training/load',
-    { user, workout, ...(course3d ? { course3d } : {}), ...(ghost ? { ghost } : {}) }, 60000),
-  // H12: bester/letzter frühere Lauf auf demselben Kurs (für die Auswahl „Geister-Läufer“); params: kind, route_id?, workout_id?, loop_km?
-  ghostCandidates: (user, params) => request('GET', `/api/history/${q(user)}/ghost_candidates?${new URLSearchParams(params)}`),
+  load: (user, workout, course3d = null, ghost = null, sport = 'run') => request('POST', '/api/training/load',
+    { user, workout, ...(course3d ? { course3d } : {}), ...(ghost ? { ghost } : {}), ...sportBody(sport) }, 60000),
+  // H12: bester/letzter frühere Lauf auf demselben Kurs (für die Auswahl „Geister-Läufer“); params: kind, route_id?, workout_id?, loop_km?, sport?
+  ghostCandidates: (user, params = {}) => {
+    const sp = new URLSearchParams();
+    for (const [k, v] of Object.entries(params || {})) {
+      if (v !== undefined && v !== null && v !== '') sp.set(k, String(v));
+    }
+    return request('GET', `/api/history/${q(user)}/ghost_candidates?${sp}`);
+  },
   // ===== Strecke ablaufen Anfang: Laden ohne Workout, Beenden mit Bestätigung in der Pause =====
-  loadCourse: (user, course3d, ghost = null) => request('POST', '/api/training/load_course',
-    { user, course3d, ...(ghost ? { ghost } : {}) }, 60000),
+  loadCourse: (user, course3d, ghost = null, sport = 'run') => request('POST', '/api/training/load_course',
+    { user, course3d, ...(ghost ? { ghost } : {}), ...sportBody(sport) }, 60000),
   finish: () => request('POST', '/api/training/finish', { confirm: true }, 30000),
   // ===== Strecke ablaufen Ende =====
   courses3d: () => request('GET', '/api/courses3d'),
@@ -152,6 +170,10 @@ export const api = {
   // ERG an braucht die Bestätigung; aus nicht (keine Befehle mehr, nie gefährlicher als vorher)
   erg: (enabled) => (enabled ? (gesture(), request('POST', '/api/training/erg', { enabled: true, confirm: true }, 60000))
     : request('POST', '/api/training/erg', { enabled: false })),
+  // Radtraining (Rolle): Modus (erg/sim), Ziel-Watt, virtuelle Gänge
+  bikeMode: (mode) => request('PUT', '/api/training/bike/mode', { mode }, 30000),
+  bikeTargetPower: (watts) => request('PUT', '/api/training/bike/target_power', { watts }, 30000),
+  bikeGear: (delta) => request('POST', '/api/training/bike/gear', { delta }, 30000),
   training: () => request('GET', '/api/training'),
   // Not-STOP: kurze Frist, nie hinter einer Rückfrage
   stop: () => request('POST', '/api/stop', {}, 10000),

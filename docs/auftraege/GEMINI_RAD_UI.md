@@ -112,4 +112,25 @@ docs/RAD.md (Bedienung in der App), docs/BEDIENUNG.md, docs/WEB_UI.md, docs/3D.m
 
 ## Fortschritt (vom Bearbeiter bei jedem Commit gepflegt)
 
-- (noch nichts)
+- **Commit 1 (erledigt):**
+  - `src/myrun_training/web/static/api.js` um alle `/api/trainer*`-Endpunkte (`trainer`, `trainerScan`, `trainerSaveKnown`, `trainerForgetKnown`, `trainerConnect`, `trainerDisconnect`), `/api/training/bike/*` (`bikeMode`, `bikeTargetPower`, `bikeGear`) sowie optionalen `sport`-Parameter bei `importWorkout`, `calendar`, `previewCalendarWorkout`, `loadCalendarWorkout`, `importCalendarWorkout`, `load`, `loadCourse`, `ghostCandidates`, `treasure`, `treasureRebuild` rückwärtskompatibel erweitert.
+  - Neues reines ES-Modul `src/myrun_training/web/static/bike-ui-model.js` (Rad-Formatierung, Ziel-Watt-/Gang-Logik, Tastatur-Mapping, FTP-Prüfung, CSV-Sample-Statistik, Rad-Profilpunkte).
+  - `src/myrun_training/web/static/workout-steps.js` rückwärtskompatibel um `formatStepPower` und Watt-Darstellung in `formatUpcomingStep` erweitert.
+  - `src/myrun_training/web/static/start-flow.js` aktualisiert: `canContinueFromDevice` prüft bei `bike` `band_ready === true && bike?.trainer_connected === true`; `initialStartStep` unterstützt `?sport=bike`.
+  - Tests angelegt/aktualisiert: `tests/rad_ui.test.mjs`, `tests/test_rad_ui.py`, `tests/startablauf.test.mjs`, `tests/test_web_ui.py`.
+  - **Testergebnis:** `node --test tests/*.test.mjs` (103 passed), `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_rad_ui.py tests/test_startablauf.py tests/test_web_ui.py` (67 passed).
+- **Offen:**
+  - Teil B: Einstellungen → Geräte (Bereich „Rolle“ unter dem Laufband) & Profil (FTP, Gewicht, Leistungsgrenze).
+  - Teil A: Startablauf Rad-Zweig (Schritte 3, 4, 5 inkl. Rollensuche/Merken, FTP-Hinweis, ZWO-Import Rad, eigener Bestätigungstext) + `sport`-Erweiterung in `calendar-runs.js`, `ghost-ui.js`, `workout-launch.js`, `course-walk-launch.js`.
+  - Teil C.1–C.3: 3D-HUD Rad, Rad-Bedienleiste (ERG ↔ Steigung, Gang −/+ inkl. Tastatur, Ziel-Watt −/+), ERG-Bestätigung Rad, Live-Seite Rad inkl. Leistungsdiagramm.
+  - Teil C.4: 3D-Radfahrer-Figur (`3d/cyclist.js`) für Avatar, Mitläufer und Geist mit Tretbewegung nach `cadence_rpm`.
+  - Teil C.5 & Teil D: Historie, Bibliothek, Kalender, Schatzkarte/Abzeichen mit Sportart-Filter/-Umschalter; Entfernen von `pages/training.js` (Tests auf `pages/start.js` übertragen).
+  - Freischaltung `BIKE_AVAILABLE = True`, Playwright-Sichtprüfung (`tests/rad_ui_check.mjs`, `docs/img/rad_*.png`), bestehende Playwright-Prüfungen, Doku (`RAD.md`, `BEDIENUNG.md`, `WEB_UI.md`, `3D.md`) und vollständiger Testlauf.
+- **Nächster konkreter Schritt:** Commit 2 – Teil B (`pages/trainer_panel.js` in `pages/treadmill.js` einhängen, Profilfelder `ftp_w`/`weight_kg`/`max_power_w` in `pages/users.js`).
+- **Beobachtete fehlende Server-Felder (laut Auftrag nur notiert, nicht selbst im Server geändert):**
+  - Effektive Leistungsgrenze (`min(user.max_power_w, config.trainer.max_power_w, device.max_power_w)`) fehlt derzeit in `snap.bike`, `snap.limits` und `GET /api/info` (Oberfläche zeigt verfügbare Nutzer-/Gerätegrenze und Hinweis auf die serverseitige Begrenzung).
+  - `current_step`, `next_step`, `upcoming_steps` (`_step_brief` in `engine/runner.py`) und `snap.profile` (`profile_points` in `workouts/model.py`) enthalten bei Rad-Workouts noch keine `power_w_start`/`power_w_end`-Felder (`workout-steps.js` unterstützt sie bereits, sobald der Server sie liefert; Vorschau/Live greifen ergänzend auf `resolved.steps` zurück).
+  - `GET /api/history/{user}`, `summary.json` und `GET /api/history/{user}/{run}/overview` enthalten noch keine Watt-/Trittfrequenz-Aggregate (`avg_power_w`, `max_power_w`, `avg_cadence_rpm`; Detailseite liest sie bis dahin direkt aus `samples.csv`, falls vorhanden).
+  - `GET /api/users` liefert kein `ftp_w`/`weight_kg`/`max_power_w` (Startablauf lädt daher `GET /api/users/{id}`).
+- **Abweichungen:** keine.
+
