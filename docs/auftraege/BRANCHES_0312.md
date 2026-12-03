@@ -1,0 +1,38 @@
+# Aufträge auf eigenen Branches (03.12.2026)
+
+Drei voneinander unabhängige Aufträge, jeder auf **einem eigenen Branch**. Gemergt wird erst nach Prüfung durch Claude
+(Code lesen, Tests, Simulator). Bis dahin bleibt `main` unverändert und voll funktionsfähig.
+
+| Auftrag | Branch | Werkzeug | Schwierigkeit |
+|---|---|---|---|
+| [Zweiseitige Wege (Variante B) + Routenrest/Höhenprofil](CODEX_ZWEISEITIGE_WEGE.md) | `codex/zweiseitige-wege` | Codex (ChatGPT) | komplex |
+| [3D-Bedienleiste, Anzeigen, ERG-Knopf, Minikarte](GEMINI_3D_LEISTE.md) | `gemini/3d-leiste` | Google Antigravity | einfach bis mittel |
+| [Workout-Schritte und Restdauer](GEMINI_WORKOUT_REST.md) | `gemini/workout-rest` | Google Antigravity | einfach bis mittel |
+
+## Gemeinsame Regeln für alle drei
+
+- Zuerst [CLAUDE.md](../../CLAUDE.md), [AGENTS.md](../../AGENTS.md) und [docs/STAND.md](../STAND.md) lesen. Sie gelten vollständig
+  (Deutsch für Doku/UI/Commits, Code-Bezeichner englisch, Sicherheitsregeln, keine persönlichen Daten, Hommage-Regeln).
+- **Branch:** vom aktuellen `main` abzweigen (`git switch -c <branch> origin/main`), nur auf diesem Branch committen und
+  pushen (`git push -u origin <branch>`). **Nie auf `main` pushen, nie mergen, keinen Pull Request mergen.** `main` darf
+  zwischendurch in den Branch gemergt werden (`git merge origin/main`), kein Rebase/Force-Push.
+- **Funktionsfähigkeit:** Jeder Commit lässt die App lauffähig und alle Tests grün:
+  `uv run --extra dev python -m pytest -q -x -p no:cacheprovider` und `node --test tests/*.test.mjs`. Kleine Schritte,
+  häufig committen und pushen.
+- `uv.lock` nie committen (falls sie entsteht: löschen).
+- **`docs/STAND.md` auf dem Branch nicht ändern** (sonst Konflikte zwischen den Branches). Stattdessen den eigenen Fortschritt
+  in der Auftragsdatei unter „Fortschritt (vom Bearbeiter gepflegt)“ festhalten: erledigt, offen, Abweichungen, Testergebnisse.
+- Simulator zum Ausprobieren: `uv run myrun-training --config <toml> --sim serve --port 8090` (Config mit
+  `[paths] data_dir = "<tmp>"`). Screenshots mit Simulator und Testdaten nach `docs/img/`, keine Konto-/Zugangsdaten.
+- **Mit Unteragenten arbeiten:** den Auftrag in Teilschritte zerlegen, unabhängige Teile parallel von Unteragenten
+  bearbeiten lassen, am Ende selbst (bzw. mit einem prüfenden Agenten) den Code gegen den Auftrag, die Sicherheitsregeln und
+  die Tests prüfen. Bei echten Unklarheiten nachfragen statt raten.
+- Fertig heißt: alle Punkte umgesetzt, Tests grün, Doku aktualisiert, Branch gepusht, Fortschrittsabschnitt ausgefüllt.
+
+## Überschneidungen (zur Kenntnis, Claude löst sie beim Mergen)
+
+- `web/static/3d/hud.js` / `hud.css`: `gemini/3d-leiste` ändert Transparenz und Statusanzeigen, `gemini/workout-rest` das
+  Intervall-Feld. Jeweils nur den eigenen Bereich ändern.
+- `engine/runner.py`: `gemini/workout-rest` ergänzt nur ein Snapshot-Feld; `codex/zweiseitige-wege` ändert Routenlogik.
+- Minikarte (`gemini/3d-leiste`) liest Kanten über ihre ID aus `course3d.network.edges`. Nach den zweiseitigen Wegen gibt es
+  zusätzliche Kanten-IDs für die Gegenrichtung; die Minikarte muss unbekannte IDs still ignorieren.

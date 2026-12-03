@@ -564,3 +564,6 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Schwankung ≤ 10 %), deterministisch über `load_id`. Inseltypische Fantasienamen (Piraten auf Klaus Island usw.).
   Leistungsschutz: < 24 FPS über 8 s → nur für die Ansicht auf „Wenige“, mit Hinweis. Doku 3D.md „Mitläufer (Bots)“.
   Am Tablet/Pi-Bildschirm noch ungeprüft. Plan: Ideen für später (Abschnitt 8, Indoor Cycling mit ERG als Standard).
+- 03.12.2026: Aufträge für eigene Branches angelegt (docs/auftraege/BRANCHES_0312.md): Codex `codex/zweiseitige-wege`
+  (Wege in beide Richtungen, Wenden, danach Routenrest/Höhenprofil), Gemini `gemini/3d-leiste` (Bedienleiste, Statusanzeigen,
+  ERG-Knopf, Minikarte), Gemini `gemini/workout-rest` (Schritte, Gesamt-Restdauer). Merge erst nach Prüfung durch Claude.

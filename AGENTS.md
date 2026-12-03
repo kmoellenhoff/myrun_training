@@ -4,6 +4,10 @@ Dieses Repo wurde mit Claude Code begonnen. Die verbindlichen Arbeitsregeln steh
 [CLAUDE.md](CLAUDE.md) und gelten für alle Agenten gleichermaßen (Sprache Deutsch, Sicherheitsregeln,
 keine Zugangsdaten/persönlichen Daten im Repo, nach jeder Änderung committen und pushen).
 
+**Arbeit auf eigenen Branches (ab 03.12.2026):** Aufträge aus [docs/auftraege/BRANCHES_0312.md](docs/auftraege/BRANCHES_0312.md)
+werden auf dem dort genannten Branch bearbeitet – nie auf `main` pushen oder mergen; gemergt wird erst nach Prüfung durch
+Claude. `docs/STAND.md` auf dem Branch nicht ändern, Fortschritt in der Auftragsdatei festhalten.
+
 So geht es weiter:
 
 1. [docs/STAND.md](docs/STAND.md) lesen – aktueller Stand, offene Punkte, nächste Phase.
