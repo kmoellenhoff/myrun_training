@@ -285,3 +285,7 @@
 @media (orientation: landscape) and (max-height: 430px) and (min-width: 760px) {
   .s3d-box.minimap-on:not(.walk-open) .s3d-junc { left: 236px; transform: none; width: calc(100% - 542px); }
 }
+
+/* Rad: bis zu vier Kennzahlen (Trittfrequenz, Tempo, Gang · Steigung, Puls) */
+.s3d-hud .s3d-hud-vitals:has([data-metric="gear"]:not([hidden])) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.s3d-hud [data-metric="speed"][data-sport="bike"] .s3d-hud-value { color: #6be37a; }

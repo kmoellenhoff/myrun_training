@@ -13,6 +13,7 @@ import {
   interpolateAltitude,
   resolveElevationData,
 } from '../route-progress.js';
+import { formatPower, formatCadence, formatGear, formatGrade, isBikeSnap } from '../bike-ui-model.js';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const firstNumber = (...values) => values.find(Number.isFinite);
@@ -24,7 +25,11 @@ function metric(id, label, unit = '') {
   const labelEl = h('div', { class: 's3d-hud-label' }, label);
   if (unit) labelEl.append(h('span', { class: 's3d-hud-unit' }, ` ${unit}`));
   const node = h('div', { class: 's3d-hud-panel s3d-hud-metric', 'data-metric': id }, labelEl, value);
-  return { node, value };
+  const setLabel = (text, unitText = '') => {
+    labelEl.replaceChildren(text);
+    if (unitText) labelEl.append(h('span', { class: 's3d-hud-unit' }, ` ${unitText}`));
+  };
+  return { node, value, setLabel };
 }
 
 // Profil und Markierung teilen dieselbe Skalierung. Die Punkte sind nach Strecke sortiert.
@@ -118,6 +123,9 @@ export function createHud(container, { onStop, showStop = false } = {}) {
   const paceMetric = metric('pace', 'Pace', 'min/km');
   const incline = metric('incline', 'Steigung', '%');
   const hr = metric('hr', 'Puls', 'bpm');
+  const gearMetric = metric('gear', 'Gang');
+  gearMetric.node.hidden = true;
+  let bikeMode = false;
   const distance = metric('distance', 'Distanz', 'km');
   const time = metric('time', 'Zeit');
   const speedTarget = h('div', { class: 's3d-hud-label', hidden: true });
@@ -128,7 +136,7 @@ export function createHud(container, { onStop, showStop = false } = {}) {
   const erg = h('span', { class: 's3d-hud-badge s3d-hud-erg', hidden: true });
   const offsets = h('span', { class: 's3d-hud-badge s3d-hud-offsets', hidden: true });
   const left = h('div', { class: 's3d-hud-left' }, speed.node,
-    h('div', { class: 's3d-hud-vitals' }, paceMetric.node, incline.node, hr.node),
+    h('div', { class: 's3d-hud-vitals' }, paceMetric.node, incline.node, gearMetric.node, hr.node),
     h('div', { class: 's3d-hud-badges' }, erg, offsets));
 
   const step = h('div', { class: 's3d-hud-label' });
@@ -180,11 +188,37 @@ export function createHud(container, { onStop, showStop = false } = {}) {
     const s = snapshot ?? {};
     const t = s.telemetry ?? {};
     const piUnavailable = s.link_status === 'down' || s.link_status === 'connecting';
-    const bandUnavailable = piUnavailable || s.connected === false;
+    const bandUnavailable = piUnavailable || (isBikeSnap(s) ? s.bike?.trainer_connected === false : s.connected === false);
+    const isBike = isBikeSnap(s);
+    if (isBike !== bikeMode) {
+      bikeMode = isBike;
+      speed.node.dataset.sport = isBike ? 'bike' : 'run';
+      if (isBike) {
+        speed.setLabel('Leistung', 'W');
+        paceMetric.setLabel('Trittfrequenz', 'U/min');
+        incline.setLabel('Tempo', 'km/h');
+      } else {
+        speed.setLabel('Tempo', 'km/h');
+        paceMetric.setLabel('Pace', 'min/km');
+        incline.setLabel('Steigung', '%');
+      }
+    }
     const speedKmh = bandUnavailable ? undefined : firstNumber(t.speed_meas_kmh, t.speed_set_kmh);
-    speed.value.textContent = num(speedKmh);
-    paceMetric.value.textContent = pace(speedKmh);
-    incline.value.textContent = num(bandUnavailable ? undefined : firstNumber(t.incline_meas_pct, t.incline_set_pct));
+    const b = isBike ? (s.bike ?? {}) : null;
+    if (isBike) {
+      const live = bandUnavailable ? undefined : firstNumber(t.power_w);
+      speed.value.textContent = formatPower(live, { unit: false });
+      paceMetric.value.textContent = formatCadence(bandUnavailable ? undefined : firstNumber(t.cadence_rpm), { unit: false });
+      incline.value.textContent = num(bandUnavailable ? undefined : firstNumber(t.speed_kmh, t.speed_meas_kmh));
+      const simMode = b.mode === 'sim';
+      gearMetric.node.hidden = !simMode;
+      if (simMode) gearMetric.value.textContent = `${formatGear(b.gear, b.gears)} · ${formatGrade(b.grade_pct)}`;
+    } else {
+      speed.value.textContent = num(speedKmh);
+      paceMetric.value.textContent = pace(speedKmh);
+      incline.value.textContent = num(bandUnavailable ? undefined : firstNumber(t.incline_meas_pct, t.incline_set_pct));
+      gearMetric.node.hidden = true;
+    }
     const distanceM = firstNumber(s.distance_m, t.distance_m);
     distance.value.textContent = km(distanceM);
     time.value.textContent = dur(s.elapsed_s);
@@ -201,10 +235,16 @@ export function createHud(container, { onStop, showStop = false } = {}) {
     const current = s.current_step;
     const target = current?.target_speed?.kmh;
     const speedLimit = s.limits?.max_speed_kmh;
-    speedTarget.hidden = !Number.isFinite(target);
-    const shownTarget = Number.isFinite(speedLimit) ? Math.min(target, speedLimit) : target;
-    speedTarget.textContent = speedTarget.hidden ? ''
-      : `Soll ${num(shownTarget)} km/h${s.erg_enabled === false ? ' laut Plan' : ''}`;
+    if (isBike) {
+      const wTarget = b.mode !== 'sim' ? b.target_power_w : undefined;
+      speedTarget.hidden = !Number.isFinite(wTarget);
+      speedTarget.textContent = speedTarget.hidden ? '' : `Soll ${formatPower(wTarget)}${s.erg_enabled === false ? ' laut Plan' : ''}`;
+    } else {
+      speedTarget.hidden = !Number.isFinite(target);
+      const shownTarget = Number.isFinite(speedLimit) ? Math.min(target, speedLimit) : target;
+      speedTarget.textContent = speedTarget.hidden ? ''
+        : `Soll ${num(shownTarget)} km/h${s.erg_enabled === false ? ' laut Plan' : ''}`;
+    }
     interval.hidden = !current;
     if (current && s.course_walk) {
       // Strecke ablaufen: mit gewählter Route Rest und Fortschritt, sonst offen
@@ -299,8 +339,8 @@ export function createHud(container, { onStop, showStop = false } = {}) {
     erg.textContent = s.erg_enabled === true ? 'ERG an' : 'ERG aus';
     const off = s.manual_offsets;
     const changes = [];
-    if (Number.isFinite(off?.speed_kmh) && off.speed_kmh !== 0) changes.push(`Tempo ${signed(off.speed_kmh)} km/h`);
-    if (Number.isFinite(off?.incline_pct) && off.incline_pct !== 0) changes.push(`Steigung ${signed(off.incline_pct)} %`);
+    if (!isBike && Number.isFinite(off?.speed_kmh) && off.speed_kmh !== 0) changes.push(`Tempo ${signed(off.speed_kmh)} km/h`);
+    if (!isBike && Number.isFinite(off?.incline_pct) && off.incline_pct !== 0) changes.push(`Steigung ${signed(off.incline_pct)} %`);
     offsets.hidden = changes.length === 0;
     offsets.textContent = changes.length ? `Versatz ${changes.join(' · ')}` : '';
 
@@ -310,12 +350,14 @@ export function createHud(container, { onStop, showStop = false } = {}) {
       : link === 'connecting' ? 'Pi verbindet …' : 'Pi –';
     // Ohne aktives Training ist „nicht verbunden“ der Normalzustand (Band verbindet beim Start): neutral statt „Band getrennt“.
     const trainingActive = ACTIVE_STATES.includes(s.state);
-    const idleBand = !piUnavailable && s.connected === false && !trainingActive && s.band_connect === 'on_start';
-    band.dataset.state = !piUnavailable && s.connected === true ? 'up'
+    const deviceConnected = isBike ? b.trainer_connected : s.connected;
+    const idleBand = !piUnavailable && deviceConnected === false && !trainingActive && (isBike || s.band_connect === 'on_start');
+    band.dataset.state = !piUnavailable && deviceConnected === true ? 'up'
       : idleBand ? 'idle'
-      : !piUnavailable && s.connected === false ? 'down' : 'unknown';
-    band.textContent = band.dataset.state === 'up' ? 'Band verbunden' : band.dataset.state === 'idle' ? 'Laufband: verbindet beim Start'
-      : band.dataset.state === 'down' ? 'Band getrennt' : 'Band –';
+      : !piUnavailable && deviceConnected === false ? 'down' : 'unknown';
+    band.textContent = band.dataset.state === 'up' ? (isBike ? 'Rolle verbunden' : 'Band verbunden')
+      : band.dataset.state === 'idle' ? (isBike ? 'Rolle: verbindet beim Start' : 'Laufband: verbindet beim Start')
+      : band.dataset.state === 'down' ? (isBike ? 'Rolle getrennt' : 'Band getrennt') : (isBike ? 'Rolle –' : 'Band –');
 
     statusVis.observe({
       piState: pi.dataset.state,

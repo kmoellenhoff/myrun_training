@@ -8,6 +8,7 @@ import { detectDevice } from '../3d/device.js';
 import { createHud } from '../3d/hud.js';
 import { createJunctions } from '../3d/junctions.js';      // H11
 import { createIslandSwitch } from '../island-mode.js';      // H11b
+import { createBikeControls } from '../bike-controls-ui.js';      // Rad: ERG/Steigung, Gang, Ziel-Watt
 import { createErgControl } from '../erg-ui.js';      // ERG-Knopf mit Sicherheits-Rückfrage
 import { createWalkSpeed } from '../walk-speed-ui.js';      // Strecke ablaufen: Tempo per App
 import { createGhostBadge } from '../3d/ghost.js';      // H12
@@ -219,7 +220,7 @@ export function mount(view, { query } = {}) {
     const paint = (s) => {
       if (!islandSwitch) return;
       islandSwitch.update(s);
-      const hidden = islandSwitch.el.classList.contains('hidden');
+      const hidden = islandSwitch.el.classList.contains('hidden') || (s && s.sport === 'bike');
       details.classList.toggle('hidden', hidden);
       if (hidden && details.open) details.open = false;
       const m = s && s.island_mode;
@@ -267,7 +268,7 @@ export function mount(view, { query } = {}) {
   }
   function paintWalkPanel(s) {
     if (!walkSpeed) return;
-    const cw = !!(s && s.course_walk);
+    const cw = !!(s && s.course_walk) && s.sport !== 'bike';      // Rad: keine Laufband-Tempotasten
     walkToggle.classList.toggle('hidden', !cw);
     const open = cw && walkOpen;
     walkToggle.setAttribute('aria-expanded', String(open));
@@ -340,7 +341,7 @@ export function mount(view, { query } = {}) {
     const id = snap.scene3d.course_id, seq = ++st.seq;
     st.courseId = id; st.watcher = null;
     try {
-      const [course, tr] = await Promise.all([api.course3dById(id), snap.user ? loadTreasure(snap.user.id).catch(() => null) : null]);
+      const [course, tr] = await Promise.all([api.course3dById(id), snap.user ? loadTreasure(snap.user.id, snap.sport === 'bike' ? 'bike' : 'run').catch(() => null) : null]);
       if (trState !== st || seq !== st.seq) return;
       const spot = duckSpot(course);
       st.foundBefore = !!(tr && tr.duck_found);
@@ -361,7 +362,7 @@ export function mount(view, { query } = {}) {
     if (key && key !== st.goldKey) {
       st.goldKey = key;
       if (store(KEY_GOLD_SHOWN) === key) return;
-      loadTreasure(snap.user.id).then((tr) => {
+      loadTreasure(snap.user.id, snap.sport === 'bike' ? 'bike' : 'run').then((tr) => {
         if (trState !== st || !tr || tr.last_run_id !== snap.run_id || !hasGolden((tr.new_badges_of_last_run || []).map((b) => b.id))) return;
         store(KEY_GOLD_SHOWN, key);
         if (st.gold) st.gold.dispose();
@@ -402,6 +403,26 @@ export function mount(view, { query } = {}) {
     fsBtn = null;
   }
   // ===== Vollbild Ende =====
+
+  // ===== Rad-Bedienung in der Werkzeugleiste (nur bei sport === 'bike'; blendet mit der Leiste ein/aus) =====
+  let bikeUi = null, offBike = null;
+  function startBikeControls(tools) {
+    bikeUi = createBikeControls({ compact: true, enableKeyboard: true, onInteract: () => revealToolbar({ alsoStatus: true }) });
+    tools.prepend(bikeUi.el);
+    let lastKey = '';
+    offBike = ctx.on((c) => {
+      const b = c.snap && c.snap.sport === 'bike' ? c.snap.bike : null;
+      const key = b ? `${b.mode}|${b.gear}` : '';
+      if (lastKey && key !== lastKey) revealToolbar();
+      lastKey = key;
+      if (bikeUi) bikeUi.update(c.snap);
+    });
+    bikeUi.update(ctx.snap);
+  }
+  function stopBikeControls() {
+    if (offBike) { offBike(); offBike = null; }
+    if (bikeUi) { bikeUi.dispose(); bikeUi.el.remove(); bikeUi = null; }
+  }
 
   // ===== ERG-Knopf in der Werkzeugleiste: Aus sofort, Ein nur nach Sicherheits-Rückfrage (gemeinsamer Baustein erg-ui.js) =====
   let ergUi = null, offErg = null;
@@ -608,6 +629,7 @@ export function mount(view, { query } = {}) {
     stopArchipelago();                      // H16a
     stopIslandSwitch();                     // H11b
     stopErg();                              // ERG-Knopf
+    stopBikeControls();                     // Rad-Bedienung
     stopTurn();                             // Umkehren
     stopMinimap();                          // Minikarte
     stopGhostBadge();                       // H12
@@ -689,6 +711,7 @@ export function mount(view, { query } = {}) {
     startBots(box, tools);                                      // Mitläufer
     startMinimap(box, tools);                                   // Minikarte
     startErg(box, tools);                                       // ERG-Knopf
+    startBikeControls(tools);                                   // Rad-Bedienung
     startTurn(tools);                                           // Umkehren (zweiseitige Wege)
     startIslandSwitch(tools);                                   // H11b (in Werkzeugleiste)
     startTreasure(box);                                         // H14

@@ -406,3 +406,12 @@ button.start-step.done:focus-visible { outline: 2px solid var(--accent); outline
 }
 
 
+
+/* Rad-Bedienung (3D-Leiste und Live-Seite) */
+.bike-ctrl { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.bike-ctrl[hidden] { display: none; }
+.bike-ctrl-group { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.bike-ctrl .btn { min-height: 44px; min-width: 44px; }
+.bike-ctrl.compact .btn { min-height: 38px; min-width: 38px; padding: 4px 10px; font-size: 13px; }
+.bike-ctrl .num { min-width: 4.5em; text-align: center; font-weight: 600; }
+.bike-ctrl-state { font-size: 12px; }

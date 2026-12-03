@@ -4,10 +4,22 @@
 import { api } from './api.js';
 import { ctx } from './ctx.js';
 import { h, clear, num, ACTIVE_STATES } from './util.js';
+import { formatPower } from './bike-ui-model.js';
 
 export function renderErgConfirm(container, snap, { busy = false, onConfirm, onCancel } = {}) {
   const rp = (snap && snap.erg_resume) || {};
   const kmh = rp.speed && rp.speed.kmh != null ? num(rp.speed.kmh) : '–';
+  if (snap && snap.sport === 'bike') {
+    const text = rp.mode === 'sim'
+      ? `Die Rolle folgt wieder dem Gelände (Steigung ${num(rp.grade_pct)} %).`
+      : `Die Rolle wird wieder auf ${rp.target_power_w != null ? formatPower(rp.target_power_w) : 'die Zielleistung'} gesetzt.`;
+    clear(container).append(
+      h('p', null, h('strong', null, text), ' Rad sicher in der Rolle eingespannt, Umfeld frei?'),
+      h('div', { class: 'row' },
+        h('button', { class: 'btn go', type: 'button', disabled: Boolean(busy), onclick: () => { if (typeof onConfirm === 'function') onConfirm(); } }, 'ERG einschalten'),
+        h('button', { class: 'btn', type: 'button', onclick: () => { if (typeof onCancel === 'function') onCancel(); } }, 'Abbrechen')));
+    return container;
+  }
   clear(container).append(
     snap && snap.course_walk
       ? h('p', null,
@@ -156,7 +168,7 @@ export function createErgControl({
     if (askErg) {
       const rp = (s && s.erg_resume) || {};
       const kmh = rp.speed && rp.speed.kmh != null ? num(rp.speed.kmh) : '–';
-      const nextKey = `${Boolean(s && s.course_walk)}|${kmh}|${num(rp.incline_pct)}|${controlDisabled}`;
+      const nextKey = `${Boolean(s && s.course_walk)}|${kmh}|${num(rp.incline_pct)}|${controlDisabled}|${s?.sport}|${rp.mode}|${rp.target_power_w}|${rp.grade_pct}`;
       // DOM nur bei echtem Text- oder Statuswechsel neu aufbauen, damit Fokus und Klicks über 1-Hz-Snapshots erhalten bleiben
       if (nextKey !== confirmKey) {
         confirmKey = nextKey;
