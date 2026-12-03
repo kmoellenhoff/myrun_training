@@ -2,6 +2,7 @@
 // Blickrichtung der Figur = +z des Objekts. Reine Anzeige.
 import { THREE } from './engine.js';
 import { clamp, mix } from './noise.js';
+import { createCyclistFigure } from './cyclist.js';
 
 const cadenceAt = (kmh) => clamp(140 + kmh * 3.2, 140, 200);  // Schritte je Minute
 
@@ -32,26 +33,40 @@ export function createAvatar(asset = null, opts = {}) {
   // opts.tint (Hexfarbe): Trikotfarbe bzw. Farbstich (Mitläufer); opts.castShadow (Standard true): Schattenwurf (Mitläufer: false)
   const style = { tint: opts.tint ?? null, shadow: opts.castShadow !== false };
   const group = new THREE.Group();
-  const build = (asset) => asset ? createModelAvatar(asset, ghost, style) : createFallbackAvatar(ghost, style);
-  let figure = build(asset), speed = 0, active = false;
+  let sport = 'run', speed = 0, active = false, cadence = null;
+  // Rad: Radfahrerfigur (3d/cyclist.js) statt Läufer/GLB; der Läufer-Asset bleibt für den Wechsel zurück gemerkt
+  const build = (asset) => (sport === 'bike' ? createCyclistFigure(ghost, style)
+    : asset ? createModelAvatar(asset, ghost, style) : createFallbackAvatar(ghost, style));
+  let figure = build(asset);
   group.add(figure.group);
+  function swap(next) {
+    next.setSpeed(speed, active, cadence);
+    figure.group.removeFromParent();
+    figure.dispose();
+    figure = next;
+    group.add(figure.group);
+  }
 
   return {
     group,
     setAsset(next = null) {
       if (asset === next) return;
-      const replacement = build(next);
-      replacement.setSpeed(speed, active);
-      figure.group.removeFromParent();
-      figure.dispose();
       asset = next;
-      figure = replacement;
-      group.add(figure.group);
+      if (sport === 'bike') return;
+      swap(build(next));
     },
-    setSpeed(kmh, running) {
+    setSport(next) {
+      const s = next === 'bike' ? 'bike' : 'run';
+      if (s === sport) return;
+      sport = s;
+      swap(build(asset));
+    },
+    get sport() { return sport; },
+    setSpeed(kmh, running, cadenceRpm = null) {
       speed = kmh;
       active = running;
-      figure.setSpeed(kmh, running);
+      cadence = cadenceRpm;
+      figure.setSpeed(kmh, running, cadenceRpm);
     },
     get moving() { return figure.moving; },
     update(dt) { figure.update(dt); },

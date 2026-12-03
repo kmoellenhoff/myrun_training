@@ -72,3 +72,15 @@ def test_bike_controls_hud_live_wiring() -> None:
     erg = (STATIC / "erg-ui.js").read_text(encoding="utf-8")
     assert "Rad sicher in der Rolle eingespannt, Umfeld frei" in erg
     assert "Niemand ungesichert auf dem Band?" in erg
+
+
+def test_cyclist_figure_wiring() -> None:
+    d3 = STATIC / "3d"
+    cyc = (d3 / "cyclist.js").read_text(encoding="utf-8")
+    for token in ("createCyclistFigure", "solveLeg", "cadenceFromSpeed"):
+        assert token in cyc, token
+    assert "createCyclistFigure" in (d3 / "avatar.js").read_text(encoding="utf-8")
+    assert "cadence_rpm" in (d3 / "motion.js").read_text(encoding="utf-8")
+    assert "speed_kmh" in (d3 / "motion.js").read_text(encoding="utf-8")
+    for name in ("ghost.js", "bots.js"):
+        assert "setSport(" in (d3 / name).read_text(encoding="utf-8"), name
