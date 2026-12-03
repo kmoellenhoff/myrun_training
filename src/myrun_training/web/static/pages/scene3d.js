@@ -8,6 +8,7 @@ import { detectDevice } from '../3d/device.js';
 import { createHud } from '../3d/hud.js';
 import { createJunctions } from '../3d/junctions.js';      // H11
 import { createIslandSwitch } from '../island-mode.js';      // H11b
+import { createErgControl } from '../erg-ui.js';      // ERG-Knopf mit Sicherheits-Rückfrage
 import { createWalkSpeed } from '../walk-speed-ui.js';      // Strecke ablaufen: Tempo per App
 import { createGhostBadge } from '../3d/ghost.js';      // H12
 import { attach as attachBanter, createBubble, settingsMenu, ensureCss } from '../banter-ui.js';      // H13
@@ -15,6 +16,8 @@ import { klangMenu, setView3d } from '../klang-ui.js';      // H15
 import { botsMenu, createBotsNotice } from '../bots-ui.js';      // Mitläufer (Bots)
 import { duckSpot, createDuckWatcher, hasGolden } from '../3d/treasure.js';      // H14
 import { loadTreasure, duckToast, goldenChestEffect } from '../treasure-ui.js';      // H14
+import { createToolbarTimer } from '../3d/toolbar_model.js';      // Ausblendbare Werkzeugleiste
+import { createMinimap } from '../3d/minimap.js';      // Minikarte unten rechts
 // ===== Fotos Anfang =====
 import { createPhotoTriggers, createPhotoCapture } from '../3d/photos.js';
 import { uploadActivityPhoto } from '../activity-photos.js';
@@ -24,6 +27,7 @@ const KEY_PHONE = 'myrun3d.phone_active';
 const KEY_QUALITY = 'myrun3d.quality';
 const QUALITY_LABEL = { auto: 'Automatisch', niedrig: 'niedrig', mittel: 'mittel', hoch: 'hoch' };
 const KEY_CAMERA = 'myrun3d.camera';      // H5/H6
+const KEY_MINIMAP = 'myrun3d.minimap';    // Minikarte an/aus
 
 // ------------------------------------------------------------------ Seite
 export function mount(view, { query } = {}) {
@@ -37,7 +41,7 @@ export function mount(view, { query } = {}) {
   const message = (title, ...kids) => h('div', { class: 'card s3d-msg' }, h('h2', null, title), ...kids);
 
   // ===== H5/H6 Anfang: Streckenansicht – Kurs laden, Szene aufbauen, Snapshots weiterreichen =====
-  let courseView = null, offCtx = null, courseKey = '', loadSeq = 0, retryAfter = 0, lastSnap = null;
+  let courseView = null, offCtx = null, courseKey = '', loadSeq = 0, retryAfter = 0, lastSnap = null, loadedCourse = null;
   const FALLBACK_COURSE = 'klaus_island';     // Kulisse ohne geladenes Training
   const wantedCourse = () => {
     const snap = ctx.snap, sc = snap && snap.scene3d;
@@ -54,7 +58,9 @@ export function mount(view, { query } = {}) {
       const pre = want.training ? takePreloaded() : null;      // H16a: vorgeladene Zielinsel
       const course = pre || (want.training ? await api.course3d() : await api.course3dById(FALLBACK_COURSE));
       if (seq !== loadSeq || !courseView) return;
+      loadedCourse = course;
       courseView.setCourse(course);
+      minimapCourse(course);
       // ===== Fotos Anfang =====
       photoCourse(course);
       // ===== Fotos Ende =====
@@ -62,7 +68,10 @@ export function mount(view, { query } = {}) {
   }
   function startCourseView(engine_, quality, mod, cameraBtn) {
     const mode = store(KEY_CAMERA) === 'ego' ? 'ego' : 'verfolger';
-    courseView = mod.createCourseView(engine_, { quality, cameraMode: mode, onBotsReduced: () => { if (botsNotice) botsNotice.show(); } });
+    courseView = mod.createCourseView(engine_, {
+      quality, cameraMode: mode,
+      onBotsReduced: () => { if (botsNotice) botsNotice.show(); revealToolbar(); },
+    });
     cameraBtn.textContent = mode === 'ego' ? 'Kamera: Ego' : 'Kamera: Verfolger';
     cameraBtn.onclick = () => {
       const next = courseView.cameraMode === 'ego' ? 'verfolger' : 'ego';
@@ -80,7 +89,7 @@ export function mount(view, { query } = {}) {
   function stopCourseView() {
     if (offCtx) { offCtx(); offCtx = null; }
     if (courseView) { courseView.dispose(); courseView = null; }
-    courseKey = ''; loadSeq++; lastSnap = null;
+    courseKey = ''; loadSeq++; lastSnap = null; loadedCourse = null;
     delete window.__s3d;
   }
   // ===== H5/H6 Ende =====
@@ -195,21 +204,23 @@ export function mount(view, { query } = {}) {
   // ===== H11 Ende =====
 
   // ===== H11b Anfang: Insel-Modus umschalten (Kulisse | Weg folgt Band | Gelände) mit Bestätigungsdialog; der Kurswechsel
-  // lädt die Szene über wantedCourse() (course_id im Snapshot) von selbst neu =====
+  // lädt die Szene über wantedCourse() (course_id im Snapshot) von selbst neu. Sitzt in der Werkzeugleiste und blendet mit ihr aus. =====
   let islandSwitch = null, offIsland = null;
-  function startIslandSwitch(host) {
+  function startIslandSwitch(tools) {
+    ensureCss();
     islandSwitch = createIslandSwitch();
-    // zugeklappt nur eine kleine Zeile („Insel: Gelände“), damit die Szene frei bleibt; aufgeklappt der volle Umschalter
     const label = { scenery: 'Kulisse', follow: 'Weg folgt Band', terrain: 'Gelände' };
     const summary = h('summary', { class: 'btn small' }, 'Insel-Modus');
-    const box = h('details', { class: 's3d-island hidden' }, summary, islandSwitch.el);
-    box.style.cssText = 'position:absolute;left:8px;bottom:8px;max-width:min(92%,360px);z-index:5;';
-    islandSwitch.box = box;
-    host.append(box);
+    const panel = h('div', { class: 'banter-panel s3d-island-panel' }, islandSwitch.el);
+    const details = h('details', { class: 'banter-menu s3d-island up hidden' }, summary, panel);
+    islandSwitch.box = details;
+    tools.prepend(details);
     const paint = (s) => {
       if (!islandSwitch) return;
       islandSwitch.update(s);
-      box.classList.toggle('hidden', islandSwitch.el.classList.contains('hidden'));
+      const hidden = islandSwitch.el.classList.contains('hidden');
+      details.classList.toggle('hidden', hidden);
+      if (hidden && details.open) details.open = false;
       const m = s && s.island_mode;
       summary.textContent = m ? `Insel: ${label[m] || m}${m === 'terrain' && s.terrain_incline_pct != null ? ` · ${String(s.terrain_incline_pct).replace('.', ',')} %` : ''}` : 'Insel-Modus';
     };
@@ -391,13 +402,178 @@ export function mount(view, { query } = {}) {
   }
   // ===== Vollbild Ende =====
 
+  // ===== ERG-Knopf in der Werkzeugleiste: Aus sofort, Ein nur nach Sicherheits-Rückfrage (gemeinsamer Baustein erg-ui.js) =====
+  let ergUi = null, offErg = null;
+  function startErg(host, tools) {
+    ergUi = createErgControl({
+      labelPrefix: 'ERG',
+      buttonClass: 'btn small s3d-erg-btn',
+      confirmClass: 'card ergconfirm s3d-erg-confirm hidden',
+      hideWhenInactive: true,
+      onChange: () => updateToolbarMenuHold(),
+    });
+    tools.prepend(ergUi.button);
+    host.append(ergUi.confirmEl);
+    const paint = (c) => { if (ergUi) ergUi.update(c.snap, { connected: c.link === 'up' }); };
+    offErg = ctx.on(paint);
+    paint(ctx);
+  }
+  function stopErg() {
+    if (offErg) { offErg(); offErg = null; }
+    if (ergUi) { ergUi.dispose(); ergUi.button.remove(); ergUi.confirmEl.remove(); ergUi = null; }
+  }
+  // ===== ERG Ende =====
+
+  // ===== Minikarte unten rechts: runde Canvas-2D-Karte über der Werkzeugleiste, Wahl per Knopf „Karte“ gemerkt =====
+  let minimap = null, minimapBtn = null, offMinimap = null, offMinimapFrame = null;
+  function minimapCourse(course) {
+    if (minimap) minimap.setCourse(course);
+  }
+  function startMinimap(host, tools) {
+    let on = store(KEY_MINIMAP) !== '0';
+    minimap = createMinimap(host, { getState: () => (courseView ? courseView.mapState() : null), visible: on });
+    minimapBtn = h('button', {
+      type: 'button',
+      class: `btn small${on ? ' primary' : ''}`,
+      'aria-pressed': String(on),
+      'aria-label': 'Minikarte umschalten',
+      onclick: () => {
+        on = !on;
+        store(KEY_MINIMAP, on ? '1' : '0');
+        if (minimap) minimap.setVisible(on);
+        minimapBtn.setAttribute('aria-pressed', String(on));
+        minimapBtn.classList.toggle('primary', on);
+      },
+    }, 'Karte');
+    tools.prepend(minimapBtn);
+    if (loadedCourse) minimap.setCourse(loadedCourse);
+    offMinimap = ctx.on((c) => { if (minimap) minimap.update(c.snap); });
+    if (engine) offMinimapFrame = engine.onFrame(() => { if (minimap) minimap.tick(); });
+    minimap.update(ctx.snap);
+  }
+  function stopMinimap() {
+    if (offMinimapFrame) { offMinimapFrame(); offMinimapFrame = null; }
+    if (offMinimap) { offMinimap(); offMinimap = null; }
+    if (minimap) { minimap.dispose(); minimap = null; }
+    if (minimapBtn) { minimapBtn.remove(); minimapBtn = null; }
+  }
+  // ===== Minikarte Ende =====
+
+  // ===== Ausblendbare Werkzeugleiste: nach 5 s Inaktivität weich ausblenden; bei Aktivität, Hover, Fokus, offenem Menü
+  // oder automatischen Änderungen (Qualität gesenkt, Mitläufer reduziert, Insel-Modus, ERG) wieder einblenden =====
+  let toolbarTimer = null, toolbarHideId = null, toolbarEl = null, offToolbar = null, toolbarCleanup = null;
+  let lastIslandMode = undefined, lastErgEnabled = undefined;
+  function syncToolbar() {
+    if (!toolbarEl || !toolbarTimer) return;
+    const vis = toolbarTimer.evaluate();
+    toolbarEl.classList.toggle('is-hidden', !vis);
+    clearTimeout(toolbarHideId); toolbarHideId = null;
+    if (vis) {
+      const wait = toolbarTimer.remainingMs();
+      if (Number.isFinite(wait)) toolbarHideId = setTimeout(syncToolbar, wait + 20);
+    }
+  }
+  function updateToolbarMenuHold() {
+    if (!toolbarTimer || !toolbarEl) return;
+    const menuOpen = Boolean(toolbarEl.querySelector('details[open]')) || Boolean(ergUi && ergUi.isConfirming());
+    toolbarTimer.setHold({ menuOpen });
+    syncToolbar();
+  }
+  function revealToolbar({ alsoStatus = false } = {}) {
+    if (toolbarTimer) {
+      toolbarTimer.activity();
+      syncToolbar();
+    }
+    if (alsoStatus && hud && typeof hud.revealStatus === 'function') hud.revealStatus();
+  }
+  function clampOpenPanel(host, details) {
+    if (!details || !details.open || !host) return;
+    const panel = details.querySelector('.banter-panel');
+    if (!panel) return;
+    panel.style.left = ''; panel.style.right = '';
+    const hr = host.getBoundingClientRect();
+    const pr = panel.getBoundingClientRect();
+    if (pr.left < hr.left + 8) { panel.style.left = '0'; panel.style.right = 'auto'; }
+    const pr2 = panel.getBoundingClientRect();
+    if (pr2.right > hr.right - 8) { panel.style.left = 'auto'; panel.style.right = '0'; }
+  }
+  function startToolbarAutoHide(host, tools) {
+    toolbarEl = tools;
+    toolbarTimer = createToolbarTimer();
+    let lastMove = 0;
+    const onMove = () => {
+      const now = Date.now();
+      if (!toolbarTimer.evaluate(now) || now - lastMove >= 150) {
+        lastMove = now;
+        revealToolbar({ alsoStatus: true });
+      }
+    };
+    const onInteract = () => revealToolbar({ alsoStatus: true });
+    const onEnter = () => { toolbarTimer.setHold({ hovering: true }); syncToolbar(); };
+    const onLeave = () => { toolbarTimer.setHold({ hovering: false }); syncToolbar(); };
+    const onFocusIn = () => { toolbarTimer.setHold({ focused: true }); syncToolbar(); };
+    const onFocusOut = (e) => {
+      if (!tools.contains(e.relatedTarget)) { toolbarTimer.setHold({ focused: false }); syncToolbar(); }
+    };
+    const onToggle = (e) => {
+      if (e.target && e.target.tagName === 'DETAILS') clampOpenPanel(host, e.target);
+      updateToolbarMenuHold();
+    };
+    host.addEventListener('pointermove', onMove);
+    host.addEventListener('pointerdown', onInteract);
+    host.addEventListener('touchstart', onInteract, { passive: true });
+    window.addEventListener('keydown', onInteract);
+    tools.addEventListener('pointerenter', onEnter);
+    tools.addEventListener('pointerleave', onLeave);
+    tools.addEventListener('focusin', onFocusIn);
+    tools.addEventListener('focusout', onFocusOut);
+    tools.addEventListener('toggle', onToggle, true);
+    toolbarCleanup = () => {
+      host.removeEventListener('pointermove', onMove);
+      host.removeEventListener('pointerdown', onInteract);
+      host.removeEventListener('touchstart', onInteract);
+      window.removeEventListener('keydown', onInteract);
+      tools.removeEventListener('pointerenter', onEnter);
+      tools.removeEventListener('pointerleave', onLeave);
+      tools.removeEventListener('focusin', onFocusIn);
+      tools.removeEventListener('focusout', onFocusOut);
+      tools.removeEventListener('toggle', onToggle, true);
+    };
+    const initSnap = ctx.snap;
+    lastIslandMode = initSnap ? initSnap.island_mode : undefined;
+    lastErgEnabled = initSnap ? initSnap.erg_enabled : undefined;
+    offToolbar = ctx.on((c) => {
+      const s = c.snap;
+      const im = s ? s.island_mode : undefined;
+      const erg = s ? s.erg_enabled : undefined;
+      if ((lastIslandMode !== undefined && im !== lastIslandMode)
+        || (lastErgEnabled !== undefined && erg !== lastErgEnabled)) {
+        revealToolbar();
+      }
+      lastIslandMode = im;
+      lastErgEnabled = erg;
+    });
+    syncToolbar();
+  }
+  function stopToolbarAutoHide() {
+    clearTimeout(toolbarHideId); toolbarHideId = null;
+    if (offToolbar) { offToolbar(); offToolbar = null; }
+    if (toolbarCleanup) { toolbarCleanup(); toolbarCleanup = null; }
+    toolbarTimer = null; toolbarEl = null;
+    lastIslandMode = undefined; lastErgEnabled = undefined;
+  }
+  // ===== Ausblendbare Werkzeugleiste Ende =====
+
   function teardown() {
     sceneVersion += 1;
     // ===== Fotos Anfang =====
     stopPhotos();
     // ===== Fotos Ende =====
+    stopToolbarAutoHide();                  // Ausblendbare Werkzeugleiste
     stopArchipelago();                      // H16a
     stopIslandSwitch();                     // H11b
+    stopErg();                              // ERG-Knopf
+    stopMinimap();                          // Minikarte
     stopGhostBadge();                       // H12
     stopWalkSpeed();                        // Strecke ablaufen
     stopBanter();                           // H13
@@ -463,13 +639,15 @@ export function mount(view, { query } = {}) {
     startPhotos();
     // ===== Fotos Ende =====
     startJunctions(box);                                        // H11
-    startIslandSwitch(box);                                     // H11b
     startArchipelago(box);                                      // H16a
     startGhostBadge(box);                                       // H12
     startWalkSpeed(box, tools);                                 // Strecke ablaufen
     startBanter(box, tools);                                    // H13
     startKlang(tools);                                          // H15
     startBots(box, tools);                                      // Mitläufer
+    startMinimap(box, tools);                                   // Minikarte
+    startErg(box, tools);                                       // ERG-Knopf
+    startIslandSwitch(tools);                                   // H11b (in Werkzeugleiste)
     startTreasure(box);                                         // H14
     startFullscreen(tools);                                     // Vollbild
     engine.onContextLost(() => {
@@ -480,6 +658,7 @@ export function mount(view, { query } = {}) {
     const paintHud = () => hud.update({ ...ctx.snap, link_status: ctx.link });
     unsubHud = ctx.on(paintHud);
     paintHud();
+    startToolbarAutoHide(box, tools);                           // Ausblendung der Werkzeugleiste
     const paint = () => {
       if (!label || !engine) return;
       label.textContent = `${engine.fps || '–'} FPS · ${QUALITY_LABEL[engine.quality]}`;
@@ -492,7 +671,10 @@ export function mount(view, { query } = {}) {
       else engine.setQuality(select.value);
       paint();
     });
-    unsubQ = engine.onQuality(paint);
+    unsubQ = engine.onQuality(() => {
+      paint();
+      if (engine && engine.qualityReduced) revealToolbar();
+    });
     fitTimer = setInterval(() => { fit(); paint(); }, 500);
     paint();
   }

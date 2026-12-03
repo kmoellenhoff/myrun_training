@@ -173,6 +173,15 @@ export function createBots(engine, { guard = createFpsGuard(), onReduced = null 
         }
       }
     },
+    // Leichtgewichtige 2D-Kurspositionen für die Minikarte (ohne vollständiges Debug-Objekt)
+    mapPositions() {
+      if (!active) return [];
+      const out = [];
+      for (const b of bots) {
+        if (b.have) out.push({ x: b.avatar.group.position.x, y: -b.avatar.group.position.z, kind: b.plan.kind });
+      }
+      return out;
+    },
     debug() {
       return {
         level: profileLevel, effective: eff, reduced: guard.reduced, active, count: bots.length, built,

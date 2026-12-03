@@ -128,7 +128,15 @@ export function createMotion({ engine, course, avatar, camera, ghost = null, bot
     update, tick,
     setCameraMode(m) { camera.setMode(m); },
     get focus() { return focus; },
-    debug() { return { ghost: ghost ? ghost.debug() : null, bots: bots ? bots.debug() : null, mode, progress: p, target: tgt, vProg, moving, speedKmh, x: figure.x, y: figure.y, z: figure.z, network: useNet, edge: useNet ? net.edgeAt(p) : null }; },
+    // Leichtgewichtiger 2D-Zustand für die Minikarte (Kurskoordinaten und Laufrichtung)
+    mapState() {
+      return {
+        x: figure.x, y: -figure.z, dx: dirV.x, dy: dirV.z, yaw,
+        active: mode === 'run',
+        bots: bots && bots.mapPositions ? bots.mapPositions() : [],
+      };
+    },
+    debug() { return { ghost: ghost ? ghost.debug() : null, bots: bots ? bots.debug() : null, mode, progress: p, target: tgt, vProg, moving, speedKmh, x: figure.x, y: figure.y, z: figure.z, yaw, network: useNet, edge: useNet ? net.edgeAt(p) : null }; },
     dispose() { /* nichts freizugeben: Figur und Kamera gehören view.js */ },
   };
 }

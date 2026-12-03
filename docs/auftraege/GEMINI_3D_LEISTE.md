@@ -61,7 +61,12 @@ docs/3D.md und docs/WEB_UI.md (Bedienleiste, Statusanzeigen, ERG-Knopf, Minikart
   - `web/static/3d/minimap_model.js` und `web/static/3d/minimap.js`: Kreisprojektion, Koordinatentransformation 3D `(x, Höhe, −y)` → Karte `(x, y)`, Blickrichtung, gelaufene Kanten (unbekannte IDs still ignoriert), Fallback ohne Wegenetz, Canvas-2D-Komponente mit zwischengespeichertem Hintergrund und 10-Hz-Drosselung; 9 Node-Tests in `tests/minimap.test.mjs`.
   - `web/static/erg-ui.js` und Umstellung von `web/static/pages/live.js`: gemeinsamer ERG-Knopf mit sofortigem Ausschalten (`api.erg(false)`) und verbindlicher Rückfrage beim Einschalten (identische Texte).
   - Testergebnisse Schritt 1: `node --test tests/*.test.mjs` 52/52 grün; gezielte pytest (`test_web_ui`, `test_hud_static`, `test_console_erg`, `test_h11b`) 123/123 grün.
+- **Erledigt (Schritt 2 – Einbindung in die 3D-Ansicht):**
+  - `web/static/3d/hud.css` und `web/static/3d/hud.js`: HUD-Kacheln transparenter (`rgba(11, 16, 24, .44)`) mit Lesbarkeitsschatten; Statusanzeigen (`Pi verbunden`, `Band verbunden`, `ERG an`) mit Zeitsteuerung über `createStatusVisibility` und `revealStatus()`; Intervall-Feld unverändert.
+  - `web/static/3d/bots.js`, `web/static/3d/motion.js`, `web/static/3d/view.js`: leichtgewichtige `mapState()`/`mapPositions()`-Getter und `yaw` in `debug()`.
+  - `web/static/style.css` und `web/static/pages/scene3d.js`: ausblendende Werkzeugleiste (`.s3d-tools.is-hidden`, 5 s, Hover/Fokus/Menü-Halten, Auto-Einblendung bei Qualitäts-/Bot-Reduktion, Insel-Modus- oder ERG-Wechsel), Insel-Umschalter in die Leiste verschoben, ERG-Knopf mit Rückfrage über `erg-ui.js`, Minikarte unten rechts mit Knopf „Karte“ (`util.store`).
+  - `tests/test_leiste3d.py`: Python-Wrapper für Node-Logiktests + statische Verdrahtungs- und Sicherheitsprüfungen.
+  - Testergebnisse Schritt 2: `node --test tests/*.test.mjs` 52/52 grün; gezielte pytest (`test_leiste3d`, `test_hud_static`, `test_web_ui`, `test_h11b`, `test_bots_ui`, `test_console_erg`, `test_auto3d`) 137/137 grün.
 - **Offen:**
-  - Schritt 2: Einbindung in `3d/hud.css`, `3d/hud.js`, `3d/motion.js`, `3d/view.js`, `style.css` und `pages/scene3d.js` + Python-Testwrapper `tests/test_leiste3d.py`.
   - Schritt 3: Playwright-Sichtprüfung (`tests/leiste3d_check.mjs`), Screenshots `docs/img/3d_leiste_*.png` (1280×720, Smartphone quer), Doku (`docs/3D.md`, `docs/WEB_UI.md`, `docs/BEDIENUNG.md`).
   - Schritt 4: Prüfung durch prüfenden Agenten und vollständige Testsuite.

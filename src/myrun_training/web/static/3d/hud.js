@@ -1,5 +1,6 @@
 // Trainingswerte als DOM-Overlay. Die Seite liefert Daten und optional den STOP-Handler.
 import { dur, h, km, num, pace } from '../util.js';
+import { createStatusVisibility } from './toolbar_model.js';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const firstNumber = (...values) => values.find(Number.isFinite);
@@ -154,6 +155,25 @@ export function createHud(container, { onStop, showStop = false } = {}) {
     h('div', { class: 's3d-hud-bottom' }, elevation.node, lap.node), stop);
   container.append(root);
 
+  // Grüne Statusbadges (Pi, Band, ERG) blenden nach dem Zeitfenster weich aus; Fehler bleiben sichtbar.
+  const statusVis = createStatusVisibility();
+  let statusTimer = null;
+
+  function applyStatusVisibility(nowMs = Date.now()) {
+    const vis = statusVis.evaluate(nowMs);
+    pi.classList.toggle('is-faded', !vis.pi);
+    pi.setAttribute('aria-hidden', vis.pi ? 'false' : 'true');
+    band.classList.toggle('is-faded', !vis.band);
+    band.setAttribute('aria-hidden', vis.band ? 'false' : 'true');
+    erg.classList.toggle('is-faded', !vis.erg);
+    erg.setAttribute('aria-hidden', vis.erg ? 'false' : 'true');
+
+    clearTimeout(statusTimer);
+    statusTimer = null;
+    const waitMs = statusVis.nextChangeMs(nowMs);
+    if (waitMs != null) statusTimer = setTimeout(() => applyStatusVisibility(), waitMs + 20);
+  }
+
   function update(snapshot) {
     const s = snapshot ?? {};
     const t = s.telemetry ?? {};
@@ -221,17 +241,35 @@ export function createHud(container, { onStop, showStop = false } = {}) {
       : !piUnavailable && s.connected === false ? 'down' : 'unknown';
     band.textContent = band.dataset.state === 'up' ? 'Band verbunden' : band.dataset.state === 'down' ? 'Band getrennt' : 'Band –';
 
+    statusVis.observe({
+      piState: pi.dataset.state,
+      piText: pi.textContent,
+      bandState: band.dataset.state,
+      bandText: band.textContent,
+      ergState: erg.hidden ? 'none' : erg.dataset.state,
+      loadId: s.load_id ?? null,
+      trainingState: s.state ?? '',
+    });
+    applyStatusVisibility();
+
     const scene = s.scene3d;
     const course = s.course3d;
     lap.update(course, scene, distanceM);
     elevation.update(course, scene);
   }
 
+  function revealStatus() {
+    statusVis.poke();
+    applyStatusVisibility();
+  }
+
   function dispose() {
+    clearTimeout(statusTimer);
+    statusTimer = null;
     if (stop) stop.removeEventListener('click', stopClick);
     root.remove();
   }
 
   update();
-  return { update, dispose };
+  return { update, revealStatus, dispose };
 }
