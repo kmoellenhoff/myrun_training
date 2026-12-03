@@ -111,8 +111,14 @@ auch in README.md und anderen Doku-Dateien, die auf „Training“ oder „Laufb
     - `node --test tests/*.test.mjs`: **88 passed, 0 failed**.
     - `uv run --extra dev python -m pytest -q -x -p no:cacheprovider`: **1479 passed, 31 skipped, 0 failed** (`uv.lock` danach entfernt).
     - Playwright (`tests/startablauf_check.mjs`): **OK** (Exit-Code 0, 8 Screenshots visuell geprüft).
-- **Offen:**
-  - Rückmeldung des unabhängigen Prüfagenten auswerten (ggf. Nachbesserungen); danach bereit zur Prüfung und zum Merge durch Claude.
-- **Nächster konkreter Schritt:** Ergebnis der unabhängigen Abschlussprüfung abwarten und ggf. letzte Hinweise einarbeiten.
+- **Commit 6 (erledigt – Abschlussstand):**
+  - Unabhängige Prüfung durchgeführt: alle Schnittstellen (`GET /api/sports`, `POST /api/training/connect`), Sicherheits- und Datenschutzregeln, Wiederverwendung bestehender Module, Weiterleitungen, 8-Punkte-Menü, Linkprüfung und Tests ohne Beanstandung.
+  - Befund aus der Prüfung behoben: `config_address` wird in `formatKnownTreadmill()` (`src/myrun_training/web/static/pages/start.js`) nun vor `remembered` geprüft (Vorrang der `config.toml`-Adresse); die 8 Screenshots `docs/img/startablauf_*.png` in `docs/WEB_UI.md` verlinkt; `uv.lock` entfernt.
+  - **Abschließendes Testergebnis:**
+    - `node --test tests/*.test.mjs`: **88 passed, 0 failed**.
+    - `uv run --extra dev python -m pytest -q -x -p no:cacheprovider`: **1479 passed, 31 skipped, 0 failed** (gezielt nach dem 2-Zeilen-Fix erneut geprüft: `69 passed`).
+    - Playwright (`tests/startablauf_check.mjs`): **OK** (Exit-Code 0).
+- **Offen:** nichts – Auftrag vollständig umgesetzt, bereit für Prüfung und Merge durch Claude.
+- **Nächster konkreter Schritt:** Prüfung und Merge von `gemini/startablauf` durch Claude.
 - **Abweichungen:** keine.
 

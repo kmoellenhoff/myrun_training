@@ -224,6 +224,10 @@ den jeweiligen Termin direkt im Wochenkalender. [Kalender einrichten](BEDIENUNG.
 | ![Bibliothek](img/bibliothek_laptop.png) | ![Historie](img/historie_laptop.png) |
 | ![Trainingskalender am Laptop](img/kalender_laptop.png) | ![Heutige Läufe am iPhone](img/training_heute_iphone.png) |
 | ![Startfreigabe aus dem Kalender am iPhone](img/kalender_start_iphone.png) | ![Popup „nur beobachten“ am iPhone](img/beobachten_iphone.png) |
+| ![Startablauf Schritt 1 Nutzer am Tablet](img/startablauf_tablet_nutzer.png) | ![Startablauf Schritt 2 Sportart am Tablet](img/startablauf_tablet_sportart.png) |
+| ![Startablauf Schritt 3 Freies Training am Tablet](img/startablauf_tablet_training.png) | ![Startablauf Schritt 4 Gerät am Tablet](img/startablauf_tablet_geraet.png) |
+| ![Startablauf Schritt 5 Start am Tablet](img/startablauf_tablet_start.png) | ![Einstellungen Geräte am Tablet](img/startablauf_tablet_einstellungen.png) |
+| ![Startablauf Schritt 2 Sportart Smartphone quer](img/startablauf_phone_sportart.png) | ![Startablauf Schritt 3 Training Smartphone quer](img/startablauf_phone_training.png) |
 
 ## Prüfung
 

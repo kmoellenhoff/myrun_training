@@ -694,8 +694,8 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
   function formatKnownTreadmill(k) {
     if (!k) return 'Laufband-Status wird geladen …';
     if (k.sim) return 'Simulator (kein Laufband gemerkt)';
+    if (k.config_address) return 'Aus Konfiguration (config.toml – hat Vorrang)';
     if (k.remembered) return `${k.name || 'Laufband'} (${k.address}) – gemerkt`;
-    if (k.config_address) return 'Aus Konfiguration (config.toml)';
     return 'Noch kein Laufband gemerkt (wird beim Verbinden per Namen gesucht)';
   }
 
