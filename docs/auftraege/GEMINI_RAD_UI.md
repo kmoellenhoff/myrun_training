@@ -138,4 +138,6 @@ docs/RAD.md (Bedienung in der App), docs/BEDIENUNG.md, docs/WEB_UI.md, docs/3D.m
   - `GET /api/history/{user}`, `summary.json` und `GET /api/history/{user}/{run}/overview` enthalten noch keine Watt-/Trittfrequenz-Aggregate (`avg_power_w`, `max_power_w`, `avg_cadence_rpm`; Detailseite liest sie bis dahin direkt aus `samples.csv`, falls vorhanden).
   - `GET /api/users` liefert kein `ftp_w`/`weight_kg`/`max_power_w` (Startablauf lädt daher `GET /api/users/{id}`).
 - **Abweichungen:** keine.
-
+- **Commit 3 (erledigt – Teil A: Startablauf Rad-Zweig):** `chart.js` (`powerProfileChart`, `bikeRunChart`), `calendar-runs.js`/`ghost-ui.js`/`workout-launch.js`/`course-walk-launch.js` sport-fähig (Watt-/%-FTP-Vorschau, „Freies Fahren“, eigener Geist-Merker `.bike`), `pages/start.js`: Schritt 3 (Heute geplant, Bibliothek nur Rad, FTP-Warnung mit Link, Freies Fahren, ZWO-Import), Schritt 4 (Rolle suchen/merken/verbinden, „Weiter“ nur bei `band_ready` und `bike.trainer_connected`), Schritt 5 (Rad-Zusammenfassung, Rad-Bestätigungstext). `BIKE_AVAILABLE` bleibt `False` bis Commit 7.
+  - **Testergebnis:** `node --test tests/*.test.mjs` grün, pytest (web_ui, rad_ui, startablauf, h12, hud_static) 115 passed.
+  - **Nächster Schritt:** Commit 4 – `bike-controls-ui.js`, `erg-ui.js` (Rad-Bestätigung), 3D-HUD, `scene3d.js`, `live.js`. Hinweis: Effektive Leistungsgrenze fehlt im Snapshot (siehe oben), Schritt 5 zeigt nur die Profilgrenze + Hinweis.

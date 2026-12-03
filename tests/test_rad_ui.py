@@ -42,3 +42,16 @@ def test_settings_trainer_panel_and_bike_profile_fields_wired():
     for token in ("user-ftp-w", "user-weight-kg", "user-max-power-w", "ftp_w:", "weight_kg:", "max_power_w:"):
         assert token in users, token
 
+
+
+def test_start_flow_bike_branch_wiring() -> None:
+    start = (STATIC / "pages" / "start.js").read_text(encoding="utf-8")
+    for token in (
+        "Rad sicher in der Rolle eingespannt, Umfeld frei.", "api.trainerScan", "api.trainerSaveKnown", "api.trainer()",
+        "Freies Fahren", "api.importWorkout(file, false, 'bike')", "api.user(uid)", "start-trainer-scan", "bikeSummaryRows",
+    ):
+        assert token in start, token
+    assert "kommt bald." not in start
+    assert "powerProfileChart" in (STATIC / "workout-launch.js").read_text(encoding="utf-8")
+    assert "getSport()" in (STATIC / "course-walk-launch.js").read_text(encoding="utf-8")
+    assert "bikeRunChart" in (STATIC / "chart.js").read_text(encoding="utf-8")

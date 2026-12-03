@@ -1,19 +1,20 @@
 // Gemeinsame Vorschau und Startfreigabe für Bibliothek und Kalender.
 import { api } from './api.js';
 import { ctx } from './ctx.js';
-import { profileChart, legend } from './chart.js';
+import { profileChart, powerProfileChart, legend } from './chart.js';
+import { bikeProfilePoints, formatPowerTarget } from './bike-ui-model.js';
 import { createCourseChooser } from './course-choice-ui.js';
 import { createGhostChooser } from './ghost-ui.js';
 import { h, clear, num, dur, km, pace, ACTIVE_STATES } from './util.js';
 
-export function workoutLaunch({ preview, loadBox = null, ready = null, getUser, allowExisting = null, wizard = false, onStateChange = null }) {
+export function workoutLaunch({ preview, loadBox = null, ready = null, getUser, allowExisting = null, wizard = false, onStateChange = null, getSport = () => 'run', getFtp = () => null }) {
   let selection = null, chart = null, previewResult = null, preparedLoad = null;
   let loading = false, starting = false, destroyed = false;
   let confirmBox = null, confirmedLoad = null;
   let restoredUser;
   const notifyChange = () => { if (!destroyed) onStateChange?.(); };
   const course3d = createCourseChooser(getUser, () => { if (!destroyed) { ghost.refresh(); drawLoad(); notifyChange(); } });
-  const ghost = createGhostChooser(getUser, () => course3d.choice(), () => previewResult?.workout.id);
+  const ghost = createGhostChooser(getUser, () => course3d.choice(), () => previewResult?.workout.id, { getSport });
   const choices = h('div', null, course3d.box, ghost.box);
   course3d.box.addEventListener('change', () => { ghost.refresh(); drawLoad(); notifyChange(); });
   ghost.box.addEventListener('change', notifyChange);
@@ -52,6 +53,7 @@ export function workoutLaunch({ preview, loadBox = null, ready = null, getUser, 
     }
     if (selection !== next || destroyed) return;
     clear(preview);
+    if (getSport() === 'bike') { showBikePreview(res); return; }
     const lim = res.limits || ctx.limits();
     const sm = res.summary;
     const over = lim ? res.steps.filter((s) => Math.max(s.speed_start_kmh || 0, s.speed_end_kmh || 0) > lim.max_speed_kmh + 1e-9) : [];
@@ -82,6 +84,38 @@ export function workoutLaunch({ preview, loadBox = null, ready = null, getUser, 
     }
     preview.append(box);
     chart = profileChart(chartBox, res.profile_points);
+    previewResult = res;
+    ghost.refresh();
+    drawLoad();
+    notifyChange();
+  }
+
+  // Rad: Watt-/%-FTP-Vorschau, keine Tempo-/Steigungsangaben; Leistungsgrenze erzwingt der Server.
+  function showBikePreview(res) {
+    const ftp = getFtp();
+    const steps = res.steps || [];
+    const sm = res.summary || {};
+    const box = h('div', { class: 'card' },
+      h('strong', null, res.workout.name), res.workout.description ? h('p', { class: 'muted' }, res.workout.description) : null,
+      h('p', { class: 'num' }, `Dauer ca. ${dur(sm.total_est_duration_s)}${ftp ? ` · FTP ${Math.round(ftp)} W` : ''}`));
+    if (!ftp && steps.some((s) => s.power_w_start == null)) {
+      box.append(h('div', { class: 'banner warn bike-ftp-missing' }, 'FTP fehlt im Profil – %-FTP-Ziele lassen sich nicht in Watt umrechnen. ',
+        h('a', { href: '#/einstellungen/nutzer' }, 'FTP im Profil eintragen')));
+    }
+    if (res.warnings?.length) box.append(h('ul', { class: 'banner warn workout-warnings' }, res.warnings.map((w) => h('li', null, w))));
+    const chartBox = h('div');
+    const rows = steps.slice(0, 80).map((s) => h('tr', null,
+      h('td', null, s.label || `Schritt ${s.index}`),
+      h('td', { class: 'num' }, s.duration_s != null ? dur(s.duration_s) : '–'),
+      h('td', { class: 'num' }, formatPowerTarget(s, ftp))));
+    box.append(chartBox, legend([['#6be37a', 'Leistung W']]),
+      h('div', { class: 'tablewrap' }, h('table', null,
+        h('thead', null, h('tr', null, h('th', null, 'Schritt'), h('th', null, 'Dauer'), h('th', null, 'Ziel'))),
+        h('tbody', null, rows))));
+    if (steps.length > 80) box.append(h('p', { class: 'muted' }, `… und ${steps.length - 80} weitere Schritte`));
+    preview.append(box);
+    const prof = bikeProfilePoints(steps);
+    chart = prof.points.length ? powerProfileChart(chartBox, prof.points) : null;
     previewResult = res;
     ghost.refresh();
     drawLoad();

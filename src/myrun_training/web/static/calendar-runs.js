@@ -7,14 +7,14 @@ export function dateKey(day) {
   return `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
 }
 
-export function todayRuns(user, day) {
-  return api.calendar(user, day, day);
+export function todayRuns(user, day, sport = 'run') {
+  return api.calendar(user, day, day, sport);
 }
 
-export function calendarSelection(user, event) {
+export function calendarSelection(user, event, sport = 'run') {
   return {
-    preview: () => api.previewCalendarWorkout(user, event.id, event.date),
-    load: ({ revision }, choices) => api.loadCalendarWorkout(user, event.id, event.date, revision, choices),
+    preview: () => api.previewCalendarWorkout(user, event.id, event.date, sport),
+    load: ({ revision }, choices) => api.loadCalendarWorkout(user, event.id, event.date, revision, choices, sport),
     refreshOnConflict: true,
   };
 }

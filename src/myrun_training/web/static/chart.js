@@ -59,6 +59,37 @@ export function profileChart(container, pts) {
   }, [xs, sp, inc], container.querySelector('.chart-box')));
 }
 
+// Rad: pts: Zeilen [t0, t1, w0, w1] (Sekunden, Watt), siehe bikeProfilePoints
+export function powerProfileChart(container, pts) {
+  const xs = [], w = [];
+  for (const p of pts) { xs.push(p[0] / 60, p[1] / 60); w.push(p[2], p[3]); }
+  return mount(container, (wd, ht, getMarker) => new window.uPlot({
+    width: wd, height: ht, legend: { show: false }, cursor: { show: false }, select: { show: false },
+    scales: { x: { time: false }, y: { range: (u, mn, mx) => [0, Math.max(100, (mx || 0) * 1.15)] } },
+    axes: axes([]),
+    series: [{}, { scale: 'y', stroke: '#6be37a', width: 3, fill: 'rgba(107,227,122,0.18)', points: { show: false }, spanGaps: true }],
+    hooks: { draw: [markerHook(getMarker)] },
+  }, [xs, w], container.querySelector('.chart-box')));
+}
+
+// Rad (Historie): cols: {x (min), power, cadence, speed, hr}
+export function bikeRunChart(container, cols) {
+  const series = [{}], data = [cols.x];
+  const scales = { x: { time: false }, y: { range: (u, mn, mx) => [0, Math.max(100, (mx || 0) * 1.15)] },
+    cad: { range: (u, mn, mx) => [0, Math.max(60, (mx || 0) * 1.2)] } };
+  series.push({ scale: 'y', stroke: '#6be37a', width: 3, points: { show: false }, spanGaps: true }); data.push(cols.power);
+  series.push({ scale: 'cad', stroke: '#ffb000', width: 1.5, points: { show: false }, spanGaps: true }); data.push(cols.cadence);
+  const ax = [{ scale: 'cad', side: 1, stroke: '#ffb000', grid: { show: false }, ticks: { show: false }, size: 38, font: '13px system-ui' }];
+  if (cols.hr && cols.hr.some((v) => v != null)) {
+    scales.hr = { range: (u, mn, mx) => [Math.max(0, (mn || 60) - 10), (mx || 180) + 10] };
+    series.push({ scale: 'hr', stroke: '#ff6b81', width: 2, points: { show: false }, spanGaps: true }); data.push(cols.hr);
+  }
+  return mount(container, (w, ht) => new window.uPlot({
+    width: w, height: ht, legend: { show: false }, cursor: { show: false }, select: { show: false },
+    scales, axes: axes(ax), series,
+  }, data, container.querySelector('.chart-box')));
+}
+
 // rows: [{x (min), speed_set, speed_meas, incline, hr}] für die Historie
 export function runChart(container, cols) {
   const series = [{}], data = [cols.x];

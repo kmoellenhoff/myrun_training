@@ -17,6 +17,7 @@ import {
   startTargetRoute,
 } from '../start-flow.js';
 import { h, clear, num, dur, km, store, ACTIVE_STATES } from '../util.js';
+import { formatPower, formatCadence, formatBikeMode } from '../bike-ui-model.js';
 
 const FALLBACK_SPORTS = [
   { id: 'run', name: 'Laufen', device: 'treadmill', available: true },
@@ -46,6 +47,7 @@ const COURSE_LABELS = {
 };
 
 const CONFIRM_TEXT = 'Das Band ist frei, niemand steht darauf, und der Not-Stopp-Schlüssel ist befestigt (in Reichweite).';
+const BIKE_CONFIRM_TEXT = 'Rad sicher in der Rolle eingespannt, Umfeld frei.';
 
 function formatCourseLength(lengthM) {
   if (lengthM == null || !Number.isFinite(lengthM) || lengthM <= 0) return '';
@@ -97,6 +99,13 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
   let userId = '';
   let savedUserId = store('myrun.user') || '';
   let sport = 'run';
+  let profile = null; // GET /api/users/{id}: ftp_w, weight_kg, max_power_w (die Nutzerliste enthält sie nicht)
+  let knownTrainer = null;
+  let trainerLoaded = false;
+  let trainerScanning = false;
+  let trainerFound = [];
+  let trainerMsg = '';
+  let otherMsg = '';
 
   let what = 'library'; // 'today' | 'library' | 'walk' | 'other'
   let whatTouched = false;
@@ -132,6 +141,8 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
   const launch = workoutLaunch({
     preview,
     getUser: () => userId,
+    getSport: () => sport,
+    getFtp: () => profile?.ftp_w ?? null,
     wizard: true,
     onStateChange: () => {
       syncSelectionVersion();
@@ -141,6 +152,7 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
   const launchDetails = h('div', { class: 'workout-details start-workout-details' }, preview, launch.choices);
   const walk = courseWalkLaunch({
     getUser: () => userId,
+    getSport: () => sport,
     wizard: true,
     onStateChange: () => {
       syncSelectionVersion();
@@ -164,14 +176,14 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
   const currentSportObj = () => sports.find((s) => s.id === sport) || sports[0] || FALLBACK_SPORTS[0];
 
   function selectionKey() {
-    if (sport !== 'run') return `sport:${sport}`;
     if (what === 'walk') {
       const s = walk.summary();
-      return JSON.stringify(['walk', userId, s?.course3d || null, s?.ghost || null]);
+      return JSON.stringify([sport, 'walk', userId, s?.course3d || null, s?.ghost || null]);
     }
     if (what === 'today' || what === 'library') {
       const s = launch.summary();
       return JSON.stringify([
+        sport,
         what,
         userId,
         what === 'library' ? selectedWorkout : selectedEventKey,
@@ -180,7 +192,7 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
         s?.ghost || null,
       ]);
     }
-    return `other:${userId}`;
+    return `${sport}:other:${userId}`;
   }
 
   function syncSelectionVersion() {
@@ -194,7 +206,7 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
   }
 
   function step3CanProceed() {
-    if (sport !== 'run' || what === 'other') return false;
+    if (what === 'other') return false;
     if (what === 'walk') return walk.canProceed();
     if (what === 'today') return Boolean(selectedEventKey) && launch.canProceed();
     if (what === 'library') return Boolean(selectedWorkout) && launch.canProceed();
@@ -295,14 +307,15 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
     walk.restore();
 
     const day = dateKey(new Date());
-    todayRuns(uid, day).then(({ events }) => {
+    api.user(uid).then((u) => { if (seq === userDataSeq && !destroyed) profile = u; if (step === 3 && sport === 'bike') renderStep3Content(); }).catch(() => { if (seq === userDataSeq) profile = null; });
+    todayRuns(uid, day, sport).then(({ events }) => {
       if (seq !== userDataSeq || destroyed) return;
       todayEvents = Array.isArray(events) ? events : [];
       todayState = 'ready';
       if (!whatTouched && !selectedWorkout && !selectedEventKey && step < 3) {
         what = todayEvents.length > 0 ? 'today' : 'library';
       }
-      if (step === 3 && sport === 'run') {
+      if (step === 3) {
         updateStep3Counts();
         if (what === 'today') renderStep3Content();
       }
@@ -311,7 +324,7 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
       todayEvents = [];
       todayError = err?.message || 'Kalender konnte nicht geladen werden.';
       todayState = 'error';
-      if (step === 3 && sport === 'run') {
+      if (step === 3) {
         updateStep3Counts();
         if (what === 'today') renderStep3Content();
       }
@@ -319,12 +332,12 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
 
     api.workouts(uid).then((result) => {
       if (seq !== userDataSeq || destroyed) return;
-      workouts = Array.isArray(result) ? result : [];
+      workouts = (Array.isArray(result) ? result : []).filter((w) => (w.sport || 'run') === sport);
       libraryState = 'ready';
       if (selectedWorkout && workouts.some((w) => w.id === selectedWorkout && !w.error)) {
         selectLibraryWorkout(selectedWorkout, { silentVersion: false });
       }
-      if (step === 3 && sport === 'run') {
+      if (step === 3) {
         updateStep3Counts();
         if (what === 'library') renderStep3Content();
       }
@@ -333,7 +346,7 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
       workouts = [];
       libraryState = 'error';
       ctx.notify(err?.message || 'Workouts konnten nicht geladen werden.', 'error');
-      if (step === 3 && sport === 'run') {
+      if (step === 3) {
         updateStep3Counts();
         if (what === 'library') renderStep3Content();
       }
@@ -346,7 +359,7 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
     const user = userId;
     launch.select({
       preview: () => api.resolved(id, user),
-      load: (_, { course3d, ghost }) => api.load(user, id, course3d, ghost),
+      load: (_, { course3d, ghost }) => api.load(user, id, course3d, ghost, sport),
     });
     if (!silentVersion) syncSelectionVersion();
     if (step === 3) updateStep3Action();
@@ -355,7 +368,7 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
   function selectCalendarRun(event) {
     selectedEventKey = eventKey(event);
     selectedWorkout = '';
-    launch.select(calendarSelection(userId, event));
+    launch.select(calendarSelection(userId, event, sport));
     syncSelectionVersion();
     if (step === 3) updateStep3Action();
   }
@@ -441,6 +454,12 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
             loadedId = null;
             loadedVersion = -1;
             loadedFromExternal = false;
+            selectedWorkout = '';
+            selectedEventKey = '';
+            launch.select(null);
+            whatTouched = false;
+            what = 'library';
+            if (userId) loadUserData(userId);
             syncSelectionVersion();
             renderWizard();
           }
@@ -476,7 +495,9 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
   function todayCountText() {
     if (todayState === 'loading') return 'Kalender wird geladen …';
     if (todayState === 'error') return 'Kalender nicht verfügbar';
-    if (!todayEvents.length) return 'kein Lauf geplant';
+    const bike = sport === 'bike';
+    if (!todayEvents.length) return bike ? 'keine Fahrt geplant' : 'kein Lauf geplant';
+    if (bike) return todayEvents.length === 1 ? '1 Fahrt geplant' : `${todayEvents.length} Fahrten geplant`;
     return todayEvents.length === 1 ? '1 Lauf geplant' : `${todayEvents.length} Läufe geplant`;
   }
 
@@ -510,6 +531,37 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
     step3Refs.hint.hidden = !reason;
   }
 
+  // Rad „Sonstiges“: ZWO-Datei direkt importieren (nur Rad-Workouts), dazu Links zu Bibliothek und Kalender.
+  function renderBikeOther() {
+    const msg = h('p', { class: 'muted', role: 'status' }, otherMsg);
+    const input = h('input', { type: 'file', id: 'start-bike-zwo', accept: '.zwo,.xml', 'aria-label': 'ZWO-Datei für Radtraining' });
+    input.addEventListener('change', async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      msg.textContent = 'Import läuft …';
+      try {
+        const res = await api.importWorkout(file, false, 'bike');
+        otherMsg = `Importiert: ${res?.name || res?.id || file.name}. Du findest es unter „Workout aus der Bibliothek“.`;
+        msg.textContent = otherMsg;
+        if (userId) loadUserData(userId);
+      } catch (err) {
+        otherMsg = err?.message || 'Import fehlgeschlagen.';
+        msg.textContent = otherMsg;
+      }
+      input.value = '';
+    });
+    return h('div', null,
+      h('div', { class: 'card' }, h('strong', null, 'ZWO-Datei importieren (Rad)'),
+        h('p', { class: 'muted' }, 'Es werden nur Radtrainings akzeptiert.'), input, msg),
+      h('div', { class: 'start-cards start-other-cards' },
+        h('a', { class: 'start-card start-link-card', href: '#/bibliothek' },
+          h('strong', { class: 'start-card-title' }, 'Bibliothek & Import'),
+          h('span', { class: 'start-card-sub muted' }, 'Workouts verwalten')),
+        h('a', { class: 'start-card start-link-card', href: '#/kalender' },
+          h('strong', { class: 'start-card-title' }, 'Kalender'),
+          h('span', { class: 'start-card-sub muted' }, 'Geplante Fahrten ansehen'))));
+  }
+
   function renderStep3Content() {
     if (!step3Refs) return;
     const box = step3Refs.content;
@@ -528,7 +580,7 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
       } else if (!todayEvents.length) {
         box.append(
           h('div', { class: 'card' },
-            h('p', { class: 'muted' }, 'Heute ist kein Lauf geplant.'),
+            h('p', { class: 'muted' }, sport === 'bike' ? 'Heute ist keine Fahrt geplant.' : 'Heute ist kein Lauf geplant.'),
             h('div', { class: 'row' }, h('a', { class: 'btn', href: '#/kalender' }, 'Zum Kalender')),
           ),
         );
@@ -564,6 +616,12 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
         );
       } else {
         const list = h('div', { class: 'start-workout-list' });
+        if (sport === 'bike' && profile && !profile.ftp_w) {
+          list.append(h('div', { class: 'banner warn bike-ftp-missing' },
+            'FTP fehlt im Profil – Workouts mit %-FTP-Zielen lassen sich nicht laden. ',
+            h('a', { href: '#/einstellungen/nutzer' }, 'FTP im Profil eintragen'),
+            ' (Freies Fahren geht auch ohne FTP).'));
+        }
         for (const workout of workouts) {
           if (workout.error) {
             list.append(h('div', { class: 'card err' }, `${workout.name}: ${workout.error}`));
@@ -578,7 +636,7 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
               h('br'),
               h('span', { class: 'muted num' }, [
                 workout.est_duration_s != null ? 'ca. ' + dur(workout.est_duration_s) : null,
-                workout.est_distance_m ? km(workout.est_distance_m) + ' km' : null,
+                sport !== 'bike' && workout.est_distance_m ? km(workout.est_distance_m) + ' km' : null,
                 `${workout.segments} Segmente`,
               ].filter(Boolean).join(' · ') + ' '),
               (workout.tags || []).map((tag) => h('span', { class: 'tag' }, tag)),
@@ -598,6 +656,8 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
       }
     } else if (what === 'walk') {
       box.append(walk.el);
+    } else if (what === 'other' && sport === 'bike') {
+      box.append(renderBikeOther());
     } else if (what === 'other') {
       box.append(
         h('div', { class: 'start-cards start-other-cards' },
@@ -625,15 +685,7 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
     const panel = h('section', { class: 'start-panel', 'data-step': '3' },
       h('h1', null, 'Welches Training?'));
 
-    if (sport === 'bike') {
-      panel.append(
-        h('div', { class: 'card' }, h('p', { class: 'muted' }, 'Radfahren kommt bald.')),
-        h('div', { class: 'start-nav' },
-          h('button', { type: 'button', class: 'btn', onclick: () => goToStep(2) }, 'Zurück'),
-        ),
-      );
-      return panel;
-    }
+    walk.refreshSport();
 
     const todaySub = h('span', { class: 'start-card-sub muted' }, todayCountText());
     const librarySub = h('span', { class: 'start-card-sub muted' }, libraryCountText());
@@ -659,10 +711,12 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
     const whatBtns = {
       today: mkWhatCard('today', 'Heute geplant', todaySub),
       library: mkWhatCard('library', 'Workout aus der Bibliothek', librarySub),
-      walk: mkWhatCard('walk', 'Freies Training',
-        h('span', { class: 'start-card-sub muted' }, 'Strecke ablaufen – Insel & Route frei wählen')),
+      walk: sport === 'bike'
+        ? mkWhatCard('walk', 'Freies Fahren', h('span', { class: 'start-card-sub muted' }, 'Strecke frei befahren – ohne Workout, ohne FTP'))
+        : mkWhatCard('walk', 'Freies Training',
+          h('span', { class: 'start-card-sub muted' }, 'Strecke ablaufen – Insel & Route frei wählen')),
       other: mkWhatCard('other', 'Sonstiges',
-        h('span', { class: 'start-card-sub muted' }, 'Editor, Import, Kalender')),
+        h('span', { class: 'start-card-sub muted' }, sport === 'bike' ? 'ZWO-Import, Bibliothek, Kalender' : 'Editor, Import, Kalender')),
     };
 
     const whatGrid = h('div', { class: 'start-cards start-what-cards' },
@@ -709,6 +763,7 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
   function updateDeviceStatus() {
     if (!step4Refs) return;
     const { statusBox, nextBtn } = step4Refs;
+    if (step4Refs.liveBox) clear(step4Refs.liveBox).append(...bikeLiveBox());
     clear(statusBox);
 
     const ready = canContinueFromDevice({
@@ -722,7 +777,7 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
     if (connecting) {
       const msg = connectPhase === 'loading'
         ? 'Training wird geladen …'
-        : 'Verbinde mit Laufband …';
+        : (sport === 'bike' ? 'Verbinde mit Rolle …' : 'Verbinde mit Laufband …');
       statusBox.append(h('div', { class: 'banner info' }, msg));
       return;
     }
@@ -745,7 +800,7 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
     if (ready) {
       statusBox.append(
         h('div', { class: 'banner start-ready-banner' },
-          h('strong', { class: 'okc' }, 'Laufband bereit'),
+          h('strong', { class: 'okc' }, sport === 'bike' ? 'Rolle bereit' : 'Laufband bereit'),
           ' – Verbindung steht, du kannst weiter zum Start.'),
         ctx.snap?.hints?.length
           ? h('ul', { class: 'hints' }, ctx.snap.hints.map((hint) => h('li', null, hint)))
@@ -755,7 +810,7 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
     }
 
     statusBox.append(
-      h('div', { class: 'banner warn' }, 'Laufband nicht verbunden.'),
+      h('div', { class: 'banner warn' }, sport === 'bike' ? 'Rolle nicht verbunden.' : 'Laufband nicht verbunden.'),
       h('div', { class: 'row' },
         h('button', {
           type: 'button',
@@ -768,7 +823,7 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
   }
 
   async function connectForDevice() {
-    if (sport !== 'run' || destroyed) return;
+    if (destroyed) return;
     const seq = ++connectSeq;
     connecting = true;
     connectError = null;
@@ -802,7 +857,7 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
       connectError = null;
     } catch (err) {
       if (seq !== connectSeq || destroyed) return;
-      connectError = err?.message || 'Verbindung zum Laufband fehlgeschlagen.';
+      connectError = err?.message || (sport === 'bike' ? 'Verbindung zur Rolle fehlgeschlagen.' : 'Verbindung zum Laufband fehlgeschlagen.');
       if (err?.status === 409 && !loadedFromExternal) {
         loadedVersion = -1;
         loadedId = null;
@@ -817,7 +872,7 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
   }
 
   function enterDeviceStep() {
-    if (sport !== 'run') return;
+    if (sport === 'bike') { enterBikeDeviceStep(); return; }
 
     const kSeq = ++knownSeq;
     knownLoaded = false;
@@ -847,18 +902,146 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
     }
   }
 
+  // ---- Schritt 4 (Rad): Rolle ----
+  function formatKnownTrainer(k) {
+    if (!trainerLoaded) return 'Rollen-Status wird geladen …';
+    if (!k) return 'Noch keine Rolle gemerkt';
+    return `${k.name || 'Rolle'}${k.address ? ` (${k.address})` : ''} – gemerkt`;
+  }
+
+  function enterBikeDeviceStep() {
+    const kSeq = ++knownSeq;
+    trainerLoaded = false;
+    trainerFound = [];
+    trainerMsg = '';
+    updateTrainerBox();
+    api.trainer().then((t) => {
+      if (kSeq !== knownSeq || destroyed) return;
+      knownTrainer = t?.known || null;
+      trainerLoaded = true;
+      updateTrainerBox();
+      afterTrainerKnown();
+    }).catch((err) => {
+      if (kSeq !== knownSeq || destroyed) return;
+      knownTrainer = null;
+      trainerLoaded = true;
+      trainerMsg = err?.message || 'Rollen-Status nicht verfügbar.';
+      updateTrainerBox();
+    });
+  }
+
+  function afterTrainerKnown() {
+    if (!knownTrainer) { updateDeviceStatus(); return; }
+    const alreadyLoaded = (loadedFromExternal || loadedVersion === selectionVersion)
+      && ctx.snap?.state === 'ready'
+      && (!loadedId || ctx.snap?.load_id === loadedId);
+    if (alreadyLoaded && canContinueFromDevice({ sport, snap: ctx.snap, connecting: false, loadId: loadedId })) {
+      connecting = false; connectPhase = ''; connectError = null;
+      updateDeviceStatus();
+    } else {
+      connectForDevice();
+    }
+  }
+
+  function updateTrainerBox() {
+    if (!step4Refs?.trainerBox) return;
+    const box = step4Refs.trainerBox;
+    clear(box);
+    box.append(h('p', { class: 'start-device-value' + (knownTrainer ? '' : ' muted') }, formatKnownTrainer(knownTrainer)));
+    if (trainerMsg) box.append(h('p', { class: 'muted', role: 'status' }, trainerMsg));
+    if (!trainerLoaded) return;
+    if (!knownTrainer || trainerFound.length) {
+      box.append(h('div', { class: 'row' }, h('button', {
+        type: 'button', class: 'btn small', id: 'start-trainer-scan', disabled: trainerScanning || connecting,
+        onclick: scanTrainer,
+      }, trainerScanning ? 'Suche läuft …' : 'Rolle suchen')));
+      if (trainerFound.length) {
+        box.append(h('ul', { class: 'start-trainer-list' }, trainerFound.map((d) => h('li', { class: 'row' },
+          h('span', null, `${d.name || 'Unbekanntes Gerät'} (${d.address})`),
+          h('button', { type: 'button', class: 'btn small primary', 'data-address': d.address, onclick: () => saveTrainer(d) }, 'Merken und verbinden')))));
+      } else if (!trainerScanning && trainerMsg === '') {
+        box.append(h('p', { class: 'muted' }, 'Rolle einschalten, kurz treten und dann „Rolle suchen“ drücken.'));
+      }
+    } else {
+      box.append(h('div', { class: 'row' }, h('button', {
+        type: 'button', class: 'btn small', id: 'start-trainer-rescan', disabled: connecting,
+        onclick: scanTrainer,
+      }, 'Andere Rolle suchen')));
+    }
+  }
+
+  async function scanTrainer() {
+    if (trainerScanning || connecting || destroyed) return;
+    trainerScanning = true;
+    trainerMsg = '';
+    updateTrainerBox();
+    try {
+      const found = await api.trainerScan();
+      if (destroyed) return;
+      trainerFound = Array.isArray(found) ? found : [];
+      if (!trainerFound.length) trainerMsg = 'Keine Rolle gefunden. Ist sie eingeschaltet und nicht mit einer anderen App verbunden?';
+    } catch (err) {
+      trainerMsg = err?.message || 'Suche fehlgeschlagen.';
+    } finally {
+      trainerScanning = false;
+    }
+    if (!destroyed) updateTrainerBox();
+  }
+
+  async function saveTrainer(d) {
+    try {
+      await api.trainerSaveKnown(d.address, d.name || '');
+      if (destroyed) return;
+      knownTrainer = { address: d.address, name: d.name || '' };
+      trainerFound = [];
+      trainerMsg = '';
+      updateTrainerBox();
+      connectForDevice();
+    } catch (err) {
+      trainerMsg = err?.message || 'Rolle konnte nicht gemerkt werden.';
+      updateTrainerBox();
+    }
+  }
+
+  function bikeLiveBox() {
+    const t = ctx.snap?.telemetry || {};
+    const hr = currentUser()?.hr_sensor;
+    return [
+      h('div', { class: 'start-device-row' },
+        h('div', null, h('strong', null, 'HF-Gurt'),
+          h('p', { class: 'start-device-value' + (hr?.paired ? '' : ' muted') },
+            hr?.paired ? `${hr.name || 'HF-Gurt'} (gekoppelt)` : 'Kein HF-Gurt im Profil gekoppelt (optional)')),
+        !hr?.paired ? h('a', { class: 'btn small', href: '#/einstellungen/nutzer' }, 'Im Profil einrichten') : null),
+      ctx.snap?.bike?.trainer_connected === true
+        ? h('p', { class: 'muted num', id: 'start-bike-live' }, `Leistung ${formatPower(t.power_w)} · Trittfrequenz ${formatCadence(t.cadence_rpm)}`)
+        : null,
+    ];
+  }
+
   function renderStep4() {
     step4Refs = null;
     const panel = h('section', { class: 'start-panel', 'data-step': '4' },
       h('h1', null, 'Gerät verbinden'));
 
     if (sport === 'bike') {
-      panel.append(
-        h('div', { class: 'card' }, h('p', { class: 'muted' }, 'Rolle (Indoor Cycling) – kommt bald.')),
-        h('div', { class: 'start-nav' },
-          h('button', { type: 'button', class: 'btn', onclick: () => goToStep(3) }, 'Zurück'),
-        ),
-      );
+      const trainerBox = h('div', { id: 'start-trainer-box' });
+      const liveBox = h('div', { id: 'start-bike-extra' }, bikeLiveBox());
+      const deviceCardB = h('div', { class: 'card start-device-card' },
+        h('div', { class: 'start-device-row' }, h('div', null, h('strong', null, 'Rolle'), trainerBox),
+          h('a', { class: 'btn small', href: '#/einstellungen/geraete' }, 'Geräte verwalten')),
+        liveBox);
+      const statusBoxB = h('div', { class: 'start-device-status', role: 'status' });
+      const nextBtnB = h('button', {
+        type: 'button', class: 'btn primary', id: 'start-to-confirm',
+        disabled: !canContinueFromDevice({ sport, snap: ctx.snap, connecting, loadId: loadedId }),
+        onclick: () => goToStep(5),
+      }, 'Weiter zum Start');
+      const navB = h('div', { class: 'start-nav' },
+        h('button', { type: 'button', class: 'btn', onclick: () => goToStep(3) }, 'Zurück'), nextBtnB);
+      step4Refs = { trainerBox, liveBox, statusBox: statusBoxB, nextBtn: nextBtnB };
+      panel.append(deviceCardB, statusBoxB, navB);
+      updateTrainerBox();
+      updateDeviceStatus();
       return panel;
     }
 
@@ -916,6 +1099,20 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
     );
   }
 
+  // Rad: Modus, Ziel/FTP und Leistungsgrenzen. Die wirksame Grenze liefert der Server (Pi) nicht im Snapshot; angezeigt
+  // werden Profilgrenze und der Hinweis auf die serverseitige Begrenzung.
+  function bikeSummaryRows(snap) {
+    const rows = [];
+    const b = snap?.bike || {};
+    const ftp = b.ftp_w ?? profile?.ftp_w ?? null;
+    rows.push(['Modus', formatBikeMode(b.mode || (what === 'walk' ? 'sim' : 'erg'))]);
+    if (b.target_power_w != null) rows.push(['Zielleistung', h('span', { class: 'num' }, formatPower(b.target_power_w))]);
+    rows.push(['FTP', ftp ? h('span', { class: 'num' }, formatPower(ftp)) : h('span', { class: 'muted' }, 'nicht hinterlegt')]);
+    const lim = profile?.max_power_w;
+    rows.push(['Leistungsgrenze', h('span', { class: 'num' }, `${lim ? `Profil: ${formatPower(lim)} · ` : ''}der Pi begrenzt die Leistung zusätzlich nach Geräte- und Konfigurationsgrenze`)]);
+    return rows;
+  }
+
   function renderStep5Summary() {
     if (!step5Refs) return;
     const snap = ctx.snap;
@@ -938,6 +1135,8 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
       ].filter(Boolean).join(' · ')
       : null;
     const bandReady = snap?.band_ready === true;
+    const bike = sport === 'bike';
+    const bikeInfo = bike ? bikeSummaryRows(snap) : [];
 
     const row = (label, value) => h('tr', null, h('th', null, label), h('td', null, value));
     const rows = [
@@ -945,11 +1144,12 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
       row('Sportart', sportName),
       row('Training', trainingText),
       sceneText ? row('3D-Strecke', sceneText) : null,
-      limitText ? row('Tempogrenze', h('span', { class: 'num' }, limitText)) : null,
-      row('Gerät', bandReady
-        ? h('span', { class: 'okc' }, 'Laufband bereit')
+      ...bikeInfo.map(([k, v]) => row(k, v)),
+      !bike && limitText ? row('Tempogrenze', h('span', { class: 'num' }, limitText)) : null,
+      row('Gerät', bandReady && (!bike || snap?.bike?.trainer_connected === true)
+        ? h('span', { class: 'okc' }, bike ? 'Rolle bereit' : 'Laufband bereit')
         : h('span', { class: 'start-not-ready' },
-          h('span', { class: 'err' }, 'Laufband nicht bereit '),
+          h('span', { class: 'err' }, bike ? 'Rolle nicht bereit ' : 'Laufband nicht bereit '),
           h('button', { type: 'button', class: 'btn small', onclick: () => goToStep(4) }, 'Zu Schritt 4'))),
     ].filter(Boolean);
 
@@ -1026,7 +1226,7 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
     const confirmCard = h('div', { class: 'card sel start-confirm-card' },
       h('label', { class: 'check', for: 'start-confirm' },
         confirmInput,
-        h('span', null, CONFIRM_TEXT)),
+        h('span', null, sport === 'bike' ? BIKE_CONFIRM_TEXT : CONFIRM_TEXT)),
       startBtn,
     );
 
@@ -1093,7 +1293,7 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
       skipUserStep = initState.skipUserStep;
       step = initState.step;
       userId = initState.userId;
-      sport = defaultSport(sports);
+      sport = initState.sport === 'bike' && sports.some((x) => x.id === 'bike' && x.available === true) ? 'bike' : defaultSport(sports);
 
       if (initState.initialMode === 'walk') {
         what = 'walk';
