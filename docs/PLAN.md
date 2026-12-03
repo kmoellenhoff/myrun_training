@@ -169,3 +169,15 @@ sonnet/medium), Prüfung durch Claude.
 | Hardware | Raspberry Pi 4 Model B (Nutzer 01.12.2026, statt Pi 5; eingebauter Adapter), einfacher BLE-Brustgurt (Modell folgt) |
 | Phase-0-Sperre | **01.12.2026 (Nutzer):** komplett entfernt (Funktion, Konfiguration, Anzeige). Es gelten globale Grenze und Nutzergrenze; Empfehlung: bis zum Abbruchtest eine vorsichtige Nutzergrenze setzen. Alte Konfigurationsschlüssel werden ignoriert (Hinweis im Log). Der Abbruchtest (`tools/phase0_ble_abbruchtest.py`) bleibt als Werkzeug. |
 | Verbindungsverlust | **29.11.2026 (Nutzer):** Ein harter STOP mitten im Lauf gilt als gefährlicher als Weiterlaufen (das Band stoppt ab 3 km/h ohnehin, wenn niemand darauf läuft – Läufererkennung). Standard `on_reconnect = "resume_if_short"`: Wiederverbindung ≤ 10 s und Band läuft → Training läuft weiter (Sollwerte neu senden, Warnung); länger → nur beobachten (keine Befehle, Steuerung über die Konsole), Popup „Steuerung übernehmen“ / „Training beenden“; Band steht → Pause. Ein während der Trennung angeforderter STOP wird immer gesendet; aufgestaute Befehle nie. Option `"stop"` = altes Verhalten. Am Gerät zu prüfen (Phase 0): Bedienbarkeit über die Konsole nach dem Abbruch. Ebenso (Nutzer, 29.11.2026): **Dienststart bei laufendem Band** und **`status_stale`** → nur beobachten mit Popup (STOP bzw. „Steuerung übernehmen“), kein automatischer STOP (Optionen `on_service_start_running`, `on_status_stale` = `"observe"` Standard \| `"stop"`). |
+
+## 8. Ideen für später (Gedankensammlung, nicht beauftragt)
+
+Stand 03.12.2026, aus dem Gespräch über einen möglichen Internet-Betrieb. Reihenfolge-Empfehlung: Bots (in Arbeit, siehe
+[3D.md](3D.md)) → nur lesende Fremdgeräte → Indoor Cycling → Server mit Mitläufern.
+
+- **Fremde Laufbänder/Sensoren nur lesend** (FTMS Treadmill Data, RSC): Steigung nur als Hinweis, Kalibrierfaktor je Gerät;
+  Steuerung nur nach ausdrücklicher Freigabe pro Gerät.
+- **Indoor Cycling** (FTMS Indoor Bike, Cycling Power, CSC): Tempo aus Watt über ein Physikmodell, größere Radinsel.
+  **Entscheidung des Nutzers (03.12.2026): ERG bzw. Steigungs-Widerstand am Smarttrainer ist dort Standard** – beim Rad setzt
+  sich nichts in Bewegung, die Laufband-Sicherheitslogik (Freigabe pro Gerät) gilt dafür nicht.
+- **Internet-Betrieb**: Alpha ohne Backup-Zusage, FIT-Download statt Garmin-Partnerprogramm; DSGVO (Herzfrequenz) bleibt zu beachten.
