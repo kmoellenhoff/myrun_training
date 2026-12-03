@@ -24,7 +24,7 @@ als Rückfall (unter der Lebenszyklus-Sperre, Zeitlimit
 **503**, Band nicht startbereit → **409**, jeweils ohne START, Engine bleibt `ready`, Verbindung getrennt. `POST /api/stop`
 und `POST /api/training/stop` verbinden ohne Verbindung bei Bedarf (bewusste Nutzeraktion) und senden STOP. Nach
 Trainingsende wird nach `idle_disconnect_s` (Standard 30 s) ohne STOP getrennt, sofern kein neues Training geladen wurde
-und das Band steht. Dasselbe Trennen nach `prestart_disconnect_s` gilt für das Verbinden über die Seite „Laufband“ (`POST /api/treadmill/connect`). Ohne Training bricht eine Verbindung nicht automatisch wieder auf. Der Snapshot trägt `connected` und
+und das Band steht. Dasselbe Trennen nach `prestart_disconnect_s` gilt für das Verbinden über **Einstellungen → Geräte** (Weiterleitung von `#/laufband`, `POST /api/treadmill/connect`). Ohne Training bricht eine Verbindung nicht automatisch wieder auf. Der Snapshot trägt `connected` und
 `band_connect` (`"on_start"` | `"always"`) sowie `band_ready` (`true`, wenn das Band für das geladene Training verbunden **und** vorbereitet ist, also START ohne weiteres Verbinden möglich; ohne geladenes Training `false`); die Oberfläche zeigt ohne Training neutral „Laufband: verbindet beim Start“.
 `POST /api/training/load` liefert in diesem Modus `prepare: {ready: true, …}` ohne Bandkontakt.
 
@@ -60,6 +60,7 @@ Nutzer/Workout existiert), **413** zu groß, **503** Laufband nicht erreichbar. 
 | Methode und Pfad | Zweck |
 |---|---|
 | `GET /api/info` | Version, `sim`, wirksame Grenzen (`speed_limit_source`), Sicherheitshinweis |
+| `GET /api/sports` | Verfügbare Sportarten für den Startablauf: `[{"id": "run", "name": "Laufen", "device": "treadmill", "available": true}, {"id": "bike", "name": "Radfahren", "device": "trainer", "available": false}]` (`BIKE_AVAILABLE` in `src/myrun_training/sports.py`) |
 | `GET /api/users`, `POST /api/users` | Liste, anlegen (201; 409 wenn vorhanden) |
 | `GET /api/courses`, `GET /api/courses/{id}`, `GET /api/courses/{id}.gpx` | virtuelle Kurse: Kurzinfo, mit Punkten, GPX 1.1 (404 bei unbekannter Kennung). Profilschlüssel `virtual_course {enabled, course, start_offset_m}` in `/api/users` (PUT/POST, 400 bei ungültigen Werten) |
 | `GET /api/users/{id}/garmin` | Garmin-Status: `linked` („hinterlegt“), `needs_relogin`, `login_at`, `upload_enabled`, `upload_images`, `device`, `device_name`, `serial_number`, `effective_serial`, `mfa_pending`, `packages` (nie Token, nie E-Mail) |
@@ -73,7 +74,7 @@ Nutzer/Workout existiert), **413** zu groß, **503** Laufband nicht erreichbar. 
 | `GET /api/users/{id}/strava` | `{app, connected, needs_reconnect, scope_ok, connected_at, post_enabled}` (nie Token) |
 | `PUT /api/users/{id}/strava` `{post_enabled}` | Schalter „Nach dem Lauf bei Strava nachbessern“ (409 während des Trainings des Nutzers) → Status |
 | `POST /api/users/{id}/strava/connect` `{origin}` | OAuth starten → `{authorize_url, redirect_uri}`; `origin` muss zum Host-Header passen (sonst 400); 409 ohne App-Zugangsdaten |
-| `GET /api/strava/callback?state&code&scope` | Ziel der Strava-Weiterleitung: tauscht den Code gegen Tokens (`<data_dir>/secrets/<nutzer>/strava/tokens.json`, 600) und leitet nach `/?strava=ok#/nutzer` um (`error=access_denied` → `strava=denied`); `state` falsch/abgelaufen/wiederverwendet → **400** |
+| `GET /api/strava/callback?state&code&scope` | Ziel der Strava-Weiterleitung: tauscht den Code gegen Tokens (`<data_dir>/secrets/<nutzer>/strava/tokens.json`, 600) und leitet nach `/?strava=ok#/nutzer` um (`error=access_denied` → `strava=denied`; `#/nutzer` leitet in der Oberfläche mit erhaltenen Parametern auf `#/einstellungen/nutzer` weiter); `state` falsch/abgelaufen/wiederverwendet → **400** |
 | `DELETE /api/users/{id}/strava` | Verbindung trennen (Deautorisieren best effort, Tokens löschen) → Status |
 | `POST /api/history/{user}/{run}/strava` | „Bei Strava nachbessern“ im Hintergrund → **202** `{strava: {state: "pending", …}}`; 409 ohne App-Daten/Verbindung oder bei laufender Nachbearbeitung; Status später in `summary.json` (`strava {state: pending/ok/skipped/failed, activity_id, message, t}`). Siehe [STRAVA.md](STRAVA.md) |
 | `GET /api/garmin/devices[?all=1]` | wählbare Geräte aus Fit File Faker: `{devices: [{id, name, product_id, category, description}], packages}`; 503 ohne Paket |

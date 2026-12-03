@@ -38,7 +38,7 @@ Der **Name** wird dagegen gesetzt (auch bei Wiederholung).
    öffnest, **ohne** `http://` und **ohne** Port, z. B. `192.168.1.33` oder `laufband.local`. Die Oberfläche zeigt
    den passenden Wert im Strava-Block an (`location.hostname`). Wird die Oberfläche unter einer anderen Adresse geöffnet, muss diese dort stehen (das Feld nimmt nur einen Eintrag
    auf). Der Rücksprung ist ein Browser-Redirect auf `<Herkunft der Oberfläche>/api/strava/callback`.
-3. **Client-ID und Client-Secret** von der Strava-Seite in der Oberfläche eintragen: **Nutzer → Bearbeiten →
+3. **Client-ID und Client-Secret** von der Strava-Seite in der Oberfläche eintragen: **Einstellungen → Nutzer → Bearbeiten →
    Abschnitt „Strava“ → „App-Zugangsdaten speichern“**. Danach steht dort nur noch „hinterlegt“; die Werte werden nie
    wieder angezeigt oder von der API zurückgegeben. „App-Zugangsdaten löschen“ entfernt sie.
    *Warum im Profil?* Dort steht auch „Mit Strava verbinden“ und der Callback-Hinweis; die App-Daten brauchst du nur

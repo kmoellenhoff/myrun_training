@@ -104,9 +104,15 @@ auch in README.md und anderen Doku-Dateien, die auf „Training“ oder „Laufb
   - Playwright-Sichtprüfung `tests/startablauf_check.mjs` mit lokalem Simulator (`--sim`, synthetische Nutzer `Testläufer A` und `Testläufer B`) erstellt und erfolgreich ausgeführt (`OK`, Exit-Code 0, keine `pageerror` / JS-`console.error`).
   - Geprüft: 8-Punkte-Menü, 1-Nutzer-Überspringen, 2-Nutzer-Auswahl, „Radfahren“ deaktiviert („kommt bald“), Workout-Ablauf und Freies Training (Strecke ablaufen) bis `band_ready` in Schritt 4 und `START` → direkt `#/3d`, Zurück-Knopf mit Erhalt der Wahl, „Training läuft“-Karte auf `#/start` und automatische Live-Startseite bei laufendem Training, Weiterleitungen (`#/training?modus=strecke`, `/?strava=ok#/nutzer`, `#/laufband`), Einstellungen-Reiter sowie Tablet (1280×800) und Smartphone quer (844×390) ohne horizontales Überlaufen.
   - 8 Screenshots unter `docs/img/startablauf_*.png` erzeugt und visuell geprüft (`tablet_nutzer`, `tablet_sportart`, `tablet_training`, `tablet_geraet`, `tablet_start`, `tablet_einstellungen`, `phone_sportart`, `phone_training`).
+- **Commit 5 (erledigt):**
+  - Dokumentation aktualisiert: `docs/WEB_API.md` (`GET /api/sports`, Verweise auf Einstellungen/Geräte und Strava-Weiterleitung), `docs/WEB_UI.md` (8-Punkte-Menü, 5-Schritte-Startablauf, Einstellungen, Weiterleitungen, `auto-3d.js`, Strecke ablaufen), `docs/BEDIENUNG.md` (neuer Ablauf & Menü), `README.md` sowie betroffene `docs/*.md` (`3D.md`, `FEHLERSUCHE.md`, `GARMIN.md`, `GERAETETEST.md`, `HF.md`, `INSTALLATION.md`, `SICHERHEIT.md`, `STRAVA.md`, `VIRTUELLER_KURS.md`). `docs/STAND.md` blieb unverändert.
+  - Relative Markdown-Links geprüft: 311 relative Links in den 13 geänderten Doku-Dateien (davon 114 in `README.md`, `docs/WEB_UI.md`, `docs/BEDIENUNG.md`, `docs/WEB_API.md`), 0 fehlend.
+  - **Vollständiger Testlauf:**
+    - `node --test tests/*.test.mjs`: **88 passed, 0 failed**.
+    - `uv run --extra dev python -m pytest -q -x -p no:cacheprovider`: **1479 passed, 31 skipped, 0 failed** (`uv.lock` danach entfernt).
+    - Playwright (`tests/startablauf_check.mjs`): **OK** (Exit-Code 0, 8 Screenshots visuell geprüft).
 - **Offen:**
-  - Dokumentation (`docs/WEB_UI.md`, `docs/BEDIENUNG.md`, `docs/WEB_API.md`, `README.md` und betroffene `docs/*.md`, ohne `docs/STAND.md`) + Linkprüfung committen.
-  - Vollständiger Testlauf (`uv run --extra dev python -m pytest -q -x -p no:cacheprovider` + `node --test tests/*.test.mjs`) und unabhängige Abschlussprüfung.
-- **Nächster konkreter Schritt:** Commit 5 – Dokumentation prüfen und committen, vollständige Test-Suite ausführen, unabhängige Prüfung durchführen und Abschlussstand pushen.
+  - Rückmeldung des unabhängigen Prüfagenten auswerten (ggf. Nachbesserungen); danach bereit zur Prüfung und zum Merge durch Claude.
+- **Nächster konkreter Schritt:** Ergebnis der unabhängigen Abschlussprüfung abwarten und ggf. letzte Hinweise einarbeiten.
 - **Abweichungen:** keine.
 

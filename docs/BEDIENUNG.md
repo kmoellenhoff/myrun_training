@@ -13,27 +13,28 @@ Im Browser `http://<hostname>.local:<port>` öffnen (Standard `http://myrun.loca
 Port). Funktioniert `.local` nicht, nimm die IP-Adresse des Pi (im Router nachsehen). Das geht am iPhone, iPad,
 Laptop und Handy; die Seite lässt sich auch als Lesezeichen oder „Zum Home-Bildschirm“ ablegen.
 
-Oben stehen die Menüpunkte **Live, Training, Kalender, Bibliothek, Historie, Nutzer, Laufband** (am Telefon hinter dem
-Menü-Knopf oben rechts), darunter der Hinweis zum Not-Stopp-Schlüssel und die **aktiven Grenzen** (Tempo,
-Steigung, Quelle). Am unteren Rand jeder Seite sitzt der **rote
-STOP-Knopf** („STOP / Pause“). Er ist nie hinter einer Rückfrage und nie gesperrt.
+Oben stehen die Menüpunkte **Start, Live, Strecke 3D, Historie, Kalender, Bibliothek, Inselkarte, Einstellungen**
+(am Telefon hinter dem Menü-Knopf oben rechts), darunter der Hinweis zum Not-Stopp-Schlüssel und die **aktiven Grenzen**
+(Tempo, Steigung, Quelle). Beim Öffnen ohne aktive Einheit startet die App auf **Start** (läuft bereits ein Training,
+auf **Live**). Unter **Einstellungen** liegen die beiden Reiter **Nutzer** und **Geräte** (Laufband und Software-Update).
+Am unteren Rand jeder Seite sitzt der **rote STOP-Knopf** („STOP / Pause“). Er ist nie hinter einer Rückfrage und nie gesperrt.
 
 ## 1. Laufband verbinden
 
 Laufband einschalten und warten, bis es startbereit ist. Alle anderen Apps vom Band trennen: Das MyRun nimmt
-nur **eine** Verbindung an. Dann unter **Laufband → Verbinden**. Angezeigt werden Status, Zustand (z. B.
+nur **eine** Verbindung an. Zum manuellen Prüfen öffnest du **Einstellungen → Geräte → Verbinden**. Angezeigt werden Status, Zustand (z. B.
 `QSWaitForStart…`), Firmware und letzte Ereignisse; „Fehlerspeicher lesen“ zeigt gespeicherte Gerätefehler.
 Im Normalbetrieb musst du das nicht tun: Der Dienst verbindet das Band **im Schritt „Gerät“ vor dem Start** (sonst
 spätestens beim Druck auf „Start“), trennt es nach 5 min ohne Start wieder und ca. 30 s nach Trainingsende. Ohne Training steht dort neutral „nicht verbunden – verbindet beim Start“ (kein
 Alarm). „Verbinden“ von Hand bleibt möglich (zum Ansehen von Status und Fehlerspeicher) und hält die Verbindung bis zum
 Trennen, höchstens `prestart_disconnect_s` (5 min), wenn kein Training startet. Der **STOP-Knopf** verbindet bei Bedarf und sendet STOP.
-Nach dem ersten Fund merkt er sich die Adresse des Bands (Karte „Laufband gemerkt: …“ auf der Seite Laufband); so
+Nach dem ersten Fund merkt er sich die Adresse des Bands (Karte „Laufband gemerkt: …“ unter **Einstellungen → Geräte**); so
 verbindet er künftig schneller. Bei einem **neuen Band** dort **Vergessen** drücken (nur ohne aktives Training, mit
 Rückfrage). Steht in `config.toml` eine Adresse, ist diese aktiv und es wird nichts gemerkt. Hilfe bei Problemen: [FEHLERSUCHE.md](FEHLERSUCHE.md).
 
 ### Software-Update
 
-Unten auf der Seite **Laufband** steht der Bereich **Software-Update**: Version und aktueller Commit,
+Unten unter **Einstellungen → Geräte** steht der Bereich **Software-Update**: Version und aktueller Commit,
 **Auf Updates prüfen** (holt die neuen Commits und listet ihre Titel) und **Aktualisieren**. Letzteres fragt nach,
 ist erst nach einer Prüfung mit neuen Commits freigegeben und **während eines Trainings gesperrt**. Beim
 Aktualisieren startet der Dienst neu (ein noch laufendes Band wird gestoppt); die Seite verbindet sich von selbst
@@ -44,7 +45,7 @@ Eine Seite, die vor dem Update geladen wurde, bitte neu laden.
 
 ## 2. Nutzer anlegen
 
-**Nutzer → Neuer Nutzer.**
+**Einstellungen → Nutzer → Neuer Nutzer.**
 
 - **ID:** kurz, nur a–z, 0–9, `_` und `-` (z. B. `anna`). **Name:** frei.
 - **Referenz-Paces** als `m:ss` (Minuten pro Kilometer, z. B. `6:00`). Pflicht ist die **10-km-Pace**;
@@ -61,14 +62,14 @@ Eine Seite, die vor dem Update geladen wurde, bitte neu laden.
 - **Anzeige → „Beim Trainingsstart automatisch zur 3D-Ansicht“** (Standard aus): Sobald ein Training mit 3D-Kurs wirklich läuft
   (Workout mit Insel-/3D-Kurs oder „Strecke ablaufen“, auch bei Start an der Konsole), wechselt die Oberfläche **einmal** zur
   3D-Ansicht. Nicht nach Pause/Weiter, nicht bei Trainings ohne 3D-Kurs, nicht nach einem Neuladen mitten im Lauf und nur, wenn
-  gerade **Live** oder **Training** offen ist (wer in dem Moment Editor, Profil, Historie usw. bedient, wird nicht
+  gerade **Live** oder **Start** offen ist (wer in dem Moment Editor, Einstellungen, Historie usw. bedient, wird nicht
   weggeschaltet). Reine Anzeige; die STOP-Leiste bleibt sichtbar.
 
 Nach dem Speichern erscheinen die Abschnitte für den Brustgurt und für Garmin.
 
 ## 3. Herzfrequenz-Gurt koppeln (optional)
 
-Gurt anlegen bzw. die Kontaktflächen befeuchten, andere Apps vom Gurt trennen. Dann **Nutzer → Bearbeiten →
+Gurt anlegen bzw. die Kontaktflächen befeuchten, andere Apps vom Gurt trennen. Dann **Einstellungen → Nutzer → Bearbeiten →
 „HF-Gurt koppeln“**: Die Suche dauert ca. 10 Sekunden, den Gurt in der Liste „Auswählen“. Danach steht „hinterlegt“
 am Profil; die Adresse bleibt auf dem Pi. „Entfernen“ löst die Kopplung. **Während eines Trainings wird nicht
 gesucht**, damit die Laufband-Verbindung nicht gestört wird – also vorher koppeln. Der Gurt zeigt nur an und
@@ -111,9 +112,9 @@ Hinweis: Die Steigung wird erst gesendet, wenn das Band wirklich läuft.
    Das Training lässt sich direkt aus dem Kalender laden. **In Bibliothek übernehmen** speichert bei Bedarf
    eine lokale Kopie, die du später bearbeiten kannst.
 
-Unter **Heute geplant** findest du die Läufe für den heutigen Tag in **Training** sowie in **Live** vor dem
+Unter **Heute geplant** findest du die Läufe für den heutigen Tag im Startablauf (**Start**, Schritt 3 „Training“) sowie in **Live** vor dem
 Laden oder nach dem Ende eines Trainings. Auf **Live** führt **Im Kalender prüfen** direkt zur Vorschau des
-Termins. Unter **Training** kannst du die Vorschau mit **Training prüfen** auf derselben Seite öffnen.
+Termins. Auf **Start** öffnest du die Vorschau direkt im Schritt „Training“.
 
 In dieser Ansicht stehen geplante Läufe aus dem verbundenen Intervals.icu-Kalender. Pushing Limits und
 Intervals.icu bleiben für die Planung zuständig. Wenn Intervals.icu für eine Einheit keine FIT-Datei liefert,
@@ -122,20 +123,28 @@ Für TrainingPeaks stehen der [Dateiimport und das Kalenderabo](TRAININGPEAKS.md
 
 ## 5. Training starten
 
-**Training** öffnen und die drei Schritte durchgehen:
+**Start** (die Startseite beim Öffnen) führt dich in fünf Schritten durch den Startablauf; über „Zurück“ und die
+Schrittanzeige oben kannst du jederzeit zu einem früheren Schritt springen, ohne deine Wahl zu verlieren. Läuft bereits
+ein Training, zeigt **Start** stattdessen „Training läuft“ mit Knöpfen für **Zur 3D-Ansicht** und **Live**.
 
-1. **Nutzer und Workout wählen.** Die Vorschau zeigt Schritte, Dauer, Profil und warnt, wenn Tempi über der
-   gültigen Grenze liegen (sie werden dann auf die Grenze gekappt).
-2. **„Laden und Laufband vorbereiten“.** Das Training wird geladen; mit dem Standard verbindet sich das Band erst
-   bei START (Schritt 3). Erst wenn alles „bereit“ ist, erscheint der Startbereich.
-3. **Sicherheitsbestätigung und START.** Der Knopf START bleibt gesperrt, bis du das Kästchen „Band frei,
-   niemand steht darauf, Not-Stopp-Schlüssel befestigt“ angehakt hast. START funktioniert nur, wenn das Band im
-   Zustand „wartet auf Start“ ist; sonst kommt eine Fehlermeldung (Band aus- und einschalten, siehe
-   [FEHLERSUCHE.md](FEHLERSUCHE.md)).
-
-Beim Druck auf START verbindet die Software zuerst das Band, initialisiert das Gerät und liest den Status (dauert einige
-Sekunden). Gelingt das nicht, erscheint eine Meldung („Verbindung zum Laufband fehlgeschlagen … Es wurde nichts
-gestartet“) und das Training bleibt bereit: Band einschalten, andere Apps trennen, START erneut drücken.
+1. **Nutzer:** Nutzer wählen (gibt es nur einen Nutzer, wird er automatisch genommen und der Schritt übersprungen; die
+   letzte Wahl wird gemerkt).
+2. **Sportart:** **Laufen** ist vorausgewählt; **Radfahren** ist bereits sichtbar, aber noch als „kommt bald“ deaktiviert.
+3. **Training:** **Heute geplant** (aus dem Kalender), **Workout aus der Bibliothek**, **Freies Training** („Strecke
+   ablaufen“ auf einer Insel mit Routen- und Geistwahl) oder **Sonstiges** (Links zu Editor, Bibliothek/Import und Kalender).
+   Bei Workouts zeigt die Vorschau Schritte, Dauer, Profil, 3D-Strecke, Geist und warnt, wenn Tempi über der gültigen
+   Grenze liegen (sie werden dann auf die Grenze gekappt).
+4. **Gerät:** Zeigt das gemerkte Laufband und den HF-Gurt aus dem Profil. Beim Betreten lädt die Software das Training
+   und **verbindet das Laufband** (`POST /api/training/connect`), initialisiert das Gerät und liest den Status (dauert
+   einige Sekunden; Status „verbindet …“, „Laufband bereit“ oder Fehlermeldung mit „Erneut versuchen“). **„Weiter zum
+   Start“** wird erst frei, wenn das Band bereit ist. Gelingt das Verbinden nicht, wird nichts gestartet: Band
+   einschalten, andere Apps trennen, „Erneut versuchen“ drücken. Startest du danach kein Training, trennt der Dienst das
+   Band nach 5 Minuten automatisch wieder.
+5. **Start:** Zusammenfassung prüfen, das Kästchen „Band frei, niemand steht darauf, Not-Stopp-Schlüssel befestigt“
+   anhaken und **START** drücken. START funktioniert nur, wenn das Band im Zustand „wartet auf Start“ ist; sonst kommt
+   eine Fehlermeldung (Band aus- und einschalten, siehe [FEHLERSUCHE.md](FEHLERSUCHE.md)). Nach dem Start wechselt die
+   Oberfläche direkt in die **3D-Ansicht** (ohne 3D-Kurs oder wenn 3D auf dem Gerät nicht verfügbar ist – z. B.
+   Smartphone hochkant – stattdessen auf die **Live**-Seite).
 
 Nach dem START läuft das Band mit etwa 1,2 km/h an und beschleunigt auf das Soll-Tempo des ersten Schritts. Erst
 wenn es läuft, zählt die Trainingszeit, und die Steigung wird gesetzt. **Stell dich erst auf das Band, wenn es
@@ -186,7 +195,7 @@ noch nicht freigeschaltet“. Der Schalter „Ton an/aus“ im Kopf wird im Brow
 
 **Laute Alarme (rot, Ton) gibt es nur bei aktivem Training.** Ohne Training (Leerlauf) erscheinen
 Verbindungs- und Statusmeldungen nur als blauer Hinweis ohne Ton. Ein nicht verbundenes Laufband ist ohne Training der
-Normalzustand und erzeugt keinen Hinweis (Laufband-Seite und 3D-Anzeige zeigen „verbindet beim Start“). Mit `connect_on_start = true` z. B. „Laufband noch nicht verbunden –
+Normalzustand und erzeugt keinen Hinweis (**Einstellungen → Geräte** und 3D-Anzeige zeigen „verbindet beim Start“). Mit `connect_on_start = true` z. B. „Laufband noch nicht verbunden –
 Verbindungsversuche laufen.“ oder „Zustand des Bandes noch unbekannt (keine Verbindung). Vor dem Training Band
 prüfen.“. Auch „Band läuft (Bedienung an der Konsole) – die App beobachtet nur.“ ist ruhig: Du kannst direkt am Band
 trainieren. Sobald ein Training startet, gelten die lauten Regeln. Typische Alarme im Training:
@@ -237,7 +246,7 @@ am Gerät noch zu prüfen.
 
 ### Klaus Island und Vulkaninsel: Route, Insel-Modus und Gelände (3D-Strecke)
 
-Beim Laden eines Trainings (Seite **Training**) wählst du die **3D-Strecke** in drei Schritten (anklickbare Karten, je Nutzer gemerkt):
+Beim Wählen eines Trainings (**Start**, Schritt 3 „Training“, sowie im **Kalender**) wählst du die **3D-Strecke** in drei Schritten (anklickbare Karten, je Nutzer gemerkt):
 
 1. **Strecke:** *Klaus Island* (Standard) oder *Vulkaninsel* (H16b, Routen Aschenküste, Lavafeldweg, Serpentinen zum Gipfel, Kraterrunde, Große Vulkanrunde, siehe [VULKANINSEL.md](VULKANINSEL.md)) mit der **Route** (Küstenrunde 10 km, Dorfrunde, Leuchtturmschleife, Gipfelrunde,
    Wrackstrand-Runde, Große Inselrunde oder **Stadion (400-m-Bahn)**, jeweils mit Länge) | *Workout-Strecke* (die Hügel folgen dem
@@ -296,14 +305,15 @@ Die **Höhe in der FIT-Datei** kommt immer aus der tatsächlichen Bandsteigung, 
 
 ### Strecke ablaufen (Start per App, Tempo an App oder Konsole)
 
-Auf der Seite „Training“ gibt es neben „Workout“ die Wahl **„Strecke ablaufen“**: kein Workout, sondern Insel und Route
+Auf der Seite **Start** (Schritt 3 „Training“) gibt es unter **„Freies Training“** die Wahl **„Strecke ablaufen“**: kein Workout, sondern Insel und Route
 (z. B. Klaus Island, Gipfelrunde), optional ein Geist. Die Steigung kommt immer aus dem Gelände der Route (Stärke-Regler);
 das Band startest du **mit „Start“ in der App**, das Tempo stellst du danach in der App **oder** an der Konsole ein.
 (Grund, Gerätetest 01.12.2026: Sobald sich die App als Fernsteuerung angemeldet hat, ignoriert die Konsole des MyRun die
 Starttaste. Der Start an der Konsole bleibt nur als Rückfall, falls ein Gerät ihn doch zulässt.)
 
-1. „Laden und Laufband vorbereiten“. Die Seite zeigt **„Strecke ablaufen: mit „Start“ das Band starten. Tempo per App oder
-   Konsole, Steigung aus dem Gelände.“** Häkchen „Das Band ist frei …“ setzen, dann **Start** (Trainingsseite oder Live-Seite) –
+1. In Schritt 4 (**Gerät**) lädt und verbindet die App das Laufband. In Schritt 5 (**Start**) – sowie bei Bedarf auf der Live-Seite –
+   setzt du das Häkchen „Das Band ist frei …“ und drückst **START** (danach wechselt die App direkt in die 3D-Ansicht;
+   Live-Seite zeigt den Hinweis „Strecke ablaufen: mit „Start“ das Band starten. Tempo per App oder Konsole, Steigung aus dem Gelände.“) –
    derselbe START wie bei Workouts (Sicherheitsprüfung, Anlaufen, dann „läuft“).
 2. Nach dem Anlaufen sendet die App **keinen Tempo-Befehl**: Das Band läuft mit dem Starttempo des Geräts. Die App setzt nur die
    Steigung nach dem Gelände (nur bei laufendem Band, mit den üblichen Grenzen). Liegt das Tempo (Konsole) über der wirksamen
@@ -335,11 +345,11 @@ Der Gerätetest (01.12.2026) bestätigt: Der MyRun nimmt Steigungsbefehle an. Le
 ![Tempo per App](img/strecke_ablaufen_tempo.png) ![Tempo in der 3D-Ansicht](img/strecke_ablaufen_tempo_3d.png)
 
 **Pace neben dem Tempo:** Überall, wo Tempo oder Durchschnittstempo steht (Live-Seite, 3D-Einblendung, Übersicht und Bild am
-Trainingsende, Historie, Laufband-Seite, Beobachten, CLI `history show`), steht zusätzlich die Pace in min/km (bei Tempo 0 „–:––“).
+Trainingsende, Historie, Einstellungen → Geräte, Beobachten, CLI `history show`), steht zusätzlich die Pace in min/km (bei Tempo 0 „–:––“).
 
 ### Geister-Läufer (Tempomacher)
 
-Beim Laden einer Einheit aus **Training** oder **Kalender** kannst du den **Geister-Läufer** wählen. *Bester Lauf* und
+Beim Wählen einer Einheit unter **Start** (Schritt 3 „Training“) oder im **Kalender** kannst du den **Geister-Läufer** wählen. *Bester Lauf* und
 *Letzter Lauf* vergleichen frühere Läufe desselben Nutzers auf derselben 3D-Strecke ab 500 m. *Feste Pace* (mm:ss,
 2:30 bis 15:00 min/km) geht auch ohne 3D-Strecke. Die Auswahl wird je Nutzer gemerkt. Unter dem Feld steht, welcher
 frühere Lauf gemeint ist. Gibt es noch keinen passenden Lauf, zeigt die App einen Hinweis und lädt das Training ohne Geist.
@@ -440,7 +450,7 @@ Nur mit installiertem Extra (`--with-garmin`, siehe [INSTALLATION.md](INSTALLATI
 eine **inoffizielle Schnittstelle**, die Garmin ändern oder sperren kann; die FIT-Datei geht dadurch nie
 verloren.
 
-1. **Nutzer → Bearbeiten → „Garmin Connect“.** Gerät wählen (Standard Forerunner 965), Seriennummer leer lassen
+1. **Einstellungen → Nutzer → Bearbeiten → „Garmin Connect“.** Gerät wählen (Standard Forerunner 965), Seriennummer leer lassen
    oder passend eintragen, „Garmin-Einstellungen speichern“.
 2. **Anmelden:** E-Mail und Passwort eingeben, „Anmelden“; fragt Garmin nach einem MFA-Code, erscheint ein Feld
    dafür. Das Passwort wird nicht gespeichert, nur ein Token; danach steht dort „hinterlegt“. Die Anmeldung
@@ -461,7 +471,7 @@ Einzelheiten: [GARMIN.md](GARMIN.md).
 
 Kein eigener Upload: Die Läufe erreichen Strava über Garmin. Der Pi kann danach Name, Beschreibung (Insel, Route,
 Distanz, Höhenmeter, neue Abzeichen) und „Virtueller Lauf“ der angekommenen Aktivität setzen. Einmal die Strava-API-App
-einrichten (Client-ID/Secret unter **Nutzer → Bearbeiten → „Strava“**, Callback-Domain beachten), dann **„Mit Strava
+einrichten (Client-ID/Secret unter **Einstellungen → Nutzer → Bearbeiten → „Strava“**, Callback-Domain beachten), dann **„Mit Strava
 verbinden“** und den Schalter „Nach dem Lauf bei Strava nachbessern“ (Standard aus) einschalten. In der Historie gibt
 es zusätzlich den Knopf „Bei Strava nachbessern“. Fotos sind über die Strava-API nicht möglich.
 Schritt für Schritt: [STRAVA.md](STRAVA.md).

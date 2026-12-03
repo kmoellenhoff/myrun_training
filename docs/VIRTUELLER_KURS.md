@@ -10,7 +10,7 @@ Auftrag: [auftraege/KURS_UND_BILDER.md](auftraege/KURS_UND_BILDER.md) (Teil A).
 
 ## Einschalten
 
-**Nutzer → Bearbeiten → „Virtueller Kurs“**: Haken setzen, optional den Startpunkt auf dem Kurs (Meter ab
+**Einstellungen → Nutzer → Bearbeiten → „Virtueller Kurs“**: Haken setzen, optional den Startpunkt auf dem Kurs (Meter ab
 Kursanfang) eintragen, speichern. Die Vorschau zeigt die Inselskizze (SVG aus den Koordinaten, es wird kein Kartendienst
 aus dem Internet geladen). Im Profil (`users/<id>.json`):
 
@@ -81,7 +81,7 @@ Ergebnis: bestanden
 
 ## Kurs als GPX (Strava „Route importieren“)
 
-- Weboberfläche: Nutzer → Bearbeiten → „Kurs als GPX“.
+- Weboberfläche: **Einstellungen → Nutzer → Bearbeiten** → „Kurs als GPX“.
 - API: `GET /api/courses`, `GET /api/courses/klaus_island` (mit Punkten), `GET /api/courses/klaus_island.gpx`.
 - CLI: `myrun-training courses list` und `myrun-training courses export klaus_island -o klaus_island.gpx`.
 

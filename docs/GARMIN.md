@@ -139,7 +139,7 @@ erneuten Anhängen. Näheres zur Aufnahme und lokalen Galerie: [Aktivitätsfotos
 
 ## Anmeldung, Token, Ablauf
 
-1. Nutzer bearbeiten → „Garmin Connect“ → E-Mail und Passwort → „Anmelden“ (oder `myrun-training garmin login
+1. **Einstellungen → Nutzer → Bearbeiten** → „Garmin Connect“ → E-Mail und Passwort → „Anmelden“ (oder `myrun-training garmin login
    --user ID`). `Garmin(email, password, return_on_mfa=True).login()` liefert `(None, None)` oder
    `("needs_mfa", Zustand)`; bei MFA fragt die Oberfläche den Code ab und ruft `resume_login(Zustand, Code)`.
 2. Danach schreibt `client.dump(<secrets/…/garmin>)` das Token (700/600, siehe oben). Die Oberfläche zeigt nur

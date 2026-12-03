@@ -8,7 +8,7 @@ die eigentliche Sicherung. Siehe auch [WEB_UI.md](WEB_UI.md), [WEB_API.md](WEB_A
 ## Kopplung
 
 1. Gurt anlegen bzw. die Kontaktflächen befeuchten (sonst sendet er nicht), andere Apps vom Gurt trennen.
-2. Weboberfläche: **Nutzer → Bearbeiten → „HF-Gurt koppeln“ → Auswählen**. Die Adresse wird im Nutzerprofil
+2. Weboberfläche: **Einstellungen → Nutzer → Bearbeiten → „HF-Gurt koppeln“ → Auswählen**. Die Adresse wird im Nutzerprofil
    auf dem Pi gemerkt (nicht im Repo). Oder per CLI: `myrun-training hr scan`, dann `hr monitor --address ADR`.
 3. Beim Laden eines Trainings verbindet der Pi den Gurt des Nutzers im Hintergrund (nacheinander nach dem
    Laufband, über die gespeicherte Adresse, ohne weiteren Scan zwischendurch). Bei Verbindungsverlust versucht er
