@@ -106,6 +106,8 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
   let trainerScanning = false;
   let trainerFound = [];
   let trainerMsg = '';
+  let trainerTelemetry = null;
+  let trainerPollTimer = null;
   let otherMsg = '';
 
   let what = 'library'; // 'today' | 'library' | 'walk' | 'other'
@@ -281,6 +283,7 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
       connectSeq += 1;
       connecting = false;
       connectPhase = '';
+      stopTrainerPoll();
     }
     if (step === 5 && nextStep !== 5) {
       confirmedLoad = null;
@@ -916,21 +919,57 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
     return `${k.name || 'Rolle'}${k.address ? ` (${k.address})` : ''} – gemerkt`;
   }
 
+  function stopTrainerPoll() {
+    if (trainerPollTimer) {
+      clearInterval(trainerPollTimer);
+      trainerPollTimer = null;
+    }
+  }
+
+  function applyTrainerTelemetry(t) {
+    const tel = t?.telemetry || {};
+    trainerTelemetry = {
+      power_w: tel.power_w ?? t?.power_sensor?.power_w ?? null,
+      cadence_rpm: tel.cadence_rpm ?? t?.power_sensor?.cadence_rpm ?? t?.csc_sensor?.cadence_rpm ?? null,
+    };
+  }
+
+  function startTrainerPoll() {
+    stopTrainerPoll();
+    trainerPollTimer = setInterval(async () => {
+      if (destroyed || step !== 4 || sport !== 'bike' || ACTIVE_STATES.includes(ctx.snap?.state)) {
+        stopTrainerPoll();
+        return;
+      }
+      if (ctx.snap?.bike?.trainer_connected !== true) return;
+      try {
+        const t = await api.trainer();
+        if (destroyed || step !== 4 || sport !== 'bike') return;
+        applyTrainerTelemetry(t);
+        if (step4Refs?.liveBox) clear(step4Refs.liveBox).append(...bikeLiveBox());
+      } catch { /* Anzeige bleibt beim letzten Stand */ }
+    }, 1500);
+  }
+
   function enterBikeDeviceStep() {
     const kSeq = ++knownSeq;
     trainerLoaded = false;
     trainerFound = [];
     trainerMsg = '';
+    trainerTelemetry = null;
     updateTrainerBox();
+    startTrainerPoll();
     api.trainer().then((t) => {
       if (kSeq !== knownSeq || destroyed) return;
       knownTrainer = t?.known || null;
+      applyTrainerTelemetry(t);
       trainerLoaded = true;
       updateTrainerBox();
       afterTrainerKnown();
     }).catch((err) => {
       if (kSeq !== knownSeq || destroyed) return;
       knownTrainer = null;
+      trainerTelemetry = null;
       trainerLoaded = true;
       trainerMsg = err?.message || 'Rollen-Status nicht verfügbar.';
       updateTrainerBox();
@@ -1013,6 +1052,8 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
   function bikeLiveBox() {
     const t = ctx.snap?.telemetry || {};
     const hr = currentUser()?.hr_sensor;
+    const powerW = trainerTelemetry?.power_w ?? t.power_w;
+    const cadenceRpm = trainerTelemetry?.cadence_rpm ?? t.cadence_rpm;
     return [
       h('div', { class: 'start-device-row' },
         h('div', null, h('strong', null, 'HF-Gurt'),
@@ -1020,7 +1061,7 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
             hr?.paired ? `${hr.name || 'HF-Gurt'} (gekoppelt)` : 'Kein HF-Gurt im Profil gekoppelt (optional)')),
         !hr?.paired ? h('a', { class: 'btn small', href: '#/einstellungen/nutzer' }, 'Im Profil einrichten') : null),
       ctx.snap?.bike?.trainer_connected === true
-        ? h('p', { class: 'muted num', id: 'start-bike-live' }, `Leistung ${formatPower(t.power_w)} · Trittfrequenz ${formatCadence(t.cadence_rpm)}`)
+        ? h('p', { class: 'muted num', id: 'start-bike-live' }, `Leistung ${formatPower(powerW)} · Trittfrequenz ${formatCadence(cadenceRpm)}`)
         : null,
     ];
   }
@@ -1399,6 +1440,7 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
   return {
     destroy() {
       destroyed = true;
+      stopTrainerPoll();
       connectSeq += 1;
       userDataSeq += 1;
       knownSeq += 1;

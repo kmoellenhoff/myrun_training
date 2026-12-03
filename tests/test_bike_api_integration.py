@@ -9,8 +9,8 @@ def test_bike_sim_lifecycle_and_device_isolation(tmp_path):
     cfg = Config(paths=PathsConfig(data_dir=str(tmp_path / 'data')))
     app = create_app(cfg, sim=True, time_scale=10)
     with TestClient(app) as c:
-        # Rad-Engine per API nutzbar; in der Oberfläche bis zur Rad-UI noch „kommt bald“ (sports.BIKE_AVAILABLE)
-        assert c.get('/api/sports').json()[1]['id'] == 'bike'
+        # Rad-Engine und Rad-Oberfläche sind über /api/sports freigeschaltet
+        assert c.get('/api/sports').json()[1] == {'id': 'bike', 'name': 'Radfahren', 'device': 'trainer', 'available': True}
         assert c.post('/api/users', json={'id': 'rider', 'name': 'Rider', 'ref_paces': {'10k': '6:00'}, 'ftp_w': 200}).status_code == 201
         bike = {'id': 'bike', 'name': 'Bike', 'sport': 'bike', 'blocks': [{'label': 'ride', 'duration_s': 600, 'speed_mode': 'hold'}]}
         assert c.post('/api/workouts', json=bike).status_code == 201

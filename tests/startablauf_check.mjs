@@ -210,8 +210,8 @@ try {
   assert.ok(await runCard.isVisible(), 'Sportart Laufen muss sichtbar sein');
   assert.equal(await runCard.getAttribute('aria-pressed'), 'true', 'Laufen muss vorausgewählt sein');
   assert.ok(await bikeCard.isVisible(), 'Sportart Radfahren muss sichtbar sein');
-  assert.ok(await bikeCard.isDisabled(), 'Radfahren muss deaktiviert (disabled) sein');
-  assert.match(await bikeCard.innerText(), /kommt bald/i, 'Radfahren muss den Hinweis „kommt bald“ anzeigen');
+  assert.ok(await bikeCard.isEnabled(), 'Radfahren muss nach Freischaltung auswählbar (enabled) sein');
+  assert.doesNotMatch(await bikeCard.innerText(), /kommt bald/i, 'Radfahren darf keinen Hinweis „kommt bald“ mehr zeigen');
 
   // Weiter -> Schritt 3
   await page.locator('[data-step="2"] .start-nav button', { hasText: 'Weiter' }).click();
@@ -319,8 +319,9 @@ try {
     await page.locator('[data-step="2"] .start-nav button', { hasText: 'Zurück' }).isVisible(),
     'Bei 2 Nutzern muss auf Schritt 2 der Zurück-Knopf sichtbar sein',
   );
-  assert.ok(await page.locator('[data-sport="bike"]').isDisabled(), 'Radfahren muss deaktiviert bleiben');
-  assert.match(await page.locator('[data-sport="bike"]').innerText(), /kommt bald/i);
+  assert.equal(await page.locator('[data-sport="run"]').getAttribute('aria-pressed'), 'true', 'Laufen muss vorausgewählt sein');
+  assert.ok(await page.locator('[data-sport="bike"]').isEnabled(), 'Radfahren muss auswählbar (enabled) sein');
+  assert.doesNotMatch(await page.locator('[data-sport="bike"]').innerText(), /kommt bald/i);
   await checkNoHorizontalOverflow(page, 'tablet-2user-step2');
   await saveShot(page, 'startablauf_tablet_sportart.png');
 
