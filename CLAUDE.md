@@ -28,6 +28,12 @@ https://github.com/kmoellenhoff/myrun_diagnostics (nur lesen, nicht verändern).
 - Die Phase-0-Sperre (max. 3 km/h) wurde auf ausdrücklichen Wunsch des Nutzers entfernt (01.12.2026). Es gelten die
   globale Tempo-Grenze (Konfiguration) und die Nutzergrenze; der BLE-Abbruchtest (Phase 0) wird vom Nutzer noch gemacht.
 - Der Not-Stopp-Schlüssel bleibt die eigentliche Sicherung; ein Software-STOP ersetzt nie den physischen Stopp.
+- **Smarttrainer (Rolle, Entscheidung des Nutzers 03.12.2026):** an die Rolle nur FTMS-Steuerpunkt 0x00 (Steuerung
+  anfordern), 0x05 (Zielleistung, ERG), 0x11 (Simulationsparameter, Steigungsmodus) und 0x07/0x08 (Start/Pause).
+  Zielleistung und simulierte Steigung serverseitig begrenzt (Nutzer- und globale Grenze), Änderungen als sanfte Rampe.
+  ERG aus = keine Befehle an die Rolle. Kein Reverse Engineering geschlossener Protokolle (z. B. Zwift-Schalthebel).
+- **Fremde Sensoren und Geräte nur lesend** (Leistungsmesser, Trittfrequenz, fremde Laufbänder), bis der Nutzer ein
+  Gerät ausdrücklich zur Steuerung freigibt. Das MyRun-Laufband und seine Sicherheitslogik bleiben unverändert.
 
 ## Arbeitsweise mit Agenten
 - Claude (Hauptagent) plant, Agenten führen aus.

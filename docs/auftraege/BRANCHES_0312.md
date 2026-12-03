@@ -3,7 +3,7 @@
 Voneinander unabhängige Aufträge, jeder auf **einem eigenen Branch**. Gemergt wird erst nach Prüfung durch Claude
 (Code lesen, Tests, Simulator). Bis dahin bleibt `main` unverändert und voll funktionsfähig.
 
-**Stand 03.12.2026:** Die ersten drei Branches sind geprüft und in `main` gemergt. Neue Arbeit zweigt vom aktuellen `main` ab.
+**Stand 03.12.2026:** Die ersten vier Branches (inkl. Routenrest) sind geprüft und in `main` gemergt; neu: Radfahren und Startablauf (Plan: [PLAN_CYCLING.md](../PLAN_CYCLING.md)). Neue Arbeit zweigt vom aktuellen `main` ab.
 
 | Auftrag | Branch | Werkzeug | Schwierigkeit |
 |---|---|---|---|
@@ -11,6 +11,8 @@ Voneinander unabhängige Aufträge, jeder auf **einem eigenen Branch**. Gemergt 
 | [3D-Bedienleiste, Anzeigen, ERG-Knopf, Minikarte](GEMINI_3D_LEISTE.md) | `gemini/3d-leiste` | Google Antigravity | einfach bis mittel |
 | [Workout-Schritte und Restdauer](GEMINI_WORKOUT_REST.md) | `gemini/workout-rest` | Google Antigravity | einfach bis mittel |
 | [Routenrest und Höhenprofil (Teil 2)](GEMINI_ROUTENREST.md) | `gemini/routenrest` | Google Antigravity (sonst Codex) | mittel |
+| [Radfahren: Bluetooth Rolle + Radmodus Engine](CODEX_RAD.md) | `codex/rad` | Codex (ChatGPT) | komplex |
+| [Neuer Startablauf und Menü](GEMINI_STARTABLAUF.md) | `gemini/startablauf` | Google Antigravity | mittel |
 
 ## Gemeinsame Regeln für alle
 
@@ -33,6 +35,9 @@ Voneinander unabhängige Aufträge, jeder auf **einem eigenen Branch**. Gemergt 
 - Fertig heißt: alle Punkte umgesetzt, Tests grün, Doku aktualisiert, Branch gepusht, Fortschrittsabschnitt ausgefüllt.
 
 ## Überschneidungen (zur Kenntnis, Claude löst sie beim Mergen)
+
+- Rad/Startablauf: `sports.py` und `GET /api/sports` legt Gemini an; Codex setzt nur `BIKE_AVAILABLE`. Codex ändert keine
+  Oberfläche, Gemini keine Engine/Bluetooth. Beide halten sich an [PLAN_CYCLING.md](../PLAN_CYCLING.md) Abschnitt 5.
 
 - `web/static/3d/hud.js` / `hud.css`: `gemini/3d-leiste` ändert Transparenz und Statusanzeigen, `gemini/workout-rest` das
   Intervall-Feld. Jeweils nur den eigenen Bereich ändern.

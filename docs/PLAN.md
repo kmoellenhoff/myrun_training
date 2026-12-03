@@ -177,7 +177,7 @@ nicht beauftragt) → nur lesende Fremdgeräte → Indoor Cycling → Server mit
 
 - **Fremde Laufbänder/Sensoren nur lesend** (FTMS Treadmill Data, RSC): Steigung nur als Hinweis, Kalibrierfaktor je Gerät;
   Steuerung nur nach ausdrücklicher Freigabe pro Gerät.
-- **Indoor Cycling** (FTMS Indoor Bike, Cycling Power, CSC): Tempo aus Watt über ein Physikmodell, größere Radinsel.
+- **Indoor Cycling** – **beauftragt 03.12.2026**, Plan: [PLAN_CYCLING.md](PLAN_CYCLING.md). (FTMS Indoor Bike, Cycling Power, CSC): Tempo aus Watt über ein Physikmodell, größere Radinsel.
   **Entscheidung des Nutzers (03.12.2026): ERG bzw. Steigungs-Widerstand am Smarttrainer ist dort Standard** – beim Rad setzt
   sich nichts in Bewegung, die Laufband-Sicherheitslogik (Freigabe pro Gerät) gilt dafür nicht.
 - **Internet-Betrieb**: Alpha ohne Backup-Zusage, FIT-Download statt Garmin-Partnerprogramm; DSGVO (Herzfrequenz) bleibt zu beachten.

@@ -588,3 +588,9 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Am Gerät noch ungeprüft (Tablet/Pi-Bildschirm): Routenrest, Höhenprofil, Leiste, Umkehren.
 - 03.12.2026: Gerätetest-Checkliste für den Nutzer: [GERAETETEST.md](GERAETETEST.md) (Sicherheit zuerst, dann Training,
   3D am Tablet, Pi/Update, Konten). Rückmeldungen dort abhaken bzw. an Claude geben.
+- 03.12.2026: **Radfahren und neuer Startablauf beauftragt** ([PLAN_CYCLING.md](PLAN_CYCLING.md)). Entscheidungen des Nutzers:
+  Rolle (Zwift Ride/Hub, FTMS) mit ERG und Steigungsmodus, virtuelle Gänge in der App (keine Zwift-Schalthebel), fremde
+  Sensoren nur lesend (Regeln in CLAUDE.md ergänzt), Startablauf Nutzer → Sportart → Training → Gerät → Start → 3D als neue
+  Startseite statt „Training“. Codex: [CODEX_RAD.md](auftraege/CODEX_RAD.md) (`codex/rad`), Gemini:
+  [GEMINI_STARTABLAUF.md](auftraege/GEMINI_STARTABLAUF.md) (`gemini/startablauf`); Rad-Oberfläche folgt danach.
+  Fähren-GPS: bereits gelöst (FIT Timer stop/start, siehe 3D.md), der alte Vermerk „Entscheidung nötig“ ist erledigt.

@@ -1,0 +1,84 @@
+# Auftrag für Codex: Radfahren auf der Rolle (Bluetooth + Radmodus der Engine)
+
+**Branch:** `codex/rad` (vom aktuellen `main`). Gemeinsame Regeln: [BRANCHES_0312.md](BRANCHES_0312.md) – bitte zuerst
+lesen, ebenso [CLAUDE.md](../../CLAUDE.md) (neue Regel „Smarttrainer“ und „Fremde Sensoren nur lesend“),
+[AGENTS.md](../../AGENTS.md), [docs/STAND.md](../STAND.md), [docs/PLAN_CYCLING.md](../PLAN_CYCLING.md) (Plan,
+Entscheidungen, **Abschnitt 5 Schnittstellen – verbindlich**), [docs/ENGINE.md](../ENGINE.md), [docs/HF.md](../HF.md),
+[docs/ZWO.md](../ZWO.md), [docs/GARMIN.md](../GARMIN.md).
+
+Parallel baut Gemini auf `gemini/startablauf` den neuen Startablauf (Oberfläche). **Du änderst keine Oberfläche**
+außer, wo für Tests unvermeidbar; die Rad-Oberfläche (HUD, Live, Profil, Radfigur) kommt später in einem eigenen Auftrag.
+Alles Neue muss über API, Snapshot, CLI und Simulator testbar sein.
+
+## Sehr oft committen und pushen
+
+Nach jedem kleinen Teilschritt committen und sofort `git push -u origin codex/rad`, auch Zwischenstände. Jeder Commit
+lauffähig, Tests grün. Den Abschnitt „Fortschritt“ unten bei jedem Commit pflegen (erledigt, offen, nächster konkreter
+Schritt, Testergebnis, Abweichungen), so dass jemand ohne deinen Verlauf übernehmen kann.
+
+## Sicherheit (verbindlich)
+
+- **Laufband unverändert:** Befehle, SafetyGuard, Verbindungsverlust-Verhalten, Dienststart-Prüfung, Alarme des
+  MyRun bleiben wie sie sind. Ein Radtraining sendet **nichts** an das Laufband. Bestehende Laufband-Tests unverändert grün.
+- **Rolle:** nur FTMS-Steuerpunkt 0x00, 0x05, 0x11, 0x07/0x08 (CLAUDE.md). Zielleistung serverseitig auf
+  min(Nutzergrenze `max_power_w`, globale Grenze in der Konfiguration) begrenzt; simulierte Steigung begrenzt (Vorschlag
+  −10 … +15 %, Konfiguration); Änderungen als sanfte Rampe. ERG aus = keine Befehle an die Rolle.
+- **Fremde Sensoren nur lesend:** Cycling Power (0x1818), Cycling Speed & Cadence (0x1816), HF wie bisher.
+- Keine Geräteadressen, Namen oder Kontodaten im Repo; Tests und Screenshots nur mit Simulator.
+
+## Teil R1: Bluetooth Rolle und Sensoren
+
+1. **FTMS Indoor Bike** (Service 0x1826): Indoor Bike Data (0x2AD2) lesen (Geschwindigkeit, Trittfrequenz, Leistung,
+   je nach Flags), Fitness Machine Feature (0x2ACC) und unterstützte Bereiche (Leistung 0x2AD8, Steigung 0x2AD5) lesen,
+   Steuerpunkt (0x2AD9) mit Antworten auswerten, Machine Status (0x2ADA). Modul z. B. `ble/trainer.py`, Protokoll
+   getrennt und mit Bytetests (Muster `ble/protocol.py`).
+2. **Cycling Power** und **CSC** als optionale, nur lesende Quellen (Leistung/Trittfrequenz), falls die Rolle sie statt
+   oder zusätzlich zu FTMS liefert. Zwift Hub One liefert FTMS; andere Rollen sollen genauso gehen.
+3. **Simulator** (`ble/sim_trainer.py`, Muster `sim_device.py`, `sim_hr.py`): Rolle mit einstellbarer Leistung und
+   Trittfrequenz (z. B. über `/api/sim/console` bzw. CLI), reagiert auf ERG/Steigung plausibel; Schalter `--sim` wie heute.
+4. **Gerät merken und suchen:** Endpunkte laut PLAN_CYCLING Abschnitt 5 (`/api/trainer…`), `<data_dir>/trainer.json`
+   (600), Muster `known_device.py`. Suche nach FTMS-Indoor-Bike/CP/CSC-Diensten.
+5. **Koordinator** (`ble/coordinator.py`): Das Laufband behält Vorrang für seine Vorgänge. Aber: Ein Radtraining muss auch
+   bei **ausgeschaltetem Laufband** funktionieren (heute blockiert `priority_offline` alle Nicht-Vorrang-Geräte). Lösung
+   z. B.: Während eines Radtrainings blockiert ein getrenntes Laufband die Rolle nicht; Laufband-Versuche dürfen die Rolle
+   nicht dauerhaft verdrängen. Die Rolle verbindet sich erst, wenn ein Radtraining geladen wird, und trennt danach.
+6. Tests: Protokoll-Bytes, Simulator, Verbindungsaufbau und -verlust der Rolle, Koordinator mit Laufband aus/an.
+
+## Teil R2: Radmodus der Engine
+
+1. **Architektur:** Sportart `sport` ("run" Standard, "bike") beim Laden (Schnittstellen Abschnitt 5). Empfehlung: eine
+   kleine Geräte-Schnittstelle (Laufband-Adapter ruft exakt die heutigen Wege auf; Rollen-Adapter für Rad), damit Kurs,
+   Wegenetz, Routenrest, Höhenprofil, Geist, Mitläufer, Fotos, Historie für beide Sportarten weiterlaufen. Begründete
+   Abweichungen erlaubt, im Fortschritt notieren. `runner.py` nicht unnötig umbauen.
+2. **Physikmodell** (eigenes Modul, rein, gut testbar): Geschwindigkeit aus Leistung mit Masse (Fahrer `weight_kg` +
+   Rad, Standard 9 kg), Rollwiderstand, Luftwiderstand (CdA, Luftdichte), Steigung aus dem Gelände der Insel
+   (`courses/terrain_incline.py`, richtungsrichtig wie beim Laufen) und Trägheit (Beschleunigung aus Kraftbilanz, kein
+   Springen). Bergab begrenzt, Stillstand bei 0 W möglich. Werte und Formeln in docs/ENGINE.md.
+3. **Modi:**
+   - **ERG** (Standard): Zielleistung aus Workout-Schritt (% FTP) oder freier Wahl (`target_power`), an die Rolle per 0x05.
+   - **Steigungsmodus** (`mode = "sim"`): Steigung aus dem Gelände per 0x11 an die Rolle, mit **virtuellen Gängen**
+     (`gear`, z. B. 1–24 mit Faktor-Tabelle, Standardgang in der Mitte), die den an die Rolle gesendeten Widerstand
+     skalieren, damit steile Stellen mit Einzelritzel fahrbar bleiben. Gang +/− per API.
+   - **ERG aus:** keine Befehle, nur Messwerte.
+4. **Workouts Rad:** Schritte mit Leistungsziel in % FTP (Workout-Modell erweitern, rückwärtskompatibel; Laufworkouts
+   unverändert). ZWO-Import für `sportType` `bike`: `Power` = Anteil der FTP (Zwift-Standard), Laufimport unverändert.
+   Bibliothek/Kalender liefern die Sportart je Workout mit. Editor für Rad-Workouts nicht nötig (später).
+5. **Profil:** `ftp_w`, `weight_kg`, `max_power_w` (Schnittstellen Abschnitt 5), Validierung, API wie andere Profilfelder.
+6. **Aufzeichnung und Export:** Recorder mit Leistung und Trittfrequenz; FIT mit Sportart Radfahren (indoor/virtuell),
+   Leistung, Trittfrequenz, HF, Insel-GPS (wie beim Laufen inkl. Fähre/Brücke); Garmin-Upload und Strava
+   (`VirtualRide`); Historie mit Sportart, Geist und Abzeichen getrennt nach Sportart (Laufgeister nicht für Rad).
+7. **Freischalten:** `BIKE_AVAILABLE` in `sports.py` (legt Gemini an; falls noch nicht auf `main`, selbst anlegen wie in
+   Abschnitt 5 beschrieben) auf `True`, sobald Radtraining im Simulator vollständig läuft.
+8. Tests: Physik (Grenzwerte, Steigung, Trägheit), ERG-Begrenzung (Nutzergrenze, globale Grenze, Rampe), Steigungsmodus
+   mit Gängen, Workout % FTP, ZWO bike, Snapshot-Felder, FIT zurücklesen (Sportart, Leistung, Trittfrequenz), Laufband
+   bekommt im Radtraining keinen Befehl, Radtraining bei ausgeschaltetem Laufband, alle bestehenden Tests grün.
+
+## Doku
+
+docs/ENGINE.md, docs/WEB_API.md, docs/HF.md (bzw. neue docs/RAD.md für Rolle, Physik, Gänge), docs/ZWO.md,
+docs/GARMIN.md/STRAVA.md (Sportart), docs/SICHERHEIT.md (Regeln für die Rolle). Relative Links prüfen.
+`docs/STAND.md` **nicht** ändern.
+
+## Fortschritt (vom Bearbeiter bei jedem Commit gepflegt)
+
+- (noch nichts)
