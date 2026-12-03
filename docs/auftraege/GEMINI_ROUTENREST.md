@@ -82,4 +82,16 @@ docs/ENGINE.md. Relative Links prüfen. `docs/STAND.md` **nicht** ändern.
 
 ## Fortschritt (vom Bearbeiter bei jedem Commit gepflegt)
 
-- (noch nichts)
+- **Erledigt:**
+  - Reine Frontend-Formatierungs- und Höhenprofillogik in `src/myrun_training/web/static/route-progress.js` (`formatRouteProgress`, `resolveElevationData`, `interpolateAltitude`; nur `util.js`, kein DOM/Netz/API) samt Node-Tests in `tests/routenrest.test.mjs`.
+- **In Arbeit / Offen:**
+  - Server Teil A (`RouteTracker.route_progress` in `courses/network.py` + Tests in `tests/test_routenrest.py`) – nächster konkreter Schritt.
+  - Server Teil B (`RouteTracker.route_profile` mit Cache in `courses/network.py` + Tests).
+  - Engine-Anbindung (`engine/runner.py` `_scene3d()`).
+  - Oberfläche (`3d/hud.js`, `3d/hud.css`, `pages/scene3d.js`, `pages/live.js`, `style.css`).
+  - Playwright-Sichtprüfung + Screenshots (`docs/img/routenrest_*.png`), Doku (`docs/3D.md`, `docs/BEDIENUNG.md`, `docs/WEB_API.md`, `docs/ENGINE.md`), vollständige Testsuite + Abschluss-Review.
+- **Testergebnisse:**
+  - `node --test tests/*.test.mjs`: alle Node-Tests inkl. 8 neuer Tests in `tests/routenrest.test.mjs` grün.
+- **Abweichungen:**
+  - Keine.
+
