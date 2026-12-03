@@ -27,6 +27,10 @@ setzen. Falls auf dem Pi noch der Simulator aktiv ist, vorher zurückstellen:
 
 ## B. Training am Band
 
+- [ ] **Neuer Startablauf** (Menü „Start“): Nutzer → Sportart (Radfahren noch „kommt bald“) → Training → Gerät → Start.
+      Im Schritt „Gerät“ verbindet das Band (Anzeige „verbindet …“ → „Laufband bereit“), erst dann „Weiter zum Start“;
+      nach START direkt 3D. Ohne Start nach 5 min trennt die App wieder (Konsole frei). „Zurück“ behält die Wahl.
+- [ ] Einstellungen → Nutzer / Geräte (frühere Seiten „Nutzer“ und „Laufband“); alte Lesezeichen leiten weiter.
 - [ ] „Strecke ablaufen“: Start und „Weiter“ nach Pause per App (Fernsteuer-Modus), Konsolenstart als Rückfall.
 - [ ] Workout mit Zeit- und Distanzschritten: Schrittliste, „noch …“ je Schritt, „Gesamt noch ca. …“ (Live und 3D).
 - [ ] „Strecke ablaufen“ mit gewählter Route: „Route: x von y km · noch z km“, nach Wenden „abseits der Route“,

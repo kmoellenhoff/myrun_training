@@ -607,3 +607,13 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Snapshot `band_ready`. Ohne Start nach `prestart_disconnect_s` (300 s) trennen, nur bei stehendem Band (gilt auch für
   „Verbinden“ auf der Laufband-Seite). Oberfläche folgt im Startablauf (Gemini), Rolle ergänzt Codex an derselben Stelle.
   Agent (Sonnet), von Claude geprüft; pytest 1507 grün, Node 75/75.
+- 03.12.2026: **Startablauf (Gemini) und Radfahren (Codex) geprüft und zusammengeführt** – zunächst nur auf dem
+  Prüf-Branch `ccr-4376a6b9-9wvo4q`, `main` bleibt bis zum OK des Nutzers unverändert. Startablauf: neue Startseite
+  `#/start` (Nutzer → Sportart → Training → Gerät mit Verbinden → Start → 3D), Menü mit „Einstellungen“ (Nutzer, Geräte),
+  Weiterleitungen der alten Links. Rad: FTMS-Rolle (nur 0x00/0x05/0x11/0x07/0x08 02), CP/CSC nur lesend, Simulator,
+  `/api/trainer…`, Rad-Engine mit Physik, ERG/Steigungsmodus, 24 virtuelle Gänge, Grenzen und Rampen (10 W/s,
+  0,5 %/s), Workouts in % FTP, ZWO bike, FIT/Strava `VirtualRide`, Historie/Geist/Abzeichen nach Sportart; Doku
+  [RAD.md](RAD.md). Konflikt `sports.py` aufgelöst: Radfahren in der Oberfläche bis zur Rad-UI „kommt bald“
+  (`BIKE_AVAILABLE = False`), per API/CLI/Simulator voll nutzbar. pytest auf dem Prüf-Branch grün, Node grün,
+  Playwright startablauf/leiste3d/workout_rest/routenrest OK, Links OK. Offen: Rad-Oberfläche (S2, inkl. Rad-Zweig im
+  Startablauf und Freischalten), Hardwaretest Rolle, alte Seite `pages/training.js` ist nicht mehr verlinkt (später entfernen).
