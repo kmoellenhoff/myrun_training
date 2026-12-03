@@ -598,13 +598,13 @@ def apply_facts(state: dict, facts: dict) -> list[str]:
 
 
 # ------------------------------------------------------------------ Ablage und Ablauf
-def treasure_path(history, user_id: str) -> Path:
+def treasure_path(history, user_id: str, sport: str = "run") -> Path:
     history._user_dir(user_id)       # prüft die Nutzer-ID
-    return history.dir.parent / "treasure" / user_id / TREASURE_NAME
+    return history.dir.parent / "treasure" / user_id / ("treasure_bike.json" if sport == "bike" else TREASURE_NAME)
 
 
-def badges_path(history, user_id: str) -> Path:
-    return treasure_path(history, user_id).with_name(BADGES_NAME)
+def badges_path(history, user_id: str, sport: str = "run") -> Path:
+    return treasure_path(history, user_id, sport).with_name("badges_bike.json" if sport == "bike" else BADGES_NAME)
 
 
 def _read_json(path: Path) -> dict | None:
@@ -644,44 +644,44 @@ def merge_badges(stored: dict, new: dict) -> dict:
     return out
 
 
-def stored_badges(history, user_id: str) -> dict:
+def stored_badges(history, user_id: str, sport: str = "run") -> dict:
     """Alle dauerhaft gespeicherten Abzeichen: badges.json, zusammen mit den Abzeichen einer vorhandenen treasure.json
     (Übernahme älterer Dateien, auch bei anderer Version)."""
-    perm = (_read_json(badges_path(history, user_id)) or {}).get("badges")
-    old = (_read_json(treasure_path(history, user_id)) or {}).get("badges")
+    perm = (_read_json(badges_path(history, user_id, sport)) or {}).get("badges")
+    old = (_read_json(treasure_path(history, user_id, sport)) or {}).get("badges")
     return merge_badges(perm if isinstance(perm, dict) else {}, old if isinstance(old, dict) else {})
 
 
-def _persist_badges(history, user_id: str, badges: dict) -> dict:
+def _persist_badges(history, user_id: str, badges: dict, sport: str = "run") -> dict:
     """Vereinigt `badges` mit der dauerhaften Ablage, schreibt badges.json (nur bei Änderung) und liefert das Ergebnis."""
-    merged = merge_badges(stored_badges(history, user_id), badges)
-    cur = (_read_json(badges_path(history, user_id)) or {}).get("badges")
+    merged = merge_badges(stored_badges(history, user_id, sport), badges)
+    cur = (_read_json(badges_path(history, user_id, sport)) or {}).get("badges")
     if cur != merged:
-        _write_json(badges_path(history, user_id), {"format": BADGES_FORMAT, "version": 1, "badges": merged})
+        _write_json(badges_path(history, user_id, sport), {"format": BADGES_FORMAT, "version": 1, "badges": merged})
     return merged
 
 
-def load_state(history, user_id: str) -> dict | None:
+def load_state(history, user_id: str, sport: str = "run") -> dict | None:
     """Gespeicherter Fortschritt oder None (fehlt, unlesbar, andere Version). Die Abzeichen kommen aus der dauerhaften
     Ablage (C4); ältere treasure.json-Dateien werden dabei übernommen."""
-    st = _read_json(treasure_path(history, user_id))
+    st = _read_json(treasure_path(history, user_id, sport))
     ok = st is not None and st.get("format") == FORMAT and st.get("version") == VERSION and all(
         k in st for k in ("courses", "badges", "bests", "applied"))
     if not ok:
         return None
     try:
         with history._treasure_lock:
-            st["badges"] = _persist_badges(history, user_id, st["badges"])
+            st["badges"] = _persist_badges(history, user_id, st["badges"], sport)
     except OSError as e:
         log.warning("badges.json für %s nicht geschrieben: %s", user_id, e)
-        st["badges"] = stored_badges(history, user_id)
+        st["badges"] = stored_badges(history, user_id, sport)
     return st
 
 
-def save_state(history, user_id: str, state: dict) -> None:
+def save_state(history, user_id: str, state: dict, sport: str = "run") -> None:
     """Schreibt zuerst die dauerhaften Abzeichen (nie weniger als vorher), dann treasure.json (Wege-Karte)."""
-    state["badges"] = _persist_badges(history, user_id, state["badges"])
-    _write_json(treasure_path(history, user_id), state)
+    state["badges"] = _persist_badges(history, user_id, state["badges"], sport)
+    _write_json(treasure_path(history, user_id, sport), state)
 
 
 def _run_ids(history, user_id: str) -> list[str]:
@@ -703,15 +703,17 @@ def _store_earned(history, user_id: str, run_id: str, earned: list[str]) -> None
     history.update_summary(user_id, run_id, {"badges_earned": earned})
 
 
-def rebuild(history, user_id: str) -> dict:
+def rebuild(history, user_id: str, sport: str = "run") -> dict:
     """Neuberechnung aus allen gespeicherten Läufen (chronologisch, idempotent). Die Wege-Karte spiegelt genau die vorhandenen
     Läufe; Abzeichen werden nur hinzugefügt, nie entfernt (C4). Schreibt treasure.json, badges.json und `badges_earned`
     in jede summary.json (nur bei Änderung). Unlesbare Läufe werden übersprungen."""
     with history._treasure_lock:
-        kept = stored_badges(history, user_id)
+        kept = stored_badges(history, user_id, sport)
         state = empty_state()
         for run_id in _run_ids(history, user_id):
             try:
+                if (history.get(user_id, run_id).get("sport") or "run") != sport:
+                    continue
                 facts = _facts_of(history, user_id, run_id)
                 earned = apply_facts(state, facts)
                 if (history.get(user_id, run_id).get("badges_earned")) != earned:
@@ -719,38 +721,39 @@ def rebuild(history, user_id: str) -> dict:
             except Exception as e:      # noqa: BLE001 - ein defekter Lauf darf die Neuberechnung nicht stoppen
                 log.warning("Lauf %s/%s bei den Abzeichen übersprungen: %s", user_id, run_id, e)
         state["badges"] = merge_badges(kept, state["badges"])
-        save_state(history, user_id, state)
+        save_state(history, user_id, state, sport)
         return state
 
 
 def award_run(history, user_id: str, run_id: str) -> list[str]:
     """Rechnet den eben gespeicherten Lauf ein, schreibt treasure.json und `badges_earned` in summary.json. Fehlt der
     Fortschritt (erstes Mal, ältere Läufe vorhanden) oder ist der Lauf nicht der neueste, wird neu berechnet."""
+    sport = history.get(user_id, run_id).get("sport") or "run"
     with history._treasure_lock:
-        state = load_state(history, user_id)
+        state = load_state(history, user_id, sport)
         if state is None or (state.get("last_run_id") or "") > run_id:
             state = None
     if state is None:
-        return rebuild(history, user_id)["last_new"]
+        return rebuild(history, user_id, sport)["last_new"]
     with history._treasure_lock:
         facts = _facts_of(history, user_id, run_id)
         earned = apply_facts(state, facts)
-        save_state(history, user_id, state)
+        save_state(history, user_id, state, sport)
     _store_earned(history, user_id, run_id, earned)
     return earned
 
 
 # ------------------------------------------------------------------ Ansicht für die API
-def view(history, user_id: str) -> dict:
+def view(history, user_id: str, sport: str = "run") -> dict:
     """Antwort von GET /api/users/{id}/treasure. Fehlt der Fortschritt, aber Läufe sind da (Nutzer vor H14), wird er einmal
     berechnet."""
-    state = load_state(history, user_id)
+    state = load_state(history, user_id, sport)
     if state is None:
         if _run_ids(history, user_id):
-            state = rebuild(history, user_id)
+            state = rebuild(history, user_id, sport)
         else:
             state = empty_state()
-            state["badges"] = stored_badges(history, user_id)       # C4: Abzeichen bleiben auch ohne Läufe
+            state["badges"] = stored_badges(history, user_id, sport)       # C4: Abzeichen bleiben auch ohne Läufe
     earned = state["badges"]
     items = []
     for b in badge_catalog():

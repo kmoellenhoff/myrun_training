@@ -246,3 +246,10 @@ Bei Überfahrten (Speedboot oder Brücke) führt die GPS-Spur 20 m geradeaus ins
 Zielinsel. In der Garmin-Aktivität gibt es so keinen Positionssprung von mehreren Kilometern. Details: [3D.md](3D.md#gps-und-fit-bei-überfahrten-fähre-und-brücke-entscheidung-des-nutzers).
 
 Für die neuen Aktivitätsfotos und die Auswahl der Anhänge wurde kein Test mit einem echten Garmin-Konto durchgeführt.
+
+## Radtraining
+
+Radtrainings (`sport: bike`) verwenden denselben Garmin-Uploadweg. Das ursprüngliche FIT enthält die Sportart
+`cycling`, ohne GPS `indoor_cycling`, mit virtuellem Kurs `virtual_activity`; Leistung und Trittfrequenz werden,
+sofern vorhanden, zusammen mit der Herzfrequenz in den Records gespeichert. Die Archipel-Überfahrten verwenden
+dieselben Timer-Unterbrechungen wie beim Laufen. Das Verhalten wurde mit simulierten Daten geprüft, nicht mit einem echten Konto.

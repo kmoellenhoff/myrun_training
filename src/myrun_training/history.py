@@ -20,7 +20,7 @@ import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .engine.recorder import SAMPLE_COLUMNS
+from .engine.recorder import SAMPLE_COLUMNS, BIKE_SAMPLE_COLUMNS
 from .errors import MyRunError
 from .users import SLUG_RE
 
@@ -37,7 +37,7 @@ GHOST_KEY_FIELDS = ("kind", "id", "route_id", "workout_id", "loop_km")
 GHOST_WORKOUT_KINDS = ("workout_generated", "loop_adapted")     # Strecke hängt vom Workout ab
 
 
-def ghost_course_key(course3d: dict | None, workout_id: str | None, route: dict | None = None) -> dict | None:
+def ghost_course_key(course3d: dict | None, workout_id: str | None, route: dict | None = None, *, sport: str = "run") -> dict | None:
     """H12: Schlüssel „derselbe Kurs“ aus der 3D-Auswahl (`course3d` im summary.json bzw. der Engine): kind, id, route_id;
     bei `workout_generated`/`loop_adapted` zusätzlich Workout-ID und loop_km (die Strecke hängt vom Workout ab).
     None ohne 3D-Kurs (dann gibt es nur den Geist mit fester Pace)."""
@@ -64,6 +64,8 @@ def ghost_course_key(course3d: dict | None, workout_id: str | None, route: dict 
         except (KeyError, TypeError, ValueError, OverflowError):
             # Beschädigte Daten dürfen nicht als normaler Vorwärtslauf gelten.
             key["route_sequence"] = None
+    if sport == "bike":
+        key["sport"] = "bike"
     return key
 
 
@@ -115,10 +117,11 @@ class HistoryStore:
         tmp.mkdir()
         try:
             with open(tmp / "samples.csv", "w", newline="", encoding="utf-8") as fh:
-                w = csv.DictWriter(fh, fieldnames=SAMPLE_COLUMNS)
+                columns = BIKE_SAMPLE_COLUMNS if summary.get("sport") == "bike" else SAMPLE_COLUMNS
+                w = csv.DictWriter(fh, fieldnames=columns)
                 w.writeheader()
                 for row in samples:
-                    w.writerow({k: ("" if row.get(k) is None else row.get(k)) for k in SAMPLE_COLUMNS})
+                    w.writerow({k: ("" if row.get(k) is None else row.get(k)) for k in columns})
             (tmp / "summary.json").write_text(
                 json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
             os.rename(tmp, udir / run_id)
@@ -156,7 +159,7 @@ class HistoryStore:
                 rows.append({"run_id": d.name, "error": "summary.json nicht lesbar"})
                 continue
             t = s.get("totals", {})
-            rows.append({"run_id": d.name, "start": s.get("start"), "workout_id": s.get("workout", {}).get("id"),
+            rows.append({"run_id": d.name, "sport": s.get("sport") or "run", "start": s.get("start"), "workout_id": s.get("workout", {}).get("id"),
                          "workout_name": s.get("workout", {}).get("name"), "outcome": s.get("outcome"),
                          "reason": s.get("reason"), "elapsed_s": t.get("elapsed_s"),
                          "distance_m": t.get("distance_m"), "ascent_m": t.get("ascent_m"),
@@ -201,7 +204,7 @@ class HistoryStore:
                 continue
             try:
                 s = json.loads((d / "summary.json").read_text(encoding="utf-8"))
-                candidate_key = ghost_course_key(s.get("course3d"), (s.get("workout") or {}).get("id"))
+                candidate_key = ghost_course_key(s.get("course3d"), (s.get("workout") or {}).get("id"), sport=s.get("sport") or "run")
                 if variants:
                     if not candidate_key or "route_sequence" not in candidate_key or candidate_key["route_sequence"] is None:
                         continue
@@ -217,7 +220,7 @@ class HistoryStore:
                 continue
             course = s.get("course3d") or {}
             route = course.get("route") if isinstance(course, dict) else None
-            rows.append({"run_id": d.name, "start": s.get("start"), "workout_name": (s.get("workout") or {}).get("name"),
+            rows.append({"run_id": d.name, "sport": s.get("sport") or "run", "start": s.get("start"), "workout_name": (s.get("workout") or {}).get("name"),
                          "distance_m": round(dist, 1), "elapsed_s": round(el, 1),
                          "avg_speed_kmh": round(dist / el * 3.6, 2), "pace_s_per_km": round(el / dist * 1000.0, 1),
                          "route_segments": route.get("edges") if isinstance(route, dict) else None})
@@ -274,7 +277,8 @@ class HistoryStore:
         Fehler werden nur protokolliert (das Löschen gilt in jedem Fall)."""
         try:
             from .badges import rebuild
-            rebuild(self, user_id)
+            rebuild(self, user_id, sport="run")
+            rebuild(self, user_id, sport="bike")
         except Exception as e:      # noqa: BLE001
             log.warning("Schatzkarte für %s nach dem Löschen nicht neu berechnet: %s", user_id, e)
 

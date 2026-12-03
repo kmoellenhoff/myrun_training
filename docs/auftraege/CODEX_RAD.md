@@ -116,3 +116,8 @@ docs/GARMIN.md/STRAVA.md (Sportart), docs/SICHERHEIT.md (Regeln für die Rolle).
   Leistungsworkouts benötigen vor dem Laden eine gültige FTP. Bibliothek und Kalender können Lauf und Rad
   unterscheiden. Der Import von Rad-Workouts ist für ZWO umgesetzt. 36 gezielte Modell- und ZWO-Tests
   bestanden. Nächster Schritt: Aufzeichnung, Rad-Engine und Lade-Endpunkte verbinden.
+- R2.4: Historie und Rad-FIT enthalten Sportart, Watt und Trittfrequenz. FIT nutzt bei Inselkursen die
+  vorhandene GPS-Spur. Geister, Abzeichen und Kartenfortschritt sind nach Sportart getrennt; die Strava-Zuordnung
+  kennt `VirtualRide`. FIT wurde mit `fitdecode` geprüft, alte Lauf-FIT-Daten blieben bytegleich.
+  98 gezielte Aufzeichnungs-, Historien-, FIT- und Strava-Tests bestanden. Nächster Schritt: Rad-Engine und API
+  im Simulator gemeinsam prüfen.
