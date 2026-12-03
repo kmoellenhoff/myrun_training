@@ -58,3 +58,10 @@ Doku: docs/WEB_API.md (Felder), docs/RAD.md, docs/ENGINE.md. Relative Links prü
   Laufdaten behalten ihre Form. Simulator-Kennzahlen gegen die gespeicherte CSV geprüft.
   Python-Vollsuite: 1574 bestanden, 31 optionale übersprungen. Node: 88 bestanden.
   Als Nächstes folgen Rad-Profilwerte in der Nutzerliste.
+- Punkt 4 erledigt. `GET /api/users` liefert `ftp_w`, `weight_kg` und `max_power_w` je Nutzer wie der
+  Einzelabruf. Bei fehlenden Angaben liefert die Liste `null`. Die Prüfung umfasst mehrere Profile
+  mit und ohne Radwerte. Python-Vollsuite: 1575 bestanden, 31 optionale übersprungen. Node: 88 bestanden.
+- Abschlussprüfung: Der HTTP-Simulator lieferte alle vier Ergänzungen einschließlich einer 220-W-Grenze,
+  aufgelöster Wattziele und der Kennzahlen aus dem aufgezeichneten CSV. Lauf-Snapshot und Lauf-Summary
+  sowie der SHA-256-Wert des Lauf-FIT stimmen im Vergleich mit `6679d17` überein. Alle Änderungen am
+  Server dienen der Anzeige. Die Oberfläche bleibt bei Gemini. [API-Felder](../WEB_API.md#radtraining)

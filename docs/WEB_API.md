@@ -79,7 +79,8 @@ Nutzer/Workout existiert), **413** zu groß, **503** Laufband nicht erreichbar. 
 | `GET /api/sports` | Sportarten mit Gerät und `available` |
 | `GET /api/info` | Version, `sim`, wirksame Grenzen (`speed_limit_source`), Sicherheitshinweis |
 | `GET /api/sports` | Verfügbare Sportarten für den Startablauf: `[{"id": "run", "name": "Laufen", "device": "treadmill", "available": true}, {"id": "bike", "name": "Radfahren", "device": "trainer", "available": false}]` (`BIKE_AVAILABLE` in `src/myrun_training/sports.py`) |
-| `GET /api/users`, `POST /api/users` | Liste, anlegen (201; 409 wenn vorhanden) |
+| `GET /api/users` | Nutzerliste. Pro Profil auch `ftp_w`, `weight_kg` und `max_power_w` wie in der Einzelansicht, jeweils `null` ohne Angabe. |
+| `POST /api/users` | Profil anlegen (201; 409 wenn vorhanden) |
 | `GET /api/courses`, `GET /api/courses/{id}`, `GET /api/courses/{id}.gpx` | virtuelle Kurse: Kurzinfo, mit Punkten, GPX 1.1 (404 bei unbekannter Kennung). Profilschlüssel `virtual_course {enabled, course, start_offset_m}` in `/api/users` (PUT/POST, 400 bei ungültigen Werten) |
 | `GET /api/users/{id}/garmin` | Garmin-Status: `linked` („hinterlegt“), `needs_relogin`, `login_at`, `upload_enabled`, `upload_images`, `device`, `device_name`, `serial_number`, `effective_serial`, `mfa_pending`, `packages` (nie Token, nie E-Mail) |
 | `PUT /api/users/{id}/garmin` `{upload_enabled?, upload_images?, device?, serial_number?}` | Einstellungen am Profil (400 bei unbekanntem Gerät/ungültiger Seriennummer; 409 während des Trainings des Nutzers) → Status |
