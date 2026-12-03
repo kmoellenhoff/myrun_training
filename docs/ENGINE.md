@@ -11,7 +11,7 @@ ersetzt nie den physischen Stopp.
 | Zustand | Bedeutung | Erlaubte Bedienung |
 |---|---|---|
 | `idle` | nichts geladen bzw. Laufband nicht bereit | `load`, `prepare`, `stop` (sendet nur ein zusätzliches STOP) |
-| `ready` | Workout und Nutzer geladen, Laufband vorbereitet – oder (Standard `connect_on_start = false`) geladen **ohne Bandkontakt**: `prepare(defer_band=True)`, `band_prepared = False`; die Web-API verbindet beim Start und ruft `prepare_band()` auf | `start`, `prepare`, `load`, `stop` |
+| `ready` | Workout und Nutzer geladen, Laufband vorbereitet – oder (Standard `connect_on_start = false`) geladen **ohne Bandkontakt**: `prepare(defer_band=True)`, `band_prepared = False`; die Web-API verbindet im Schritt „Gerät“ (`POST /api/training/connect`) bzw. als Rückfall beim Start und ruft `prepare_band()` auf | `start`, `prepare`, `load`, `stop` |
 | `starting` | START gesendet, Band läuft an (Zeit zählt noch nicht) | `stop` (Abbruch, Schutz vor START/STOP-Rennen) |
 | `running` | Training läuft, Trainingszeit zählt | `pause`, `skip`, `adjust_speed`, `adjust_incline`, `reset_offsets`, `set_erg`, `stop` |
 | `pausing` | STOP für die Pause ist unterwegs | `stop` |

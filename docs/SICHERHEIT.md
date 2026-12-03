@@ -41,7 +41,7 @@ wichtig – ihre **Grenzen**. Zurück zur [README](../README.md).
 | Verbindungsverlust | kurz: weiter; lang: nur beobachten; Band steht: Pause; angeforderter STOP wird immer gesendet | unten |
 | Veralteter Status | nur beobachten, Popup mit STOP (kein automatischer STOP) | unten |
 | Hardwarefehler, Sicherheitsschlüssel | Abbruch | unten |
-| Verbindung nur beim Training | Band verbindet erst bei „Start", trennt ca. 30 s nach Trainingsende; nie automatisch (auch nicht nach Absturz) | unten |
+| Verbindung nur beim Training | Band verbindet im Schritt „Gerät" (Rückfall: bei „Start"), trennt nach 5 min ohne Start bzw. ca. 30 s nach Trainingsende; nie automatisch (auch nicht nach Absturz) | unten |
 | Dienststart (nur `connect_on_start = true`) | laufendes Band wird nur beobachtet, ruhiger Hinweis mit STOP-Knopf (kein Alarmton) | unten |
 | Laute Alarme | nur bei aktivem Training in der App; sonst ruhig (Stufe Hinweis, kein Ton/Blinken) | unten |
 | systemd-Watchdog | hängender Dienst wird neu gestartet | unten |
@@ -223,12 +223,21 @@ Tabelle aller Reaktionen: [ENGINE.md](ENGINE.md).
 
 ## Verbindung nur beim Training
 
-**Entscheidung des Nutzers (03.12.2026), streng:** Das Laufband verbindet sich **nur beim Druck auf „Start“** eines Trainings
-(`POST /api/training/start`, nicht beim Laden) und wird ca. 30 s nach Trainingsende wieder getrennt. Auch nach einem Absturz
+**Entscheidung des Nutzers (03.12.2026), streng:** Das Laufband verbindet sich **nur für ein Training**: im Schritt „Gerät“ vor
+dem Start (`POST /api/training/connect`, nicht beim Laden), als Rückfall beim Druck auf „Start“ (`POST /api/training/start`), und wird
+nach 5 min ohne Start bzw. ca. 30 s nach Trainingsende wieder getrennt. Auch nach einem Absturz
 oder Watchdog-Neustart des Dienstes verbindet er sich **nicht** von selbst (`[treadmill] connect_on_start = false`, Standard;
 `true` stellt das alte Verhalten her, siehe nächster Abschnitt).
 
-- **Start:** Unter der Lebenszyklus-Sperre verbinden (Zeitlimit `connect_timeout_s`), FTMS-Init, Setup und Status lesen (nur
+- **Schritt „Gerät“:** `POST /api/training/connect` verbindet für das geladene Training (nur im Zustand „bereit“) und führt
+  dieselbe Vorbereitung und dieselben Fehlerwege aus wie der Start (gemeinsame Funktion `ensure_band_ready`): 503/409, bei Misserfolg
+  sauber getrennt, STOP während des Verbindens bricht ab. Es wird **kein START** gesendet. Startet danach kein Training, trennt
+  der Dienst nach `prestart_disconnect_s` (Standard 300 s, 30 bis 1800) **ohne STOP**, aber nur, wenn keine Engine aktiv ist und
+  das Band laut Status steht; läuft es (z. B. Konsole), bleibt die Verbindung und wird nach weiteren `prestart_disconnect_s` erneut
+  geprüft. Ein Start hebt die Frist auf; ein anderes geladenes Training lässt sie weiterlaufen. Dasselbe gilt für das
+  Verbinden von Hand auf der Seite „Laufband“.
+- **Start (Rückfall):** Ist das Band schon verbunden und vorbereitet, wird es nicht erneut verbunden. Sonst (Schritt „Gerät“
+  übersprungen oder Verbindung inzwischen abgerissen) unter der Lebenszyklus-Sperre verbinden (Zeitlimit `connect_timeout_s`), FTMS-Init, Setup und Status lesen (nur
   belegte Befehle, wie früher beim Laden), dann die bestehenden Prüfungen und START (nur im Zustand `QSWaitForStart*`, nach
   Bestätigung). Misslingt das Verbinden oder ist das Band nicht startbereit: 503 bzw. 409 mit deutscher Meldung, **kein
   START**, die Verbindung wird sauber getrennt, das Training bleibt „bereit“. Löst jemand während des Verbindens STOP aus,

@@ -162,6 +162,7 @@ Die Datei gehört nur auf den Pi, **nie in ein Repository** (sie enthält die Ad
 | `connect_timeout_s` | `20` | Zeitlimit für den ersten Verbindungsaufbau. |
 | `reconnect_timeout_s` | `30` | Wie lange nach einem Verbindungsverlust wiederverbunden wird, bevor ein Alarm erscheint. Danach wird weiter versucht. |
 | `connect_on_start` | `false` | **Standard (Entscheidung des Nutzers, 03.12.2026):** Das Band wird nur beim Druck auf „Start“ eines Trainings verbunden und ca. `idle_disconnect_s` nach Trainingsende getrennt; der Dienst verbindet nie von selbst, auch nicht nach einem Absturz oder Watchdog-Neustart. `true` = altes Verhalten: beim Dienststart verbinden, Zustand lesen (siehe unten), immer verbunden bleiben. |
+| `prestart_disconnect_s` | `300` | Wartezeit (30 bis 1800 s), nach der ohne Trainingsstart wieder getrennt wird, wenn im Schritt „Gerät“ (`POST /api/training/connect`) oder auf der Seite „Laufband“ verbunden wurde (nur bei `connect_on_start = false`). Getrennt wird ohne STOP nur, wenn keine Engine aktiv ist und das Band steht; sonst Prüfung nach derselben Zeit erneut. |
 | `idle_disconnect_s` | `30` | Wartezeit (5 bis 600 s) nach Trainingsende bis zum Trennen (nur bei `connect_on_start = false`). Getrennt wird nur, wenn kein neues Training geladen/gestartet wurde und das Band steht (kein STOP beim Trennen); läuft es noch, bleibt die Verbindung und wird später erneut geprüft. |
 | `on_reconnect` | `"resume_if_short"` | Verhalten nach Verbindungsverlust: `resume_if_short` (kurze Trennung: Training läuft weiter, länger: nur beobachten), `listen_only` (immer nur beobachten), `stop` (altes Verhalten, STOP). Steht das Band, wird immer pausiert. Details: [SICHERHEIT.md](SICHERHEIT.md). |
 | `resume_window_s` | `10` | Bis zu dieser Trennungsdauer (1 bis 30 s) läuft das Training bei `resume_if_short` weiter. |
@@ -288,12 +289,13 @@ mit STOP-Knopf (Einzelheiten und Alarmarten: [SICHERHEIT.md](SICHERHEIT.md)).
 ### Verbindung nur beim Training (Standard)
 
 Mit dem Standard `connect_on_start = false` verbindet der Dienst das Laufband **nicht** beim Dienststart und nicht beim
-Laden eines Trainings, sondern erst beim Druck auf „Start“ (`POST /api/training/start`): unter der Lebenszyklus-Sperre
+Laden eines Trainings, sondern im Schritt „Gerät“ vor dem Start (`POST /api/training/connect`; startet danach nichts, wird nach
+`prestart_disconnect_s` getrennt) bzw. als Rückfall beim Druck auf „Start“ (`POST /api/training/start`): unter der Lebenszyklus-Sperre
 verbinden (Zeitlimit `connect_timeout_s`), FTMS-Init/Setup und Status lesen (wie früher beim Laden), dann START.
 Schlägt das fehl, gibt es 503 mit verständlicher Meldung, das Training bleibt „bereit“, die Verbindung wird getrennt und
 es wurde nichts gestartet. Nach Trainingsende (fertig, abgebrochen, beendet) trennt der Dienst nach `idle_disconnect_s`.
 Ohne Training ist „nicht verbunden“ der Normalzustand (neutrale Anzeige „Laufband: verbindet beim Start“, kein Alarm).
-Ein von Hand auf der Seite **Laufband** hergestelltes Verbinden bleibt bis zum Trennen oder Trainingsende bestehen; bricht
+Ein von Hand auf der Seite **Laufband** hergestelltes Verbinden wird ohne Training nach `prestart_disconnect_s` getrennt; bricht
 es ohne Training ab, wird nicht automatisch wiederverbunden. Ein gedrückter STOP verbindet bei Bedarf (bewusste
 Nutzeraktion). **Folge:** Nach einem Absturz mitten im Training verbindet sich der Dienst nicht von selbst; das Band über
 die Konsole bzw. den Not-Stopp-Schlüssel anhalten oder die STOP-Leiste der App drücken ([SICHERHEIT.md](SICHERHEIT.md)).

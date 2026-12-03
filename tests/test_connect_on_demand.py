@@ -61,9 +61,11 @@ def make(tmp_path):
     """App mit Standardkonfiguration (connect_on_start = false); `idle_disconnect_s` kurz."""
     opened = []
 
-    def _make(idle_s=0.3, sim_running=False, **tm):
+    def _make(idle_s=0.3, sim_running=False, prestart_s=None, **tm):
         app = create_app(cfg(tmp_path, **tm), sim=True, time_scale=TIME_SCALE, sim_running=sim_running)
         app.state.app_state.idle_disconnect_s = idle_s
+        if prestart_s is not None:
+            app.state.app_state.prestart_disconnect_s = prestart_s
         c = TestClient(app)
         c.__enter__()
         c.app_state = app.state.app_state
@@ -78,12 +80,21 @@ def make(tmp_path):
 # --------------------------------------------------------------------------- Konfiguration
 def test_config_defaults_and_validation():
     t = TreadmillConfig()
-    assert t.connect_on_start is False and t.idle_disconnect_s == 30
+    assert t.connect_on_start is False and t.idle_disconnect_s == 30 and t.prestart_disconnect_s == 300
     for bad in (0, 4, 601):
         c = Config()
         c.treadmill.idle_disconnect_s = bad
         with pytest.raises(ConfigError):
             validate(c)
+    for bad in (0, 29, 1801):
+        c = Config()
+        c.treadmill.prestart_disconnect_s = bad
+        with pytest.raises(ConfigError):
+            validate(c)
+    for ok in (30, 300, 1800):
+        c = Config()
+        c.treadmill.prestart_disconnect_s = ok
+        validate(c)
 
 
 # --------------------------------------------------------------------------- Dienststart und Laden
@@ -338,4 +349,187 @@ def test_course_walk_start_with_belt_running_sends_no_start(make):
     r = c.post("/api/training/start", json={"confirm": True, "load_id": r.json()["snapshot"]["load_id"]})
     assert r.status_code == 200, r.text
     wait(lambda: training(c)["state"] == "running", what="running (Band lief schon)")
+    assert P.start_payload() not in st.sim_device.ftms_writes
+
+
+# --------------------------------------------------------------------------- Schritt „Gerät“: POST /api/training/connect
+def connect(c, **body):
+    return c.post("/api/training/connect", json=body)
+
+
+def test_connect_without_loaded_training_is_409(make):
+    c = make()
+    r = connect(c)
+    assert r.status_code == 409 and "Kein Training geladen" in r.json()["detail"]
+    assert not c.app_state.tm.connected
+
+
+def test_connect_only_when_ready(make):
+    c = make()
+    load(c, wk(dur=20))
+    assert connect(c).status_code == 200
+    assert c.post("/api/training/start", json={"confirm": True}).status_code == 200
+    wait(lambda: training(c)["state"] == "running", what="running")
+    r = connect(c)
+    assert r.status_code == 409 and "bereitem Training" in r.json()["detail"]
+
+
+def test_connect_prepares_then_start_does_not_reconnect(make):
+    c = make()
+    st = c.app_state
+    r = load(c)
+    assert r["snapshot"]["band_ready"] is False
+    r = connect(c, load_id=r["snapshot"]["load_id"])
+    assert r.status_code == 200, r.text
+    snap = r.json()
+    assert snap["state"] == "ready" and snap["connected"] is True and snap["band_ready"] is True
+    assert st.tm.connected and st.engine.band_prepared
+    assert "@FWVER#" in st.sim_device.text_commands and P.start_payload() not in st.sim_device.ftms_writes
+    n_fw = st.sim_device.text_commands.count("@FWVER#")
+    calls = []
+    orig_connect, orig_prepare = st.connect_band, st.engine.prepare_band
+    st.connect_band = lambda: calls.append("connect") or orig_connect()
+    st.engine.prepare_band = lambda: calls.append("prepare") or orig_prepare()
+    assert connect(c).status_code == 200            # schon bereit: sofort Erfolg, nichts erneut
+    assert c.post("/api/training/start", json={"confirm": True}).status_code == 200
+    wait(lambda: training(c)["state"] == "running", what="running")
+    assert calls == [] and st.sim_device.text_commands.count("@FWVER#") == n_fw
+    assert P.start_payload() in st.sim_device.ftms_writes
+    assert st._prestart_task is None
+
+
+def test_connect_failure_is_503_disconnected_and_ready(make):
+    c = make()
+    st = c.app_state
+    load(c)
+    st.sim_device.allow_reconnect = False
+    st.sim_device._unreachable = True
+    r = connect(c)
+    assert r.status_code == 503 and "Verbindung zum Laufband fehlgeschlagen" in r.json()["detail"]
+    assert training(c)["state"] == "ready" and not st.tm.connected
+    assert training(c)["band_ready"] is False
+    assert st._prestart_task is None
+    st.sim_device._unreachable = False
+    st.sim_device.allow_reconnect = True
+    assert connect(c).status_code == 200 and training(c)["band_ready"] is True
+
+
+def test_connect_band_not_ready_is_409_and_disconnects(make):
+    c = make(sim_running=True)
+    st = c.app_state
+    load(c)
+    r = connect(c)
+    assert r.status_code == 409 and "nicht startbereit" in r.json()["detail"]
+    assert not st.tm.connected and training(c)["state"] == "ready"
+
+
+def test_connect_load_id_mismatch_is_409(make):
+    c = make()
+    load(c)
+    r = connect(c, load_id="falsch")
+    assert r.status_code == 409 and "geändert" in r.json()["detail"]
+    assert not c.app_state.tm.connected
+
+
+def test_connect_with_connect_on_start_true(make):
+    c = make(connect_on_start=True)
+    st = c.app_state
+    wait(lambda: st.safe_start_done, what="Prüfung beendet")
+    load(c)
+    assert training(c)["band_ready"] is True
+    assert connect(c).status_code == 200
+    assert st._prestart_task is None                # altes Verhalten: nie automatisch trennen
+
+
+def test_connect_stop_during_connect_is_409(make):
+    import asyncio
+    import threading
+    c = make()
+    st = c.app_state
+    load(c)
+    orig = st.tm.connect
+
+    async def slow_connect():
+        await asyncio.sleep(0.8)
+        await orig()
+
+    st.tm.connect = slow_connect
+    res = {}
+    t = threading.Thread(target=lambda: res.update(r=connect(c)))
+    t.start()
+    time.sleep(0.25)
+    assert c.post("/api/stop").json()["stop_confirmed"] is True
+    t.join(15)
+    assert res["r"].status_code == 409 and "STOP" in res["r"].json()["detail"]
+
+
+# --------------------------------------------------------------------------- Trennen ohne Start
+def test_prestart_disconnect_without_start(make):
+    c = make(prestart_s=0.4)
+    st = c.app_state
+    load(c)
+    assert connect(c).status_code == 200 and st.tm.connected
+    wait(lambda: not st.tm.connected, what="ohne Start getrennt")
+    d = training(c)
+    assert d["state"] == "ready" and d["band_ready"] is False
+    assert P.stop_payload() not in st.sim_device.ftms_writes        # kein STOP beim Trennen
+    # Start verbindet als Rückfall erneut
+    assert c.post("/api/training/start", json={"confirm": True}).status_code == 200
+    wait(lambda: training(c)["state"] == "running", what="running")
+
+
+def test_prestart_disconnect_cancelled_by_start(make):
+    c = make(prestart_s=0.5)
+    st = c.app_state
+    load(c)
+    assert connect(c).status_code == 200
+    assert c.post("/api/training/start", json={"confirm": True}).status_code == 200
+    wait(lambda: training(c)["state"] == "running", what="running")
+    time.sleep(1.2)
+    assert st.tm.connected and training(c)["state"] == "running"
+
+
+def test_prestart_no_disconnect_while_belt_runs(make):
+    c = make(prestart_s=0.3)
+    st = c.app_state
+    st._belt_standing = lambda: False
+    load(c)
+    assert connect(c).status_code == 200
+    time.sleep(1.2)
+    assert st.tm.connected
+    del st._belt_standing
+    wait(lambda: not st.tm.connected, what="später getrennt")
+    assert P.stop_payload() not in st.sim_device.ftms_writes
+
+
+def test_prestart_timer_continues_when_other_training_loaded(make):
+    c = make(prestart_s=0.8)
+    st = c.app_state
+    load(c)
+    assert connect(c).status_code == 200
+    load(c, wk("zweites", dur=600))                  # anderes Training geladen: Frist läuft weiter
+    assert st.tm.connected
+    wait(lambda: not st.tm.connected, what="getrennt trotz neuem Laden")
+
+
+def test_treadmill_page_connect_also_disconnects_after_prestart_time(make):
+    c = make(prestart_s=0.4)
+    st = c.app_state
+    assert c.post("/api/treadmill/connect").status_code == 200
+    assert st.tm.connected
+    wait(lambda: not st.tm.connected, what="Seite „Laufband“: nach Frist getrennt")
+
+
+def test_course_walk_detects_console_start_after_connect(make):
+    from test_course_walk import walk_body
+    c = make()
+    st = c.app_state
+    assert c.post("/api/users", json=USER).status_code in (201, 409)
+    r = c.post("/api/training/load_course", json=walk_body())
+    assert r.status_code == 200, r.text
+    lid = r.json()["snapshot"]["load_id"]
+    assert connect(c, load_id=lid).status_code == 200 and training(c)["band_ready"] is True
+    st.sim_device.console_start_after_init = True        # Fallback-Gerät wie in test_course_walk
+    assert st.sim_device.console_start(2.0)
+    wait(lambda: training(c)["state"] == "running", what="Konsolenstart erkannt")
     assert P.start_payload() not in st.sim_device.ftms_writes

@@ -602,3 +602,8 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   „Strecke ablaufen“ wird erst nach „Start“ in der App erkannt; STOP ohne Verbindung dauert bis zu ~20 s (am Gerät
   prüfen). Agent (Sonnet), von Claude geprüft; pytest 1493 grün, Node 75/75, Playwright leiste3d/workout_rest/
   routenrest/bots OK (workout_rest_check an den Routenrest-Titel angepasst). Doku: SICHERHEIT.md, INSTALLATION.md.
+- 03.12.2026: **Verbinden im Schritt „Gerät“** (Entscheidung des Nutzers): `POST /api/training/connect` verbindet und
+  bereitet das Band für das geladene Training vor (gemeinsame Logik mit dem Rückfall beim Start, 503/409 ohne Seiteneffekt),
+  Snapshot `band_ready`. Ohne Start nach `prestart_disconnect_s` (300 s) trennen, nur bei stehendem Band (gilt auch für
+  „Verbinden“ auf der Laufband-Seite). Oberfläche folgt im Startablauf (Gemini), Rolle ergänzt Codex an derselben Stelle.
+  Agent (Sonnet), von Claude geprüft; pytest 1507 grün, Node 75/75.

@@ -33,6 +33,8 @@ class TreadmillConfig:
     # True: altes Verhalten (beim Dienststart verbinden, sicheren Zustand herstellen, immer verbunden bleiben).
     connect_on_start: bool = False
     idle_disconnect_s: float = 30   # Sekunden nach Trainingsende bis zum Trennen (nur bei connect_on_start = false)
+    # Sekunden nach dem Verbinden (Schritt „Gerät“ / Seite „Laufband“) bis zum Trennen, wenn kein Training startet
+    prestart_disconnect_s: float = 300
     # Verhalten nach einem Verbindungsverlust (Entscheidung des Nutzers vom 29.11.2026, docs/SICHERHEIT.md):
     # "resume_if_short" (Standard), "listen_only" oder "stop" (altes Verhalten: STOP nach Wiederverbindung).
     on_reconnect: str = "resume_if_short"
@@ -219,6 +221,7 @@ def validate(cfg: Config) -> None:
     need(t.on_status_stale in OBSERVE_STOP_POLICIES,
          f"[treadmill] on_status_stale muss \"observe\" oder \"stop\" sein (gefunden {t.on_status_stale!r})")
     need(5 <= t.idle_disconnect_s <= 600, "[treadmill] idle_disconnect_s muss zwischen 5 und 600 s liegen")
+    need(30 <= t.prestart_disconnect_s <= 1800, "[treadmill] prestart_disconnect_s muss zwischen 30 und 1800 s liegen")
     need(1 <= t.resume_window_s <= 30, "[treadmill] resume_window_s muss zwischen 1 und 30 s liegen")
     need(0 < lim.max_speed_kmh <= 25, "[limits] max_speed_kmh muss > 0 und höchstens 25 sein")
     need(0 <= lim.max_incline_pct <= 15, "[limits] max_incline_pct muss zwischen 0 und 15 liegen")

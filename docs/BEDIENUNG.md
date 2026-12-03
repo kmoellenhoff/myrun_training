@@ -23,10 +23,10 @@ STOP-Knopf** („STOP / Pause“). Er ist nie hinter einer Rückfrage und nie ge
 Laufband einschalten und warten, bis es startbereit ist. Alle anderen Apps vom Band trennen: Das MyRun nimmt
 nur **eine** Verbindung an. Dann unter **Laufband → Verbinden**. Angezeigt werden Status, Zustand (z. B.
 `QSWaitForStart…`), Firmware und letzte Ereignisse; „Fehlerspeicher lesen“ zeigt gespeicherte Gerätefehler.
-Im Normalbetrieb musst du das nicht tun: Der Dienst verbindet das Band **erst beim Druck auf „Start“** und trennt es
-ca. 30 s nach Trainingsende wieder. Ohne Training steht dort neutral „nicht verbunden – verbindet beim Start“ (kein
+Im Normalbetrieb musst du das nicht tun: Der Dienst verbindet das Band **im Schritt „Gerät“ vor dem Start** (sonst
+spätestens beim Druck auf „Start“), trennt es nach 5 min ohne Start wieder und ca. 30 s nach Trainingsende. Ohne Training steht dort neutral „nicht verbunden – verbindet beim Start“ (kein
 Alarm). „Verbinden“ von Hand bleibt möglich (zum Ansehen von Status und Fehlerspeicher) und hält die Verbindung bis zum
-Trennen oder Trainingsende. Der **STOP-Knopf** verbindet bei Bedarf und sendet STOP.
+Trennen, höchstens `prestart_disconnect_s` (5 min), wenn kein Training startet. Der **STOP-Knopf** verbindet bei Bedarf und sendet STOP.
 Nach dem ersten Fund merkt er sich die Adresse des Bands (Karte „Laufband gemerkt: …“ auf der Seite Laufband); so
 verbindet er künftig schneller. Bei einem **neuen Band** dort **Vergessen** drücken (nur ohne aktives Training, mit
 Rückfrage). Steht in `config.toml` eine Adresse, ist diese aktiv und es wird nichts gemerkt. Hilfe bei Problemen: [FEHLERSUCHE.md](FEHLERSUCHE.md).

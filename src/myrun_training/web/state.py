@@ -91,6 +91,9 @@ class AppState:
         self._idle_task: asyncio.Task | None = None
         self._idle_engine: TrainingEngine | None = None
         self.idle_disconnect_s = float(config.treadmill.idle_disconnect_s)
+        # Trennen ohne Start: nach Verbinden im Schritt „Gerät“ (oder Seite „Laufband“) ohne folgendes Training
+        self._prestart_task: asyncio.Task | None = None
+        self.prestart_disconnect_s = float(config.treadmill.prestart_disconnect_s)
         self._treasure_task: asyncio.Task | None = None     # C4: additive Neuberechnung der Schatzkarte beim Start
         self.treasure_wait_s = TREASURE_WAIT_S
         self.tm.add_listener(self._on_tm_event)
@@ -269,12 +272,34 @@ class AppState:
     async def _idle_disconnect(self, engine: TrainingEngine | None) -> None:
         """Trennt (ohne STOP) nur, wenn keine Engine aktiv ist, keine neue Engine geladen wurde und das Band steht. Läuft
         das Band noch (z. B. Bedienung an der Konsole), bleibt die Verbindung und es wird später erneut geprüft."""
+        await self._disconnect_when_standing(self.idle_disconnect_s, engine, True, "Training beendet")
+
+    def arm_prestart_disconnect(self) -> None:
+        """Nach dem Verbinden ohne Training (Schritt „Gerät“, Seite „Laufband“): nach `prestart_disconnect_s` trennen, falls
+        bis dahin kein Training gestartet wurde und das Band steht. Erneutes Aufrufen startet die Frist neu. Ein anderes
+        geladenes Training ändert nichts (die Frist läuft weiter); ein Start oder ein Trainingsende ersetzt sie."""
+        if self.config.treadmill.connect_on_start:
+            return
+        self.cancel_prestart_disconnect()
+        self._prestart_task = asyncio.get_running_loop().create_task(
+            self._disconnect_when_standing(self.prestart_disconnect_s, None, False, "Kein Training gestartet"))
+
+    def cancel_prestart_disconnect(self) -> None:
+        t, self._prestart_task = self._prestart_task, None
+        if t is not None and not t.done() and t is not asyncio.current_task():
+            t.cancel()
+
+    async def _disconnect_when_standing(self, delay_s: float, engine: TrainingEngine | None, same_engine: bool,
+                                        reason: str) -> None:
+        """Gemeinsame Schleife für „Trennen nach Trainingsende“ und „Trennen ohne Start“: nach `delay_s` trennen (ohne
+        STOP), sofern keine Engine aktiv ist (und bei `same_engine` keine neue geladen wurde) und das Band steht;
+        sonst bleibt die Verbindung und es wird nach `delay_s` erneut geprüft."""
         try:
             while True:
-                await asyncio.sleep(self.idle_disconnect_s)
+                await asyncio.sleep(delay_s)
                 if not self.tm.connected:
                     return
-                if self.engine is not engine or self.engine_busy():
+                if (same_engine and self.engine is not engine) or self.engine_busy():
                     return
                 if self.tm.telemetry.state is None or self.tm.status_is_stale:
                     try:
@@ -282,19 +307,18 @@ class AppState:
                     except Exception:       # noqa: BLE001
                         log.debug("Status vor dem Trennen nicht lesbar", exc_info=True)
                 async with self.lock:
-                    if not self.tm.connected or self.engine is not engine or self.engine_busy():
+                    if not self.tm.connected or (same_engine and self.engine is not engine) or self.engine_busy():
                         return
                     if not self._belt_standing():
-                        log.info("Band läuft oder Zustand unbekannt: bleibt verbunden, neue Prüfung in %.0f s",
-                                 self.idle_disconnect_s)
+                        log.info("Band läuft oder Zustand unbekannt: bleibt verbunden, neue Prüfung in %.0f s", delay_s)
                         continue
-                    log.info("Training beendet: Verbindung zum Laufband wird getrennt")
+                    log.info("%s: Verbindung zum Laufband wird getrennt", reason)
                     await self.drop_band()
                     return
         except asyncio.CancelledError:
             raise
         except Exception:       # noqa: BLE001
-            log.warning("Trennen nach Trainingsende fehlgeschlagen", exc_info=True)
+            log.warning("Trennen (%s) fehlgeschlagen", reason, exc_info=True)
 
     # ------------------------------------------------------------------ Beobachtungszustand (kein Training)
     def _begin_observe(self, reason: str, speed_kmh: float | None) -> None:
@@ -362,6 +386,7 @@ class AppState:
         it, self._idle_task = self._idle_task, None
         if it is not None:
             it.cancel()
+        self.cancel_prestart_disconnect()
         tt, self._treasure_task = self._treasure_task, None
         if tt is not None:
             tt.cancel()
@@ -659,6 +684,8 @@ class AppState:
             snap["photo_settings"] = dataclasses.asdict(settings) if settings is not None else {"enabled": False}
             snap["photo_route_id"] = (e.course3d_choice or {}).get("route_id")
         snap["connected"] = self.tm.connected
+        # Band für das geladene Training verbunden und vorbereitet (Schritt „Gerät“ erfüllt; START ohne weiteres Verbinden)
+        snap["band_ready"] = bool(e is not None and self.tm.connected and e.band_prepared and not self.tm.fault)
         snap["band_connect"] = self.band_connect_mode()
         snap["service_observe"] = dict(self.service_observe) if self.service_observe else None
         if self.service_alarms:

@@ -24,6 +24,9 @@ reconnect_timeout_s = 30
 connect_on_start = false
 # Sekunden nach Trainingsende bis zum Trennen (5 bis 600); nur bei connect_on_start = false.
 idle_disconnect_s = 30
+# Sekunden nach dem Verbinden (Schritt „Gerät“ bzw. Seite „Laufband“) bis zum Trennen, wenn kein Training startet
+# (30 bis 1800); nur bei connect_on_start = false.
+prestart_disconnect_s = 300
 
 # Verhalten nach einem Verbindungsverlust (Entscheidung des Nutzers vom 29.11.2026; Begründung: docs/SICHERHEIT.md).
 # Ein harter STOP mitten im Lauf gilt als gefährlicher als Weiterlaufen. Aufgestaute Befehle werden nie
