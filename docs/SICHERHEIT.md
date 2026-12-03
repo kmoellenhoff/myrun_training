@@ -66,9 +66,11 @@ Kommandozeile und Training gleichermaßen. Es gibt keinen API-Endpunkt, der eine
 
 Die Rollen-Whitelist ist getrennt von der MyRun-Whitelist: FTMS `0x00`, `0x05`, `0x11`, `0x07`
 und `0x08 02`. Die Verbindung sendet keinen Steuerbefehl; vor einem Befehl muss die Steuerung
-aktiviert sein und der Treiber prüft Grenzen sowie Bestätigungen. R1 bietet noch keinen Steuerendpunkt;
-Rampen und Nutzergrenzen für ein Radtraining gehören zu R2. Cycling Power, CSC und HF werden nur
-gelesen. Details und Grenzen des R1-Stands: [RAD.md](RAD.md).
+aktiviert sein und der Treiber prüft Grenzen sowie Bestätigungen. Die Rad-Engine begrenzt Leistung durch Nutzer-, globale und Gerätewerte und die Steigung durch
+Konfigurations-, gegebenenfalls Nutzer- und Gerätewerte. Rampen begrenzen Änderungen auf 10 W/s
+bzw. 0,5 Prozentpunkte/s. Bei ERG aus wird durch Trennen und passives Wiederverbinden die
+Steuersitzung aufgegeben; danach werden keine Rollensteuerbefehle gesendet. Cycling Power, CSC und HF werden nur
+gelesen. Details und Grenzen: [RAD.md](RAD.md).
 
 ## Prüfsumme der Textantworten
 

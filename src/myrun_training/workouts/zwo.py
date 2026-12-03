@@ -245,6 +245,11 @@ def _pct_range(seg: Segment, user: UserProfile | None, what: str) -> tuple[float
         return seg.pace_pct_start, seg.pace_pct_end
     if seg.speed_mode == "power_pct":
         return seg.power_pct_start, seg.power_pct_end
+    if seg.speed_mode == "power_absolute":
+        ftp = getattr(user, "ftp_w", None)
+        if isinstance(ftp, bool) or not isinstance(ftp, (int, float)) or not 1 <= ftp <= 2000:
+            raise ZwoError(f"{what}: Wattziel benötigt eine gültige FTP für den ZWO-Export")
+        return seg.power_w_start / ftp * 100, seg.power_w_end / ftp * 100
     if user is None:
         raise ZwoError(f"{what}: absolutes Tempo lässt sich ohne Nutzer (Referenzpace) nicht als Power "
                        f"ausdrücken - bitte einen Nutzer angeben")
@@ -274,7 +279,8 @@ def _add_messages(el: ET.Element, seg: Segment):
 
 
 def export_zwo(workout: Workout, user: UserProfile | None = None) -> tuple[str, list[str]]:
-    workout.validate()
+    if workout.sport == "bike":
+        workout.validate()
     warns: list[str] = []
     root = ET.Element("workout_file")
     ET.SubElement(root, "author").text = workout.author

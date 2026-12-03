@@ -64,7 +64,7 @@ class AppState:
         self.trainer_service = TrainerService(paths["data"], sim=sim, time_scale=self.time_scale,
                                               prestart_s=config.treadmill.prestart_disconnect_s,
                                               idle_s=config.treadmill.idle_disconnect_s,
-                                              busy=self.engine_busy)
+                                              busy=self.engine_busy, config=config)
         self.load_id: str | None = None
         self.require_load_id = False
         self.photo_session = None
@@ -73,7 +73,7 @@ class AppState:
         self.lock = asyncio.Lock()          # Lebenszyklus; NIE für STOP
         # Herzfrequenz (nur Anzeige/Aufzeichnung): Backend (echt/Simulator) und Monitor des aktuellen Nutzers
         self.hr = build_hr_backend(sim=sim, time_scale=self.time_scale,
-                                   speed_source=lambda: self.tm.telemetry.speed_meas_kmh or 0.0)
+                                   speed_source=self._hr_speed)
         self.hr_monitor: HeartRateMonitor | None = None
         self.hr_user: str | None = None
         self.hr_max: int | None = None
@@ -407,7 +407,8 @@ class AppState:
                 pass
         deadline = time.monotonic() + float(self.config.treadmill.reconnect_timeout_s)
         try:
-            if engine is not None and engine.state in ACTIVE and not tm.connected:
+            if (engine is not None and getattr(engine, "sport", "run") != "bike"
+                    and engine.state in ACTIVE and not tm.connected):
                 log.warning("Beenden ohne Verbindung zum Laufband: warte bis zu %.0f s auf Wiederverbindung "
                             "für STOP", self.config.treadmill.reconnect_timeout_s)
                 await self._wait_connected(max(0.0, deadline - time.monotonic()))
@@ -441,6 +442,12 @@ class AppState:
                 await self.trainer_service.close()
 
     # ------------------------------------------------------------------ Herzfrequenz
+    def _hr_speed(self) -> float:
+        e = self.engine
+        if e is not None and getattr(e, "sport", "run") == "bike":
+            return e.tm.telemetry.speed_meas_kmh or 0.0
+        return self.tm.telemetry.speed_meas_kmh or 0.0
+
     def hr_bpm(self) -> int | None:
         m = self.hr_monitor
         return m.bpm if m is not None else None
@@ -485,6 +492,9 @@ class AppState:
                     return
                 if m is None:
                     m = self.hr.make_monitor(sensor.address, sensor.name)
+                    m.priority_offline = lambda: (
+                        m._coordinator.priority_offline
+                        and getattr(self.engine, "sport", "run") != "bike")
                     m.add_listener(self._on_hr_event)
                     self.hr_monitor = m
                 m.name = sensor.name
@@ -506,10 +516,11 @@ class AppState:
             await self._hr_stop_locked()
 
     # ------------------------------------------------------------------ Engine
-    async def replace_engine(self, *, require_load_id: bool = False) -> TrainingEngine:
+    async def replace_engine(self, *, require_load_id: bool = False, sport: str = "run") -> TrainingEngine:
         """Neue Engine anlegen (nur unter `lock`, nur wenn die alte nicht aktiv ist)."""
-        self._clear_service_alarm("restart_band_stopped")
-        self._end_observe()
+        if sport == "run":
+            self._clear_service_alarm("restart_band_stopped")
+            self._end_observe()
         if self.engine is not None:
             previous_session = self.photo_session
             await self._stop_pump()
@@ -519,9 +530,16 @@ class AppState:
             if previous_session is not None and not previous_session.finish_started:
                 await asyncio.to_thread(previous_session.close)
                 self._photo_sessions.discard(previous_session)
-        eng = TrainingEngine(self.tm, self.guard, time_scale=self.time_scale, history=self.history,
-                             software_version=__version__, hr_source=self.hr_bpm, hr_status=self.hr_brief,
-                             on_saved=lambda profile, run_id: self._photo_on_saved(eng, profile, run_id))
+        if sport == "bike":
+            from ..engine.bike import BikeTrainingEngine
+            eng = BikeTrainingEngine(self.trainer_service, self.config.trainer, time_scale=self.time_scale,
+                                     history=self.history, software_version=__version__, hr_source=self.hr_bpm,
+                                     hr_status=self.hr_brief,
+                                     on_saved=lambda profile, run_id: self._photo_on_saved(eng, profile, run_id))
+        else:
+            eng = TrainingEngine(self.tm, self.guard, time_scale=self.time_scale, history=self.history,
+                                 software_version=__version__, hr_source=self.hr_bpm, hr_status=self.hr_brief,
+                                 on_saved=lambda profile, run_id: self._photo_on_saved(eng, profile, run_id))
         self.engine = eng
         self.photo_session = None
         self.load_id = uuid4().hex
@@ -667,6 +685,9 @@ class AppState:
         """STOP, immer. Keine Sperre, kein 409. Liefert {stop_confirmed, message}."""
         e = self.engine
         try:
+            if e is not None and getattr(e, "sport", "run") == "bike":
+                ok = await e.stop()
+                return {"stop_confirmed": bool(ok), "message": "Radtraining gestoppt." if ok else "Radtraining nicht bestätigt."}
             await self.connect_for_stop()
             if e is not None and self.engine_busy():
                 ok = await e.stop()
@@ -692,9 +713,12 @@ class AppState:
             settings = getattr(e.user, "photos", None)
             snap["photo_settings"] = dataclasses.asdict(settings) if settings is not None else {"enabled": False}
             snap["photo_route_id"] = (e.course3d_choice or {}).get("route_id")
-        snap["connected"] = self.tm.connected
+        is_bike = e is not None and getattr(e, "sport", "run") == "bike"
+        snap["sport"] = "bike" if is_bike else "run"
+        snap["connected"] = bool(self.trainer_service.status()["connected"]) if is_bike else self.tm.connected
         # Band für das geladene Training verbunden und vorbereitet (Schritt „Gerät“ erfüllt; START ohne weiteres Verbinden)
-        snap["band_ready"] = bool(e is not None and self.tm.connected and e.band_prepared and not self.tm.fault)
+        snap["band_ready"] = (bool(snap["connected"] and e.band_prepared) if is_bike else
+                              bool(e is not None and self.tm.connected and e.band_prepared and not self.tm.fault))
         snap["band_connect"] = self.band_connect_mode()
         snap["service_observe"] = dict(self.service_observe) if self.service_observe else None
         if self.service_alarms:

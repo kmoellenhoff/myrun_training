@@ -51,3 +51,33 @@ def test_sport_structure_and_legacy_serialization():
         Workout(id='bike', name='Bike', sport='bike', blocks=old.blocks).validate()
     with pytest.raises(WorkoutError, match='nur für Radworkouts'):
         Workout(id='run', name='Run', blocks=[Segment(duration_s=1, speed_mode='power_pct', power_pct_start=50)]).validate()
+
+
+def test_cycling_fit_power_targets_and_absolute_zwo():
+    from garmin_fit_sdk import Encoder
+    from myrun_training.workouts.fit import import_fit
+
+    def fit(low, high):
+        enc = Encoder()
+        enc.write_mesg({'mesg_num': 0, 'type': 'workout', 'manufacturer': 'development', 'product': 0})
+        enc.write_mesg({'mesg_num': 26, 'sport': 'cycling', 'num_valid_steps': 1, 'wkt_name': 'Rad'})
+        enc.write_mesg({'mesg_num': 27, 'message_index': 0, 'duration_type': 'time', 'duration_value': 60000,
+                        'target_type': 'power', 'target_value': 0,
+                        'custom_target_value_low': low, 'custom_target_value_high': high})
+        return bytes(enc.close())
+
+    user = UserProfile(id='test', name='Test', ftp_w=200)
+    percent, warnings = import_fit(fit(80, 100))
+    assert percent.sport == 'bike' and percent.blocks[0].power_pct_start == 90
+    assert resolve(percent, user)[0].power_w_start == 180
+    assert any('Mittelwert' in warning for warning in warnings)
+    absolute, _ = import_fit(fit(1150, 1250))
+    assert absolute.blocks[0].speed_mode == 'power_absolute'
+    user.ftp_w = None
+    assert resolve(absolute, user)[0].power_w_start == 200
+    with pytest.raises(WorkoutError, match='FTP'):
+        export_zwo(absolute, user)
+    user.ftp_w = 250
+    assert 'Power="0.8"' in export_zwo(absolute, user)[0]
+    with pytest.raises(WorkoutError, match='gemischter'):
+        import_fit(fit(100, 1200))

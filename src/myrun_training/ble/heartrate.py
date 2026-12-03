@@ -116,13 +116,15 @@ class HeartRateMonitor:
                  clock: Callable[[], float] = time.monotonic, time_scale: float = 1.0,
                  coordinator: BleCoordinator | None = None, connect_timeout_s: float = CONNECT_TIMEOUT_S,
                  reconnect_pause_s: float = RECONNECT_PAUSE_S, stale_after_s: float = STALE_AFTER_S,
-                 max_pause_s: float = RECONNECT_PAUSE_MAX_S):
+                 max_pause_s: float = RECONNECT_PAUSE_MAX_S,
+                 priority_offline: Callable[[], bool] | None = None):
         self.address = address
         self.name = name
         self._factory = client_factory or default_hr_client_factory
         self._clock = clock
         self.time_scale = float(time_scale)
         self._coordinator = coordinator or get_coordinator()
+        self.priority_offline = priority_offline or (lambda: self._coordinator.priority_offline)
         self.connect_timeout_s = float(connect_timeout_s)
         self.reconnect_pause_s = float(reconnect_pause_s)
         self.stale_after_s = float(stale_after_s)
@@ -280,7 +282,7 @@ class HeartRateMonitor:
         first = True
         fails = 0
         while True:
-            while self._coordinator.priority_offline:       # Laufband getrennt/verbindet sich neu: warten
+            while self.priority_offline():       # Laufband getrennt/verbindet sich neu: warten
                 await self._sleep(1.0)
             self._lost = asyncio.Event()
             client = None

@@ -344,6 +344,14 @@ class Trainer:
         if self.feature is not None and not self.feature.simulation_supported:
             raise CommandNotAllowed("Rolle unterstützt keine Simulation")
         payload = P.simulation_payload(0.0, grade, 0.004, 0.51)
+        # FTMS kodiert in Hundertstelprozent; das gerundete Drahtformat muss
+        # dieselben Grenzen einhalten wie der Eingabewert.
+        encoded_grade = int.from_bytes(payload[3:5], "little", signed=True) / 100
+        if not max(lo, self.min_grade_pct) <= encoded_grade <= min(hi, self.max_grade_pct):
+            raise LimitViolation("Kodierte Steigung außerhalb der Grenzen")
+        if (self.inclination_range is not None and not
+                self.inclination_range.minimum <= encoded_grade <= self.inclination_range.maximum):
+            raise LimitViolation("Kodierte Steigung außerhalb des Gerätebereichs")
         await self._require_control()
         await self._transaction(payload)
 

@@ -47,24 +47,31 @@ async def test_prestart_timer(tmp_path):
 async def test_training_connect_bike_and_running_precedence(tmp_path, monkeypatch):
     from types import SimpleNamespace
     from myrun_training.engine import EngineState
-    from myrun_training.web import api
 
     app = create_app(Config(paths=PathsConfig(data_dir=str(tmp_path))), sim=True)
     st = app.state.app_state
     st.trainer_service.prestart_s = .03
     row = (await st.trainer_service.scan(.01))[0]
     st.trainer_service.store.save(row["address"], row["name"])
-    st.engine = SimpleNamespace(sport="bike", state=EngineState.ready)
-    monkeypatch.setattr(api, "snap", lambda state: {"connected": state.trainer_service.trainer.connected})
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as c:
+        assert (await c.post("/api/users", json={"id": "rider", "name": "Rider",
+                      "ref_paces": {"10k": "6:00"}})).status_code == 201
+        loaded = await c.post("/api/training/load_course", json={"user": "rider", "sport": "bike",
+                              "course3d": {"kind": "island_terrain"}})
+        assert loaded.status_code == 200, loaded.text
         response = await c.post("/api/training/connect", json={})
         assert response.status_code == 200 and response.json()["connected"]
         assert not st.tm.connected
         await asyncio.sleep(.1)
         assert not st.trainer_service.trainer.connected
+        bike_engine = st.engine
         st.engine = SimpleNamespace(sport="run", state=EngineState.running)
         assert (await c.post("/api/trainer/connect")).status_code == 409
         assert (await c.post("/api/trainer/scan")).status_code == 409
+        st.engine = bike_engine
+    await st._stop_pump()
+    await bike_engine.close()
+    await st.hr.close()
     await st.trainer_service.close()
 
 

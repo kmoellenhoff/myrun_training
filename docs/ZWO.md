@@ -72,3 +72,13 @@ schützt vor Entity-Expansion/XXE); Dateien über 1 MB werden abgelehnt.
   Intervallen (dann wird ausgerollt, nichts geht verloren, die Datei wird nur länger).
 - Beim Import: Radspezifisches (Kadenz u. Ä.) und alles Unbekannte.
 - Einlesen und wieder Schreiben ist bis auf Rundung (ganze Sekunden, 4 Nachkommastellen Power) verlustfrei.
+
+## FIT-Radworkouts
+
+Geplante FIT-Workouts mit Sport `cycling` können zeitbasierte offene Schritte und
+benutzerdefinierte Leistungsbereiche enthalten. Die FIT-Kodierung unterscheidet
+0–1000 als FTP-Prozent und Werte über 1000 als Watt plus 1000 (Garmin FIT SDK,
+`WorkoutPower`). Ein Bereich wird mit Warnung durch seinen Mittelwert dargestellt.
+Zonen, gemischte Einheiten und andere Zielarten werden ausdrücklich abgelehnt.
+Absolute Wattvorgaben bleiben im Workout als `power_absolute` und benötigen zum
+Auflösen keine FTP; für den Export nach ZWO ist eine gültige FTP notwendig.

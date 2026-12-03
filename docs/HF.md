@@ -89,5 +89,5 @@ Das Laufband hat bei Scan und Verbindungsaufbau immer Vorrang (`BleCoordinator`,
 
 ## Rolle und Radsensoren
 
-Der HF-Gurt bleibt eine eigene, lesende Quelle. Die Grundlagen für FTMS-Rollen und lesende Cycling-Power-/
-CSC-Messungen sowie deren Simulator sind in [RAD.md](RAD.md) beschrieben.
+Der HF-Gurt bleibt auch beim Radtraining eine eigene, lesende Quelle. FTMS-Rollen und lesende
+Cycling-Power-/CSC-Messungen sowie deren Simulator sind in [RAD.md](RAD.md) beschrieben.

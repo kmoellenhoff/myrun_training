@@ -97,7 +97,7 @@ def test_calendar_filters_and_imports_without_starting_training(client, monkeypa
 
     mock_calendar(monkeypatch, upstream)
     assert client.get(url, params=week).json() == {"events": [
-        {"id": "314", "date": "2026-11-28", "name": "Geplanter Lauf", "workout_id": None}]}
+        {"id": "314", "date": "2026-11-28", "name": "Geplanter Lauf", "workout_id": None, "sport": "run"}]}
     import_url = f"{url}/314/import?day=2026-11-28"
     assert client.post("/api/workouts", json=wk("icu-314")).status_code == 201
     assert client.get(url, params=week).json()["events"][0]["workout_id"] is None
@@ -320,3 +320,42 @@ def test_calendar_load_picks_best_and_last_ghosts_for_the_same_event_and_course(
         assert client.get("/api/training/course3d").json()["length_m"] == 6000
         assert not loaded["ghost"]["active"] and "Noch kein früherer Lauf" in loaded["ghost"]["note"]
         assert client.get(candidates_url, params={**params, "loop_km": 6}).json()["count"] == 0
+
+
+def test_calendar_bike_fit_preview_load_and_sport_mismatch(client, monkeypatch):
+    user = {**USER, 'ftp_w': 200}
+    assert client.post('/api/users', json=user).status_code == 201
+    set_calendar_key(client)
+    encoder = Encoder()
+    encoder.write_mesg({'mesg_num': 0, 'type': 'workout', 'manufacturer': 'development', 'product': 0})
+    encoder.write_mesg({'mesg_num': 26, 'sport': 'cycling', 'num_valid_steps': 1, 'wkt_name': 'Rad'})
+    encoder.write_mesg({'mesg_num': 27, 'message_index': 0, 'duration_type': 'time', 'duration_value': 60000,
+                        'target_type': 'power', 'target_value': 0,
+                        'custom_target_value_low': 80, 'custom_target_value_high': 100})
+    bike_fit = bytes(encoder.close())
+    ride = {'id': 42, 'start_date_local': '2026-11-28T08:00:00', 'category': 'WORKOUT',
+            'type': 'Ride', 'name': 'Rad', 'workout_file_base64': base64.b64encode(bike_fit).decode()}
+    run = {**ride, 'id': 43, 'type': 'Run', 'name': 'Lauf',
+           'workout_file_base64': base64.b64encode(fit_workout()).decode()}
+    def upstream(request):
+        return httpx.Response(200, json=[ride, run])
+    mock_calendar(monkeypatch, upstream)
+    url = f'/api/calendar/{USER["id"]}'
+    week = {'start': '2026-11-28', 'end': '2026-11-28'}
+    assert [r['sport'] for r in client.get(url, params=week).json()['events']] == ['run']
+    assert [r['sport'] for r in client.get(url, params={**week, 'sport': 'bike'}).json()['events']] == ['bike']
+    params = {'day': '2026-11-28', 'sport': 'bike'}
+    preview = client.get(f'{url}/42/preview', params=params)
+    assert preview.status_code == 200, preview.text
+    assert preview.json()['workout']['sport'] == 'bike'
+    assert preview.json()['steps'][0]['power_w_start'] == 180
+    assert client.get(f'{url}/42/preview', params={'day': '2026-11-28'}).status_code == 404
+    loaded = client.post(f'{url}/42/load', params={**params, 'revision': preview.json()['revision']})
+    assert loaded.status_code == 200, loaded.text
+    assert loaded.json()['snapshot']['sport'] == 'bike'
+    assert not client.app_state.tm.connected and client.app_state.trainer_service.trainer is None
+    ride['workout_file_base64'] = base64.b64encode(fit_workout()).decode()
+    assert client.get(f'{url}/42/preview', params=params).status_code == 400
+    assert client.post(f'{url}/42/import', params=params).status_code == 400
+    run['workout_file_base64'] = base64.b64encode(bike_fit).decode()
+    assert client.get(f'{url}/43/preview', params={'day': '2026-11-28'}).status_code == 400

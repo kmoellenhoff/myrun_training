@@ -195,6 +195,8 @@ STATE_TEXT = {
 
 
 class TrainingEngine:
+    sport = 'run'
+
     def __init__(self, treadmill: MyRunTreadmill, guard: SafetyGuard,
                  clock: Callable[[], float] = time.monotonic, time_scale: float = 1.0,
                  ramp_step_s: float = 5.0, ramp_min_delta_kmh: float = 0.1, tick_s: float = 0.5,
@@ -387,6 +389,8 @@ class TrainingEngine:
         """Workout für den Nutzer auflösen; Nutzergrenzen gehen in den SafetyGuard."""
         if self._state not in LOADABLE:
             raise EngineError(f"Workout kann im Zustand „{STATE_TEXT[self._state]}“ nicht geladen werden")
+        if workout.sport != self.sport:
+            raise EngineError("Workout und Sportart der Engine passen nicht zusammen")
         steps = resolve(workout, user)
         if not steps:
             raise EngineError("Das Workout enthält keine Schritte")

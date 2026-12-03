@@ -239,3 +239,18 @@ async def test_disable_cannot_overtake_write_initiation():
     await asyncio.sleep(0)
     with pytest.raises(CommandNotAllowed):
         await trainer.pause()
+
+
+@pytest.mark.asyncio
+async def test_encoded_simulation_grade_obeys_fractional_limits_before_control():
+    trainer, clients = make_trainer()
+    await trainer.connect()
+    trainer.set_control_enabled(True)
+    with pytest.raises(LimitViolation):
+        await trainer.set_simulation(2.346, min_grade_pct=-10, max_grade_pct=2.346)
+    with pytest.raises(LimitViolation):
+        await trainer.set_simulation(-2.346, min_grade_pct=-2.346, max_grade_pct=10)
+    assert clients[-1].writes == []
+    await trainer.set_simulation(2.34, min_grade_pct=-10, max_grade_pct=2.346)
+    assert clients[-1].writes[-1][0] == 0x11
+    await trainer.disconnect()

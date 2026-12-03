@@ -250,3 +250,17 @@ Sekunde Suffix `_2`, …):
 Geschrieben wird in ein temporäres Verzeichnis, das erst am Ende umbenannt wird (atomar). Zugriff:
 `HistoryStore` (`list`, `get`, `delete`; Lauf-IDs werden gegen Pfadangriffe geprüft), CLI `history`.
 Die Historie enthält Trainingsdaten und gehört nie ins Repo.
+
+## Radphysik
+
+Die Rad-Engine verwendet gemessene Leistung und die vorzeichenbehaftete Rohsteigung der Route.
+Die Gesamtmasse ist Profilgewicht (ohne Angabe 75 kg) plus konfiguriertes Radgewicht (Standard 9 kg).
+Mit `theta = atan(steigung / 100)` wirken Antriebskraft `P / max(v, 1 m/s)`, Hangkraft
+`m * g * sin(theta)`, Rollwiderstand `m * g * 0,004 * cos(theta)` und Luftwiderstand
+`0,5 * 1,225 * 0,32 * v²`. Aus der Kraftbilanz folgt die Beschleunigung; die Integration in
+Teilschritten von höchstens 0,1 s bildet Trägheit ab. Tempo wird auf 0 bis 35 m/s begrenzt;
+die Modell-Eingaben auf 0–2500 W, −30 bis +30 % und 20–400 kg. Die virtuelle Geschwindigkeit
+treibt Strecke und Anzeige. Sie ist eine Modellschätzung, kein gemessener Rollenwert.
+
+Die Rad-Engine hat einen eigenen Rollen-Lebenszyklus und sendet keine Laufbandbefehle. ERG-
+und Simulationsmodus, Rampen, passive Betriebsart und Wiederverbindung stehen in [RAD.md](RAD.md).

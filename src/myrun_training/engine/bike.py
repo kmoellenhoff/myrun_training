@@ -1,0 +1,460 @@
+# SPDX-License-Identifier: EUPL-1.2
+"""Radtraining mit ausdrücklich verbundener FTMS-Rolle; keine Laufbandbefehle."""
+from __future__ import annotations
+
+import asyncio
+import math
+import logging
+import time
+from datetime import datetime, timezone
+from types import SimpleNamespace
+
+from ..ble.treadmill import PrepareReport, Telemetry
+from ..courses.terrain_incline import raw_slope_pct
+from .cycling_physics import gear_factor, slew, step_speed
+from .recorder import Recorder
+from .runner import TrainingEngine, EngineError, EngineState as S, ACTIVE, ENDED
+
+
+class _Display:
+    """Reine Anzeige-Schnittstelle für gemeinsam genutzte Routen- und Snapshotlogik."""
+    def __init__(self, trainer):
+        self.trainer = trainer
+        self.telemetry = Telemetry()
+        self.fault = False
+        self.status_is_stale = False
+    @property
+    def connected(self):
+        return self.trainer.connected
+    def add_listener(self, listener):
+        pass
+    def remove_listener(self, listener):
+        pass
+
+
+class _DisplayLimits:
+    def __init__(self):
+        self.limits = SimpleNamespace(min_speed_kmh=0.1, max_speed_kmh=100.0,
+                                      min_incline_pct=-100.0, max_incline_pct=100.0,
+                                      speed_limit_source='bike')
+    def set_user_limits(self, *args):
+        pass
+
+
+class _TrainerProxy:
+    def __init__(self, service):
+        self.service = service
+    @property
+    def connected(self):
+        return self.service.trainer is not None and self.service.trainer.connected
+    async def connect(self):
+        await self.service.connect()
+    async def disconnect(self):
+        await self.service.disconnect()
+    def set_control_enabled(self, enabled):
+        if self.service.trainer is not None:
+            self.service.trainer.set_control_enabled(enabled)
+    def __getattr__(self, name):
+        if self.service.trainer is None and name in ('telemetry', 'power_sample', 'csc_sample', 'power_range', 'inclination_range'):
+            return None
+        return getattr(self.service.trainer, name)
+
+
+class BikeTrainingEngine(TrainingEngine):
+    sport = 'bike'
+
+    def __init__(self, trainer, trainer_config, *, clock=time.monotonic, time_scale=1.0,
+                 tick_s=0.5, history=None, software_version='', hr_source=None,
+                 hr_status=None, on_saved=None):
+        self.trainer, self.trainer_config = _TrainerProxy(trainer), trainer_config
+        super().__init__(_Display(self.trainer), _DisplayLimits(), clock=clock, time_scale=time_scale,
+                         tick_s=tick_s, history=history, software_version=software_version,
+                         hr_source=hr_source, hr_status=hr_status, on_saved=on_saved)
+        self.mode, self.gear, self.target_power_w = 'erg', 12, 0.0
+        self._bike_epoch = 0
+        self._last_control_t = None
+        self._sent_power = self._sent_grade = None
+        self._speed_mps = 0.0
+        self._switching_passive = False
+
+    def load(self, workout, user):
+        super().load(workout, user)
+        self.recorder = Recorder(sport='bike')
+        self.mode, self.gear, self.target_power_w = 'erg', 12, 0.0
+        self._bike_epoch += 1
+        self._last_control_t = self._sent_power = self._sent_grade = None
+        self._speed_mps = 0.0
+
+    async def prepare(self, *, defer_band=False):
+        if self.workout is None or self.state not in (S.idle, S.ready):
+            raise EngineError('Zuerst ein Radtraining laden')
+        epoch = self._bike_epoch
+        if not defer_band and not self.trainer.connected:
+            await self.trainer.connect()
+        if epoch != self._bike_epoch:
+            if self.trainer.connected:
+                await self.trainer.disconnect()
+            return PrepareReport(ready=False)
+        self.band_prepared = self.trainer.connected
+        self._set_state(S.ready)
+        return PrepareReport(ready=True)
+
+    async def prepare_band(self):
+        return await self.prepare()
+
+    async def start(self):
+        if self.state != S.ready:
+            raise EngineError('Start nur im Zustand bereit möglich')
+        epoch = self._bike_epoch
+        self._set_state(S.starting)
+        self._t0, self._started_wall = self._clock(), datetime.now(timezone.utc)
+        try:
+            if not self.trainer.connected:
+                await self.trainer.connect()
+            if epoch != self._bike_epoch or self.state != S.starting:
+                if self.trainer.connected:
+                    await self.trainer.disconnect()
+                return
+            self.band_prepared = True
+            if self._erg:
+                self.trainer.set_control_enabled(True)
+                await self.trainer.start()
+            if epoch != self._bike_epoch or self.state != S.starting:
+                return
+            self._last_acct = self._clock()
+            self._set_state(S.running)
+            self._begin_step(0)
+            self._event('Radtraining gestartet')
+            self._loop_task = asyncio.create_task(self._run_loop())
+        except Exception:
+            if self.state == S.starting:
+                self.trainer.set_control_enabled(False)
+                self._set_state(S.connection_lost)
+                raise
+            return
+
+    async def _run_loop(self):
+        try:
+            while self.state not in ENDED:
+                await asyncio.sleep(self._real(self.tick_s))
+                await self._tick()
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            self.trainer.set_control_enabled(False)
+            self._alarm('trainer_error', f'Rolle: {exc}', 'warning')
+            if self.state not in ENDED:
+                self._set_state(S.connection_lost)
+
+    def _measurements(self):
+        if not self.trainer.connected:
+            return None, None
+        values = self.trainer.measurements()
+        return values['power_w'], values['cadence_rpm']
+
+    def _account(self):
+        now = self._clock()
+        if self.state == S.running and self._last_acct is not None:
+            dt = max(0.0, (now - self._last_acct) * self.time_scale)
+            p, _ = self._measurements()
+            grade = max(-30.0, min(30.0, self._terrain_raw or 0.0))
+            mass = min(400.0, max(20.0, (getattr(self.user, 'weight_kg', None) or 75.0) + self.trainer_config.bike_weight_kg))
+            self._speed_mps = step_speed(self._speed_mps, min(2500.0, max(0.0, p or 0.0)), min(3600.0, dt), mass, grade)
+            self.tm.telemetry.speed_meas_kmh = self._speed_mps * 3.6
+        super()._account()
+
+    def _terrain_refresh(self):
+        if self._route is not None:
+            self._terrain_raw = raw_slope_pct(self._route, self._distance)
+            self._terrain_base = self._terrain_raw
+
+    async def _tick(self):
+        if not self.trainer.connected and not self._switching_passive and self.state in (S.running, S.paused):
+            self._account()
+            self.trainer.set_control_enabled(False)
+            self._bike_epoch += 1
+            self._set_state(S.connection_lost)
+            return
+        self._account()
+        self._sample()
+        self._push_snapshot()
+        if self.state != S.running:
+            return
+        self._terrain_refresh()
+        if not self._course_walk and self._step_done(self._step()):
+            if self._step_idx + 1 == len(self.steps):
+                await self._end('finished', 'Workout abgeschlossen')
+                return
+            self._advance('fertig')
+        try:
+            await self._apply_targets()
+        except Exception:
+            if self._erg:
+                raise
+            # ERG aus entwertet einen eventuell laufenden Steuerauftrag.
+
+    def _bounds(self):
+        cfg = self.trainer_config
+        cap = min(cfg.max_power_w, getattr(self.user, 'max_power_w', None) or cfg.max_power_w)
+        lo, hi = cfg.min_grade_pct, cfg.max_grade_pct
+        limit = getattr(self.user, 'max_incline_pct', None)
+        if limit is not None:
+            lo, hi = max(lo, -limit), min(hi, limit)
+        if self.trainer.power_range is not None:
+            cap = min(cap, self.trainer.power_range.maximum)
+        if self.trainer.inclination_range is not None:
+            lo = max(lo, self.trainer.inclination_range.minimum)
+            hi = min(hi, self.trainer.inclination_range.maximum)
+        return cap, lo, hi
+
+    async def _apply_targets(self):
+        async with self._cmd_lock:
+            await self._apply_bike_targets()
+
+    async def _apply_bike_targets(self):
+        if not self._erg or self.state != S.running or not self.trainer.connected:
+            return
+        cap, lo, hi = self._bounds()
+        now = self._clock()
+        dt = self.tick_s if self._last_control_t is None else max(0, (now - self._last_control_t) * self.time_scale)
+        self._last_control_t = now
+        if self.mode == 'erg':
+            step = self._step()
+            a, b = getattr(step, 'power_w_start', None), getattr(step, 'power_w_end', None)
+            target = self.target_power_w if a is None else a + ((b if b is not None else a) - a) * self._progress(step)
+            minimum = max(0, self.trainer.power_range.minimum) if self.trainer.power_range else 0
+            if minimum > cap:
+                raise EngineError('Leistungsgrenze liegt unter dem Geräteminimum')
+            target = min(cap, max(minimum, target))
+            current = self._sent_power if self._sent_power is not None else minimum
+            value = int(min(cap, max(minimum, round(slew(current, target, dt, 10.0)))))
+            if value != self._sent_power:
+                await self.trainer.set_target_power(value, max_power_w=cap)
+                self._sent_power = value
+        else:
+            # FTMS überträgt Hundertstel-Prozent. Grenzen nach innen runden,
+            # damit Rundung nie einen Wert außerhalb des erlaubten Bereichs sendet.
+            lo_units = math.ceil(lo * 100 - 1e-9)
+            hi_units = math.floor(hi * 100 + 1e-9)
+            if lo_units > hi_units:
+                raise EngineError('Kein darstellbarer Steigungswert innerhalb der Rollengrenzen')
+            lo, hi = lo_units / 100, hi_units / 100
+            target = min(hi, max(lo, (self._terrain_raw or 0.0) * gear_factor(self.gear)))
+            current = self._sent_grade if self._sent_grade is not None else min(hi, max(lo, 0.0))
+            units = round(slew(current, target, dt, 0.5) * 100)
+            value = min(hi_units, max(lo_units, units)) / 100
+            if value != self._sent_grade:
+                await self.trainer.set_simulation(value, min_grade_pct=lo, max_grade_pct=hi)
+                self._sent_grade = value
+
+    def erg_preview(self):
+        if self.user is None:
+            return None
+        cap, lo, hi = self._bounds()
+        power = self.target_power_w
+        if self.steps:
+            step = self._step()
+            if step.power_w_start is not None:
+                end = step.power_w_end if step.power_w_end is not None else step.power_w_start
+                power = step.power_w_start + (end - step.power_w_start) * self._progress(step)
+        return {'mode': self.mode, 'target_power_w': min(cap, power),
+                'grade_pct': min(hi, max(lo, (self._terrain_raw or 0.0) * gear_factor(self.gear)))}
+
+    async def set_erg(self, enabled, *, confirm=False):
+        if not isinstance(enabled, bool):
+            raise EngineError('ERG muss an oder aus sein')
+        if enabled and not self._erg and not confirm:
+            raise EngineError('ERG einschalten braucht eine Bestätigung')
+        if enabled == self._erg:
+            return
+        if not enabled:
+            self._bike_epoch += 1
+            self._erg = False
+            self.trainer.set_control_enabled(False)
+            # FTMS has no allowed release operation. Explicitly drop the control
+            # session, then reconnect passively for measurements only.
+            if self.trainer.connected and self.state not in (S.starting, S.resuming):
+                self._switching_passive = True
+                epoch = self._bike_epoch
+                try:
+                    await self.trainer.disconnect()
+                    await self.trainer.connect()
+                    if epoch != self._bike_epoch:
+                        await self.trainer.disconnect()
+                except Exception:
+                    if self.state in (S.running, S.paused):
+                        self._set_state(S.connection_lost)
+                    raise
+                finally:
+                    self._switching_passive = False
+        elif self.trainer.connected:
+            self.trainer.set_control_enabled(True)
+            self._last_control_t = self._clock()
+        self._erg = enabled
+        self._push_snapshot()
+
+    async def set_bike_mode(self, mode):
+        if mode not in ('erg', 'sim'):
+            raise EngineError('Modus muss erg oder sim sein')
+        self.mode = mode
+        self._last_control_t = self._clock()
+        self._push_snapshot()
+
+    async def set_target_power(self, watts):
+        if self.steps and any(s.power_w_start is not None for s in self.steps):
+            raise EngineError('Zielleistung wird durch das Workout vorgegeben')
+        try:
+            watts = float(watts)
+        except (ValueError, TypeError):
+            raise EngineError('Ungültige Zielleistung') from None
+        if not math.isfinite(watts) or watts < 0:
+            raise EngineError('Ungültige Zielleistung')
+        self.target_power_w = min(watts, self._bounds()[0])
+        self._push_snapshot()
+        return self.target_power_w
+
+    async def shift_gear(self, delta):
+        if isinstance(delta, bool) or delta not in (-1, 1):
+            raise EngineError('Gangänderung muss -1 oder 1 sein')
+        self.gear = max(1, min(24, self.gear + delta))
+        self._push_snapshot()
+        return self.gear
+
+    async def pause(self):
+        if self.state != S.running:
+            raise EngineError('Pause nur während des Trainings möglich')
+        self._account()
+        self._set_state(S.paused)
+        async with self._cmd_lock:
+            if self._erg:
+                if not self.trainer.connected:
+                    self._set_state(S.connection_lost)
+                    return False
+                try:
+                    await self.trainer.pause()
+                except Exception:
+                    self.trainer.set_control_enabled(False)
+                    self._set_state(S.connection_lost)
+                    return False
+        return True
+
+    async def resume(self):
+        if self.state not in (S.paused, S.connection_lost):
+            raise EngineError('Fortsetzen nur nach Pause oder Verbindungsverlust möglich')
+        epoch = self._bike_epoch
+        self._set_state(S.resuming)
+        try:
+            if not self.trainer.connected:
+                await self.trainer.connect()
+            if epoch != self._bike_epoch or self.state != S.resuming:
+                if self.trainer.connected:
+                    await self.trainer.disconnect()
+                return
+            if self._erg:
+                self.trainer.set_control_enabled(True)
+                await self.trainer.start()
+            if epoch == self._bike_epoch and self.state == S.resuming:
+                self._last_control_t = self._sent_power = self._sent_grade = None
+                self._last_acct = self._clock()
+                self._set_state(S.running)
+                if self._loop_task is None or self._loop_task.done():
+                    self._loop_task = asyncio.create_task(self._run_loop())
+        except Exception:
+            if self.state == S.resuming:
+                self.trainer.set_control_enabled(False)
+                self._set_state(S.connection_lost)
+                raise
+
+    async def stop(self):
+        self._bike_epoch += 1
+        if self.state == S.running:
+            return await self.pause()
+        if self.state in (S.starting, S.resuming):
+            self.trainer.set_control_enabled(False)
+            self._set_state(S.connection_lost)
+            if self.trainer.connected:
+                await self.trainer.disconnect()
+            return False
+        if self.state == S.connection_lost:
+            return False
+        return True
+
+    async def finish(self):
+        if self.state not in (S.paused, S.connection_lost):
+            raise EngineError('Zuerst pausieren')
+        return await self._end('finished' if self._course_walk else 'aborted', 'vom Nutzer beendet')
+
+    async def _do_end(self, outcome, reason):
+        self._bike_epoch += 1
+        self._account()
+        previous = self.state
+        self._outcome, self._reason = outcome, reason
+        self._set_state(S.finishing)
+        ok = not self._erg or previous == S.paused
+        try:
+            if self.recorder.open_lap is not None:
+                self._close_lap('fertig' if outcome == 'finished' else 'abgebrochen')
+            if self._erg and previous != S.paused:
+                if self.trainer.connected:
+                    async with self._cmd_lock:
+                        try:
+                            await self.trainer.pause()
+                            ok = True
+                        except Exception:
+                            ok = False
+                else:
+                    ok = False
+            self.trainer.set_control_enabled(False)
+            self._ended_wall = datetime.now(timezone.utc)
+            self._stop_confirmed = ok
+            self._final_sample()
+            await self._save_history()
+        except Exception:
+            logging.getLogger(__name__).exception('Radtraining konnte nicht vollständig gespeichert werden')
+        finally:
+            self.trainer.set_control_enabled(False)
+            self._stop_confirmed = ok
+            self._set_state(S.finished if outcome == 'finished' else S.aborted)
+        return ok
+
+    def _sample_values(self):
+        p, c = self._measurements()
+        return dict(elapsed_s=round(self._elapsed, 1), state=self.state.value,
+                    step_index=self._step_idx + 1, speed_meas_kmh=self.tm.telemetry.speed_meas_kmh,
+                    incline_meas_pct=self._terrain_raw, distance_m=round(self._distance, 1),
+                    hr_bpm=self._hr_bpm(), connected=self.trainer.connected,
+                    course_progress_m=self._course_progress_m(), course_edge_id=self._course_edge_id(),
+                    power_w=p, cadence_rpm=c)
+
+    def _sample(self):
+        if self._t0 is not None:
+            self.recorder.maybe_sample(self._engine_t(), **self._sample_values())
+
+    def _final_sample(self):
+        self.recorder.add_sample(**self._sample_values())
+
+    def build_summary(self):
+        out = super().build_summary()
+        out['sport'] = 'bike'
+        return out
+
+    def _can_finish(self):
+        return self.state in (S.paused, S.connection_lost)
+
+    def snapshot(self):
+        out = super().snapshot()
+        p, c = self._measurements()
+        out['sport'] = 'bike'
+        out['telemetry'].update(power_w=p, cadence_rpm=c, speed_kmh=self.tm.telemetry.speed_meas_kmh or 0.0)
+        target = self.target_power_w
+        if self.steps and not self._course_walk:
+            step = self._step()
+            a, b = step.power_w_start, step.power_w_end
+            if a is not None:
+                target = a + ((b if b is not None else a) - a) * self._progress(step)
+        target = min(self._bounds()[0], target) if self.user else target
+        out['bike'] = dict(mode=self.mode, target_power_w=target if self.mode == 'erg' else None,
+                           sent_power_w=self._sent_power,
+                           gear=self.gear, gears=24, grade_pct=self._terrain_raw,
+                           ftp_w=getattr(self.user, 'ftp_w', None), trainer_connected=self.trainer.connected)
+        return out

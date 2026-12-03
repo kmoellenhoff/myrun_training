@@ -121,3 +121,18 @@ docs/GARMIN.md/STRAVA.md (Sportart), docs/SICHERHEIT.md (Regeln für die Rolle).
   kennt `VirtualRide`. FIT wurde mit `fitdecode` geprüft, alte Lauf-FIT-Daten blieben bytegleich.
   98 gezielte Aufzeichnungs-, Historien-, FIT- und Strava-Tests bestanden. Nächster Schritt: Rad-Engine und API
   im Simulator gemeinsam prüfen.
+- R2.5: Eine eigene Rad-Engine nutzt Kurs und Aufzeichnung der bestehenden Engine mit einem reinen
+  Anzeigeadapter. Sie hält keine Laufbandverbindung und steuert die Rolle getrennt. Das hält die Änderungen
+  am Laufbandpfad auf die Abweisung von Rad-Workouts vor dem Gerätezugriff beschränkt. Der Startablauf aus
+  `d91f00d` dient als Basis. Laden, Verbinden, Starten und die Moduswechsel sind über die API verfügbar.
+  Rad-FIT-Workouts aus dem Kalender unterstützen auch absolute Wattziele. Mit `trainer ride` lässt sich ein
+  Workout oder eine freie Fahrt per CLI ausführen. Inselrouten werden über die Trainings-API ausgewählt.
+- Simulator-Abnahme: Die Leistungsgrenze von 220 W griff bei einem Workout mit 120 % FTP. Die Fahrt lieferte
+  85 U/min und Insel-GPS in einem als Radfahrt dekodierten FIT. Geprüft wurden auch der Start ohne vorheriges
+  Verbinden, Steigungsmodus mit Gangwechsel und passives Weiterfahren nach „ERG aus“. Das Laufband blieb
+  getrennt. Radfahren ist in `/api/sports` freigeschaltet. Die Rad-Oberfläche und die Prüfung an realer Hardware
+  sind Folgeaufgaben. [Bedienung und Schnittstellen](../RAD.md)
+- Prüfstand beim Push: Die Nachtests für Garmin und CLI (16 bestanden, 3 optionale übersprungen) sowie für
+  Kursgenerator, Workout-Modell und ZWO (56 bestanden) sind grün. Zwölf Node-Testdateien bestanden. Die
+  Python-Vollsuite läuft nach Korrekturen am Garmin-CLI-Bericht und der Lauf-Workout-Auflösung noch. Ihr
+  Ergebnis ist der nächste offene Prüfschritt.
