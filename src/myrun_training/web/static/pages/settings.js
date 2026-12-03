@@ -27,6 +27,7 @@ export function mount(view, { args = [], query = new URLSearchParams() } = {}) {
 
   let destroyed = false;
   let child = null;
+  let devSim = null;
 
   (async () => {
     try {
@@ -38,6 +39,12 @@ export function mount(view, { args = [], query = new URLSearchParams() } = {}) {
         return;
       }
       child = handle;
+      if (activeTab.id === 'geraete') {      // VORÜBERGEHEND (Entwicklung) – wird entfernt: Simulator-Schalter
+        const box = h('div', { class: 'card', id: 'devsim-card' });
+        view.append(box);
+        devSim = (await import('./devsim_panel.js')).mountDevSim(box);
+        if (destroyed) devSim.destroy();
+      }
     } catch (e) {
       if (destroyed) return;
       console.error(e);
@@ -49,6 +56,7 @@ export function mount(view, { args = [], query = new URLSearchParams() } = {}) {
   return {
     destroy() {
       destroyed = true;
+      if (devSim) { devSim.destroy(); devSim = null; }
       if (child) {
         const handle = child;
         child = null;
