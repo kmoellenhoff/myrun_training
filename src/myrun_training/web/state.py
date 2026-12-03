@@ -540,6 +540,7 @@ class AppState:
             eng = TrainingEngine(self.tm, self.guard, time_scale=self.time_scale, history=self.history,
                                  software_version=__version__, hr_source=self.hr_bpm, hr_status=self.hr_brief,
                                  on_saved=lambda profile, run_id: self._photo_on_saved(eng, profile, run_id))
+        eng.simulated = bool(self.sim)      # VORÜBERGEHEND (Entwicklung) – wird entfernt
         self.engine = eng
         self.photo_session = None
         self.load_id = uuid4().hex

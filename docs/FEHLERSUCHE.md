@@ -156,7 +156,7 @@ immer auf dem Pi und lässt sich per „FIT herunterladen“ von Hand bei Garmin
 ## Software-Update aus der Weboberfläche
 
 - **„Web-Update nicht eingerichtet“ / 409:** Die Markierung `/etc/myrun_training/web-update-enabled` fehlt. Einmal
-  `sudo install/install.sh` erneut ausführen (ändert Konfiguration und Daten nicht). Im Simulator gibt es kein Update.
+  `sudo install/install.sh` erneut ausführen (ändert Konfiguration und Daten nicht). Das Update geht auch im Simulator-Modus (nur mit eingerichtetem Web-Update).
 - **„Die Update-Anforderung wird nicht bearbeitet“:** `systemctl status myrun-update.path myrun-update.service`.
   Ist der Path-Unit nicht aktiv: `sudo systemctl enable --now myrun-update.path`. Liegt die Datei
   `/var/lib/myrun_training/update-request` dauerhaft, `journalctl -u myrun-update -n 50` lesen (auf Fedora mit

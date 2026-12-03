@@ -62,6 +62,7 @@ export async function mount(view, { args }) {
         ghostSummaryText(r.ghost) ? h('span', { class: 'muted', style: 'margin-left:8px' }, ghostSummaryText(r.ghost)) : null,
         r.upload ? h('span', { class: `upstate ${r.upload}`, style: 'margin-left:8px' }, `Garmin: ${UPLOAD_TEXT[r.upload] || r.upload}`) : null,
         r.strava ? h('span', { class: `upstate ${r.strava}`, style: 'margin-left:8px' }, `Strava: ${STRAVA_TEXT[r.strava] || r.strava}`) : null,
+        r.simulated ? h('span', { class: 'upstate', style: 'margin-left:8px' }, 'simuliert') : null,      // VORÜBERGEHEND (Entwicklung) – wird entfernt
         r.error ? h('span', { class: 'err' }, ` ${r.error}`) : null));
     }
   }
@@ -82,6 +83,7 @@ export async function mount(view, { args }) {
         stat('Ø km/h', num(t.avg_speed_kmh)), stat('Ø Pace min/km', pace(t.avg_speed_kmh)), stat('Pause', dur(t.paused_s)),
         t.ascent_m != null ? stat('Höhenmeter ↑', String(t.ascent_m)) : null, t.descent_m ? stat('Höhenmeter ↓', String(t.descent_m)) : null,
         t.avg_hr_bpm != null ? stat('Ø HF', num(t.avg_hr_bpm, 0)) : null, t.max_hr_bpm != null ? stat('Max. HF', num(t.max_hr_bpm, 0)) : null),
+      s.simulated ? h('p', { class: 'muted', id: 'sim-run-note' }, 'Simulator-Lauf – kein automatischer Upload, manuell möglich') : null,      // VORÜBERGEHEND (Entwicklung) – wird entfernt
       ghostSummaryText(s.ghost) ? h('p', { class: 'num', id: 'ghost-result' }, ghostSummaryText(s.ghost)) : null,
       badgeSlot,
       h('h2', null, 'Verlauf'), chartBox, legendBox].filter(Boolean));

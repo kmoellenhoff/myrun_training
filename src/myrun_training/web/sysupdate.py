@@ -37,16 +37,14 @@ def marker_path() -> Path:
 
 
 def unavailable_reason(sim: bool) -> str | None:
-    """None, wenn das Web-Update bereitsteht; sonst `sim` oder `not_installed`."""
-    if sim:
-        return "sim"
+    """None, wenn das Web-Update bereitsteht; sonst `not_installed`. Auch im Simulator verfügbar (Entscheidung des
+    Nutzers 03.12.2026, Simulator-Schalter auf dem Pi); ohne install.sh-Markierung (Entwicklung) bleibt es gesperrt."""
     if not marker_path().is_file():
         return "not_installed"
     return None
 
 
 REASON_TEXT = {
-    "sim": "Im Simulator ist das Software-Update nicht verfügbar.",
     "not_installed": "Das Web-Update ist nicht eingerichtet. Einmalig im Checkout „sudo install/install.sh“ erneut ausführen.",
 }
 

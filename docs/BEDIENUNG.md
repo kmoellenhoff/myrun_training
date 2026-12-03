@@ -476,6 +476,22 @@ verbinden“** und den Schalter „Nach dem Lauf bei Strava nachbessern“ (Stan
 es zusätzlich den Knopf „Bei Strava nachbessern“. Fotos sind über die Strava-API nicht möglich.
 Schritt für Schritt: [STRAVA.md](STRAVA.md).
 
+## Simulator-Schalter (vorübergehend, Entwicklung)
+
+Unter **Einstellungen → Geräte** schaltet die Karte „Simulator (Entwicklung, vorübergehend)“ zwischen Simulator und
+echtem Laufband um – ohne Konfiguration, immer sichtbar. Das Umschalten geschieht per **Neustart des Dienstes**
+(Rückfrage vorher): Der Dienst legt bzw. löscht die Merker-Datei `<data_dir>/dev-sim` und beendet sich geordnet
+(Exit-Code 75); systemd (`Restart=on-failure`) startet ihn neu, die Seite lädt dann von selbst neu. Ohne systemd
+(Entwicklung) endet der Dienst nur und muss von Hand gestartet werden. Nach dem Neustart verbindet sich der Dienst
+nicht von selbst mit dem Laufband.
+
+- Nur im Leerlauf: bei aktivem Training oder beobachtet laufendem Band ist der Knopf gesperrt (mit Begründung).
+- Ist der Simulator per `--sim` erzwungen (systemd-Override), kann nicht auf das echte Laufband gewechselt werden.
+- Läufe im Simulator tragen in `summary.json` `"simulated": true`, in der Historie das Abzeichen „simuliert“ und
+  werden **nicht automatisch** hochgeladen (Garmin/Strava); der manuelle Upload bleibt möglich.
+- Dieser Schalter wird nach der Entwicklungsphase vollständig entfernt (`web/devsim.py`,
+  `static/pages/devsim_panel.js`).
+
 ## Bedienung per Kommandozeile
 
 Ohne Weboberfläche geht es auch im Terminal (am Pi oder per SSH). Aufruf auf dem installierten Pi, Dienst

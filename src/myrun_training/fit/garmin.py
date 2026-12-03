@@ -653,11 +653,21 @@ class GarminService:
             th.start()
         return dict(info)
 
+    def _is_simulated(self, user_id: str, run_id: str) -> bool:
+        """VORÜBERGEHEND (Entwicklung) – wird entfernt: Lauf im Simulator aufgezeichnet (summary.json „simulated“)."""
+        try:
+            return bool(self.history.get(user_id, run_id).get("simulated"))
+        except Exception:       # noqa: BLE001
+            return False
+
     def on_run_saved(self, profile: UserProfile, run_id: str) -> None:
         """Haken der Engine nach dem Speichern der Historie: bei aktivem Auto-Upload im Hintergrund hochladen.
         Wirft nie und blockiert nie (nur ein Thread-Start)."""
         try:
             if profile.garmin.upload_enabled:
+                if self._is_simulated(profile.id, run_id):      # VORÜBERGEHEND (Entwicklung) – wird entfernt
+                    log.info("Simulator-Lauf %s: kein automatischer Upload (manuell möglich)", run_id)
+                    return
                 self.schedule_upload(profile.id, run_id, auto=True)
         except Exception as e:      # noqa: BLE001
             log.warning("Auto-Upload nicht gestartet: %s", _safe_msg(e))
@@ -697,6 +707,9 @@ class GarminService:
             summary = self.history.get(user_id, run_id)
         except (UserError, HistoryError) as e:
             return self._set_upload(user_id, run_id, "failed", str(e))
+        if auto and summary.get("simulated"):       # VORÜBERGEHEND (Entwicklung) – wird entfernt
+            return self._set_upload(user_id, run_id, "skipped", "Simulator-Lauf: kein automatischer Upload "
+                                    "(manuell möglich)")
         if auto:
             t = summary.get("totals") or {}
             if (t.get("elapsed_s") or 0) < AUTO_MIN_ELAPSED_S or (t.get("distance_m") or 0) < AUTO_MIN_DISTANCE_M:
