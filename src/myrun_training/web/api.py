@@ -362,6 +362,20 @@ async def training_route_choice(request: Request):
     return {"ok": True, "choice": choice}
 
 
+
+@router.post("/training/turn_around")
+async def training_turn_around(request: Request):
+    """Wendet die Route ohne Laufbandbefehl; unmögliche Wendungen ergeben 409."""
+    eng = S(request).engine
+    if eng is None:
+        raise err(409, "Kein Training geladen")
+    try:
+        turn = eng.turn_around()
+    except (EngineError, RouteChoiceError) as e:
+        raise err(409, str(e)) from e
+    return {"ok": True, "turn": turn}
+
+
 def parse_course3d_choice(data: dict) -> dict | None:
     """Prüft `course3d` aus dem Ladevorgang: {kind, loop_km?, island?, route_id?, terrain_strength_pct?}; None = keine Auswahl.
     `island` (H16b: klaus_island|vulkaninsel, Vorgabe Klaus Island) und `route_id` nur bei Insel-Kursen (die Prüfung gegen die
@@ -467,7 +481,8 @@ def resolve_ghost(st: AppState, user: UserProfile, workout: Workout, ghost: dict
     key = ghost_course_key({**course3d, "id": course["id"]}, workout.id)
     run = None
     if ghost.get("run_id"):
-        run = next((r for r in st.history.ghost_candidates(user.id, key) if r["run_id"] == ghost["run_id"]), None)
+        run = next((r for r in (st.history.ghost_candidates(user.id, key) + st.history.ghost_variants(user.id, key))
+                    if r["run_id"] == ghost["run_id"]), None)
     else:
         run = st.history.ghost_pick(user.id, key, ghost["mode"])
     if run is None:
@@ -480,7 +495,7 @@ def resolve_ghost(st: AppState, user: UserProfile, workout: Workout, ghost: dict
         log.warning("Geist: Zeitreihe des Laufs %s nicht lesbar", run["run_id"])
         return None, "Der frühere Lauf ist nicht lesbar. Geist aus."
     return {"mode": ghost["mode"], "label": _ghost_label(ghost["mode"], run), "series": series,
-            "source_run_id": run["run_id"]}, None
+            "source_run_id": run["run_id"], "route_segments": run.get("route_segments")}, None
 
 
 def build_course3d(choice: dict, user: UserProfile, workout: Workout) -> dict:
@@ -934,7 +949,12 @@ async def history_ghost_candidates(request: Request, user_id: str, kind: str, id
     key = ghost_course_key({"kind": kind, "id": id, "route_id": route_id, "loop_km": loop_km}, workout_id)
     rows = await asyncio.to_thread(st.history.ghost_candidates, user_id, key)
     best = max(rows, key=lambda r: (r["avg_speed_kmh"], r["run_id"])) if rows else None
-    return {"count": len(rows), "best": best, "last": rows[0] if rows else None}
+    variants = await asyncio.to_thread(st.history.ghost_variants, user_id, key)
+    clean = lambda row: {k: v for k, v in row.items() if k != "route_segments"} if row else None
+    result = {"count": len(rows), "best": clean(best), "last": clean(rows[0] if rows else None)}
+    if variants:
+        result["variants"] = [clean(row) for row in variants]
+    return result
 
 
 @router.get("/history/{user_id}/{run_id}/photos")

@@ -444,3 +444,14 @@ if __name__ == "__main__":
     if "--write" in sys.argv:
         _write_js()
         print("sprueche.js geschrieben")
+
+
+def test_island_place_banter_fires_on_reverse_edge():
+    out = _node(HEAD + """
+const b = createBanter({settings: {frequency: 'oft'}});
+const sc = edge => snap({scene3d: {course_id: 'lagunen_atoll', edge_id: edge}});
+b.onSnapshot(sc('other'), 0);
+const first = b.onSnapshot(sc('ring_5~r'), 60000)?.category ?? null;
+const same = b.onSnapshot(sc('ring_5'), 120000)?.category ?? null;
+console.log(JSON.stringify([first, same]));""")
+    assert out == ["dolphin_bay", None]

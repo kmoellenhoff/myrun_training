@@ -36,7 +36,7 @@ export function hrView(hr, linkUp) {
 export function mount(view) {
   const R = {};   // Referenzen auf DOM-Knoten
   let busy = false, chart = null, chartKey = null, resuming = false;
-  let shownDay = null, destroyed = false;
+  let shownDay = null, destroyed = false, turning = false, turnTimer = null;
 
   const cell = (id, label, cls = '') => {
     R[id] = h('div', { class: 'v num' }, '–');
@@ -82,7 +82,15 @@ export function mount(view) {
   R.erg = h('button', { class: 'btn ergtoggle', type: 'button', 'aria-pressed': 'true', onclick: () => ergClick() }, 'ERG-Modus: an');
   R.ergconfirm = h('div', { class: 'card ergconfirm hidden', role: 'alertdialog', 'aria-label': 'ERG einschalten' });
   R.offsetline = h('p', { class: 'offsetline hidden', role: 'status' });
-  R.controls = h('div', { class: 'controls' }, R.pause, R.vm, R.vp, R.im, R.ip, R.skip, R.reset, R.erg);
+  R.turn = h('button', { class: 'btn hidden', type: 'button', onclick: () => {
+    if (turning || busy || ctx.snap?.scene3d?.can_turn !== true) return;
+    turning = true;
+    run(() => api.turnAround()).finally(() => {
+      if (destroyed) return;
+      turnTimer = setTimeout(() => { turning = false; turnTimer = null; paint(); }, 900);
+    });
+  } }, 'Umkehren');
+  R.controls = h('div', { class: 'controls' }, R.pause, R.vm, R.vp, R.im, R.ip, R.skip, R.reset, R.erg, R.turn);
   const island = createIslandSwitch();       // H11b: Insel-Modus (nur bei Klaus Island sichtbar)
   let askErg = false;
   function ergClick() {
@@ -361,6 +369,8 @@ export function mount(view) {
     for (const b of [R.vm, R.vp, R.im, R.ip]) if (!ergOn) b.disabled = true;
     R.reset.disabled = R.reset.disabled || !offs;
     R.erg.disabled = !(st === 'running' || st === 'paused') || waiting || !connected;
+    R.turn.classList.toggle('hidden', s?.scene3d?.can_turn !== true);
+    R.turn.disabled = turning || busy;
 
     paintWalk(s, st);       // Strecke ablaufen
 
@@ -381,6 +391,6 @@ export function mount(view) {
 
   const off = ctx.on(paint);
   paint();
-  return { destroy() { destroyed = true; off(); detachBanter(); banterLine.dispose(); klangUi.dispose(); botsCard.dispose();      // H13, H15, Bots
+  return { destroy() { destroyed = true; clearTimeout(turnTimer); off(); detachBanter(); banterLine.dispose(); klangUi.dispose(); botsCard.dispose();      // H13, H15, Bots
     if (ovHandle) ovHandle.destroy(); if (chart) chart.destroy(); } };
 }

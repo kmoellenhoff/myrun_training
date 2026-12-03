@@ -133,6 +133,7 @@ export const api = {
   // ===== Strecke ablaufen Ende =====
   courses3d: () => request('GET', '/api/courses3d'),
   course3d: () => request('GET', '/api/training/course3d', undefined, 30000),          // H5/H6: Kurs des geladenen Trainings
+  turnAround: () => request('POST', '/api/training/turn_around', undefined, 10000),
   routeChoice: (nodeId, edgeId) => request('POST', '/api/training/route_choice', { node_id: nodeId, edge_id: edgeId }, 10000),   // H11: Wahl an der nächsten Kreuzung (Anzeige)
   // H11b: Insel-Modus wechseln (scenery | follow | terrain); ohne confirm kommt bei Steigungsänderung 409 mit data.preview
   islandMode: (mode, { confirm = false, strength = null } = {}) => request('POST', '/api/training/island_mode',

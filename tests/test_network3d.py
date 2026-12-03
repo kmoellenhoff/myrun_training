@@ -102,7 +102,7 @@ def test_validator_default_route_must_match_course_length(island):
 # ------------------------------------------------------------------ Klaus Island
 def test_island_network_shape(island):
     n = island["network"]
-    assert len(n["nodes"]) == 16 and len(n["edges"]) == 22      # H11c: Weggabel Stadion + Stadionknoten, geteilte erste Küstenkante, 3 Stadionkanten
+    assert len(n["nodes"]) == 16 and len([e for e in n["edges"] if not e.get("reverse_of")]) == 22      # H11c: Weggabel Stadion + Stadionknoten, geteilte erste Küstenkante, 3 Stadionkanten
     names = {x["name"] for x in n["nodes"]}
     assert PLACES <= names
     text = " ".join([x["name"] for x in n["nodes"]] + [e["name"] for e in n["edges"]]
@@ -239,8 +239,7 @@ def test_tracker_late_and_invalid_choices(net):
         t.choose(250.0, "n_dorf_ab", "dorf_a")             # zu spät: Kreuzung bei 248 m schon passiert
     assert e.value.kind == "conflict" and "nächste Kreuzung" in str(e.value)
     assert t.position(300.0)[0] == "kueste_2"              # die späte Wahl wirkte nicht rückwirkend
-    for node, edge in (("gibt_es_nicht", "dorf_a"), ("n_kap_ab", "gibt_es_nicht"), ("n_kap_ab", "dorf_a"),
-                       ("n_hafen", "kueste_1")):
+    for node, edge in (("gibt_es_nicht", "dorf_a"), ("n_kap_ab", "gibt_es_nicht"), ("n_kap_ab", "dorf_a")):
         with pytest.raises(RouteChoiceError) as e:
             t.choose(300.0, node, edge)
         assert e.value.kind == "invalid", (node, edge)
@@ -256,8 +255,8 @@ def test_tracker_next_junction_only_within_200_m(net):
     assert sj["default_edge_id"] == "stadion_runde"
     j = t.next_junction(110.0)
     assert j["node_id"] == "n_dorf_ab" and j["distance_m"] == pytest.approx(138.0, abs=0.2)
-    assert {o["edge_id"] for o in j["options"]} == {"kueste_2", "dorf_a"}
-    assert sorted(o["direction"] for o in j["options"]) == ["geradeaus", "links"]
+    assert {o["edge_id"] for o in j["options"]} == {"kueste_2", "dorf_a", "stadion_zurueck~r"}
+    assert {o["direction"] for o in j["options"]} >= {"geradeaus", "links"}
     assert j["default_edge_id"] == "kueste_2" and "chosen_edge_id" not in j
     assert all(o["length_m"] > 0 and o["name"] for o in j["options"])
     t.choose(110.0, "n_dorf_ab", "dorf_a")
@@ -268,7 +267,7 @@ def test_tracker_next_junction_only_within_200_m(net):
 def test_junction_directions_for_all_junctions(net):
     for node in BRANCH_NODES:
         inc = net.incoming_edge(node)
-        dirs = net.directions(inc, net.out[node])
+        dirs = net.directions(inc, [e for e in net.out[node] if not net.edges[e].get("reverse_of")])
         assert sorted(dirs.values()) == ["geradeaus", "links"], node
         assert dirs[net.default_out(node)] == "geradeaus" and dirs[BRANCH_NODES[node]] == "links"
 
@@ -380,9 +379,9 @@ def test_route_choice_api(client):
     for bad in ({}, {"node_id": "n_dorf_ab"}, {"node_id": 5, "edge_id": "dorf_a"}, {"node_id": "", "edge_id": "x"},
                 {"node_id": "n_dorf_ab", "edge_id": "x" * 100},
                 {"node_id": "gibt_es_nicht", "edge_id": "dorf_a"},
-                {"node_id": "n_dorf_ab", "edge_id": "kap_a"},
-                {"node_id": "n_hafen", "edge_id": "kueste_1"}):
+                {"node_id": "n_dorf_ab", "edge_id": "kap_a"}):
         assert post("/api/training/route_choice", json=bad).status_code == 400, bad
+    assert post("/api/training/route_choice", json={"node_id": "n_hafen", "edge_id": "kueste_1"}).status_code == 409
     late = post("/api/training/route_choice", json={"node_id": "n_kap_ab", "edge_id": "kap_a"})
     assert late.status_code == 409 and "nächste Kreuzung" in late.json()["detail"]
     ok = post("/api/training/route_choice", json={"node_id": "n_dorf_ab", "edge_id": "dorf_a"})
@@ -492,3 +491,22 @@ def test_history_track_follows_route_and_old_runs_unchanged(tmp_path):
     tr2 = hs.track("anna", rid2)
     assert tr2["points"][-1] == pytest.approx(list(default.local_at(ds[-1] - ds[0])), abs=0.1)
     assert hs.export_fit("anna", rid2).exists() and hs.export_fit("anna", rid).exists()
+
+
+def test_fit_after_turn_follows_reversed_geometry():
+    summary, samples = scaled_run()
+    for sample in samples:
+        if sample['state'] == 'running':
+            sample['course_progress_m'] = float(sample['distance_m'])
+    tracker = RouteTracker(Network(catalog.get_course('klaus_island')['network']))
+    tracker.turn(150.0)
+    tracker.advance(250.0)
+    route = tracker.summary(250.0)
+    geo = geo_track_for_choice(c3(route))
+    data = build_fit(summary, samples, course3d=geo)
+    recs = frames(data)['record']
+    d0 = next(float(x['distance_m']) for x in samples if x['state'] == 'running')
+    assert all(haversine_m(pos(r), geo.position_at(r['distance'] + d0)) < 1 for r in recs)
+    assert haversine_m(geo.position_at(140), geo.position_at(160)) < 1
+    assert haversine_m(geo.position_at(149), geo.position_at(151)) < 1
+    assert all(haversine_m(pos(a), pos(b)) <= b['distance'] - a['distance'] + 1.5 for a, b in zip(recs, recs[1:]))

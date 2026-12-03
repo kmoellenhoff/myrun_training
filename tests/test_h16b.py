@@ -71,7 +71,9 @@ def start_of(course, route_id, edge_id):
 
 # ------------------------------------------------------------------ Kurs
 def test_course_is_valid_deterministic_and_has_both_modes(volcano, follow):
+    from myrun_training.courses.network import bidirectional_network
     again = volcano_island_course3d("island_fixed")
+    again["network"] = bidirectional_network(again["network"])
     assert json.dumps(again, sort_keys=True) == json.dumps(volcano, sort_keys=True)          # fester Seed
     for c, kind, cid in ((volcano, "island_fixed", "vulkaninsel"), (follow, "island_follow", "vulkaninsel_follow")):
         validate_course3d(c)

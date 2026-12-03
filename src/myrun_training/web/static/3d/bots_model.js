@@ -154,7 +154,8 @@ export function createRoamWalk(net, seed, { near = null } = {}) {
   function extend(uMax) {
     while (segs.length && segs[segs.length - 1].u1 < uMax) {
       const last = segs[segs.length - 1], e = net.edges.get(last.id);
-      const outs = (net.out.get(e.to) || []).filter((id) => ok(net.edges.get(id)));
+      const outs = (net.out.get(e.to) || []).filter((id) => ok(net.edges.get(id)) &&
+        net.edges.get(id).data?.reverse_of !== e.id && e.data?.reverse_of !== id);
       if (outs.length) {
         const id = outs[Math.floor(rngFor(`${seed}:next:${idx++}`)() * outs.length)];
         segs.push({ id, u0: last.u1, u1: last.u1 + net.edges.get(id).len, enter: last.u1, restart: false });

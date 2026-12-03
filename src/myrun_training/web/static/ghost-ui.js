@@ -48,8 +48,11 @@ export function createGhostChooser(getUser, getCourse, getWorkout, opts = {}) {
   const paceInput = h('input', { id: `${ID}-pace`, type: 'text', inputmode: 'numeric', placeholder: 'mm:ss', value: DEFAULT_PACE,
     size: '6', class: 'num', 'aria-label': 'Pace des Geists in Minuten pro Kilometer' });
   const paceRow = h('label', { for: `${ID}-pace` }, 'Pace (min/km) ', paceInput);
+  const variantSelect = h('select', { id: `${ID}-variant`, 'aria-label': 'Aufgezeichneter Lauf mit Gegenrichtung' });
+  const variantRow = h('label', { for: `${ID}-variant` }, 'Aufzeichnung mit Gegenrichtung ', variantSelect);
+  variantRow.hidden = true;
   const info = h('p', { class: 'muted', role: 'status' });
-  const box = h('div', { class: 'card ghost-choice' }, h('label', { for: `${ID}-mode` }, 'Geister-Läufer'), select, paceRow, info,
+  const box = h('div', { class: 'card ghost-choice' }, h('label', { for: `${ID}-mode` }, 'Geister-Läufer'), select, paceRow, variantRow, info,
     h('p', { class: 'muted' }, 'Der Geist läuft nur als Anzeige mit (3D-Ansicht und Live-Seite); das Laufband steuert er nie.'));
   let seq = 0;
   const key = (user) => `${STORE}.${user}`;
@@ -67,6 +70,7 @@ export function createGhostChooser(getUser, getCourse, getWorkout, opts = {}) {
   async function refreshInfo() {
     const mode = select.value, mine = ++seq;
     paceRow.hidden = mode !== 'pace';
+    variantRow.hidden = true;
     info.textContent = '';
     if (mode === 'pace') {
       info.textContent = parsePaceInput(paceInput.value) ? '' : 'Pace als mm:ss von 2:30 bis 15:00 eingeben.';
@@ -84,15 +88,23 @@ export function createGhostChooser(getUser, getCourse, getWorkout, opts = {}) {
       try {
         const res = await api.ghostCandidates(getUser(), params);
         if (mine !== seq) return;
+        const selected = variantSelect.value;
+        const variants = Array.isArray(res.variants) ? res.variants : [];
+        variantSelect.replaceChildren(h('option', { value: '' }, 'Automatische Auswahl'), ...variants.map((v) =>
+          h('option', { value: v.run_id }, `${dateDe(v.start)} · ${num(v.distance_m / 1000, 2)} km · ${paceOf(v)}`)));
+        if (variants.some((v) => v.run_id === selected)) variantSelect.value = selected;
+        variantRow.hidden = variants.length === 0;
         const c = mode === 'best' ? res.best : res.last;
         info.textContent = c ? `${mode === 'best' ? 'Bester' : 'Letzter'} Lauf auf dieser Strecke: ${dateDe(c.start)}, ${num(c.distance_m / 1000, 2)} km, ${paceOf(c)}`
           : 'Noch kein früherer Lauf auf dieser Strecke – das Training läuft ohne Geist.';
+        if (variantSelect.value) info.textContent = 'Vergleich mit der gewählten Aufzeichnung, solange die gelaufene Strecke übereinstimmt.';
       } catch (e) { if (mine === seq) info.textContent = ''; }
     }
   }
   function sync() { refreshInfo(); }
   select.addEventListener('change', () => { save(); sync(); });
   paceInput.addEventListener('input', () => { save(); sync(); });
+  variantSelect.addEventListener('change', sync);
   sync();
   return {
     box, restore, refresh: sync,
@@ -100,7 +112,7 @@ export function createGhostChooser(getUser, getCourse, getWorkout, opts = {}) {
     value() {
       if (select.value === 'off') return null;
       if (select.value === 'pace') { const s = parsePaceInput(paceInput.value); return s ? { mode: 'pace', pace_s_per_km: s } : null; }
-      return { mode: select.value };
+      return { mode: select.value, ...(!variantRow.hidden && variantSelect.value ? { run_id: variantSelect.value } : {}) };
     },
   };
 }

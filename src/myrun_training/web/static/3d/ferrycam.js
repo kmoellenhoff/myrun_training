@@ -29,6 +29,10 @@ export function ferryPhase(ferry, edgeId) {
   if (edgeId === e.out) return 'out';
   if (edgeId === e.in) return 'in';
   if (edgeId === e.steg_an) return 'pier_in';
+  // Beim Wenden vertauschen sich die Stegphasen: zurück an Land wird ausgeblendet,
+  // auf dem Rückweg zum Anleger wird zur Überfahrt eingeblendet.
+  if (edgeId === e.steg_ab + '~r') return 'pier_in';
+  if (edgeId === e.steg_an + '~r') return 'pier_out';
   return null;
 }
 

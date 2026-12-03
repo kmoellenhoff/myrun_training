@@ -5,6 +5,7 @@
 import { THREE } from './engine.js';
 import { clamp } from './noise.js';
 import { createAvatar } from './avatar.js';
+import { ghostRouteSegment } from './ghost-route.js';
 
 const STALE_S = 3.5, JUMP_M = 30, CATCHUP_MS = 25;
 const SIGN_W = 2.6, SIGN_H = 0.65, SIGN_Y = 2.55;      // Schild: Breite/Höhe in m, Höhe über dem Boden
@@ -77,6 +78,16 @@ export function createGhost(engine, asset = null) {
   const pos = new THREE.Vector3(), dirV = new THREE.Vector3(), tmp = new THREE.Vector3();
   let p = 0, have = false, tgt = 0, tgtT = 0, prevTgt = null, prevT = 0, vProg = 0, moving = false, lastSnapT = 0, usingNet = null;
   let yaw = 0, yawInit = false, y = 0, yInit = false, active = false, text = '';
+  let recordedSegments = null;
+  const recordedPoint = {};
+  function atRecorded(distance, path, out, tangent = false) {
+    const s = ghostRouteSegment(recordedSegments, path.network?.edges, distance);
+    if (!s) return false;
+    const point = s.edge.model.at(s.offset, recordedPoint);
+    if (tangent) out.set(point.tx, 0, -point.ty).normalize();
+    else out.set(point.x, point.h, -point.y);
+    return true;
+  }
   const now = () => performance.now() / 1000;
   const wrap = (d, path) => (path.closed && !path.routed ? ((((d + path.length / 2) % path.length) + path.length) % path.length) - path.length / 2 : d);
 
@@ -88,6 +99,7 @@ export function createGhost(engine, asset = null) {
     update(snapshot, path) {
       const sc = snapshot && snapshot.scene3d, g = snapshot && snapshot.ghost;
       const useNet = !!path.routed;
+      recordedSegments = useNet && Array.isArray(sc?.ghost_route_segments) ? sc.ghost_route_segments : null;
       const v = sc && g ? (useNet ? sc.ghost_route_distance_m : sc.ghost_progress_m) : null;
       if (!Number.isFinite(v) || snapshot.state === 'idle') { active = false; have = false; prevTgt = null; return; }
       const t = now();
@@ -113,11 +125,16 @@ export function createGhost(engine, asset = null) {
       if (Math.abs(err) > JUMP_M) v = Math.sign(err) * Math.min(CATCHUP_MS, Math.abs(err) * 1.5);
       else { v = (moving && fresh ? vProg : 0) + err * 1.5; if (moving && fresh) v = Math.max(0, v); }
       p = path.routed ? Math.max(0, p + v * dt) : path.closed ? (((p + v * dt) % path.length) + path.length) % path.length : clamp(p + v * dt, 0, path.length);
-      path.posAt(p, pos);
+      if (recordedSegments) {
+        if (!atRecorded(p, path, pos)) { avatar.group.visible = false; return; }
+      } else path.posAt(p, pos);
       if (!yInit) { y = pos.y; yInit = true; }
       y += (pos.y - y) * Math.min(1, dt / 0.15 || 1);
       pos.y = Math.abs(pos.y - y) > 4 ? pos.y : y;
-      path.tanAt(p, dirV); path.tanAt(p + 5, tmp); dirV.add(tmp).normalize();
+      if (recordedSegments) {
+        atRecorded(p, path, dirV, true);
+        if (atRecorded(p + 5, path, tmp, true)) dirV.add(tmp).normalize();
+      } else { path.tanAt(p, dirV); path.tanAt(p + 5, tmp); dirV.add(tmp).normalize(); }
       const ty = Math.atan2(dirV.x, dirV.z);
       if (!yawInit) { yaw = ty; yawInit = true; }
       let dy = ty - yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));

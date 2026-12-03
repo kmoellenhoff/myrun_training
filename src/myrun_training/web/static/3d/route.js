@@ -41,8 +41,21 @@ export function createRouteTrack(net) {
   let self = null;       // H11b: scenery.js liest die Kantenfolge über net.track (Höhen bei „Weg folgt Band“)
 
   function nextEdge(id) {
-    const node = net.edges.get(id).to, pick = chosen.get(node);
-    return pick && (net.out.get(node) || []).includes(pick) ? pick : net.defaultOut(node);
+    const edge = net.edges.get(id), node = edge.to, pick = chosen.get(node);
+    const reverse = edge.data?.reverse_of || id + '~r';
+    const options = (net.out.get(node) || []).filter(candidate => {
+      const e = net.edges.get(candidate);
+      return candidate !== reverse && !(e.data?.reverse_of && (e.data.ferry || e.data.display_only));
+    });
+    if (options.includes(pick)) return pick;
+    if (edge.data?.reverse_of) {
+      const route = net.data?.default_route || [], i = route.indexOf(edge.data.reverse_of);
+      const predecessor = i >= 0 && route.length ? route[(i - 1 + route.length) % route.length] + '~r' : null;
+      if (options.includes(predecessor)) return predecessor;
+    }
+    const fallback = net.defaultOut(node);
+    if (options.includes(fallback)) return fallback;
+    return options.sort((a, b) => Math.abs(turnDeg(edge.data, net.edges.get(a).data)) - Math.abs(turnDeg(edge.data, net.edges.get(b).data)))[0] || null;
   }
   function extend(uMax) {
     while (segs.length && segs[segs.length - 1].u1 < uMax) {
@@ -74,8 +87,28 @@ export function createRouteTrack(net) {
       // gewählte Kante, sonst die Vorgabe des Servers (gewählte Route, H11c: z. B. Rundkante des Stadions)
       const pick = nj && (nj.chosen_edge_id || nj.default_edge_id);
       chosen = pick ? new Map([[nj.node_id, pick]]) : new Map();
-      const i = segs.findIndex((s) => s.id === sc.edge_id && Math.abs(s.u0 - u0) < 3);
-      if (i >= 0) { segs.length = i + 1; segs[i].u0 = u0; segs[i].u1 = u0 + e.len; }
+      if (Array.isArray(sc.route_segments) && sc.route_segments.length) {
+        const rows = sc.route_segments.filter(s => net.edges.has(s.edge_id) && Number.isFinite(s.start_m) && Number.isFinite(s.length_m) && s.length_m > 0);
+        if (rows.length) {
+          segs = rows.map(s => ({ id: s.edge_id, u0: s.start_m, u1: s.start_m + s.length_m, offset: s.edge_offset_m || 0 }));
+          // Das letzte Segment kann nur den schon gelaufenen Teil enthalten.
+          const last = segs[segs.length - 1];
+          if (last.id === sc.edge_id && sc.route_distance_m >= last.u0 && sc.route_distance_m <= last.u1 + 0.01)
+            last.u1 = last.u0 + net.edges.get(last.id).len - last.offset;
+          extend(sc.route_distance_m + 600);
+          return true;
+        }
+      }
+      const turn = sc.route_turn;
+      if (turn && net.edges.has(turn.edge_id) && Number.isFinite(turn.at_m) && Number.isFinite(turn.edge_offset_m) && sc.edge_id === turn.edge_id) {
+        const old = segs.filter(s => s.u0 < turn.at_m).map(s => ({ ...s, u1: Math.min(s.u1, turn.at_m) }));
+        segs = old;
+        segs.push({ id: turn.edge_id, u0: turn.at_m, u1: turn.at_m + e.len - turn.edge_offset_m, offset: turn.edge_offset_m });
+        extend(sc.route_distance_m + 600);
+        return true;
+      }
+      const i = segs.findIndex((s) => s.id === sc.edge_id && Math.abs(s.u0 - (s.offset || 0) - u0) < 3);
+      if (i >= 0) { segs.length = i + 1; segs[i].u0 = u0 + (segs[i].offset || 0); segs[i].u1 = u0 + e.len; }
       else { segs = segs.filter((s) => s.u1 <= u0 + 1); segs.push({ id: sc.edge_id, u0, u1: u0 + e.len }); }
       while (segs.length > 1 && segs[1].u0 < sc.route_distance_m - BACK_KEEP_M) segs.shift();
       extend(sc.route_distance_m + 600);
@@ -86,15 +119,15 @@ export function createRouteTrack(net) {
     // Weltlage (x, Höhe, −y) und Laufrichtung bei der Distanz u
     positionAt(u, out) {
       const s = locate(u); if (!s) return out;
-      const p = net.edges.get(s.id).model.at(Math.max(0, Math.min(u - s.u0, net.edges.get(s.id).len)), found);
+      const p = net.edges.get(s.id).model.at(Math.max(0, Math.min((s.offset || 0) + u - s.u0, net.edges.get(s.id).len)), found);
       return out.set(p.x, p.h, -p.y);
     },
     tangentAt(u, out) {
       const s = locate(u); if (!s) return out;
-      const p = net.edges.get(s.id).model.at(Math.max(0, Math.min(u - s.u0, net.edges.get(s.id).len)), found);
+      const p = net.edges.get(s.id).model.at(Math.max(0, Math.min((s.offset || 0) + u - s.u0, net.edges.get(s.id).len)), found);
       return out.set(p.tx, 0, -p.ty).normalize();
     },
-    edgeAt(u) { const s = locate(u); return s ? { edge_id: s.id, offset: u - s.u0 } : null; },
+    edgeAt(u) { const s = locate(u); return s ? { edge_id: s.id, offset: (s.offset || 0) + u - s.u0 } : null; },
     segments() { return segs.map((s) => ({ ...s })); },
   };
   net.track = self;

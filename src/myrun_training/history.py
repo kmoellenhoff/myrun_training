@@ -37,7 +37,7 @@ GHOST_KEY_FIELDS = ("kind", "id", "route_id", "workout_id", "loop_km")
 GHOST_WORKOUT_KINDS = ("workout_generated", "loop_adapted")     # Strecke hängt vom Workout ab
 
 
-def ghost_course_key(course3d: dict | None, workout_id: str | None) -> dict | None:
+def ghost_course_key(course3d: dict | None, workout_id: str | None, route: dict | None = None) -> dict | None:
     """H12: Schlüssel „derselbe Kurs“ aus der 3D-Auswahl (`course3d` im summary.json bzw. der Engine): kind, id, route_id;
     bei `workout_generated`/`loop_adapted` zusätzlich Workout-ID und loop_km (die Strecke hängt vom Workout ab).
     None ohne 3D-Kurs (dann gibt es nur den Geist mit fester Pace)."""
@@ -49,6 +49,21 @@ def ghost_course_key(course3d: dict | None, workout_id: str | None) -> dict | No
         key["workout_id"] = workout_id or None
         lk = course3d.get("loop_km")
         key["loop_km"] = round(float(lk), 3) if isinstance(lk, (int, float)) and not isinstance(lk, bool) else None
+    # Alte Vorwärtsläufe behalten exakt ihren bisherigen Schlüssel. Eine Gegenkante
+    # macht dagegen die gesamte tatsächliche Folge samt Wendestelle relevant.
+    route = route if route is not None else course3d.get("route")
+    edges = route.get("edges") if isinstance(route, dict) else None
+    if isinstance(edges, list) and any(isinstance(e, dict) and str(e.get("edge_id", "")).endswith("~r") for e in edges):
+        try:
+            key["route_sequence"] = [
+                {"edge_id": str(e["edge_id"]), "start_m": round(float(e["start_m"]), 3),
+                 "edge_offset_m": round(float(e.get("edge_offset_m", 0)), 3),
+                 "island": e.get("island")}
+                for e in edges
+            ]
+        except (KeyError, TypeError, ValueError, OverflowError):
+            # Beschädigte Daten dürfen nicht als normaler Vorwärtslauf gelten.
+            key["route_sequence"] = None
     return key
 
 
@@ -168,6 +183,13 @@ class HistoryStore:
     def ghost_candidates(self, user_id: str, key: dict | None) -> list[dict]:
         """Frühere Läufe des Nutzers auf demselben Kurs (Schlüssel siehe `ghost_course_key`) mit mindestens 500 m,
         neueste zuerst. Je Eintrag: run_id, start, workout_name, distance_m, elapsed_s, avg_speed_kmh, pace_s_per_km."""
+        return self._ghost_candidates(user_id, key, variants=False)
+
+    def ghost_variants(self, user_id: str, key: dict | None) -> list[dict]:
+        """Explizit wählbare Aufzeichnungen mit Gegenrichtung auf demselben Grundkurs."""
+        return self._ghost_candidates(user_id, key, variants=True)
+
+    def _ghost_candidates(self, user_id: str, key: dict | None, *, variants: bool) -> list[dict]:
         if key is None:
             return []
         udir = self._user_dir(user_id)
@@ -179,7 +201,13 @@ class HistoryStore:
                 continue
             try:
                 s = json.loads((d / "summary.json").read_text(encoding="utf-8"))
-                if ghost_course_key(s.get("course3d"), (s.get("workout") or {}).get("id")) != key:
+                candidate_key = ghost_course_key(s.get("course3d"), (s.get("workout") or {}).get("id"))
+                if variants:
+                    if not candidate_key or "route_sequence" not in candidate_key or candidate_key["route_sequence"] is None:
+                        continue
+                    if {k: v for k, v in candidate_key.items() if k != "route_sequence"} != {k: v for k, v in key.items() if k != "route_sequence"}:
+                        continue
+                elif candidate_key != key:
                     continue
                 t = s.get("totals") or {}
                 dist, el = float(t.get("distance_m") or 0.0), float(t.get("elapsed_s") or 0.0)
@@ -187,9 +215,12 @@ class HistoryStore:
                 continue
             if dist < GHOST_MIN_DISTANCE_M or el <= 0 or not (d / "samples.csv").is_file():
                 continue
+            course = s.get("course3d") or {}
+            route = course.get("route") if isinstance(course, dict) else None
             rows.append({"run_id": d.name, "start": s.get("start"), "workout_name": (s.get("workout") or {}).get("name"),
                          "distance_m": round(dist, 1), "elapsed_s": round(el, 1),
-                         "avg_speed_kmh": round(dist / el * 3.6, 2), "pace_s_per_km": round(el / dist * 1000.0, 1)})
+                         "avg_speed_kmh": round(dist / el * 3.6, 2), "pace_s_per_km": round(el / dist * 1000.0, 1),
+                         "route_segments": route.get("edges") if isinstance(route, dict) else None})
         return rows
 
     def ghost_pick(self, user_id: str, key: dict | None, mode: str) -> dict | None:

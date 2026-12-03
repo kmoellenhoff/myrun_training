@@ -28,6 +28,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 import myrun_training
 from myrun_training.courses import catalog
+from myrun_training.courses.network import base_edge_id
 
 REPO = Path(__file__).resolve().parent.parent
 FONT_DIR = Path(myrun_training.__file__).resolve().parent / "fonts"
@@ -88,9 +89,11 @@ def build_model(course):
     net = course["network"]
     nodes = {n["id"]: n for n in net["nodes"]}
     edges = {e["id"]: e for e in net["edges"]}
+    physical = [dict(e) for e in net["edges"] if not e.get("reverse_of")]
     default = list(net["default_route"])
+    default_physical = {base_edge_id(i) for i in default}
     coast_nodes = {n for i in default for n in (edges[i]["from"], edges[i]["to"])}
-    others = [e for e in net["edges"] if e["id"] not in set(default)]
+    others = [e for e in physical if e["id"] not in default_physical]
     parent = {e["id"]: e["id"] for e in others}
 
     def find(x):
@@ -123,19 +126,19 @@ def build_model(course):
         lst = [edges[i] for i in r["edges"]]
         used = []
         for e in lst:
-            b = branch_of.get(e["id"])
+            b = branch_of.get(base_edge_id(e["id"]))
             if b and b not in used:
                 used.append(b)
         routes.append({"id": r["id"], "name": r["name"], "length": r["length_m"], "edges": r["edges"], "branches": used,
                        "ascent": ascent(lst)})
     out_n, in_n = {}, {}
-    for e in net["edges"]:
+    for e in physical:
         out_n[e["from"]] = out_n.get(e["from"], 0) + 1
         in_n[e["to"]] = in_n.get(e["to"], 0) + 1
     junctions = [{**n, "coast": n["id"] in coast_nodes, "junction": out_n.get(n["id"], 0) > 1 or in_n.get(n["id"], 0) > 1}
                  for n in net["nodes"]]
     samples = []
-    for e in net["edges"]:
+    for e in physical:
         P = e["path"]
         cum = [0.0]
         for a, b in zip(P, P[1:]):
@@ -148,11 +151,11 @@ def build_model(course):
             f = (d - cum[k - 1]) / (cum[k] - cum[k - 1]) if cum[k] > cum[k - 1] else 0.0
             a, b = P[k - 1], P[k]
             samples.append((a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, profile_at(e["elevation"], d / total * e["length_m"])))
-    for e in net["edges"]:
-        e["_coast"] = e["id"] in set(default)
+    for e in physical:
+        e["_coast"] = e["id"] in default_physical
         e["_color"] = COAST if e["_coast"] else hexrgb(branch_of[e["id"]]["color"])
         e["_branch"] = branch_of.get(e["id"])
-    return {"nodes": nodes, "edges": net["edges"], "branches": branches, "routes": routes, "junctions": junctions,
+    return {"nodes": nodes, "edges": physical, "branches": branches, "routes": routes, "junctions": junctions,
             "samples": samples, "default": default}
 
 
@@ -501,7 +504,7 @@ def render(out, width=2400, course_id="klaus_island"):
             for pts, bar in lagoon_bars(lag, Tm):
                 if bar["h_m"] > 0.5:
                     p.poly(pts, fill=(232, 222, 176), outline=(240, 230, 200) if bar["walk"] else None, width=1)
-        used = set(r["edges"])
+        used = {base_edge_id(edge_id) for edge_id in r["edges"]}
         for e in m["edges"]:
             if e["id"] not in used:
                 p.line([Tm(*q) for q in e["path"]], (190, 200, 205) if e["_coast"] else (160, 190, 170), 2.2)

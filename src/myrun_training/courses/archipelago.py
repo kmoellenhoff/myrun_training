@@ -28,7 +28,7 @@ import math
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from .network import Network, RouteChoiceError, RouteTracker
+from .network import Network, RouteChoiceError, RouteTracker, bidirectional_network
 
 ARCHIPELAGO_ID = "klaus_archipel"
 ARCHIPELAGO_NAME = "Klaus-Archipel"
@@ -277,7 +277,15 @@ def _extend_site(net: dict, island: str, site: dict) -> dict:
 def _extend_network(base_net: dict, island: str) -> tuple[dict, list[dict]]:
     """Kopie des Inselnetzes mit allen Verbindungen der Insel (Kreuzung, Steg, Anzeigekanten). Liefert (Netz, Fährdaten je Stelle)."""
     net = copy.deepcopy(base_net)
-    return net, [_extend_site(net, island, site) for site in SITES[island]]
+    net["edges"] = [e for e in net["edges"] if not e.get("reverse_of")]
+    ferries = [_extend_site(net, island, site) for site in SITES[island]]
+    net = bidirectional_network(net)
+    for ferry in ferries:
+        # Ankunfts- und Abfahrtsanleger sind derselbe Ort: nach Wenden auf dem
+        # Ankunftssteg kann von dort wieder eine Überfahrt begonnen werden.
+        reverse_arrival = ferry["edges"]["steg_an"] + "~r"
+        next(e for e in net["edges"] if e["id"] == reverse_arrival)["to"] = ferry["node"]
+    return net, ferries
 
 
 def extend_course(base: dict) -> dict:
@@ -398,7 +406,8 @@ def merged_network(start_island: str, nets: dict[str, dict]) -> dict:
             if e.get("display_only"):
                 continue
             edges.append(dict(e, id=_gid(island, e["id"]), **{"from": _gid(island, e["from"]), "to": _gid(island, e["to"])},
-                              island=island, local=e["id"], flat=bool(e.get("ferry") or e.get("deck"))))
+                              island=island, local=e["id"], flat=bool(e.get("ferry") or e.get("deck")),
+                              **({"reverse_of": _gid(island, e["reverse_of"])} if e.get("reverse_of") else {})))
     for t in TRANSFERS:
         a, b = t["from_course"], t["to_course"]
         if a not in nets or b not in nets:
@@ -473,7 +482,7 @@ class ArchipelagoTracker(RouteTracker):
         `ueberfahrt_an` der Zielinsel (der Browser wechselt dazwischen die Insel)."""
         seg = self.segment_at(distance_m)
         edge = self.net.edges[seg.edge_id]
-        off = max(0.0, min(float(distance_m) - seg.start_m, seg.end_m - seg.start_m))
+        off = seg.edge_offset_m + max(0.0, min(float(distance_m) - seg.start_m, seg.end_m - seg.start_m))
         if edge.get("transfer"):
             first = FIRST_M
             progress = off / float(edge["length_m"])
@@ -523,6 +532,11 @@ class ArchipelagoTracker(RouteTracker):
         g_edge = edge_id if edge_id in self.net.edges else _gid(island, edge_id)
         res = super().choose(distance_m, g_node, g_edge)
         return dict(res, node_id=self._node_loc(g_node)[1], edge_id=self._loc(g_edge)[1], island=island)
+
+    def turn(self, distance_m: float) -> dict:
+        result = super().turn(distance_m)
+        island, local = self._loc(result["edge_id"])
+        return dict(result, edge_id=local, island=island)
 
     def summary(self, distance_m: float) -> dict:
         """Kantenfolge mit Insel je Kante (`island`, bei Überfahrten None; die Überfahrt trägt ihre Übergangs-ID)."""

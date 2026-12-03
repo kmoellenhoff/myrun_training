@@ -113,6 +113,9 @@ def get_course(course_id: str) -> dict:
         course = _load_example(_example_ids()[course_id])
     else:
         raise Course3DError("Unbekannter 3D-Kurs")
+    if island_of(course_id) and course.get("network"):
+        from .network import bidirectional_network
+        course["network"] = bidirectional_network(course["network"])
     validate_course3d(course)
     with _lock:
         return _cache.setdefault(course_id, course)

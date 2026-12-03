@@ -76,9 +76,9 @@ def test_network_has_stadium_nodes_edges_and_route(island):
     assert edge(island, "stadion_zufahrt")["from"] == "n_stadion_ab" and edge(island, "stadion_zufahrt")["to"] == "n_stadion"
     assert edge(island, "stadion_zurueck")["to"] == "n_dorf_ab"
     net_ = Network(n)                       # Richtungsworte eindeutig: der Rückweg mündet tangential in die Küste
-    assert net_.directions("stadion_zurueck", net_.out["n_dorf_ab"]) == {"kueste_2": "geradeaus", "dorf_a": "links"}
-    assert net_.directions("kueste_1", net_.out["n_stadion_ab"]) == {"kueste_1b": "geradeaus", "stadion_zufahrt": "links"}
-    assert net_.directions("stadion_zufahrt", net_.out["n_stadion"]) == {"stadion_runde": "geradeaus", "stadion_zurueck": "rechts"}
+    assert net_.directions("stadion_zurueck", [e for e in net_.out["n_dorf_ab"] if not e.endswith("~r")]) == {"kueste_2": "geradeaus", "dorf_a": "links"}
+    assert net_.directions("kueste_1", [e for e in net_.out["n_stadion_ab"] if not e.endswith("~r")]) == {"kueste_1b": "geradeaus", "stadion_zufahrt": "links"}
+    assert net_.directions("stadion_zufahrt", [e for e in net_.out["n_stadion"] if not e.endswith("~r")]) == {"stadion_runde": "geradeaus", "stadion_zurueck": "rechts"}
     route = next(r for r in n["routes"] if r["id"] == "stadion")
     assert route["edges"] == ["stadion_runde"] and route["length_m"] == 400.0
     # die Küstenrunde bleibt unverändert 10 km lang, die erste Küstenkante ist an der Weggabel geteilt
@@ -159,7 +159,7 @@ def test_route_stadion_starts_on_the_loop_and_repeats(net):
     assert t.deviates is False and t.taken == []
     j = t.next_junction(1_050.0)
     assert j["node_id"] == "n_stadion" and j["default_edge_id"] == "stadion_runde" and j["distance_m"] == pytest.approx(150.0, abs=0.01)
-    assert {o["edge_id"] for o in j["options"]} == {"stadion_runde", "stadion_zurueck"}
+    assert {o["edge_id"] for o in j["options"]} == {"stadion_runde", "stadion_zurueck", "stadion_zufahrt~r"}
 
 
 def test_route_stadion_leave_after_a_choice_and_rejoin_the_coast(net):
@@ -188,7 +188,8 @@ def test_turn_into_the_stadium_and_out_again_from_the_coast(net):
     j = t.next_junction(d_node - 80.0)
     assert j["node_id"] == "n_stadion" and j["default_edge_id"] == "stadion_zurueck"
     dirs = {o["edge_id"]: o["direction"] for o in j["options"]}
-    assert dirs == {"stadion_runde": "geradeaus", "stadion_zurueck": "rechts"}
+    assert dirs["stadion_runde"] == "geradeaus" and dirs["stadion_zurueck"] == "rechts"
+    assert "stadion_runde~r" in dirs
     t.choose(d_node - 80.0, "n_stadion", "stadion_runde")
     assert t.position(d_node + 10.0)[0] == "stadion_runde"
     t.choose(d_node + 200.0, "n_stadion", "stadion_runde")              # zweite Runde

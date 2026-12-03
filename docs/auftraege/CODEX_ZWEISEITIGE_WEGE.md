@@ -80,6 +80,12 @@ Snapshot-Felder), docs/ENGINE.md. Relative Links prüfen.
 
 - Ausgangspunkt: Branch von `origin/main` bei `732d751`. Der unveränderte Ausgangsstand besteht die vorgegebenen
   Tests: Python 1357 bestanden, 31 übersprungen; Node fünf Testdateien bestanden.
-- Teil 1 ist in Arbeit, aufgeteilt in drei abgestimmte Blöcke: Graph und API, Darstellung und Bedienung sowie
-  Verbraucher einschließlich Geist und FIT.
+- Teil 1 ist implementiert. Die gezielten Prüfläufe für Wegenetz, API, Geister und Archiv (241 Tests) sowie für die
+  Inselkurse (169 Tests, ein optionaler Test übersprungen) waren erfolgreich. Alle acht Node-Testdateien bestanden.
+- Playwright prüfte bei 7 % im Simulator die Gegenrichtung an einer Kreuzung, das Wenden in 3D und auf Live, die
+  Stadionrunde rückwärts und die Überfahrt zur Vulkaninsel nach einer Wende. [Sichtprüfung und sechs Bilder](../3D.md#zweiseitige-wege)
+- Die abschließende Vollprüfung bleibt auf Wunsch des Nutzers offen. Der letzte `pytest -x`-Lauf endete bei
+  814 bestandenen und 31 übersprungenen Tests am Validierungstest `test_island_course_with_network_is_valid`.
+  Ein neuer Kartentest hatte dem gemeinsam genutzten Kurs eine offene Teststrecke angehängt. Dieser Test arbeitet
+  jetzt auf einer tiefen Kopie des Kurses. Der Gesamtlauf wurde danach auf Wunsch des Nutzers nicht neu gestartet.
 - Teil 2 wartet auf ausdrückliche Freigabe.

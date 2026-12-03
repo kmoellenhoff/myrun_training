@@ -93,7 +93,7 @@ def test_edges_counted_only_when_completed_and_coverage(st):
     assert ed["kueste_1"]["count"] == 3 and ed["kueste_1"]["first"].startswith("2026-11-01") and ed["stadion_runde"]["count"] == 2
     v = badges.view(st, USER)
     c = v["courses"]["klaus_island"]
-    total = sum(e["length_m"] for e in NET["edges"])
+    total = sum(e["length_m"] for e in NET["edges"] if not e.get("reverse_of"))
     got = sum(EDGE[i]["length_m"] for i in ed)
     assert c["coverage_pct"] == pytest.approx(got / total * 100, abs=0.1) and 0 < c["coverage_pct"] < 10
     assert v["aliases"] == {"klaus_island_follow": "klaus_island", "vulkaninsel_follow": "vulkaninsel",
@@ -459,7 +459,7 @@ def test_new_js_names_no_protected_terms():
 def _node_json(script: str):
     if not NODE:
         pytest.skip("node nicht vorhanden")
-    res = subprocess.run([NODE, "--input-type=module", "-e", script], capture_output=True, text=True, timeout=120)
+    res = subprocess.run([NODE, "--input-type=module"], input=script, capture_output=True, text=True, timeout=120)
     assert res.returncode == 0, res.stderr
     return json.loads(res.stdout.strip().splitlines()[-1])
 
@@ -494,7 +494,7 @@ def test_duck_spot_matches_the_server_and_watcher_fires_once():
     course = catalog.get_course("klaus_island")
     server = badges.duck_spot("klaus_island")
     out = _node_json(HEAD + f"""
-const course = {json.dumps({"network": {"edges": [{"id": e["id"], "path": e["path"]} for e in NET["edges"]]},
+const course = {json.dumps({"network": {"edges": [{"id": e["id"], "path": e["path"], "length_m": e["length_m"], "reverse_of": e.get("reverse_of")} for e in NET["edges"]]},
                              "scenery": {"objects": [o for o in course["scenery"]["objects"] if o["type"] == "duck"]}})};
 const spot = T.duckSpot(course);
 const w = T.createDuckWatcher(spot);
@@ -508,9 +508,11 @@ r.push(w.update(snap(spot.edge_id, spot.offset_m, 5), 'k'));            // Dista
 r.push(w.update(snap(spot.edge_id, spot.offset_m, 6, 'paused'), 'k2')); // Pause: keine Meldung
 const none = T.duckSpot({{ network: {{ edges: [] }}, scenery: {{ objects: [] }} }});
 const late = T.createDuckWatcher(spot);
-console.log(JSON.stringify({{ spot, r, none, late: late.update(snap(spot.edge_id, spot.offset_m + 30, 500), 'z') }}));""")
+const reverse = T.createDuckWatcher(spot).update(snap(spot.edge_id + '~r', spot.length_m - spot.offset_m, 100), 'r');
+console.log(JSON.stringify({{ spot, r, none, reverse, late: late.update(snap(spot.edge_id, spot.offset_m + 30, 500), 'z') }}));""")
     assert (out["spot"]["edge_id"], out["spot"]["offset_m"]) == server
     assert out["r"] == [False, False, True, False, True, False] and out["none"] is None and out["late"] is False
+    assert out["reverse"] is True
 
 
 # ------------------------------------------------------------------ C4: dauerhafte Abzeichen, Löschen, Start
@@ -663,3 +665,59 @@ def test_c4_startup_catchup_errors_are_only_logged(tmp_path, monkeypatch):
         state.users.save(_profile())
         await state._treasure_catchup()
     asyncio.run(scenario())
+
+
+def test_reverse_edge_counts_once_and_partial_turn_does_not_count(monkeypatch):
+    net = {"edges": [
+        {"id": "weg", "from": "a", "to": "b", "length_m": 100},
+        {"id": "weg~r", "reverse_of": "weg", "from": "b", "to": "a", "length_m": 100},
+    ], "routes": []}
+    monkeypatch.setattr(badges, "duck_spot", lambda _course: ("weg", 30.0))
+    full = badges._part_facts("test", net, [("weg~r", 0, 100, 0)], 100)
+    assert full["edge_counts"] == {"weg": 1}
+    assert full["nodes"] == ["a"] and full["duck"]
+    partial = badges._part_facts("test", net, [("weg~r", 0, 20, 50)], 20)
+    assert partial["edge_counts"] == {} and partial["duck"]
+    before = badges._part_facts("test", net, [("weg~r", 0, 10, 0)], 10)
+    assert not before["duck"]
+
+
+def test_reverse_passes_share_coverage_and_partial_turn_does_not_complete():
+    length = EDGE["kueste_1"]["length_m"]
+    def evaluate(entries, distance):
+        summary = {"run_id": "r", "start": "2026-01-01", "outcome": "finished",
+                   "totals": {"distance_m": distance, "elapsed_s": 100},
+                   "course3d": {**C_FIXED, "route": {"edges": entries}}}
+        return badges.evaluate_run(summary, [])
+
+    both = evaluate([
+        {"edge_id": "kueste_1", "start_m": 0, "length_m": length},
+        {"edge_id": "kueste_1~r", "start_m": length, "length_m": length},
+    ], 2 * length)
+    assert both["edge_counts"] == {"kueste_1": 2}
+    state = badges.empty_state()
+    badges.apply_facts(state, both)
+    assert badges.coverage(state, "klaus_island")["covered_m"] == pytest.approx(length, abs=0.1)
+    partial = evaluate([
+        {"edge_id": "kueste_1", "start_m": 0, "length_m": length / 2},
+        {"edge_id": "kueste_1~r", "start_m": length / 2, "length_m": length / 2, "edge_offset_m": length / 2},
+    ], length)
+    assert partial["edge_counts"] == {}
+    state = badges.empty_state()
+    badges.apply_facts(state, partial)
+    assert badges.coverage(state, "klaus_island")["covered_m"] == 0
+
+
+def test_archipelago_split_reverse_pass_and_partial_turn():
+    from myrun_training.courses import archipelago
+    ext = catalog.get_course(archipelago.extended_id("klaus_island"))["network"]
+    lengths = {e["id"]: e["length_m"] for e in ext["edges"]}
+    a, b = "kueste_1b~r", "kueste_1c~r"
+    seq = badges._unsplit("klaus_island", ext, NET, [(b, 0, lengths[b], 0), (a, lengths[b], lengths[a], 0)])
+    result = badges._part_facts("klaus_island", NET, seq, lengths[a] + lengths[b])
+    assert result["edge_counts"] == {"kueste_1b": 1}
+    partial = badges._unsplit("klaus_island", ext, NET, [
+        (b, 0, lengths[b] / 2, 0),
+        ("kueste_1c", lengths[b] / 2, lengths[b] / 2, lengths[b] / 2),
+    ])
+    assert badges._part_facts("klaus_island", NET, partial, lengths[b])["edge_counts"] == {}

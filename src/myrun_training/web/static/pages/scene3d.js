@@ -184,7 +184,7 @@ export function mount(view, { query } = {}) {
   let junctions = null, offJunctions = null;
   function startJunctions(host) {
     host.append(h('link', { rel: 'stylesheet', href: new URL('../3d/junctions.css', import.meta.url) }));
-    junctions = createJunctions(host, { onChoose: ({ node_id, edge_id }) => api.routeChoice(node_id, edge_id) });
+    junctions = createJunctions(host, { onChoose: ({ node_id, edge_id }) => api.routeChoice(node_id, edge_id), onTurnAround: () => api.turnAround() });
     offJunctions = ctx.on((c) => { if (junctions) junctions.update(c.snap); });
     junctions.update(ctx.snap);
   }
