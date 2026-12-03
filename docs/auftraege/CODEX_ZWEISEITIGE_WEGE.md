@@ -78,4 +78,8 @@ Snapshot-Felder), docs/ENGINE.md. Relative Links prüfen.
 
 ## Fortschritt (vom Bearbeiter gepflegt)
 
-- (noch nichts)
+- Ausgangspunkt: Branch von `origin/main` bei `732d751`. Der unveränderte Ausgangsstand besteht die vorgegebenen
+  Tests: Python 1357 bestanden, 31 übersprungen; Node fünf Testdateien bestanden.
+- Teil 1 ist in Arbeit, aufgeteilt in drei abgestimmte Blöcke: Graph und API, Darstellung und Bedienung sowie
+  Verbraucher einschließlich Geist und FIT.
+- Teil 2 wartet auf ausdrückliche Freigabe.
