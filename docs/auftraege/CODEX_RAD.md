@@ -92,3 +92,8 @@ docs/GARMIN.md/STRAVA.md (Sportart), docs/SICHERHEIT.md (Regeln für die Rolle).
   Indoor-Bike-Daten, Merkmale, Bereiche, Quittungen sowie Statusdaten. `ble/cycling_sensors.py` verarbeitet
   Cycling Power und CSC ausschließlich lesend. Elf gezielte Byte- und Sensortests bestanden. Nächster Schritt:
   Rolle und Simulator über den Bluetooth-Koordinator anbinden und Verbindungsfehler prüfen.
+- R1.2: `ble/trainer.py` verbindet passiv und begrenzt Steuerbefehle auf bestätigte, freigegebene FTMS-Transaktionen.
+  Nach Linkverlust oder einer unklaren Quittung ist eine neue ausdrückliche Verbindung erforderlich. Die Rolle kann
+  auch bei ausgeschaltetem Laufband verbinden. Der Vorrang endet nach der Suche beziehungsweise dem Aufbau.
+  Treiber, Simulator und Koordinator bestanden zwölf gezielte Tests, darunter Timeout, verspätete Quittung,
+  Sensorverbindung und Abbruch. Nächster Schritt: Geräte-API und CLI mit Zeitlimits als R1 abschließen.
