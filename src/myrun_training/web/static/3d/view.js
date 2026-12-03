@@ -146,6 +146,8 @@ export function createCourseView(engine, { quality, exag = 3, cameraMode = 'verf
     get cameraMode() { return rig ? rig.mode : mode; },
     get courseId() { return c3d ? c3d.id : null; },
     get engine() { return engine; },
+    // Leichtgewichtiger 2D-Zustand für die Minikarte
+    mapState() { return motion ? motion.mapState() : null; },
     debug() { return motion ? { ...motion.debug(), gates: course.gates } : null; },
     dispose() { gone = true; offFrame(); offQuality(); window.removeEventListener('myrun-bots-pick', onBotsPick); teardown(); },
   };

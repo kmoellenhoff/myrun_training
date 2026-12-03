@@ -4,6 +4,7 @@ import { ctx } from '../ctx.js';
 import { calendarRunUrl, dateKey, plannedRun, todayRuns } from '../calendar-runs.js';
 import { profileChart, legend } from '../chart.js';
 import { createWalkSpeed } from '../walk-speed-ui.js';      // Strecke ablaufen: Tempo per App
+import { createErgControl } from '../erg-ui.js';      // gemeinsamer ERG-Schalter mit Sicherheits-Rückfrage
 import { h, clear, num, dur, km, pace, store, ACTIVE_STATES, UPLOAD_TEXT } from '../util.js';
 import { wake } from '../wake.js';
 import { overviewBox } from '../overview.js';
@@ -79,8 +80,16 @@ export function mount(view) {
   R.ip = mk('Steigung +0,5', () => api.adjust({ incline_delta_pct: 0.5 }));
   R.pause.classList.add('full');
   R.reset = mk('Versatz zurücksetzen', () => api.resetOffsets('all'));
-  R.erg = h('button', { class: 'btn ergtoggle', type: 'button', 'aria-pressed': 'true', onclick: () => ergClick() }, 'ERG-Modus: an');
-  R.ergconfirm = h('div', { class: 'card ergconfirm hidden', role: 'alertdialog', 'aria-label': 'ERG einschalten' });
+  const ergCtrl = createErgControl({
+    labelPrefix: 'ERG-Modus',
+    buttonClass: 'btn ergtoggle',
+    confirmClass: 'card ergconfirm hidden',
+    isBusy: () => busy,
+    runTask: run,
+    onChange: () => { if (!destroyed) paint(); },
+  });
+  R.erg = ergCtrl.button;
+  R.ergconfirm = ergCtrl.confirmEl;
   R.offsetline = h('p', { class: 'offsetline hidden', role: 'status' });
   R.turn = h('button', { class: 'btn hidden', type: 'button', onclick: () => {
     if (turning || busy || ctx.snap?.scene3d?.can_turn !== true) return;
@@ -92,13 +101,6 @@ export function mount(view) {
   } }, 'Umkehren');
   R.controls = h('div', { class: 'controls' }, R.pause, R.vm, R.vp, R.im, R.ip, R.skip, R.reset, R.erg, R.turn);
   const island = createIslandSwitch();       // H11b: Insel-Modus (nur bei Klaus Island sichtbar)
-  let askErg = false;
-  function ergClick() {
-    const s = ctx.snap;
-    if (!s || busy) return;
-    if (s.erg_enabled === false) { askErg = true; paint(); return; }
-    run(() => api.erg(false));
-  }
 
   // ===== Strecke ablaufen Anfang: Start/Weiter per App, Tempo per App oder Konsole; „Training beenden“ nur in der Pause mit Rückfrage =====
   R.walkbox = h('section', { class: 'card walkbox hidden', 'aria-label': 'Strecke ablaufen' });
@@ -342,22 +344,6 @@ export function mount(view) {
     R.offsetline.classList.toggle('hidden', !(active && offs));
     R.offsetline.textContent = offs ? `Versatz Tempo ${sg(mo.speed_kmh || 0)} km/h · Steigung ${sg(mo.incline_pct || 0)} % (bis Trainingsende)` : '';
     const ergOn = !s || s.erg_enabled !== false;
-    R.erg.textContent = ergOn ? 'ERG-Modus: an' : 'ERG-Modus: aus';
-    R.erg.setAttribute('aria-pressed', String(ergOn));
-    R.erg.classList.toggle('off', !ergOn);
-    if (ergOn || !active) askErg = false;
-    R.ergconfirm.classList.toggle('hidden', !askErg);
-    clear(R.ergconfirm);
-    if (askErg) {
-      const rp = s.erg_resume || {};
-      const kmh = rp.speed && rp.speed.kmh != null ? num(rp.speed.kmh) : '–';
-      R.ergconfirm.append(s.course_walk
-        ? h('p', null, h('strong', null, `Die Steigung wird auf ${num(rp.incline_pct)} % gesetzt`), ' (Gelände + Versatz); das Tempo kommt von der Konsole oder per App-Tasten (nur bei ERG an); über der Grenze setzt die App es zurück. Niemand ungesichert auf dem Band?')
-        : h('p', null, h('strong', null, `Tempo wird auf ${kmh} km/h gesetzt`), ` und die Steigung auf ${num(rp.incline_pct)} % (Plan + Versatz). Niemand ungesichert auf dem Band?`),
-        h('div', { class: 'row' },
-          h('button', { class: 'btn go', type: 'button', disabled: busy, onclick: () => { askErg = false; run(() => api.erg(true)); } }, 'ERG einschalten'),
-          h('button', { class: 'btn', type: 'button', onclick: () => { askErg = false; paint(); } }, 'Abbrechen')));
-    }
 
     // Bedienung
     const canAdj = st === 'running';
@@ -368,7 +354,7 @@ export function mount(view) {
     for (const b of [R.vm, R.vp, R.im, R.ip, R.skip, R.reset]) b.disabled = !canAdj || waiting || !connected;
     for (const b of [R.vm, R.vp, R.im, R.ip]) if (!ergOn) b.disabled = true;
     R.reset.disabled = R.reset.disabled || !offs;
-    R.erg.disabled = !(st === 'running' || st === 'paused') || waiting || !connected;
+    ergCtrl.update(s, { waiting, connected });
     R.turn.classList.toggle('hidden', s?.scene3d?.can_turn !== true);
     R.turn.disabled = turning || busy;
 
@@ -391,6 +377,6 @@ export function mount(view) {
 
   const off = ctx.on(paint);
   paint();
-  return { destroy() { destroyed = true; clearTimeout(turnTimer); off(); detachBanter(); banterLine.dispose(); klangUi.dispose(); botsCard.dispose();      // H13, H15, Bots
+  return { destroy() { destroyed = true; clearTimeout(turnTimer); off(); detachBanter(); banterLine.dispose(); klangUi.dispose(); botsCard.dispose(); ergCtrl.dispose();      // H13, H15, Bots, ERG
     if (ovHandle) ovHandle.destroy(); if (chart) chart.destroy(); } };
 }
