@@ -99,8 +99,15 @@ th { color: var(--muted); font-weight: 600; }
 .val .v.zone4 { color: #ff9f1c; } .val .v.zone5 { color: #ff5a5f; }
 .val.wide .v { font-size: clamp(4rem, 24vw, 8.5rem); }
 .val.speed .v { color: var(--accent); }
-.stepbox { display: grid; gap: 4px; margin: 10px 0; }
-.stepbox .cur { font-size: 1.3rem; font-weight: 800; }
+.stepbox { display: grid; gap: 4px; margin: 10px 0; min-width: 0; }
+.stephead { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.stepbox .cur { font-size: 1.3rem; font-weight: 800; min-width: 0; overflow-wrap: anywhere; }
+.stepbox .steprem { font-weight: 800; color: var(--accent); white-space: nowrap; }
+.stepbox .workout-rem { font-size: .95rem; font-weight: 700; color: var(--text); margin-top: 2px; }
+.steplist { list-style: none; margin: 2px 0 0; padding: 0; display: grid; gap: 4px; }
+.stepitem { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 10px; padding: 4px 8px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); font-size: .92rem; min-width: 0; }
+.stepitem-name { font-weight: 700; min-width: 0; overflow-wrap: anywhere; }
+.stepitem-meta { font-size: .88rem; min-width: 0; overflow-wrap: anywhere; }
 .progressbar { height: 12px; background: var(--panel2); border-radius: 6px; overflow: hidden; }
 .progressbar > i { display: block; height: 100%; width: 0; background: var(--accent); }
 .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }

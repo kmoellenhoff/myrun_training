@@ -1,5 +1,12 @@
 // Trainingswerte als DOM-Overlay. Die Seite liefert Daten und optional den STOP-Handler.
 import { dur, h, km, num, pace } from '../util.js';
+import {
+  formatStepAmount,
+  formatStepLabel,
+  formatUpcomingStep,
+  formatWorkoutRemaining,
+  selectUpcomingSteps,
+} from '../workout-steps.js';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const firstNumber = (...values) => values.find(Number.isFinite);
@@ -12,24 +19,6 @@ function metric(id, label, unit = '') {
   if (unit) labelEl.append(h('span', { class: 's3d-hud-unit' }, ` ${unit}`));
   const node = h('div', { class: 's3d-hud-panel s3d-hud-metric', 'data-metric': id }, labelEl, value);
   return { node, value };
-}
-
-function stepLabel(step) {
-  return cleanText(step.label) || (Number.isFinite(step.index) ? `Schritt ${step.index}` : 'Intervall');
-}
-
-function stepAmount(seconds, metres) {
-  if (Number.isFinite(seconds)) return dur(seconds);
-  if (Number.isFinite(metres)) return `${num(Math.max(0, metres), 0)} m`;
-  return '';
-}
-
-function nextStepText(step) {
-  if (!step) return 'Ende des Workouts';
-  const details = [stepLabel(step), stepAmount(step.duration_s, step.distance_m)];
-  if (Number.isFinite(step.speed_start_kmh)) details.push(`${num(step.speed_start_kmh)} km/h`);
-  if (Number.isFinite(step.incline_start_pct)) details.push(`${num(step.incline_start_pct)} %`);
-  return details.filter(Boolean).join(' · ');
 }
 
 // Profil und Markierung teilen dieselbe Skalierung. Die Punkte sind nach Strecke sortiert.
@@ -133,12 +122,16 @@ export function createHud(container, { onStop, showStop = false } = {}) {
     h('div', { class: 's3d-hud-badges' }, erg, offsets));
 
   const step = h('div', { class: 's3d-hud-label' });
+  const totalRem = h('span', { class: 's3d-hud-total-rem', hidden: true });
   const stepName = h('strong', { class: 's3d-hud-step-name' });
   const remaining = h('strong', { class: 's3d-hud-remaining' });
   const progress = h('progress', { class: 's3d-hud-progress', max: 1, 'aria-label': 'Fortschritt im Intervall' });
-  const next = h('div', { class: 's3d-hud-next' });
-  const interval = h('div', { class: 's3d-hud-panel s3d-hud-interval', hidden: true }, step,
-    h('div', { class: 's3d-hud-step' }, stepName, remaining), progress, next);
+  const upcomingList = h('ol', { class: 's3d-hud-upcoming', 'aria-label': 'Nächste Schritte', hidden: true });
+  const next = h('div', { class: 's3d-hud-next', hidden: true });
+  let lastUpcomingKey = '';
+  const interval = h('div', { class: 's3d-hud-panel s3d-hud-interval', hidden: true },
+    h('div', { class: 's3d-hud-interval-head' }, step, totalRem),
+    h('div', { class: 's3d-hud-step' }, stepName, remaining), progress, upcomingList, next);
   const pi = h('span', { class: 's3d-hud-badge s3d-hud-link-pi' });
   const band = h('span', { class: 's3d-hud-badge s3d-hud-link-band' });
   const right = h('div', { class: 's3d-hud-right' },
@@ -187,20 +180,61 @@ export function createHud(container, { onStop, showStop = false } = {}) {
     if (current && s.course_walk) {
       // Strecke ablaufen: offenes Workout ohne Restdistanz, ohne Fortschritt, ohne Folgeschritt
       step.textContent = 'Strecke ablaufen';
+      totalRem.hidden = true;
+      totalRem.textContent = '';
       stepName.textContent = cleanText(s.workout?.name) || 'Strecke ablaufen';
       remaining.textContent = Number.isFinite(distanceM) && distanceM > 0 ? `offen · ${km(distanceM)} km` : 'offen';
       progress.hidden = true;
+      if (lastUpcomingKey) {
+        upcomingList.replaceChildren();
+        lastUpcomingKey = '';
+      }
+      upcomingList.hidden = true;
+      next.hidden = true;
       next.textContent = '';
     } else if (current) {
       const index = firstNumber(s.step_index, current.index);
       step.textContent = Number.isFinite(index) && index > 0
         ? `Intervall ${index}${Number.isFinite(s.step_count) && s.step_count > 0 ? `/${s.step_count}` : ''}` : 'Intervall';
-      stepName.textContent = stepLabel(current);
-      const amount = stepAmount(current.remaining_s, current.remaining_m);
+      const wrText = formatWorkoutRemaining(s.workout_remaining);
+      totalRem.hidden = !wrText;
+      totalRem.textContent = wrText ? `Gesamt ${wrText}` : '';
+      stepName.textContent = formatStepLabel(current);
+      const amount = formatStepAmount(current.remaining_s, current.remaining_m);
       remaining.textContent = amount ? `noch ${amount}` : '';
       progress.hidden = !Number.isFinite(current.progress);
       if (!progress.hidden) progress.value = clamp(current.progress, 0, 1);
-      next.textContent = `Danach: ${nextStepText(s.next_step)}`;
+      const upcoming = selectUpcomingSteps(s, 3).map(formatUpcomingStep).filter(Boolean);
+      if (upcoming.length > 0) {
+        next.hidden = true;
+        next.textContent = '';
+        upcomingList.hidden = false;
+        const key = upcoming.map((item) => `${item.label}\0${item.meta}`).join('\n');
+        if (key !== lastUpcomingKey) {
+          lastUpcomingKey = key;
+          upcomingList.replaceChildren(...upcoming.map((item) => h('li', { class: 's3d-hud-upcoming-item' },
+            h('span', { class: 's3d-hud-upcoming-name' }, item.label),
+            h('span', { class: 's3d-hud-upcoming-meta' }, item.meta))));
+        }
+      } else {
+        if (lastUpcomingKey) {
+          upcomingList.replaceChildren();
+          lastUpcomingKey = '';
+        }
+        upcomingList.hidden = true;
+        next.hidden = false;
+        next.textContent = 'Danach: Ende des Workouts';
+      }
+    } else {
+      totalRem.hidden = true;
+      totalRem.textContent = '';
+      if (lastUpcomingKey) {
+        upcomingList.replaceChildren();
+        lastUpcomingKey = '';
+      }
+      upcomingList.hidden = true;
+      next.hidden = true;
+      next.textContent = '';
     }
 
     erg.hidden = typeof s.erg_enabled !== 'boolean';

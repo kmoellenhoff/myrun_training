@@ -13,6 +13,7 @@ import { attach as attachBanter, createLine, ensureCss } from '../banter-ui.js';
 import { klangMenu } from '../klang-ui.js';      // H15
 import { createBotsCard } from '../bots-ui.js';      // Mitläufer (Bots)
 import { ensureCss as ensureTreasureCss, loadTreasure, newBadgesBox } from '../treasure-ui.js';      // H14
+import { formatStepAmount, formatStepLabel, formatUpcomingStep, formatWorkoutRemaining, selectUpcomingSteps } from '../workout-steps.js';
 
 const SPEED_STEP_KMH = 0.5;      // Schrittweite der Tempo-Tasten (einheitlich 0,5 km/h)
 const sg = (v, d = 1) => (v > 0 ? '+' : '') + num(v, d);   // Zahl mit Vorzeichen (+0,4)
@@ -56,7 +57,10 @@ export function mount(view) {
     cell('hr', 'Herzfrequenz', 'hr'), cell('remain', 'Restzeit Intervall', 'mmss'), cell('dist', 'Distanz km', 'span'),
     cell('ghost', 'Geist', 'span ghostcell hidden'));      // H12: nur mit Geist sichtbar
   R.stepcur = h('div', { class: 'cur' }, '');
-  R.stepnext = h('div', { class: 'muted' }, '');
+  R.steprem = h('span', { class: 'steprem num hidden' }, '');
+  R.workoutrem = h('div', { class: 'workout-rem num hidden' });
+  R.stepnext = h('div', { class: 'muted hidden' }, '');
+  R.steplist = h('ol', { class: 'steplist hidden', 'aria-label': 'Nächste Schritte' });
   R.bar = h('i');
   R.chartBox = h('div');
   R.chartTitle = h('h3', null, 'Verlauf des Workouts');
@@ -111,7 +115,8 @@ export function mount(view) {
   }
   function paintWalk(s, st) {
     const cw = s && s.course_walk;
-    for (const e of [R.vm, R.vp, R.skip, R.chartTitle, R.chartBox, R.legend, R.stepnext, R.bar.parentElement]) if (e) e.classList.toggle('hidden', !!cw);
+    for (const e of [R.vm, R.vp, R.skip, R.chartTitle, R.chartBox, R.legend, R.bar.parentElement]) if (e) e.classList.toggle('hidden', !!cw);
+    if (cw) for (const e of [R.steprem, R.workoutrem, R.steplist, R.stepnext]) if (e) e.classList.add('hidden');
     R.remain.parentElement.classList.toggle('hidden', false);
     R.walkbox.classList.toggle('hidden', cw ? !['running', 'paused', 'connection_lost', 'listen_only', 'pausing'].includes(st) : !['paused', 'connection_lost'].includes(st));
     if (!cw) {      // normales Workout: nach STOP / Pause nur das Beenden mit Rückfrage anbieten (Fortsetzen: Knopf oben)
@@ -197,7 +202,12 @@ export function mount(view) {
     h('div', { class: 'livegrid' },
       h('div', null, values),
       h('div', null,
-        h('div', { class: 'stepbox' }, R.stepcur, h('div', { class: 'progressbar' }, R.bar), R.stepnext),
+        h('div', { class: 'stepbox' },
+          h('div', { class: 'stephead' }, R.stepcur, R.steprem),
+          h('div', { class: 'progressbar' }, R.bar),
+          R.workoutrem,
+          R.stepnext,
+          R.steplist),
         R.controls, R.walkbox, R.ergconfirm, island.el, R.offsetline, botsCard.el, R.end, R.newBadges, R.overview,
         R.chartTitle, R.chartBox, R.legend,
         R.hints)));
@@ -268,7 +278,10 @@ export function mount(view) {
     else { R.remain.textContent = '–'; R.remains.textContent = ''; }
     const dm = s && active || (s && s.distance_m > 0) ? s.distance_m : tel.distance_m;
     R.dist.textContent = km(dm);
-    R.dists.textContent = s && s.elapsed_s != null && (active || s.elapsed_s > 0) ? `Zeit ${dur(s.elapsed_s)}` + (s.remaining_est_s != null && active ? ` · Rest ca. ${dur(s.remaining_est_s)}` : '') : '';
+    const cw = !!(s && s.course_walk);
+    const workoutRem = active && !cw ? formatWorkoutRemaining(s.workout_remaining) : '';
+    const distRem = workoutRem || (active && !cw && s && s.remaining_est_s != null ? `noch ca. ${dur(s.remaining_est_s)}` : '');
+    R.dists.textContent = s && s.elapsed_s != null && (active || s.elapsed_s > 0) ? `Zeit ${dur(s.elapsed_s)}` + (distRem ? ` · ${distRem}` : '') : '';
     // H12: Geist (Abstand in m und s; grün = vorn, orange = hinten)
     const gg = s && s.ghost && active ? ghostGap(s.ghost) : null;
     R.ghost.parentElement.classList.toggle('hidden', !gg);
@@ -283,12 +296,45 @@ export function mount(view) {
     R.hrs.textContent = hv.sub;
 
     // Schritte
+    clear(R.steplist);
     if (cur) {
-      R.stepcur.textContent = `Jetzt: ${cur.label || 'Schritt ' + cur.index}`;
+      R.stepcur.textContent = `Jetzt: ${formatStepLabel(cur)}`;
+      const stepRem = cw ? '' : formatStepAmount(cur.remaining_s, cur.remaining_m);
+      R.steprem.textContent = stepRem ? `noch ${stepRem}` : '';
+      R.steprem.classList.toggle('hidden', !stepRem);
       R.bar.style.width = `${Math.round((cur.progress || 0) * 100)}%`;
-      const n = s.next_step;
-      R.stepnext.textContent = n ? `Danach: ${n.label || 'Schritt ' + n.index}` + (n.duration_s != null ? ` (${dur(n.duration_s)})` : n.distance_m != null ? ` (${Math.round(n.distance_m)} m)` : '') : 'Danach: Ende des Workouts';
-    } else { R.stepcur.textContent = ''; R.stepnext.textContent = ''; R.bar.style.width = '0'; }
+      R.workoutrem.textContent = workoutRem ? `Workout gesamt: ${workoutRem}` : '';
+      R.workoutrem.classList.toggle('hidden', !workoutRem);
+      const upcoming = cw ? [] : selectUpcomingSteps(s, 3).map(formatUpcomingStep).filter(Boolean);
+      if (cw) {
+        R.stepnext.textContent = '';
+        R.stepnext.classList.add('hidden');
+        R.steplist.classList.add('hidden');
+      } else if (upcoming.length) {
+        R.stepnext.textContent = 'Danach:';
+        R.stepnext.classList.remove('hidden');
+        for (const item of upcoming) {
+          R.steplist.append(h('li', { class: 'stepitem' },
+            h('strong', { class: 'stepitem-name' }, item.label),
+            item.meta ? h('span', { class: 'stepitem-meta muted num' }, item.meta) : null));
+        }
+        R.steplist.classList.remove('hidden');
+      } else {
+        R.stepnext.textContent = 'Danach: Ende des Workouts';
+        R.stepnext.classList.remove('hidden');
+        R.steplist.classList.add('hidden');
+      }
+    } else {
+      R.stepcur.textContent = '';
+      R.steprem.textContent = '';
+      R.steprem.classList.add('hidden');
+      R.workoutrem.textContent = '';
+      R.workoutrem.classList.add('hidden');
+      R.stepnext.textContent = '';
+      R.stepnext.classList.add('hidden');
+      R.steplist.classList.add('hidden');
+      R.bar.style.width = '0';
+    }
 
     // Hinweise
     clear(R.hints);

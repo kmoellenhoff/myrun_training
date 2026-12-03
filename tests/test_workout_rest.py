@@ -360,3 +360,37 @@ async def test_course_walk_omits_workout_remaining_and_upcoming_steps(er, island
     assert snap["remaining_est_s"] is None
     assert snap["next_step"] is None
     er.assert_whitelist()
+
+
+# --------------------------------------------------------------------------- Oberfläche (Node-Tests & Verdrahtung)
+def test_workout_rest_formatting_in_node():
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node nicht vorhanden")
+    root = Path(__file__).resolve().parent.parent
+    res = subprocess.run([node, "--test", str(root / "tests" / "workout_rest.test.mjs")],
+                         capture_output=True, text=True, timeout=120)
+    assert res.returncode == 0, res.stdout + res.stderr
+
+
+def test_workout_steps_asset_served_and_wired(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from myrun_training.config import Config, LimitsConfig, PathsConfig
+    from myrun_training.web.app import STATIC_DIR, create_app
+
+    cfg = Config(paths=PathsConfig(data_dir=str(tmp_path / "data")), limits=LimitsConfig())
+    with TestClient(create_app(cfg, sim=True)) as client:
+        r = client.get("/workout-steps.js")
+        assert r.status_code == 200 and "javascript" in r.headers["content-type"]
+        assert r.text == (STATIC_DIR / "workout-steps.js").read_text(encoding="utf-8")
+
+    for rel in ("3d/hud.js", "pages/live.js"):
+        src = (STATIC_DIR / rel).read_text(encoding="utf-8")
+        assert "../workout-steps.js" in src, rel
+        assert "formatWorkoutRemaining" in src and "selectUpcomingSteps" in src, rel
+
