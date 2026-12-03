@@ -436,6 +436,19 @@ class BikeTrainingEngine(TrainingEngine):
     def build_summary(self):
         out = super().build_summary()
         out['sport'] = 'bike'
+        running_samples = [row for row in self.recorder.samples if row.get('state') == 'running']
+
+        def values(field):
+            recorded = (row.get(field) for row in running_samples)
+            return [value for value in recorded if isinstance(value, (int, float))
+                    and not isinstance(value, bool) and math.isfinite(value) and value >= 0]
+
+        power, cadence = values('power_w'), values('cadence_rpm')
+        out['totals'].update(
+            avg_power_w=sum(power) / len(power) if power else None,
+            max_power_w=max(power) if power else None,
+            avg_cadence_rpm=sum(cadence) / len(cadence) if cadence else None,
+        )
         return out
 
     def _can_finish(self):

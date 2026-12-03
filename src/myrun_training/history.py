@@ -159,14 +159,17 @@ class HistoryStore:
                 rows.append({"run_id": d.name, "error": "summary.json nicht lesbar"})
                 continue
             t = s.get("totals", {})
-            rows.append({"run_id": d.name, "sport": s.get("sport") or "run", "start": s.get("start"), "workout_id": s.get("workout", {}).get("id"),
+            row = {"run_id": d.name, "sport": s.get("sport") or "run", "start": s.get("start"), "workout_id": s.get("workout", {}).get("id"),
                          "workout_name": s.get("workout", {}).get("name"), "outcome": s.get("outcome"),
                          "reason": s.get("reason"), "elapsed_s": t.get("elapsed_s"),
                          "distance_m": t.get("distance_m"), "ascent_m": t.get("ascent_m"),
                          "ghost": s.get("ghost"),
                          "fit": (s.get("fit") or {}).get("state"),
                          "upload": (s.get("upload") or {}).get("state"),
-                         "strava": (s.get("strava") or {}).get("state")})
+                         "strava": (s.get("strava") or {}).get("state")}
+            if s.get("sport") == "bike":
+                row.update({key: t.get(key) for key in ("avg_power_w", "max_power_w", "avg_cadence_rpm")})
+            rows.append(row)
         return rows
 
     def get(self, user_id: str, run_id: str, include_samples: bool = False) -> dict:

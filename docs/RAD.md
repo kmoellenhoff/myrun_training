@@ -57,7 +57,9 @@ vom Gerät gemeldeten Tempo. Ohne Profilgewicht werden 75 kg angenommen; Radgewi
 Details und Grenzen des Modells stehen in [ENGINE.md](ENGINE.md#radphysik).
 
 Das Profil kann `ftp_w`, `weight_kg` und `max_power_w` enthalten. Radaufzeichnungen enthalten Leistung
-und Trittfrequenz, soweit vorhanden. Historie, Geister und Abzeichen berücksichtigen die Sportart;
+und Trittfrequenz, soweit vorhanden. Die Historie zeigt je Radfahrt mittlere und höchste Leistung sowie
+mittlere Trittfrequenz aus den gültigen Messwerten während der Fahrt. Historie, Geister und Abzeichen
+berücksichtigen die Sportart;
 FIT- und Upload-Details stehen in [GARMIN.md](GARMIN.md#radtraining) und [STRAVA.md](STRAVA.md#radtraining).
 
 ## Geräte-API

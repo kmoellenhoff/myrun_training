@@ -250,6 +250,11 @@ Sekunde Suffix `_2`, …):
   Speichern den Haken `on_saved(user, run_id)` auf (Garmin-Upload im Hintergrund, nie blockierend).
   Details: [GARMIN.md](GARMIN.md).
 
+Rad-Zusammenfassungen speichern unter `totals` die durchschnittliche und höchste Leistung in Watt sowie die
+durchschnittliche Trittfrequenz in U/min. Die Auswertung nutzt gültige, nichtnegative Messwerte aus den
+Aufzeichnungen im Zustand `running`. Null ist ein gültiger Messwert. Fehlen gültige Werte für eine Kennzahl,
+steht dort `null`.
+
 Geschrieben wird in ein temporäres Verzeichnis, das erst am Ende umbenannt wird (atomar). Zugriff:
 `HistoryStore` (`list`, `get`, `delete`; Lauf-IDs werden gegen Pfadangriffe geprüft), CLI `history`.
 Die Historie enthält Trainingsdaten und gehört nie ins Repo.

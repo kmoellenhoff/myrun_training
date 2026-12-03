@@ -118,8 +118,8 @@ Nutzer/Workout existiert), **413** zu groß, **503** Laufband nicht erreichbar. 
 | `POST /api/calendar/{user}/{event}/import?day=YYYY-MM-DD` | Geplante FIT-Einheit als Workout speichern → **201** `{workout, warnings}`. 404 bei verschobenem/gelöschtem Termin, 409 bei bereits vorhandener Kopie, 422 ohne FIT-Datei |
 | `GET /api/calendar/{user}/{event}/preview?day=YYYY-MM-DD` | Geplante FIT-Einheit auflösen → `{workout, user, steps, summary, profile_points, limits, warnings, revision}` |
 | `POST /api/calendar/{user}/{event}/load?day=YYYY-MM-DD&revision=…` | FIT-Einheit direkt laden und Laufband vorbereiten → `{snapshot, prepare}`. Bei 409 wegen einer geänderten Einheit oder Vorschau erneut prüfen |
-| `GET /api/history/{user}` | Läufe, neueste zuerst |
-| `GET /api/history/{user}/{run}` | `summary.json` |
+| `GET /api/history/{user}` | Läufe und Radfahrten, neueste zuerst. Radfahrten liefern `avg_power_w`, `max_power_w` und `avg_cadence_rpm` auf oberster Ebene. Bei älteren Radfahrten ohne diese Angaben stehen die Werte auf `null`. |
+| `GET /api/history/{user}/{run}` | `summary.json`. Neue Radfahrten enthalten `avg_power_w`, `max_power_w` und `avg_cadence_rpm` unter `totals`. |
 | `GET /api/history/{user}/{run}/track` | gelaufene Strecke auf dem virtuellen Kurs (`course`, `start_offset_m`, `distance_m`, `points [[lat, lon], …]`, ausgedünnt); `null` ohne Kurs |
 | `GET /api/history/{user}/{run}/samples.csv` | Rohdaten |
 | `GET /api/history/{user}/{run}/activity.fit` | FIT-Aktivität (404, wenn nicht erzeugt); `summary.json` zeigt `fit {state, message}` und `files {fit, garmin_fit}` |

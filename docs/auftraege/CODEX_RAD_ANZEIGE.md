@@ -52,3 +52,9 @@ Doku: docs/WEB_API.md (Felder), docs/RAD.md, docs/ENGINE.md. Relative Links prü
   bleibt beim bisherigen Profilformat. Lauf-Snapshot und Laufprofil stimmen mit `main` überein.
   Python-Vollsuite: 1572 bestanden, 31 optionale übersprungen. Node: 88 bestanden.
   Als Nächstes folgen Rad-Kennzahlen in Zusammenfassung und Historie.
+- Punkt 3 erledigt. Rad-Zusammenfassungen und Historienliste liefern mittlere und höchste Leistung sowie
+  mittlere Trittfrequenz aus gültigen Messwerten im Zustand `running`. Null zählt mit, fehlende Werte
+  erscheinen als `null`. Die Historie zeigt `null` auch bei älteren Radfahrten ohne Kennzahlen. Alte
+  Laufdaten behalten ihre Form. Simulator-Kennzahlen gegen die gespeicherte CSV geprüft.
+  Python-Vollsuite: 1574 bestanden, 31 optionale übersprungen. Node: 88 bestanden.
+  Als Nächstes folgen Rad-Profilwerte in der Nutzerliste.
