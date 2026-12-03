@@ -67,6 +67,10 @@ docs/3D.md und docs/WEB_UI.md (Bedienleiste, Statusanzeigen, ERG-Knopf, Minikart
   - `web/static/style.css` und `web/static/pages/scene3d.js`: ausblendende Werkzeugleiste (`.s3d-tools.is-hidden`, 5 s, Hover/Fokus/Menü-Halten, Auto-Einblendung bei Qualitäts-/Bot-Reduktion, Insel-Modus- oder ERG-Wechsel), Insel-Umschalter in die Leiste verschoben, ERG-Knopf mit Rückfrage über `erg-ui.js`, Minikarte unten rechts mit Knopf „Karte“ (`util.store`).
   - `tests/test_leiste3d.py`: Python-Wrapper für Node-Logiktests + statische Verdrahtungs- und Sicherheitsprüfungen.
   - Testergebnisse Schritt 2: `node --test tests/*.test.mjs` 52/52 grün; gezielte pytest (`test_leiste3d`, `test_hud_static`, `test_web_ui`, `test_h11b`, `test_bots_ui`, `test_console_erg`, `test_auto3d`) 137/137 grün.
+- **Erledigt (Schritt 3 – Playwright-Sichtprüfung, Feinschliff & Doku):**
+  - Feinschliff aus Browserprüfung: Fokus-Halten auf `:focus-visible`/`select`/`input` begrenzt (damit Mausklick/Touch auf Knöpfe das 5-s-Ausblenden nicht blockiert), kompakte Werkzeugleiste unter 1200 px + dynamische Höhe `--tools-h` für Tablet (1024×768), schmalere ERG-Rückfrage (`340px`, überdeckt Kreuzungsauswahl nicht), Smartphone-Querformat (`max-height: 430px`) mit rechtem HUD neben der Minikarte.
+  - `tests/leiste3d_check.mjs`: vollständige Playwright-Sichtprüfung mit Simulator (1280×720, 1024×768, 844×390 quer) grün ohne Browser- oder CSP-Fehler.
+  - Screenshots abgelegt: `docs/img/3d_leiste_desktop.png`, `docs/img/3d_leiste_ausgeblendet.png`, `docs/img/3d_leiste_erg_rueckfrage.png`, `docs/img/3d_leiste_smartphone_quer.png`.
+  - Doku aktualisiert und alle relativen Links geprüft: `docs/3D.md`, `docs/WEB_UI.md`, `docs/BEDIENUNG.md` (`docs/STAND.md` unberührt).
 - **Offen:**
-  - Schritt 3: Playwright-Sichtprüfung (`tests/leiste3d_check.mjs`), Screenshots `docs/img/3d_leiste_*.png` (1280×720, Smartphone quer), Doku (`docs/3D.md`, `docs/WEB_UI.md`, `docs/BEDIENUNG.md`).
-  - Schritt 4: Prüfung durch prüfenden Agenten und vollständige Testsuite.
+  - Schritt 4: Abschließende Prüfung durch prüfenden Agenten und vollständige Testsuite (`pytest` + `node --test`).

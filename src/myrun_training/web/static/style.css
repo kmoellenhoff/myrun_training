@@ -268,6 +268,12 @@ body.s3d-full .s3d-box { border-radius: 0; border: 0; }
 @media (prefers-reduced-motion: reduce) {
   .s3d-tools { transition: none; }
 }
+@media (max-width: 1200px) {
+  .s3d-tools { gap: 4px; padding: 3px 6px; font-size: .78rem; }
+  .s3d-tools label { display: none; }
+  .s3d-tools .btn { min-height: 36px; padding: 0 8px; font-size: .78rem; }
+  .s3d-tools select { min-height: 36px; padding: 2px 6px; font-size: .78rem; }
+}
 @media (max-height: 500px) and (orientation: landscape) {
   /* Smartphone quer: Kopf auf der 3D-Seite verdichten, damit die Szene genug Platz hat */
   body:has(.view3d) .limits, body:has(.view3d) .keynote { display: none; }

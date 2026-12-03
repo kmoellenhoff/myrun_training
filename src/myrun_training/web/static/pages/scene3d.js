@@ -511,9 +511,14 @@ export function mount(view, { query } = {}) {
     const onInteract = () => revealToolbar({ alsoStatus: true });
     const onEnter = () => { toolbarTimer.setHold({ hovering: true }); syncToolbar(); };
     const onLeave = () => { toolbarTimer.setHold({ hovering: false }); syncToolbar(); };
-    const onFocusIn = () => { toolbarTimer.setHold({ focused: true }); syncToolbar(); };
+    const isHeldFocus = (el) => Boolean(el && tools.contains(el)
+      && (el.matches?.(':focus-visible') || el.tagName === 'SELECT' || el.tagName === 'INPUT'));
+    const onFocusIn = (e) => {
+      if (isHeldFocus(e.target)) { toolbarTimer.setHold({ focused: true }); syncToolbar(); }
+      else revealToolbar();
+    };
     const onFocusOut = (e) => {
-      if (!tools.contains(e.relatedTarget)) { toolbarTimer.setHold({ focused: false }); syncToolbar(); }
+      if (!isHeldFocus(e.relatedTarget)) { toolbarTimer.setHold({ focused: false }); syncToolbar(); }
     };
     const onToggle = (e) => {
       if (e.target && e.target.tagName === 'DETAILS') clampOpenPanel(host, e.target);
@@ -599,6 +604,11 @@ export function mount(view, { query } = {}) {
     const top = box.getBoundingClientRect().top + window.scrollY;
     const free = window.innerHeight - top - (stop ? stop.offsetHeight : 56) - 6;
     box.style.height = `${Math.max(120, Math.floor(free))}px`;
+    if (toolbarEl && window.innerHeight > 500) {
+      box.style.setProperty('--tools-h', `${Math.max(58, toolbarEl.offsetHeight + 16)}px`);
+    } else {
+      box.style.removeProperty('--tools-h');
+    }
   }
 
   function decide() {

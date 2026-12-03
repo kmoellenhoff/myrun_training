@@ -267,6 +267,13 @@ Steigungsbefehle“); die Insel wird nur abgelaufen, die Steigung stellst du an 
 
 Die **Höhe in der FIT-Datei** kommt immer aus der tatsächlichen Bandsteigung, nie aus dem Gelände.
 
+### 3D-Ansicht: Werkzeugleiste, ERG und Minikarte
+
+- **Werkzeugleiste unten:** Enthält Insel-Modus, ERG, Karte, Mitläufer, Klang, Sprüche, Vollbild, Kamera und Qualität (bei „Strecke ablaufen“ auch Tempo). Nach 5 Sekunden ohne Eingabe blendet sie weich aus und erscheint bei Mausbewegung, Antippen oder Tastendruck wieder; solange ein Menü offen ist oder der Zeiger darauf liegt, bleibt sie sichtbar. Der rote **STOP-Knopf** bleibt immer sichtbar.
+- **ERG in der 3D-Ansicht:** Über „ERG: an / aus“ in der Werkzeugleiste schaltest du ERG sofort aus; beim Wiedereinschalten fragt die App aus Sicherheitsgründen mit dem nächsten Soll-Tempo und der Steigung nach (genau wie auf der Live-Seite).
+- **Statusanzeigen:** Grüne Verbindungs- und Betriebsbadges („Pi verbunden“, „Band verbunden“, „ERG an“) blenden nach kurzer Zeit aus und erscheinen bei Bewegung oder Änderungen wieder. Störungen oder Warnzustände („Pi getrennt“, „Band getrennt“, „verbindet …“, „ERG aus“) bleiben immer sichtbar.
+- **Minikarte:** Die runde, halbtransparente Karte unten rechts zeigt Insel, Wege, deine bisher gelaufene Strecke, deine Position mit Blickrichtung und Mitläufer. Über **„Karte“** in der Werkzeugleiste schaltest du sie ein oder aus (wird im Browser gemerkt). Details: [3D.md](3D.md#bedienleiste-statusanzeigen-erg-knopf-und-minikarte).
+
 ### Strecke ablaufen (Start per App, Tempo an App oder Konsole)
 
 Auf der Seite „Training“ gibt es neben „Workout“ die Wahl **„Strecke ablaufen“**: kein Workout, sondern Insel und Route
