@@ -45,7 +45,7 @@ export async function mount(view) {
         h('div', { class: 'muted num' }, `${w.segments} Segmente · ${w.blocks} Blöcke` + (w.est_duration_s != null ? ` · ca. ${dur(w.est_duration_s)} · ${km(w.est_distance_m)} km` : '')),
         h('div', null, (w.tags || []).map((t) => h('span', { class: 'tag' }, t))),
         h('div', { class: 'row' },
-          h('a', { class: 'btn small primary', href: `#/training?workout=${encodeURIComponent(w.id)}${q}` }, 'Laufen'),
+          h('a', { class: 'btn small primary', href: `#/start?workout=${encodeURIComponent(w.id)}${q}` }, 'Laufen'),
           h('a', { class: 'btn small', href: `#/editor/${encodeURIComponent(w.id)}` }, 'Bearbeiten'),
           h('a', { class: 'btn small', href: api.exportUrl(w.id, userId), download: `${w.id}.zwo` }, 'Export ZWO'),
           h('button', { class: 'btn small danger', type: 'button', onclick: async () => {

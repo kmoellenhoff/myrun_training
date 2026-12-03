@@ -238,7 +238,7 @@ export function mount(view) {
       const user = users.find((profile) => profile.id === saved) || users[0];
       if (!user) {
         clear(R.today).append(h('p', { class: 'muted' }, 'Es gibt noch keinen Nutzer.'),
-          h('a', { class: 'btn small', href: '#/nutzer' }, 'Nutzer anlegen'));
+          h('a', { class: 'btn small', href: '#/einstellungen/nutzer' }, 'Nutzer anlegen'));
         return;
       }
       const { events } = await todayRuns(user.id, day);
@@ -390,8 +390,8 @@ export function mount(view) {
     // Leerlauf / bereit / Ende
     R.idle.classList.toggle('hidden', !(st === 'idle' || st === 'ready'));
     clear(R.idle);
-    if (st === 'ready') R.idle.append(h('strong', null, 'Training bereit.'), h('p', null, 'Der Start erfolgt mit Sicherheitsbestätigung auf der Seite „Training“.'), h('a', { class: 'btn go', href: `#/training?${new URLSearchParams({ user: s.user.id })}` }, 'Zum Start'));
-    else if (st === 'idle') R.idle.append(h('p', null, 'Kein Training aktiv.'), h('a', { class: 'btn primary', href: '#/training' }, 'Training wählen'));
+    if (st === 'ready') R.idle.append(h('strong', null, 'Training bereit.'), h('p', null, 'Der Start erfolgt mit Sicherheitsbestätigung auf der Seite „Start“.'), h('a', { class: 'btn go', href: `#/start?${new URLSearchParams({ user: s.user.id, ready: '1' })}` }, 'Zum Start'));
+    else if (st === 'idle') R.idle.append(h('p', null, 'Kein Training aktiv.'), h('a', { class: 'btn primary', href: '#/start' }, 'Training wählen'));
     const ended = st === 'finished' || st === 'aborted';
     const showToday = s && (st === 'idle' || ended);
     suggestions.classList.toggle('hidden', !showToday);

@@ -88,11 +88,21 @@ auch in README.md und anderen Doku-Dateien, die auf „Training“ oder „Laufb
   - `workout-launch.js` und `course-walk-launch.js` rückwärtskompatibel um `wizard`-Modus, `onStateChange`, `canProceed()`, `unavailableReason()`, `summary()` und `loadSelected()` erweitert (Kalender und `pages/training.js` unverändert).
   - Tests ergänzt/aktualisiert: `tests/test_startablauf.py` (neu), `tests/auto3d.test.mjs`, `tests/test_web_ui.py`.
   - **Testergebnis:** `node --test tests/*.test.mjs` (88 passed), `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_startablauf.py tests/test_auto3d.py tests/test_web_ui.py tests/test_app_icon.py tests/test_sports.py tests/test_h12.py` (green).
+- **Commit 3 (erledigt):**
+  - Vollständiger geführter 5-Schritte-Startablauf in `src/myrun_training/web/static/pages/start.js` umgesetzt:
+    - Aktives Training zeigt Karte „Training läuft“ mit „Zur 3D-Ansicht“ (`#/3d`) und „Live“ (`#/live`).
+    - Schrittanzeige (`1 Nutzer · 2 Sportart · 3 Training · 4 Gerät · 5 Start`) mit direktem Rücksprung zu abgeschlossenen Schritten; getroffene Wahl bleibt erhalten.
+    - Schritt 1 (Nutzer): bei 1 Nutzer automatisch gewählt und übersprungen; bei >1 Nutzer große Karten + `store('myrun.user')`; bei 0 Nutzern Link zu `#/einstellungen/nutzer`.
+    - Schritt 2 (Sportart): aus `GET /api/sports`, „Laufen“ vorausgewählt, „Radfahren“ sichtbar deaktiviert mit „kommt bald“, immer angezeigt.
+    - Schritt 3 (Training): „Heute geplant“ (`calendar-runs.js`), „Workout aus der Bibliothek“ (`workout-launch.js`), „Freies Training / Strecke ablaufen“ (`course-walk-launch.js`), „Sonstiges“ (Editor, Bibliothek/Import, Kalender) – bestehende Bausteine wiederverwendet.
+    - Schritt 4 (Gerät): zeigt gemerktes Laufband (`GET /api/treadmill/known`) und HF-Gurt aus Profil; lädt Training und ruft `POST /api/training/connect` beim Betreten auf, Status („verbindet …“, „Laufband bereit“, Fehler + „Erneut versuchen“), „Weiter zum Start“ erst bei `band_ready === true`; kein eigener Trenn-Timer im Browser; Rad nur Platzhalter ohne `/api/trainer…`.
+    - Schritt 5 (Start): Zusammenfassung, unveränderte Sicherheitsbestätigung, `START` (`api.start(loadId)`), danach direkte Navigation nach `#/3d` bzw. `#/live` gemäß `startTargetRoute` / `detectDevice()`.
+  - Touch-freundliche, responsive Stilregeln in `src/myrun_training/web/static/style.css` (`.settings-tabs`, `.start-steps`, `.start-cards`, `.start-card`, `.start-nav`, Querformat-Anpassung) ergänzt.
+  - Interne Links in `pages/live.js`, `pages/library.js`, `pages/calendar.js` auf `#/start` und `#/einstellungen/nutzer` umgestellt; Verdrahtungs- und CSS-Tests in `tests/test_startablauf.py` ergänzt.
+  - **Testergebnis:** `node --test tests/*.test.mjs` (88 passed), `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_web_ui.py tests/test_startablauf.py tests/test_auto3d.py tests/test_sports.py tests/test_h12.py` (108 passed).
 - **Offen:**
-  - Vollständiger 5-Schritte-Startablauf in `src/myrun_training/web/static/pages/start.js` (Nutzer, Sportart, Training, Gerät mit `POST /api/training/connect`, Start mit Bestätigung → `#/3d` bzw. `#/live`).
-  - Touch-freundliche Stilregeln in `src/myrun_training/web/static/style.css` für Startablauf und Einstellungs-Reiter (Tablet 1280×800 und Smartphone quer) sowie interne Links in `pages/live.js`, `pages/library.js`, `pages/calendar.js`.
-  - Playwright-Sichtprüfung mit Simulator (`tests/startablauf_check.mjs`) und Screenshots `docs/img/startablauf_*.png`.
-  - Doku (`docs/WEB_UI.md`, `docs/BEDIENUNG.md`, `docs/WEB_API.md`, Linkprüfung) und vollständiger Testlauf (`pytest` + `node --test`).
-- **Nächster konkreter Schritt:** Commit 3 – Ausbau von `pages/start.js` auf alle 5 Schritte, Stilregeln in `style.css`, Aktualisierung der internen Links.
+  - Playwright-Sichtprüfung mit Simulator (`tests/startablauf_check.mjs`) für 1 Nutzer, 2 Nutzer, Workout, Freies Training, Start → 3D, Zurück-Knöpfe, Weiterleitungen, Rad deaktiviert, Einstellungen-Reiter, Tablet (1280×800) und Smartphone quer (844×390) + Screenshots `docs/img/startablauf_*.png` (inkl. visueller Prüfung).
+  - Doku (`docs/WEB_UI.md`, `docs/BEDIENUNG.md`, `docs/WEB_API.md`, Linkprüfung inkl. `README.md`), vollständiger Testlauf (`uv run --extra dev python -m pytest -q -x -p no:cacheprovider` + `node --test tests/*.test.mjs`) und unabhängige Abschlussprüfung.
+- **Nächster konkreter Schritt:** Commit 4 – `tests/startablauf_check.mjs` erstellen, gegen lokalen Simulator ausführen, Screenshots `docs/img/startablauf_*.png` erzeugen und visuell prüfen.
 - **Abweichungen:** keine.
 

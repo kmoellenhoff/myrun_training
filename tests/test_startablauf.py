@@ -59,3 +59,42 @@ def test_settings_page_and_auto3d_wiring():
 
     auto3d = (STATIC / "auto-3d.js").read_text(encoding="utf-8")
     assert "'start'" in auto3d
+
+
+def test_internal_links_point_to_start_and_settings():
+    live = (STATIC / "pages" / "live.js").read_text(encoding="utf-8")
+    assert "#/einstellungen/nutzer" in live
+    assert "#/start?${new URLSearchParams({ user: s.user.id, ready: '1' })}" in live
+    assert "auf der Seite „Start“." in live
+    assert "'#/start'" in live
+    assert "#/training" not in live
+    assert "#/nutzer" not in live
+
+    library = (STATIC / "pages" / "library.js").read_text(encoding="utf-8")
+    assert "#/start?workout=" in library
+    assert "#/training" not in library
+    assert "#/nutzer" not in library
+
+    calendar = (STATIC / "pages" / "calendar.js").read_text(encoding="utf-8")
+    assert "#/einstellungen/nutzer" in calendar
+    assert "#/training" not in calendar
+    assert "#/nutzer" not in calendar
+
+
+def test_style_has_startablauf_and_settings_classes():
+    css = (STATIC / "style.css").read_text(encoding="utf-8")
+    for cls in (
+        ".settings-tabs",
+        ".start-steps",
+        ".start-steps-list",
+        ".start-step",
+        ".start-cards",
+        ".start-what-cards",
+        ".start-card",
+        ".start-badge",
+        ".start-nav",
+        ".start-device-grid",
+        ".start-summary-list",
+    ):
+        assert cls in css, cls
+

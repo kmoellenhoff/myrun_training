@@ -318,3 +318,91 @@ body.s3d-full .s3d-box { border-radius: 0; border: 0; }
 .choice-sub select { max-width: 100%; }
 .choice-sub label.inline { display: inline-flex; align-items: center; gap: 6px; }
 .choice-note { margin: 2px 0 0; font-size: .85rem; }
+
+/* Einstellungen und geführter Startablauf */
+.settings-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 14px; }
+.settings-tabs .settings-tab,
+.settings-tabs a { flex: 1 1 160px; min-height: 52px; font-size: 1.05rem; }
+.settings-tabs .settings-tab.active,
+.settings-tabs [aria-selected="true"] { background: var(--accent-bg); border-color: var(--accent); color: var(--text); box-shadow: inset 0 -3px 0 var(--accent); }
+.settings-tabs .settings-tab:focus-visible,
+.settings-tabs a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.settings-panel > h1 { font-size: 1.25rem; margin-top: .6rem; }
+
+.start-steps { margin: 6px 0 14px; max-width: 100%; }
+.start-steps-list { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0; padding: 0; max-width: 100%; }
+.start-step { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 6px 12px; max-width: 100%;
+  border-radius: 10px; border: 2px solid var(--line); background: var(--panel); color: var(--muted); font-size: .95rem; font-weight: 600; }
+.start-step:has(> button) { padding: 0; }
+.start-step > button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 6px 12px; width: 100%; max-width: 100%;
+  border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; cursor: pointer; text-align: left; }
+.start-step.current { border-color: var(--accent); background: var(--accent-bg); color: var(--text); }
+.start-step.done { border-color: var(--ok); background: var(--panel2); color: var(--text); }
+button.start-step.done { cursor: pointer; }
+.start-step.done:hover,
+.start-step.done > button:hover { border-color: var(--accent); background: #163829; }
+.start-step.done:focus-within,
+.start-step.done > button:focus-visible,
+button.start-step.done:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.start-step.skipped { border-style: dashed; border-color: var(--line); background: var(--panel); color: var(--muted); opacity: .82; }
+.start-step.upcoming { border-color: var(--line); background: var(--panel); color: var(--muted); opacity: .68; }
+
+.start-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 10px; margin: 10px 0; }
+.start-what-cards { display: grid; grid-template-columns: 1fr; gap: 10px; margin: 10px 0; }
+@media (min-width: 480px) {
+  .start-what-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 900px) {
+  .start-what-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+.start-card { min-height: 88px; padding: 14px 16px; border-radius: 14px; border: 2px solid var(--line); background: var(--panel); color: var(--text);
+  text-align: left; display: flex; flex-direction: column; justify-content: center; gap: 4px; cursor: pointer; text-decoration: none;
+  min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.start-card:hover:not(:disabled):not(.disabled) { border-color: var(--accent); background: var(--panel2); }
+.start-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.start-card.sel { border-color: var(--accent); background: var(--accent-bg); }
+.start-card.disabled,
+.start-card:disabled { opacity: .55; cursor: not-allowed; }
+.start-card strong { font-size: 1.08rem; }
+.start-card .muted { font-size: .9rem; line-height: 1.3; }
+.start-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; width: 100%; }
+.start-badge,
+.start-card-badge { align-self: flex-start; display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px;
+  font-size: .78rem; font-weight: 700; border: 1px solid var(--line); background: var(--panel2); color: var(--muted); white-space: nowrap; }
+.start-card-badge.soon { border-color: var(--warn); color: #ffe08a; background: #3d2e00; }
+.start-card.sel .start-badge,
+.start-card.sel .start-card-badge { border-color: var(--accent); color: var(--text); }
+
+.start-nav { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin: 16px 0 8px; }
+.start-nav .btn { min-height: 54px; max-width: 100%; }
+.start-nav .btn.primary { margin-left: auto; }
+
+.start-device-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 10px; margin: 10px 0; }
+.start-device-grid > * { min-width: 0; }
+.start-device-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding: 8px 0; }
+.start-device-row + .start-device-row { border-top: 1px solid var(--line); }
+.start-device-value { margin: 2px 0 0; }
+.start-ready-banner { border-color: var(--ok); background: #0c3d24; color: var(--text); }
+.start-summary-table th { width: 34%; max-width: 180px; }
+.start-summary-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 8px 14px; margin: 10px 0; padding: 0; list-style: none; }
+.start-summary-list > div,
+.start-summary-list > li { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px;
+  display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.start-summary-list dt { font-size: .85rem; color: var(--muted); font-weight: 600; }
+.start-summary-list dd { margin: 0; font-size: 1.05rem; font-weight: 700; color: var(--text); }
+
+@media (max-height: 460px) and (orientation: landscape) {
+  .settings-tabs { margin: 4px 0 10px; }
+  .settings-tabs .settings-tab,
+  .settings-tabs a { min-height: 46px; }
+  .start-steps { margin: 4px 0 8px; }
+  .start-cards,
+  .start-what-cards,
+  .start-device-grid { gap: 8px; margin: 8px 0; }
+  .start-card { min-height: 68px; padding: 10px 12px; gap: 2px; }
+  .start-nav { margin: 10px 0 4px; }
+  .start-nav .btn { min-height: 48px; }
+}
+
+
