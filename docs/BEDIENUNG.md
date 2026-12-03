@@ -141,7 +141,8 @@ Herzfrequenz (mit Zone). Dazu erscheinen der aktuelle Schritt, die nächsten bis
 Tempo/Pace und Steigung laut Plan), die **Gesamt-Restdauer** des Workouts (Restzeit, Rest-km oder „ca.“ bei
 gemischten Workouts), ein Profil mit Positionsmarke und Hinweise. Dieselbe Schrittvorschau und Gesamt-Restdauer
 stehen auch in der **3D-Ansicht** (auf dem Smartphone im Querformat kompakt nur der nächste Schritt); bei
-„Strecke ablaufen“ werden sie ausgeblendet.
+„Strecke ablaufen“ erscheinen stattdessen der Routenfortschritt (bei gewählter Route, sonst „offen“) sowie in der
+3D-Ansicht unten links das mitlaufende Höhenprofil mit Vorschau.
 
 | Knopf | Wirkung |
 |---|---|
@@ -312,7 +313,11 @@ Starttaste. Der Start an der Konsole bleibt nur als Rückfall, falls ein Gerät 
 4. **Beenden** nur in der Pause über „Training beenden“ mit Rückfrage; der Lauf wird dann gespeichert. Es gibt kein
    Zeitlimit und kein automatisches Ende (auch nicht nach langem Stillstand oder am Routenende, Runden laufen weiter).
 5. „ERG aus“ heißt hier: keine Steigungsbefehle und keine Tempo-Tasten mehr; nur die Kappung eines Konsolen-Tempos über der Grenze bleibt (wie in allen Modi mit ERG-Schalter).
-6. Die Live-Seite und die 3D-Einblendung zeigen statt einer Restdistanz **„offen“** (Route, gelaufene Distanz).
+6. Wird bei „Strecke ablaufen“ eine Route gewählt, zeigen Live- und 3D-Ansicht den Routenfortschritt
+   (`Route: … von … km · noch … km` mit Fortschrittsbalken), nach dem Ziel **„Route geschafft“** (und weiter offen
+   `offen · x km`) sowie bei Abweichung oder Wenden **„abseits der Route“** (bei Rückkehr auf die Route in
+   Routenrichtung zählt der Rest wieder); ohne gewählte Route bleibt es bei **„offen“**. In der 3D-Ansicht erscheint
+   unten links das mitlaufende Höhenprofil mit Vorschau.
 
 Der Gerätetest (01.12.2026) bestätigt: Der MyRun nimmt Steigungsbefehle an. Lehnt er sie dennoch dreimal in Folge ab, stellt die App die Steigungsbefehle ein (Hinweis), das Training läuft weiter.
 

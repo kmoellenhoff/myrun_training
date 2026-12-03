@@ -82,21 +82,32 @@ docs/ENGINE.md. Relative Links prüfen. `docs/STAND.md` **nicht** ändern.
 
 ## Fortschritt (vom Bearbeiter bei jedem Commit gepflegt)
 
+- **STATUS: NOTFALL-STOPP wegen erreichtem 5h-Nutzungslimit (`resource_exhausted` beim Start des Playwright-Subagenten).** Der gesamte produktive Code (Server Teil A + B, Engine-Anbindung, Frontend-Formatierung, 3D-HUD + Höhenprofil, Live-Seite) sowie Unit-/Integrationstests und die Doku sind fertig, getestet und auf `origin/gemini/routenrest` gepusht.
 - **Erledigt:**
-  - Reine Frontend-Formatierungs- und Höhenprofillogik in `src/myrun_training/web/static/route-progress.js` (`formatRouteProgress`, `resolveElevationData`, `interpolateAltitude`; nur `util.js`, kein DOM/Netz/API) samt Node-Tests in `tests/routenrest.test.mjs`.
-  - Server Teil A: `RouteTracker.route_progress(distance_m)` (inkl. `route_name`, `_route_cum`, Zustände `"on"`/`"off"`/`"done"`, Abweichen, Rückkehr, Wenden, Stadion-Schleife und Archipel-Sequenzen mit mehrfach besuchten Knoten/Kanten) in `src/myrun_training/courses/network.py` + Unit-Tests in `tests/test_routenrest.py`.
-  - Oberfläche 3D-Ansicht (`src/myrun_training/web/static/3d/hud.js`, `3d/hud.css`, `pages/scene3d.js`): Routenrest + Fortschrittsbalken im `course_walk`-Zweig des Intervall-Felds; `createElevationPanel` nutzt `scene.route_profile` mit gleitender `[start, end]`-Skalierung und `route_distance_m`-Marker (Fallback auf `course.elevation.profile` für Kurse ohne Netz); kompakte `.s3d-hud-bottom`-Positionierung frei von Minikarte, Kreuzungsauswahl, Werkzeugleiste, Geist und STOP.
-  - Oberfläche Live-Seite (`src/myrun_training/web/static/pages/live.js`): Routenrest + Fortschrittsbalken bei `course_walk` mit benannter Route in `stepbox` und `Restdistanz`-Kachel (`on`/`done`/`off`, ohne Route unverändert `offen`).
-  - Server Teil B & Engine-Anbindung: `RouteTracker.route_profile(distance_m, back_m=1000, ahead_m=2500, max_points=200)` mit kantenstabilem Cache in `courses/network.py` + Einbindung von `scene3d.route_progress` und `scene3d.route_profile` (nicht bei `follow_incline`) im `try/except`-Block von `TrainingEngine._scene3d()` (`engine/runner.py`) + erweiterte Server-/Engine-/Node-Wrapper-Tests in `tests/test_routenrest.py`.
-- **In Arbeit / Offen:**
-  - Nächster konkreter Schritt: Playwright-Sichtprüfung (`tests/routenrest_check.mjs`) + Screenshots (`docs/img/routenrest_3d_desktop.png`, `docs/img/routenrest_3d_phone.png`, `docs/img/routenrest_live.png`), anschließend Doku-Commit (`docs/3D.md`, `docs/WEB_API.md`, `docs/ENGINE.md`, `docs/BEDIENUNG.md` – bereits lokal vorbereitet, warten auf Screenshots für 100 % gültige Links).
-  - Danach: vollständige Testsuite (`pytest` + `node --test`) und Abschluss-Review.
-- **Testergebnisse:**
+  - `src/myrun_training/web/static/route-progress.js` + `tests/routenrest.test.mjs`: reine Formatierungs- und Höhenprofillogik (`formatRouteProgress`, `resolveElevationData`, `interpolateAltitude`; nur `util.js`, 8 neue Node-Tests).
+  - `src/myrun_training/courses/network.py`:
+    - Teil A: `RouteTracker.route_progress(distance_m)` (`route_name`, `_route_cum`, Zustände `"on"`/`"off"`/`"done"`, Abweichen, Rückkehr, Wenden inkl. Knotengrenzen, Stadion-Schleife, Archipel-`sequence` mit mehrfach besuchten Knoten/Kanten).
+    - Teil B: `RouteTracker.route_profile(distance_m, back_m=1000, ahead_m=2500, max_points=200)` mit kantenstabilem Cache (`_profile_ver`, `_profile_cache`, Schlüssel aus `cur_idx`, `_profile_ver`, `pending`, Fensterparametern; kein Neuberechnen bei 1 Hz).
+  - `src/myrun_training/engine/runner.py` (`_scene3d()`): `scene3d.route_progress` (wenn Route gewählt) und `scene3d.route_profile` (nicht bei `follow_incline`) im bestehenden `try/except`-Block. Reine Anzeige, keine Befehle ans Laufband.
+  - `src/myrun_training/web/static/3d/hud.js`, `3d/hud.css`, `pages/scene3d.js`: Routenrest + Fortschrittsbalken im `course_walk`-Zweig; `createElevationPanel` nutzt `scene.route_profile` mit `[start, end]`-Skalierung und `route_distance_m`-Marker (Fallback auf `course.elevation.profile`); `scene3d.js` reicht `loadedCourse` an `hud.update` weiter; kompakte `.s3d-hud-bottom`-Positionierung.
+  - `src/myrun_training/web/static/pages/live.js`: Routenrest + Fortschrittsbalken bei `course_walk` mit Route in `stepbox` und `Restdistanz`-Kachel (`on`/`done`/`off`, ohne Route `offen`).
+  - `tests/test_routenrest.py`: Server-Unit-Tests (Teil A + B inkl. Cache, Wenden, Kreuzungswahl, 200-Punkte-Grenze, Archipel), Engine-Snapshot-Tests (`course_walk` mit/ohne Route, `island_follow`, Nicht-Netz-Kurse, Whitelist), Node-Test-Wrapper und `/route-progress.js`-Asset-Test.
+  - Doku aktualisiert: `docs/3D.md` (neuer Unterabschnitt `### Routenrest und Höhenprofil`), `docs/WEB_API.md`, `docs/ENGINE.md`, `docs/BEDIENUNG.md`. **Achtung:** Die drei Screenshot-Links in `docs/3D.md` (`img/routenrest_3d_desktop.png`, `img/routenrest_3d_phone.png`, `img/routenrest_live.png`) verweisen auf die noch ausstehenden Simulator-Screenshots (alle übrigen 184 relativen Links geprüft und gültig). `docs/STAND.md` unberührt.
+- **Offen / Nächster konkreter Schritt (nahtlos übernehmbar für Codex):**
+  1. `tests/routenrest_check.mjs` nach Muster `tests/workout_rest_check.mjs` / `tests/leiste3d_check.mjs` erstellen und gegen Simulator + Playwright ausführen:
+     - `course_walk` mit benannter Route (z. B. `gipfelrunde` oder `dorfrunde` auf `klaus_island`) → Screenshots `docs/img/routenrest_3d_desktop.png` (1280×720), `docs/img/routenrest_3d_phone.png` (844×390 quer, prüfen dass `.s3d-hud-profile` kompakt bleibt und nichts verdeckt: Minikarte, Kreuzungsauswahl, Geist, STOP) und `docs/img/routenrest_live.png` (1280×800).
+     - Im selben Skript prüfen: Wenden (`/api/training/turn_around`) → `abseits der Route` + aktualisiertes Höhenprofil; Gegenprüfung `load_course` ohne `route_id` → kein `route_progress`, Anzeige `offen`, Höhenprofil bleibt sichtbar.
+     - Screenshots visuell prüfen und ggf. CSS-Feinschliff an `.s3d-hud-bottom` / `.val.mmss` falls auf 844×390 oder schmaler Live-Ansicht etwas knapp sitzt.
+  2. Vollständige Testsuite ausführen (`uv run --extra dev python -m pytest -q -x -p no:cacheprovider`, `rm -f uv.lock`, `node --test tests/*.test.mjs`).
+  3. Abschluss-Review gegen `GEMINI_ROUTENREST.md`, Sicherheitsregeln und relative Markdown-Links (inkl. der 3 neuen PNGs), dann diesen Abschnitt finalisieren, committen und auf `gemini/routenrest` pushen.
+- **Testergebnisse (vor Notfall-Commit):**
   - `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_routenrest.py tests/test_zweiseitig_core.py tests/test_zweiseitig_engine_api.py tests/test_course_walk.py tests/test_scene3d.py`: **116 passed**.
   - `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_hud_static.py tests/test_web_ui.py tests/test_leiste3d.py`: **71 passed**.
   - `node --test tests/*.test.mjs`: **73 passed**.
+  - Vollständige `pytest`-Suite steht noch aus (siehe Punkt 2 oben).
 - **Abweichungen:**
-  - Keine.
+  - Keine am Code; vorzeitiger Abbruch nur wegen 5h-Kontingent vor Playwright-Sichtprüfung und Vollsuite.
+
 
 
 
