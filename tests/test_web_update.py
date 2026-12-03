@@ -118,7 +118,7 @@ def test_update_blocked_during_training(env):
     assert env.post("/api/system/update/check").status_code == 202
 
 
-def test_not_installed_and_simulator_give_409(env, monkeypatch):
+def test_not_installed_gives_409_simulator_allowed(env, monkeypatch):
     env.marker.unlink()
     d = env.get("/api/system/update").json()
     assert d["available"] is False and d["unavailable_reason"] == "not_installed" and "install.sh" in d["unavailable_text"]
@@ -127,11 +127,11 @@ def test_not_installed_and_simulator_give_409(env, monkeypatch):
         assert r.status_code == 409 and "install.sh" in r.json()["detail"]
     assert not request_file(env).exists()
     env.marker.write_text("", encoding="utf-8")
-    env.app_state.sim = True
+    env.app_state.sim = True            # Simulator (z. B. per Simulator-Schalter auf dem Pi): Update erlaubt
     d = env.get("/api/system/update").json()
-    assert d["unavailable_reason"] == "sim"
-    assert env.post("/api/system/update/check").status_code == 409
-    assert env.post("/api/system/update", json={"confirm": True}).status_code == 409
+    assert d["available"] is True and d["unavailable_reason"] is None
+    assert env.post("/api/system/update/check").status_code == 202
+    assert request_file(env).exists()
 
 
 def test_foreign_origin_rejected(env):
