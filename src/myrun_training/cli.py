@@ -1246,7 +1246,9 @@ def cmd_serve(args, cfg: Config) -> int:
     out(f"Weboberfläche auf http://{host}:{port}/ ({'Simulator' if sim else 'echtes Laufband'})")
     out("ACHTUNG: kein Zugriffsschutz - nur im vertrauenswürdigen Heimnetz betreiben. "
         "Der Not-Stopp-Schlüssel ist die eigentliche Sicherung.")
-    uvicorn.run(app, host=host, port=port, log_level="info", timeout_graceful_shutdown=10)
+    server = uvicorn.Server(uvicorn.Config(app, host=host, port=port, log_level="info", timeout_graceful_shutdown=10))
+    app.state.uvicorn_server = server       # VORÜBERGEHEND (Entwicklung) – wird entfernt: Neustart über should_exit
+    server.run()
     if getattr(app.state, "devsim_restart", False):     # VORÜBERGEHEND (Entwicklung) – wird entfernt
         out("Neustart angefordert (Simulator-Schalter): Exit-Code 75, systemd startet neu")
         return devsim.RC_RESTART

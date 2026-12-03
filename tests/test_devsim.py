@@ -112,7 +112,7 @@ def test_observed_band_blocks_switch(client):
 def test_cmd_serve_marker_starts_simulator(tmp_path, monkeypatch):
     cfg = make_config(tmp_path)
     seen = {}
-    monkeypatch.setattr("uvicorn.run", lambda app, **kw: seen.update(app=app))
+    monkeypatch.setattr("uvicorn.Server.run", lambda self, *a, **kw: seen.update(app=self.config.app))
     args = SimpleNamespace(sim=False, time_scale=None, host="127.0.0.1", port=1, allow_origin=None, sim_running=False)
     assert cli.cmd_serve(args, cfg) == cli.RC_OK
     assert seen["app"].state.app_state.sim is False and seen["app"].state.devsim_forced is False
@@ -128,9 +128,9 @@ def test_cmd_serve_marker_starts_simulator(tmp_path, monkeypatch):
 def test_cmd_serve_exit_code_75_after_restart_request(tmp_path, monkeypatch):
     cfg = make_config(tmp_path)
 
-    def fake_run(app, **kw):
-        app.state.devsim_restart = True
-    monkeypatch.setattr("uvicorn.run", fake_run)
+    def fake_run(self, *a, **kw):
+        self.config.app.state.devsim_restart = True
+    monkeypatch.setattr("uvicorn.Server.run", fake_run)
     args = SimpleNamespace(sim=True, time_scale=None, host="127.0.0.1", port=1, allow_origin=None, sim_running=False)
     assert cli.cmd_serve(args, cfg) == 75
 
@@ -197,3 +197,89 @@ def test_ui_wiring_static():
     assert "simuliert" in rd("pages/history.js") and "kein automatischer Upload" in rd("pages/history.js")
     assert "VORÜBERGEHEND" in rd("pages/devsim_panel.js")
     assert "api.info()" in rd("pages/devsim_panel.js")
+
+
+# --------------------------------------------------------------------------- echter Ablauf im Unterprozess (ohne Mock)
+def _free_port():
+    import socket
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def _spawn(tmp_path, port):
+    import shutil
+    import subprocess
+    import sys
+    cfgfile = tmp_path / "config.toml"
+    cfgfile.write_text(f'[paths]\ndata_dir = "{tmp_path / "data"}"\n', encoding="utf-8")
+    exe = shutil.which("myrun-training", path=os.path.dirname(sys.executable)) or shutil.which("myrun-training")
+    return subprocess.Popen([exe, "--config", str(cfgfile), "serve", "--host", "127.0.0.1", "--port", str(port)],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def _api(port, method, path, body=None):
+    import json
+    import urllib.request
+    req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", method=method,
+                                 data=None if body is None else json.dumps(body).encode(),
+                                 headers={"content-type": "application/json"})
+    with urllib.request.urlopen(req, timeout=5) as r:
+        return r.status, json.loads(r.read())
+
+
+def _wait_up(port):
+    def up():
+        try:
+            return _api(port, "GET", "/api/info")[0] == 200
+        except OSError:
+            return False
+    wait(up, timeout=30, what="Dienst erreichbar")
+
+
+def test_real_process_restart_exit_code_75(tmp_path):
+    port = _free_port()
+    marker = tmp_path / "data" / "dev-sim"
+    devsim.write_marker(tmp_path / "data")
+    p = _spawn(tmp_path, port)
+    try:
+        _wait_up(port)
+        assert _api(port, "GET", "/api/dev/sim")[1]["sim"] is True
+        assert _api(port, "POST", "/api/dev/sim", {"enabled": False, "confirm": True})[0] == 202
+        assert p.wait(timeout=30) == 75
+        assert not marker.exists()
+        p = _spawn(tmp_path, port)
+        _wait_up(port)
+        assert _api(port, "GET", "/api/dev/sim")[1]["sim"] is False
+        assert _api(port, "POST", "/api/dev/sim", {"enabled": True, "confirm": True})[0] == 202
+        assert p.wait(timeout=30) == 75
+        assert marker.exists() and stat.S_IMODE(os.stat(marker).st_mode) == 0o600
+    finally:
+        if p.poll() is None:
+            p.kill()
+
+
+def test_real_process_plain_sigterm_is_not_75(tmp_path):
+    import signal
+    port = _free_port()
+    p = _spawn(tmp_path, port)
+    try:
+        _wait_up(port)
+        p.send_signal(signal.SIGTERM)
+        assert p.wait(timeout=30) != 75
+    finally:
+        if p.poll() is None:
+            p.kill()
+
+
+def test_same_state_during_training_does_not_restart(client):
+    assert client.post("/api/users", json=USER).status_code == 201
+    assert client.post("/api/workouts", json=wk("lang2", dur=600)).status_code in (201, 409)
+    assert client.post("/api/training/load", json={"user": "anna", "workout": "lang2"}).status_code == 200
+    assert client.post("/api/training/start", json={"confirm": True}).status_code == 200
+    wait(lambda: client.get("/api/training").json()["state"] in ("running", "warmup", "countdown", "starting"),
+         what="aktiv")
+    r = post(client, enabled=True, confirm=True)
+    assert r.status_code == 200 and r.json()["restarting"] is False
+    assert killed(client) == [] and not getattr(client.app.state, "devsim_restart", False)
+    client.post("/api/stop")

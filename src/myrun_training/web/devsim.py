@@ -2,7 +2,7 @@
 """VORÜBERGEHEND (Entwicklung) – wird entfernt: Simulator-Schalter der Oberfläche.
 
 Umschalten geschieht per Neustart des Dienstes: Die Merker-Datei `<data_dir>/dev-sim` (Rechte 600) lässt `serve`
-im Simulator-Modus starten. Nach dem Schreiben der Antwort beendet sich der Prozess per SIGTERM (geordnetes
+im Simulator-Modus starten. Nach dem Schreiben der Antwort setzt der Dienst should_exit am uvicorn-Server (geordnetes
 Herunterfahren über uvicorn/Lifespan), `cmd_serve` endet dann mit Exit-Code 75 und systemd (`Restart=on-failure`)
 startet neu. Keine Änderung an Laufband-Befehlen, SafetyGuard oder Grenzen."""
 
@@ -53,8 +53,14 @@ def remove_marker(data_dir: Path) -> None:
     marker_path(data_dir).unlink(missing_ok=True)
 
 
-def terminate_self() -> None:
-    os.kill(os.getpid(), signal.SIGTERM)
+def request_shutdown(app) -> None:
+    """Geordnetes Herunterfahren über uvicorn (should_exit); `cmd_serve` gibt danach 75 zurück. Kein SIGTERM: uvicorn
+    löst das Signal nach dem Herunterfahren erneut aus, der Prozess endete mit 143 und systemd startete nicht neu."""
+    server = getattr(app.state, "uvicorn_server", None)
+    if server is not None:
+        server.should_exit = True
+    else:       # nicht über cmd_serve gestartet: Signal als Notbehelf
+        os.kill(os.getpid(), signal.SIGTERM)
 
 
 def _data_dir(st) -> Path:
@@ -109,7 +115,7 @@ async def dev_sim_set(request: Request, background: BackgroundTasks):
     except OSError as e:
         raise err(500, f"Merker-Datei nicht änderbar: {type(e).__name__}") from e
     request.app.state.devsim_restart = True
-    kill = getattr(request.app.state, "devsim_kill", terminate_self)
+    kill = getattr(request.app.state, "devsim_kill", None) or (lambda: request_shutdown(request.app))
     delay = float(getattr(request.app.state, "devsim_delay", RESTART_DELAY_S))
 
     async def _restart_later() -> None:
