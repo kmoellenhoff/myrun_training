@@ -233,13 +233,13 @@ export function createHud(container, { onStop, showStop = false } = {}) {
           progress.value = 1;
           next.hidden = false;
           next.textContent = rp.line;
-        } else {
+        } else {      // abseits der Route: Hinweis nur einmal, Distanz steht in der Distanz-Kachel
           totalRem.hidden = true;
           totalRem.textContent = '';
           remaining.textContent = rp.remainingText;
           progress.hidden = true;
-          next.hidden = false;
-          next.textContent = rp.line;
+          next.hidden = true;
+          next.textContent = '';
         }
       } else {
         totalRem.hidden = true;

@@ -255,6 +255,8 @@
   .s3d-hud { --hud-gap: 3px; --hud-pad: 4px; font-size: 11px; }
   .s3d-hud .s3d-hud-left { width: min(32%, 224px); }
   .s3d-hud .s3d-hud-bottom { bottom: var(--tools-h, 42px); width: min(32%, 224px); }
+  /* Ohne Vollbild ist die Szene im Smartphone-Querformat nur ca. 160 px hoch: Höhenprofil dann aus (verdeckt sonst Kacheln) */
+  body:not(.s3d-full) .s3d-hud .s3d-hud-profile { display: none; }
   .s3d-hud .s3d-hud-profile svg { max-height: 28px; }
   .s3d-hud [data-metric="speed"] { display: grid; grid-template-columns: auto 1fr; align-items: baseline; column-gap: 6px; }
   .s3d-hud [data-metric="speed"] .s3d-hud-label:first-child { grid-column: 1 / -1; }
