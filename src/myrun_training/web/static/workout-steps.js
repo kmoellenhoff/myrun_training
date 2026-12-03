@@ -78,7 +78,7 @@ export function formatUpcomingStep(step) {
   if (!step) return null;
   const label = formatStepLabel(step);
   const amount = formatStepAmount(step.duration_s, step.distance_m);
-  const hasPower = step.speed_start_kmh == null && (step.power_w_start != null || step.power_w_end != null);
+  const hasPower = Number.isFinite(step.power_w_start) || Number.isFinite(step.power_w_end);
   const power = hasPower ? formatStepPower(step) : '';
   const speed = power || formatStepSpeed(step);
   const incline = power ? '' : formatStepIncline(step);

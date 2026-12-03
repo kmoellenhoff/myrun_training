@@ -84,3 +84,44 @@ def test_cyclist_figure_wiring() -> None:
     assert "speed_kmh" in (d3 / "motion.js").read_text(encoding="utf-8")
     for name in ("ghost.js", "bots.js"):
         assert "setSport(" in (d3 / name).read_text(encoding="utf-8"), name
+
+
+def test_bike_defensive_fields_and_pages_wiring() -> None:
+    start = (STATIC / "pages" / "start.js").read_text(encoding="utf-8")
+    assert "b.max_power_w" in start and "ftp_w" in start
+    hud = (STATIC / "3d" / "hud.js").read_text(encoding="utf-8")
+    assert "b.max_power_w" in hud and "power_w_start" in hud and "Freies Fahren" in hud
+    ctl = (STATIC / "bike-controls-ui.js").read_text(encoding="utf-8")
+    assert "effectiveBikeMaxPower" in ctl
+    live = (STATIC / "pages" / "live.js").read_text(encoding="utf-8")
+    assert "bikeProfileFromSnapshot" in live and "powerProfileChart" in live and "effectiveBikeMaxPower" in live
+    hist = (STATIC / "pages" / "history.js").read_text(encoding="utf-8")
+    for token in ("history-sport", "avg_power_w", "max_power_w", "avg_cadence_rpm", "computeBikeSampleStats", "bikeRunChart"):
+        assert token in hist, token
+    lib = (STATIC / "pages" / "library.js").read_text(encoding="utf-8")
+    for token in ("lib-sport-filter", "lib-import-sport", "sport=bike", "Fahren"):
+        assert token in lib, token
+    cal = (STATIC / "pages" / "calendar.js").read_text(encoding="utf-8")
+    for token in ("calendar-sport", "ensureFtp", "getSport: sport", "sportShort"):
+        assert token in cal, token
+    karte = (STATIC / "pages" / "karte.js").read_text(encoding="utf-8")
+    for token in ("karte-sport", "treasureSport", "loadTreasure(userId, treasureSport)", "query.get('sport')"):
+        assert token in karte, token
+
+
+def test_training_page_removed_and_checks_migrated_to_start() -> None:
+    assert not (STATIC / "pages" / "training.js").exists()
+    app = (STATIC / "app.js").read_text(encoding="utf-8")
+    assert "training.js" not in app
+    start = (STATIC / "pages" / "start.js").read_text(encoding="utf-8")
+    for token in (
+        "Not-Stopp-Schlüssel",
+        "Rad sicher in der Rolle eingespannt, Umfeld frei.",
+        "confirmInput.checked",
+        "api.start(",
+        "workoutLaunch(",
+        "courseWalkLaunch(",
+        "calendarSelection(",
+    ):
+        assert token in start, token
+

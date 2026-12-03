@@ -2,9 +2,11 @@
 import { api } from '../api.js';
 import { ctx } from '../ctx.js';
 import { calendarRunUrl, dateKey, plannedRun, todayRuns } from '../calendar-runs.js';
-import { profileChart, bikeRunChart, legend } from '../chart.js';
+import { profileChart, powerProfileChart, bikeRunChart, legend } from '../chart.js';
 import { createBikeControls } from '../bike-controls-ui.js';      // Rad: ERG/Steigung, Gang, Ziel-Watt
-import { isBikeSnap, formatPower, formatCadence, formatGear, formatGrade } from '../bike-ui-model.js';
+import {
+  isBikeSnap, formatPower, formatCadence, formatGear, formatGrade, bikeProfileFromSnapshot, effectiveBikeMaxPower,
+} from '../bike-ui-model.js';
 import { createWalkSpeed } from '../walk-speed-ui.js';      // Strecke ablaufen: Tempo per App
 import { createErgControl } from '../erg-ui.js';      // gemeinsamer ERG-Schalter mit Sicherheits-Rückfrage
 import { h, clear, num, dur, km, pace, store, ACTIVE_STATES, UPLOAD_TEXT } from '../util.js';
@@ -72,6 +74,8 @@ export function mount(view) {
   R.legend = legend([['#4cc2ff', 'Tempo km/h'], ['#ffb000', 'Steigung %', true], ['#ffffff', 'aktuelle Position']]);
   R.legendBike = legend([['#6be37a', 'Leistung W'], ['#ffb000', 'Trittfrequenz U/min']]);
   R.legendBike.classList.add('hidden');
+  R.legendBikeProf = legend([['#6be37a', 'Leistung W'], ['#ffffff', 'aktuelle Position']]);
+  R.legendBikeProf.classList.add('hidden');
   R.hints = h('ul', { class: 'hints' });
   let bikeSamples = [], bikeSampleAt = 0, bikeChart = null, bikeChartAt = 0, bikeLoadId = null;
 
@@ -155,7 +159,7 @@ export function mount(view) {
       R.paces.textContent = '';
       R.inclines.textContent = s.terrain_incline_pct != null && s.erg_enabled !== false ? `Gelände ${num(s.terrain_incline_pct)} %` : (s.erg_enabled === false ? 'ERG aus' : '');
     }
-    R.stepcur.textContent = hasRoute && rp.name ? `Route: ${rp.name}` : (s.workout ? s.workout.name : 'Strecke ablaufen');
+    R.stepcur.textContent = hasRoute && rp.name ? `Route: ${rp.name}` : (s.workout ? s.workout.name : (bike ? 'Freies Fahren' : 'Strecke ablaufen'));
     if (st === 'ready') {
       const startBtn = h('button', { class: 'btn go workout-start', type: 'button', id: 'walk-start', disabled: !cwConfirm || busy || ctx.link !== 'up',
         onclick: () => { if (cwConfirm) run(() => api.start(s.load_id)); } }, 'Start');
@@ -175,14 +179,14 @@ export function mount(view) {
     if (st !== 'paused' && st !== 'connection_lost') askFinish = false;
     clear(R.walkbox);
     if (st === 'paused') {
-      R.walkbox.append(h('p', null, h('strong', null, 'Pause. '), '„Weiter“ startet das Band neu (mit dem Starttempo des Geräts; das letzte Tempo wird nicht wiederhergestellt – Tempo per App oder Konsole einstellen). Oder das Training beenden.'), ...finishBlock(s));
+      R.walkbox.append(h('p', null, h('strong', null, 'Pause. '), bike ? '„Weiter“ setzt das freie Fahren fort. Oder das Training beenden.' : '„Weiter“ startet das Band neu (mit dem Starttempo des Geräts; das letzte Tempo wird nicht wiederhergestellt – Tempo per App oder Konsole einstellen). Oder das Training beenden.'), ...finishBlock(s));
     } else if (st === 'running' && bike) {
       R.walkbox.append(h('p', null, h('strong', null, 'Freies Fahren läuft. '), '„Pause (STOP)“ hält an; beendet wird erst nach einer Pause.'));
     } else if (st === 'running') {
       R.walkbox.append(h('p', null, h('strong', null, 'Strecke ablaufen läuft. '), 'Tempo per App oder Konsole, Steigung aus dem Gelände. „Pause (STOP)“ hält das Band an (auch Stop an der Konsole); beendet wird erst nach einer Pause.'), walkSpeed.el);
       walkSpeed.update(s);
     } else if (st === 'connection_lost') {
-      R.walkbox.append(h('p', null, h('strong', null, 'Verbindung verloren. '), 'Band physisch prüfen (Not-Stopp-Schlüssel). Kommt die Verbindung zurück, geht ein gemerkter STOP sofort raus. Das Training kann auch jetzt beendet werden.'), ...finishBlock(s));
+      R.walkbox.append(h('p', null, h('strong', null, 'Verbindung verloren. '), bike ? 'Rolle prüfen. Das Training kann auch jetzt beendet werden.' : 'Band physisch prüfen (Not-Stopp-Schlüssel). Kommt die Verbindung zurück, geht ein gemerkter STOP sofort raus. Das Training kann auch jetzt beendet werden.'), ...finishBlock(s));
     } else {
       R.walkbox.append(h('p', null, s.state_text + '.'));
     }
@@ -241,7 +245,7 @@ export function mount(view) {
           R.stepnext,
           R.steplist),
         R.controls, bikeCtrl.el, R.walkbox, R.ergconfirm, island.el, R.offsetline, botsCard.el, R.end, R.newBadges, R.overview,
-        R.chartTitle, R.chartBox, R.legend, R.legendBike,
+        R.chartTitle, R.chartBox, R.legend, R.legendBike, R.legendBikeProf,
         R.hints)));
 
   async function loadToday(day) {
@@ -332,9 +336,14 @@ export function mount(view) {
     kOf('incline').textContent = bike ? 'Tempo km/h' : 'Steigung %';
     if (bike) {
       const b = s.bike || {};
+      const maxP = effectiveBikeMaxPower(s);
+      const wTarget = firstDefined(b.target_power_w, cur?.power_w_start);
+      const shownW = wTarget != null && maxP != null ? Math.min(wTarget, maxP) : wTarget;
+      const maxSuffix = maxP != null ? ` · max. ${formatPower(maxP)}` : '';
       R.speed.textContent = connected && tel.power_w != null ? formatPower(tel.power_w, { unit: false }) : '–';
-      R.speeds.textContent = b.mode === 'sim' ? `Steigungsmodus · ${formatGear(b.gear, b.gears)} · ${formatGrade(b.grade_pct)}`
-        : (b.target_power_w != null ? `Soll ${formatPower(b.target_power_w)}` + (s.erg_enabled === false ? ' laut Plan' : '') : (active ? 'Soll: halten' : ''));
+      R.speeds.textContent = b.mode === 'sim'
+        ? `Steigungsmodus · ${formatGear(b.gear, b.gears)} · ${formatGrade(b.grade_pct)}${maxSuffix}`
+        : (shownW != null ? `Soll ${formatPower(shownW)}${maxSuffix}` + (s.erg_enabled === false ? ' laut Plan' : '') : (active ? `Soll: halten${maxSuffix}` : ''));
       R.pace.textContent = connected && tel.cadence_rpm != null ? formatCadence(tel.cadence_rpm, { unit: false }) : '–';
       R.paces.textContent = '';
       R.incline.textContent = connected ? num(firstDefined(tel.speed_kmh, tel.speed_meas_kmh)) : '–';
@@ -358,7 +367,7 @@ export function mount(view) {
         }
       } else {
         R.remain.textContent = 'offen';
-        R.remains.textContent = 'Strecke ablaufen – kein Ziel, Ende nur mit „Training beenden“';
+        R.remains.textContent = bike ? 'Freies Fahren – kein Ziel, Ende nur mit „Training beenden“' : 'Strecke ablaufen – kein Ziel, Ende nur mit „Training beenden“';
       }
     } else if (cur && cur.remaining_s != null) { R.remain.textContent = dur(cur.remaining_s); R.remains.textContent = 'Restzeit im Intervall'; }
     else if (cur && cur.remaining_m != null) { R.remain.textContent = `${Math.round(cur.remaining_m)} m`; R.remains.textContent = 'Restdistanz im Intervall'; }
@@ -384,14 +393,14 @@ export function mount(view) {
     clear(R.steplist);
     if (cw) {
       if (rp.hasRoute) {
-        R.stepcur.textContent = rp.name ? `Route: ${rp.name}` : (s.workout ? s.workout.name : 'Strecke ablaufen');
+        R.stepcur.textContent = rp.name ? `Route: ${rp.name}` : (s.workout ? s.workout.name : (bike ? 'Freies Fahren' : 'Strecke ablaufen'));
         R.steprem.textContent = rp.state === 'done' ? 'Route geschafft' : rp.remainingText;
         R.steprem.classList.remove('hidden');
         R.bar.style.width = rp.progress != null ? `${Math.round(rp.progress * 100)}%` : '0';
         R.workoutrem.textContent = rp.line;
         R.workoutrem.classList.remove('hidden');
       } else {
-        R.stepcur.textContent = s.workout ? s.workout.name : 'Strecke ablaufen';
+        R.stepcur.textContent = s.workout ? s.workout.name : (bike ? 'Freies Fahren' : 'Strecke ablaufen');
         R.steprem.textContent = '';
         R.steprem.classList.add('hidden');
         R.bar.style.width = '0';
@@ -501,9 +510,36 @@ export function mount(view) {
     bikeCtrl.update(s);
 
     // Diagramm
-    if (bike) { paintBikeChart(s, active, tel, connected); return; }
+    if (bike) {
+      const bikePlan = !cw ? bikeProfileFromSnapshot(s && s.profile) : [];
+      if (bikePlan.length) {
+        if (bikeChart) { bikeChart.destroy(); bikeChart = null; }
+        R.legend.classList.add('hidden');
+        R.legendBike.classList.add('hidden');
+        R.legendBikeProf.classList.remove('hidden');
+        R.chartTitle.classList.remove('hidden');
+        R.chartBox.classList.remove('hidden');
+        R.chartTitle.textContent = 'Leistungsprofil des Workouts';
+        const bKey = `bike:${s.load_id}:${s.workout?.id}:${bikePlan.length}:${bikePlan[bikePlan.length - 1][1]}`;
+        if (bKey !== chartKey) {
+          chartKey = bKey;
+          if (chart) { chart.destroy(); chart = null; }
+          chart = powerProfileChart(R.chartBox, bikePlan);
+        }
+        if (chart && cur) {
+          const p = bikePlan[Math.max(0, Math.min(bikePlan.length - 1, (s.step_index || 1) - 1))];
+          chart.setMarker((p[0] + (p[1] - p[0]) * (cur.progress || 0)) / 60);
+        } else if (chart) chart.setMarker(null);
+      } else {
+        R.legendBikeProf.classList.add('hidden');
+        if (chart) { chart.destroy(); chart = null; chartKey = null; }
+        paintBikeChart(s, active, tel, connected);
+      }
+      return;
+    }
     if (bikeChart) { bikeChart.destroy(); bikeChart = null; bikeSamples = []; }
     R.legendBike.classList.add('hidden');
+    R.legendBikeProf.classList.add('hidden');
     R.chartTitle.textContent = 'Verlauf des Workouts';
     const prof = (s && s.profile) || [];
     const key = prof.length ? `${s.load_id}:${s.workout?.id}:${prof.length}:${prof[prof.length - 1][1]}` : null;

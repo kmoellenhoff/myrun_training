@@ -429,7 +429,7 @@ def test_frontend_wiring_h12():
     assert "ghost" in read("api.js") and "ghostCandidates" in read("api.js")
     launch = read("workout-launch.js")
     assert "createGhostChooser" in launch and "ghost.value()" in launch
-    for page in ("pages/training.js", "pages/calendar.js"):
+    for page in ("pages/start.js", "pages/calendar.js"):
         assert "workoutLaunch(" in read(page) and "launch.choices" in read(page)
     ui = read("ghost-ui.js")
     assert "myrun.ghost." in ui and "Feste Pace" in ui and "Bester Lauf" in ui

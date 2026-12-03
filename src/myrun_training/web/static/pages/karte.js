@@ -68,6 +68,7 @@ export async function mount(view, { query } = {}) {
   // ===== H14 Anfang: Meine Schatzkarte (gelaufene Wege, Truhen an erreichten Orten, Gefunden-Ente) und Abzeichen =====
   ensureTreasureCss();
   let treasureOn = !!(query && query.get('schatz')), treasure = null, users = [], userId = (query && query.get('nutzer')) || store(KEY_USER) || '';
+  let treasureSport = (query && query.get('sport')) === 'bike' ? 'bike' : 'run';
   let tseq = 0, tv = { on: false, styles: null, reached: new Set(), duck: false, passes: {}, course: null };
   // ===== H14 Ende =====
 
@@ -79,13 +80,17 @@ export async function mount(view, { query } = {}) {
   const box = h('div', { class: 'karte-box' });
   const info = h('div', { class: 'karte-info', role: 'status' }, 'Route wählen oder auf Kreuzung und Weg tippen.');
   const legend = h('div', { class: 'karte-legend' });
-  // ===== H14 Anfang: Umschalter „Meine Schatzkarte“ mit Nutzerwahl, Abdeckung und Abzeichen-Übersicht =====
+  // ===== H14 Anfang: Umschalter „Meine Schatzkarte“ mit Nutzerwahl, Sportart, Abdeckung und Abzeichen-Übersicht =====
   const tBtn = h('button', { type: 'button', class: 'btn small', 'aria-pressed': String(treasureOn), onclick: () => { treasureOn = !treasureOn; tBtn.setAttribute('aria-pressed', String(treasureOn)); refreshTreasure(); } }, 'Meine Schatzkarte');
   const tUser = h('select', { 'aria-label': 'Nutzer für die Schatzkarte' });
+  const tSport = h('select', { id: 'karte-sport', 'aria-label': 'Sportart für Schatzkarte und Abzeichen' },
+    h('option', { value: 'run', selected: treasureSport === 'run' }, 'Laufen'),
+    h('option', { value: 'bike', selected: treasureSport === 'bike' }, 'Rad'));
   const tCover = h('span', { class: 'karte-cover', role: 'status' });
-  const tRow = h('div', { class: 'karte-treasure' }, tBtn, tUser, tCover);
+  const tRow = h('div', { class: 'karte-treasure' }, tBtn, tUser, tSport, tCover);
   const badgeBox = h('div', { class: 'karte-badges' });
   tUser.addEventListener('change', () => { userId = tUser.value; store(KEY_USER, userId); refreshTreasure(); });
+  tSport.addEventListener('change', () => { treasureSport = tSport.value; refreshTreasure(); });
   // ===== H14 Ende =====
   root.append(h('div', { class: 'karte-head' }, title, courseSel, h('div', { class: 'karte-tabs' }, tab2d, tab3d)), chips, tRow, box, info, legend, badgeBox,
     h('p', { class: 'muted karte-foot' }, FOOTNOTE));
@@ -149,11 +154,11 @@ export async function mount(view, { query } = {}) {
   courseSel.addEventListener('change', () => { courseId = courseSel.value; selected = null; stopViews(); loadCourse(); });
 
   // ===== H14 Anfang =====
-  // Schatzkarte-Daten des gewählten Nutzers; ohne Nutzer oder bei Fehler bleibt die normale Karte
+  // Schatzkarte-Daten des gewählten Nutzers (nach Sportart getrennt); ohne Nutzer oder bei Fehler bleibt die normale Karte
   async function fetchTreasure() {
     const my = ++tseq;
     treasure = null;
-    if (userId) { try { const d = await loadTreasure(userId); if (my === tseq) treasure = d; } catch (e) { console.error(e); } }
+    if (userId) { try { const d = await loadTreasure(userId, treasureSport); if (my === tseq) treasure = d; } catch (e) { console.error(e); } }
     return my === tseq;
   }
   function applyTreasure() {
@@ -174,7 +179,7 @@ export async function mount(view, { query } = {}) {
     clear(badgeBox);
     if (!userId) return;
     if (!treasure) { badgeBox.append(h('p', { class: 'muted' }, 'Abzeichen konnten nicht geladen werden.')); return; }
-    badgeBox.append(h('h2', null, 'Abzeichen'), badgeOverview(treasure));
+    badgeBox.append(h('h2', null, treasureSport === 'bike' ? 'Abzeichen (Rad)' : 'Abzeichen'), badgeOverview(treasure));
   }
   async function initTreasure() {
     try { users = await api.users(); } catch (e) { users = []; }

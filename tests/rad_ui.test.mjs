@@ -23,6 +23,8 @@ import {
   workoutNeedsFtp,
   computeBikeSampleStats,
   bikeProfilePoints,
+  bikeProfileFromSnapshot,
+  effectiveBikeMaxPower,
 } from '../src/myrun_training/web/static/bike-ui-model.js';
 import {
   formatStepPower,
@@ -351,3 +353,37 @@ test('workout-steps.js: formatStepPower und formatUpcomingStep für Rad-Schritte
     line: 'Einlaufen · 05:00 · 10,0 km/h (6:00) · 0,0 %',
   });
 });
+
+test('bikeProfileFromSnapshot und effectiveBikeMaxPower werten Serverfelder defensiv aus', () => {
+  // Reine 6-Tupel ohne Watt (Laufen / vor Codex-Erweiterung) -> leer
+  assert.deepEqual(bikeProfileFromSnapshot([[0, 300, 8, 8, 0, 0]]), []);
+  assert.deepEqual(bikeProfileFromSnapshot(null), []);
+
+  // 8-Tupel mit Watt am Ende (mit Hold-Fortschreibung)
+  assert.deepEqual(
+    bikeProfileFromSnapshot([
+      [0, 300, null, null, 0, 0, 120, 180],
+      [300, 600, null, null, 0, 0, null, null],
+      [600, 900, null, null, 0, 0, 210, 150],
+    ]),
+    [
+      [0, 300, 120, 180],
+      [300, 600, 180, 180],
+      [600, 900, 210, 150],
+    ],
+  );
+
+  // 4-Tupel und Objekte werden ebenfalls unterstützt
+  assert.deepEqual(bikeProfileFromSnapshot([[0, 120, 140, 160]]), [[0, 120, 140, 160]]);
+  assert.deepEqual(
+    bikeProfileFromSnapshot([{ t_start: 0, t_end: 180, power_w_start: 165, power_w_end: 165 }]),
+    [[0, 180, 165, 165]],
+  );
+
+  // Geltende Leistungsgrenze
+  assert.equal(effectiveBikeMaxPower({ sport: 'bike', bike: { max_power_w: 280 } }), 280);
+  assert.equal(effectiveBikeMaxPower({ sport: 'bike', bike: {} }), null);
+  assert.equal(effectiveBikeMaxPower({ sport: 'run', bike: { max_power_w: 280 } }), null);
+  assert.equal(effectiveBikeMaxPower(null), null);
+});
+

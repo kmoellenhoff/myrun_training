@@ -407,7 +407,10 @@ button.start-step.done:focus-visible { outline: 2px solid var(--accent); outline
 
 
 
-/* Rad-Bedienung (3D-Leiste und Live-Seite) */
+/* Rad-Bedienung (3D-Leiste und Live-Seite), Sport-Badges und Rollensuche */
+.sport-tag.bike { background: #143623; border-color: #2f8b55; color: #b7f5ca; }
+.sport-tag.run { background: #152b3d; border-color: #2c6591; color: #bfe4ff; }
+.start-trainer-list { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 6px; }
 .bike-ctrl { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
 .bike-ctrl[hidden] { display: none; }
 .bike-ctrl-group { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
@@ -415,3 +418,11 @@ button.start-step.done:focus-visible { outline: 2px solid var(--accent); outline
 .bike-ctrl.compact .btn { min-height: 38px; min-width: 38px; padding: 4px 10px; font-size: 13px; }
 .bike-ctrl .num { min-width: 4.5em; text-align: center; font-weight: 600; }
 .bike-ctrl-state { font-size: 12px; }
+@media (max-height: 500px) and (orientation: landscape) {
+  .s3d-tools .bike-ctrl.compact { gap: 4px 6px; }
+  .s3d-tools .bike-ctrl-group { gap: 3px; }
+  .s3d-tools .bike-ctrl.compact .btn { min-height: 28px; min-width: 28px; padding: 0 5px; font-size: 10.5px; }
+  .s3d-tools .bike-ctrl .num { min-width: auto; font-size: 10.5px; }
+  .s3d-tools .bike-ctrl-state { display: none; }
+}
+

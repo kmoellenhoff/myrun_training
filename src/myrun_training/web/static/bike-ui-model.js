@@ -280,3 +280,65 @@ export function bikeProfilePoints(steps) {
 
   return { points, max_power_w: maxPower };
 }
+
+/**
+ * Extrahiert Watt-Profilpunkte `[t0, t1, w0, w1]` defensiv aus `snap.profile`
+ * (unterstützt 8-elementige Einträge mit Watt am Ende, 4-elementige Einträge sowie Objekte).
+ * Gibt ein leeres Array zurück, wenn keine Wattwerte enthalten sind.
+ * @param {Array<unknown> | null | undefined} profile
+ * @returns {Array<[number, number, number | null, number | null]>}
+ */
+export function bikeProfileFromSnapshot(profile) {
+  if (!Array.isArray(profile) || profile.length === 0) return [];
+  const points = [];
+  let hasPower = false;
+  let last = null;
+
+  for (const entry of profile) {
+    let t0 = null;
+    let t1 = null;
+    let rawW0 = null;
+    let rawW1 = null;
+
+    if (Array.isArray(entry)) {
+      if (entry.length >= 8) {
+        [t0, t1, , , , , rawW0, rawW1] = entry;
+      } else if (entry.length === 4) {
+        [t0, t1, rawW0, rawW1] = entry;
+      } else {
+        continue;
+      }
+    } else if (entry && typeof entry === 'object') {
+      t0 = entry.t_start ?? entry.t0;
+      t1 = entry.t_end ?? entry.t1;
+      rawW0 = entry.power_w_start;
+      rawW1 = entry.power_w_end;
+    } else {
+      continue;
+    }
+
+    if (!Number.isFinite(t0) || !Number.isFinite(t1) || t1 <= t0) continue;
+    const valid0 = Number.isFinite(rawW0) && rawW0 >= 0;
+    const valid1 = Number.isFinite(rawW1) && rawW1 >= 0;
+    if (valid0 || valid1) hasPower = true;
+
+    const w0 = valid0 ? rawW0 : last;
+    const w1 = valid1 ? rawW1 : w0;
+    points.push([t0, t1, w0, w1]);
+    last = w1;
+  }
+
+  return hasPower ? points : [];
+}
+
+/**
+ * Liefert die geltende Leistungsgrenze aus `snap.bike.max_power_w`, sofern vorhanden.
+ * @param {object | null | undefined} snap
+ * @returns {number | null}
+ */
+export function effectiveBikeMaxPower(snap) {
+  if (!isBikeSnap(snap)) return null;
+  const maxP = snap.bike?.max_power_w;
+  return Number.isFinite(maxP) && maxP >= 0 ? maxP : null;
+}
+

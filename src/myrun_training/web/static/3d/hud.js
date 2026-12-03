@@ -236,9 +236,19 @@ export function createHud(container, { onStop, showStop = false } = {}) {
     const target = current?.target_speed?.kmh;
     const speedLimit = s.limits?.max_speed_kmh;
     if (isBike) {
-      const wTarget = b.mode !== 'sim' ? b.target_power_w : undefined;
-      speedTarget.hidden = !Number.isFinite(wTarget);
-      speedTarget.textContent = speedTarget.hidden ? '' : `Soll ${formatPower(wTarget)}${s.erg_enabled === false ? ' laut Plan' : ''}`;
+      const wTarget = b.mode !== 'sim' ? firstNumber(b.target_power_w, current?.power_w_start) : undefined;
+      const maxP = Number.isFinite(b.max_power_w) && b.max_power_w >= 0 ? b.max_power_w : null;
+      if (Number.isFinite(wTarget)) {
+        const shownW = maxP != null ? Math.min(wTarget, maxP) : wTarget;
+        speedTarget.hidden = false;
+        speedTarget.textContent = `Soll ${formatPower(shownW)}${maxP != null ? ` · max. ${formatPower(maxP)}` : ''}${s.erg_enabled === false ? ' laut Plan' : ''}`;
+      } else if (maxP != null) {
+        speedTarget.hidden = false;
+        speedTarget.textContent = `max. ${formatPower(maxP)}`;
+      } else {
+        speedTarget.hidden = true;
+        speedTarget.textContent = '';
+      }
     } else {
       speedTarget.hidden = !Number.isFinite(target);
       const shownTarget = Number.isFinite(speedLimit) ? Math.min(target, speedLimit) : target;
@@ -247,10 +257,10 @@ export function createHud(container, { onStop, showStop = false } = {}) {
     }
     interval.hidden = !current;
     if (current && s.course_walk) {
-      // Strecke ablaufen: mit gewählter Route Rest und Fortschritt, sonst offen
+      // Strecke ablaufen bzw. Freies Fahren: mit gewählter Route Rest und Fortschritt, sonst offen
       const rp = formatRouteProgress(s.scene3d?.route_progress, distanceM);
-      step.textContent = 'Strecke ablaufen';
-      stepName.textContent = rp.name || cleanText(s.workout?.name) || 'Strecke ablaufen';
+      step.textContent = isBike ? 'Freies Fahren' : 'Strecke ablaufen';
+      stepName.textContent = rp.name || cleanText(s.workout?.name) || (isBike ? 'Freies Fahren' : 'Strecke ablaufen');
       if (lastUpcomingKey) {
         upcomingList.replaceChildren();
         lastUpcomingKey = '';

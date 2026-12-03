@@ -4,8 +4,8 @@ import { api } from './api.js';
 import { ctx } from './ctx.js';
 import { h, clear } from './util.js';
 import {
-  BIKE_POWER_STEP_SMALL, BIKE_POWER_STEP_LARGE, isBikeSnap, formatPower, formatGear, formatGrade, formatBikeMode,
-  stepTargetPower, gearDeltaFromKey, canAdjustFreeTargetPower, canUseBikeGear,
+  BIKE_POWER_STEP_SMALL, BIKE_POWER_STEP_LARGE, BIKE_POWER_MAX, isBikeSnap, formatPower, formatGear, formatGrade,
+  formatBikeMode, stepTargetPower, gearDeltaFromKey, canAdjustFreeTargetPower, canUseBikeGear, effectiveBikeMaxPower,
 } from './bike-ui-model.js';
 
 const isTyping = (el) => Boolean(el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)));
@@ -36,7 +36,10 @@ export function createBikeControls({ compact = false, enableKeyboard = false, on
 
   const setMode = (mode) => run(() => api.bikeMode(mode));
   const gear = (delta) => run(() => api.bikeGear(delta));
-  const power = (delta) => run(() => api.bikeTargetPower(stepTargetPower(snap?.bike?.target_power_w, delta)));
+  const power = (delta) => run(() => {
+    const maxW = effectiveBikeMaxPower(snap);
+    return api.bikeTargetPower(stepTargetPower(snap?.bike?.target_power_w, delta, { max: maxW ?? BIKE_POWER_MAX }));
+  });
 
   function btn(text, label, onclick, extra = {}) {
     return h('button', { type: 'button', class: 'btn' + (extra.cls ? ` ${extra.cls}` : ''), 'aria-label': label, title: label, disabled: extra.disabled, onclick }, text);

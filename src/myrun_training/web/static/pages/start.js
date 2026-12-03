@@ -84,6 +84,7 @@ function snapKeyOf(snap) {
     snap.limits?.max_incline_pct ?? '',
     (snap.hints || []).join('|'),
     snap.bike?.trainer_connected === true ? '1' : '0',
+    snap.bike?.max_power_w ?? '',
   ].join('~');
 }
 
@@ -307,7 +308,13 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
     walk.restore();
 
     const day = dateKey(new Date());
-    api.user(uid).then((u) => { if (seq === userDataSeq && !destroyed) profile = u; if (step === 3 && sport === 'bike') renderStep3Content(); }).catch(() => { if (seq === userDataSeq) profile = null; });
+    const listEntry = users.find((u) => u.id === uid) || null;
+    if (listEntry && ('ftp_w' in listEntry || 'weight_kg' in listEntry || 'max_power_w' in listEntry)) {
+      profile = listEntry;
+    } else {
+      profile = null;
+      api.user(uid).then((u) => { if (seq === userDataSeq && !destroyed) profile = u; if (step === 3 && sport === 'bike') renderStep3Content(); }).catch(() => { if (seq === userDataSeq) profile = null; });
+    }
     todayRuns(uid, day, sport).then(({ events }) => {
       if (seq !== userDataSeq || destroyed) return;
       todayEvents = Array.isArray(events) ? events : [];
@@ -1099,8 +1106,8 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
     );
   }
 
-  // Rad: Modus, Ziel/FTP und Leistungsgrenzen. Die wirksame Grenze liefert der Server (Pi) nicht im Snapshot; angezeigt
-  // werden Profilgrenze und der Hinweis auf die serverseitige Begrenzung.
+  // Rad: Modus, Ziel/FTP und Leistungsgrenzen. Wenn der Server `bike.max_power_w` liefert, wird diese geltende Grenze
+  // angezeigt; sonst wie bisher Profilgrenze und Hinweis auf die serverseitige Begrenzung.
   function bikeSummaryRows(snap) {
     const rows = [];
     const b = snap?.bike || {};
@@ -1108,8 +1115,14 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
     rows.push(['Modus', formatBikeMode(b.mode || (what === 'walk' ? 'sim' : 'erg'))]);
     if (b.target_power_w != null) rows.push(['Zielleistung', h('span', { class: 'num' }, formatPower(b.target_power_w))]);
     rows.push(['FTP', ftp ? h('span', { class: 'num' }, formatPower(ftp)) : h('span', { class: 'muted' }, 'nicht hinterlegt')]);
+    const eff = Number.isFinite(b.max_power_w) && b.max_power_w >= 0 ? b.max_power_w : null;
     const lim = profile?.max_power_w;
-    rows.push(['Leistungsgrenze', h('span', { class: 'num' }, `${lim ? `Profil: ${formatPower(lim)} · ` : ''}der Pi begrenzt die Leistung zusätzlich nach Geräte- und Konfigurationsgrenze`)]);
+    if (eff != null) {
+      const extra = Number.isFinite(lim) && Math.round(lim) !== Math.round(eff) ? ` (Profil: ${formatPower(lim)})` : '';
+      rows.push(['Leistungsgrenze', h('span', { class: 'num' }, `${formatPower(eff)}${extra}`)]);
+    } else {
+      rows.push(['Leistungsgrenze', h('span', { class: 'num' }, `${lim ? `Profil: ${formatPower(lim)} · ` : ''}der Pi begrenzt die Leistung zusätzlich nach Geräte- und Konfigurationsgrenze`)]);
+    }
     return rows;
   }
 
@@ -1318,9 +1331,12 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
           if (!userId && snap.user?.id && users.some((u) => u.id === snap.user.id)) {
             userId = snap.user.id;
           }
+          if (snap.sport === 'bike' && sports.some((x) => x.id === 'bike' && x.available === true)) {
+            sport = 'bike';
+          }
           loadedId = snap.load_id;
           loadedFromExternal = true;
-          step = snap.band_ready === true ? 5 : 4;
+          step = canContinueFromDevice({ sport, snap, connecting: false, loadId: snap.load_id }) ? 5 : 4;
         }
       }
 
