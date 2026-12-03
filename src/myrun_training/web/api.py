@@ -1134,7 +1134,7 @@ async def treadmill_connect(request: Request):
     async with st.lock:
         if not st.tm.connected:
             try:
-                await st.tm.connect()
+                await st.connect_band()
             except Exception as e:      # noqa: BLE001
                 raise err(503, f"Verbindung zum Laufband fehlgeschlagen: {e or type(e).__name__}") from e
         return telemetry_json(st)
@@ -1275,7 +1275,7 @@ async def prepare_workout(st: AppState, user: UserProfile, workout: Workout | No
     st.configure_photos(eng, user)
     await st.hr_start(user)     # HF-Gurt des Nutzers verbinden (nur Anzeige; Fehler stören nie)
     try:
-        rep = await eng.prepare()
+        rep = await eng.prepare(defer_band=not st.config.treadmill.connect_on_start)
     except EngineError:
         raise
     except Exception as e:      # noqa: BLE001
@@ -1385,6 +1385,41 @@ async def training_photo(request: Request, load_id: str, kind: str, distance_m: 
     return {"photo": meta}
 
 
+async def ensure_band_for_start(st: AppState, eng) -> None:
+    """Beim Druck auf „Start“ (Entscheidung des Nutzers, 03.12.2026): Ist das Band nicht verbunden oder nicht vorbereitet,
+    unter der Lebenszyklus-Sperre verbinden und genau die Vorbereitung ausführen, die früher beim Laden geschah
+    (FTMS-Init, Setup, Status). Misserfolg: 503/409, Verbindung sauber getrennt, kein START gesendet, Engine bleibt „bereit“.
+    Mit `connect_on_start = true` (altes Verhalten) entfällt das; `engine.start()` prüft wie bisher."""
+    if st.config.treadmill.connect_on_start or eng.state != EngineState.ready:
+        return
+    tm = st.tm
+    if tm.connected and eng.band_prepared:
+        return
+    if tm.link_recovering:
+        raise err(409, "Die Verbindung zum Laufband wird gerade wiederhergestellt - bitte kurz warten und erneut starten")
+    seq = tm.stop_seq
+    connected_here = not tm.connected
+    try:
+        await st.connect_band()
+        rep = await eng.prepare_band()
+    except EngineError:
+        raise
+    except Exception as e:      # noqa: BLE001
+        await st.drop_band()
+        log.warning("Start: Verbindung/Vorbereitung des Laufbands fehlgeschlagen: %s: %s", type(e).__name__, e)
+        raise err(503, "Verbindung zum Laufband fehlgeschlagen "
+                       f"({str(e) or type(e).__name__}). Ist das Band eingeschaltet und in Reichweite, und nutzt keine "
+                       "andere App die Bluetooth-Verbindung? Es wurde nichts gestartet.") from e
+    if tm.stop_seq != seq:
+        raise err(409, "STOP wurde während des Verbindens ausgelöst - Start abgebrochen. Zum Starten erneut „Start“ drücken")
+    belt_running_walk = eng.course_walk and not tm.fault and eng.belt_running_now()
+    if not belt_running_walk and (tm.fault or not rep.ready):
+        if connected_here:
+            await st.drop_band()
+        why = "Hardwarefehler gemeldet" if tm.fault else ("; ".join(rep.messages) or "Laufband nicht startbereit")
+        raise err(409, f"Laufband nicht startbereit ({why}). Es wurde nichts gestartet.")
+
+
 @router.post("/training/start")
 async def training_start(request: Request):
     st = S(request)
@@ -1395,7 +1430,9 @@ async def training_start(request: Request):
     async with st.lock:
         if (st.require_load_id or "load_id" in data) and data.get("load_id") != st.load_id:
             raise err(409, "Das geladene Training hat sich geändert. Bitte erneut prüfen und bestätigen.")
-        await need_engine(st).start()
+        eng = need_engine(st)
+        await ensure_band_for_start(st, eng)
+        await eng.start()
         return snap(st)
 
 
@@ -1524,6 +1561,7 @@ async def training_take_control(request: Request):
 async def training_stop(request: Request):
     st = S(request)
     eng = need_engine(st)
+    await st.connect_for_stop()
     ok = await eng.stop()
     return {"stop_confirmed": bool(ok), "snapshot": snap(st)}
 

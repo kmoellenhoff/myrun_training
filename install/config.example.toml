@@ -17,9 +17,13 @@ status_interval_s = 2.0
 connect_timeout_s = 20
 # Wie lange nach einem Verbindungsverlust wiederverbunden wird (Sekunden).
 reconnect_timeout_s = 30
-# Beim Start des Dienstes (serve) im Hintergrund das Laufband verbinden und, falls es noch läuft, STOP
-# senden (sicherer Zustand nach Absturz, Neustart oder Update). Nur zum Testen abschalten.
-connect_on_start = true
+# Standard (Entscheidung des Nutzers, 03.12.2026): Das Laufband wird nur beim Druck auf „Start“ eines Trainings verbunden
+# und idle_disconnect_s nach Trainingsende getrennt. Der Dienst verbindet nie von selbst, auch nicht nach einem Absturz.
+# true = altes Verhalten: beim Dienststart im Hintergrund verbinden, Zustand lesen (ein laufendes Band wird beobachtet),
+# immer verbunden bleiben.
+connect_on_start = false
+# Sekunden nach Trainingsende bis zum Trennen (5 bis 600); nur bei connect_on_start = false.
+idle_disconnect_s = 30
 
 # Verhalten nach einem Verbindungsverlust (Entscheidung des Nutzers vom 29.11.2026; Begründung: docs/SICHERHEIT.md).
 # Ein harter STOP mitten im Lauf gilt als gefährlicher als Weiterlaufen. Aufgestaute Befehle werden nie

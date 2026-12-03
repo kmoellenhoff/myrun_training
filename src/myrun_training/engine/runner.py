@@ -239,6 +239,7 @@ class TrainingEngine:
         self.alarms: list[dict] = []
         self.hints: list[str] = []
         self.prepare_report: PrepareReport | None = None
+        self.band_prepared = False          # Band ist verbunden und vorbereitet (False: Laden ohne Bandkontakt)
         self._errorlog_at_start: list = []
         self._errorlog_new: list = []
         self._outcome: str | None = None
@@ -847,26 +848,49 @@ class TrainingEngine:
         self._push_snapshot()
         return result
 
-    async def prepare(self) -> PrepareReport:
-        """Verbinden (falls nötig), Laufband vorbereiten. Nicht bereit: Meldung, Zustand bleibt idle."""
+    async def prepare(self, *, defer_band: bool = False) -> PrepareReport:
+        """Verbinden (falls nötig), Laufband vorbereiten. Nicht bereit: Meldung, Zustand bleibt idle.
+
+        `defer_band`: Ist das Band nicht verbunden, wird es hier NICHT verbunden (Entscheidung des Nutzers, 03.12.2026:
+        Verbindung erst beim Start). Zustand wird „bereit“; die Vorbereitung des Bandes folgt beim Start über
+        `prepare_band()`. Ist das Band schon verbunden, läuft die Vorbereitung wie immer."""
         if self.workout is None:
             raise EngineError("Zuerst Workout und Nutzer laden")
         if self._state not in (S.idle, S.ready):
             raise EngineError(f"Vorbereiten im Zustand „{STATE_TEXT[self._state]}“ nicht möglich")
+        if defer_band and not self.tm.connected:
+            self.band_prepared = False
+            self._set_state(S.ready)
+            self._cw_watch_start()          # Strecke ablaufen: Start folgt über „Start“ (verbindet dann)
+            return PrepareReport(ready=True)
         if not self.tm.connected:
             await self.tm.connect()
         rep = await self.tm.prepare()
-        self.prepare_report = rep
-        self._errorlog_at_start = list(rep.errorlog)
-        for m in rep.messages:
-            self._hint(m)
+        self._apply_prepare_report(rep)
         if rep.ready and not self.tm.fault:
+            self.band_prepared = True
             self._set_state(S.ready)
             self._cw_watch_start()          # Strecke ablaufen: auf den Start an der Konsole warten
         else:
             self._set_state(S.idle)
             if not rep.messages:
                 self._hint("Laufband nicht startbereit")
+        return rep
+
+    def _apply_prepare_report(self, rep: PrepareReport) -> None:
+        self.prepare_report = rep
+        self._errorlog_at_start = list(rep.errorlog)
+        for m in rep.messages:
+            self._hint(m)
+
+    async def prepare_band(self) -> PrepareReport:
+        """Vorbereitung des (inzwischen verbundenen) Bandes nachholen: beim Start nach einem Laden ohne Bandkontakt
+        (`prepare(defer_band=True)`). Der Zustand bleibt „bereit“; `band_prepared` sagt, ob START möglich ist."""
+        if self._state != S.ready:
+            raise EngineError(f"Vorbereiten im Zustand „{STATE_TEXT[self._state]}“ nicht möglich")
+        rep = await self.tm.prepare()
+        self._apply_prepare_report(rep)
+        self.band_prepared = bool(rep.ready and not self.tm.fault)
         return rep
 
     # ------------------------------------------------------------------ Start
@@ -1219,6 +1243,13 @@ class TrainingEngine:
         except LimitViolation:
             m = self.guard.limits.min_speed_kmh
             return m, m
+
+    @property
+    def course_walk(self) -> bool:
+        return self._course_walk
+
+    def belt_running_now(self) -> bool:
+        return self._belt_running_now()
 
     def _belt_running_now(self) -> bool:
         t = self.tm.telemetry

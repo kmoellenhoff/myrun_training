@@ -7,7 +7,8 @@ Wants=bluetooth.target network-online.target
 
 [Service]
 # sd_notify: READY=1 beim Start, WATCHDOG=1 alle 10 s aus der Ereignisschleife. Hängt sie, startet systemd
-# den Dienst neu; beim Start stoppt der Dienst ein womöglich noch laufendes Band (connect_on_start).
+# den Dienst neu. Das Band wird nur beim Training verbunden (connect_on_start = false); nach einem Neustart
+# verbindet der Dienst nicht von selbst.
 Type=notify
 NotifyAccess=main
 WatchdogSec=30

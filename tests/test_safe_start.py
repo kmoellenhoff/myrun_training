@@ -18,6 +18,7 @@ TIME_SCALE = 30.0
 
 
 def cfg(tmp_path, **tm):
+    tm.setdefault("connect_on_start", True)      # altes Verhalten (Standard seit 03.12.2026: false), hier getestet
     return Config(paths=PathsConfig(data_dir=str(tmp_path / "data")), limits=LimitsConfig(),
                   treadmill=TreadmillConfig(status_interval_s=2.0, reconnect_timeout_s=1.0, connect_timeout_s=2,
                                             **tm))

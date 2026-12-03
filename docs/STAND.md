@@ -594,3 +594,11 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Startseite statt „Training“. Codex: [CODEX_RAD.md](auftraege/CODEX_RAD.md) (`codex/rad`), Gemini:
   [GEMINI_STARTABLAUF.md](auftraege/GEMINI_STARTABLAUF.md) (`gemini/startablauf`); Rad-Oberfläche folgt danach.
   Fähren-GPS: bereits gelöst (FIT Timer stop/start, siehe 3D.md), der alte Vermerk „Entscheidung nötig“ ist erledigt.
+- 03.12.2026: **Laufband verbindet nur noch beim Start** (Entscheidung des Nutzers, streng: auch nach Absturz kein
+  automatisches Verbinden). `connect_on_start = false` Standard; `POST /api/training/start` verbindet und bereitet vor
+  (503/409 ohne START bei Fehlern, STOP während des Verbindens verhindert den Start); Trennen `idle_disconnect_s` (30 s)
+  nach Trainingsende, nur bei stehendem Band; ein STOP des Nutzers darf verbinden. Ohne Training neutrale Anzeige, kein
+  Banner; im Training unverändert. Verhalten bei Verbindungsverlust im Training unverändert. Folge: Konsolenstart bei
+  „Strecke ablaufen“ wird erst nach „Start“ in der App erkannt; STOP ohne Verbindung dauert bis zu ~20 s (am Gerät
+  prüfen). Agent (Sonnet), von Claude geprüft; pytest 1493 grün, Node 75/75, Playwright leiste3d/workout_rest/
+  routenrest/bots OK (workout_rest_check an den Routenrest-Titel angepasst). Doku: SICHERHEIT.md, INSTALLATION.md.

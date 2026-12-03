@@ -92,9 +92,16 @@ function renderBanners() {
     box.append(h('div', { class: cls, role: 'alert' }, kids));
   }
   if (ctx.link === 'up' && ctx.snap && ctx.snap.connected === false) {
-    box.append(h('div', { class: wasActive() ? 'banner critical blink' : 'banner warn', role: 'alert' },
-      h('strong', null, 'Keine Verbindung vom Pi zum Laufband'),
-      wasActive() ? h('div', null, 'Der Pi versucht die Wiederverbindung. Band ggf. physisch prüfen, Not-Stopp-Schlüssel bereithalten.') : null));
+    if (wasActive()) {
+      box.append(h('div', { class: 'banner critical blink', role: 'alert' },
+        h('strong', null, 'Keine Verbindung vom Pi zum Laufband'),
+        h('div', null, 'Der Pi versucht die Wiederverbindung. Band ggf. physisch prüfen, Not-Stopp-Schlüssel bereithalten.')));
+    } else if (ctx.snap.band_connect === 'on_start') {
+      // Normalzustand: Das Band wird erst beim Start eines Trainings verbunden (Entscheidung des Nutzers, 03.12.2026).
+      // Kein Banner (wäre ohne Training dauerhaft auf jeder Seite); Laufband-Seite und 3D-Anzeige zeigen den Zustand.
+    } else {
+      box.append(h('div', { class: 'banner warn', role: 'alert' }, h('strong', null, 'Keine Verbindung vom Pi zum Laufband')));
+    }
   }
   for (const a of activeAlarms()) {
     const crit = a.level === 'critical';

@@ -8,7 +8,8 @@ import pytest
 from conftest import wait_until
 from test_engine import STOP, ERig, S
 from test_h11b import island_choice, start_of  # noqa: F401
-from test_web import client, make_config, training, wait  # noqa: F401
+from fastapi.testclient import TestClient
+from test_web import make_config, training, wait  # noqa: F401
 
 from myrun_training.ble import protocol as P
 from myrun_training.ble.sim_device import START_SPEED_KMH
@@ -514,6 +515,20 @@ async def test_stop_during_connection_loss_is_still_sent_after_reconnect(er, isl
 
 
 # --------------------------------------------------------------------------- Web
+@pytest.fixture
+def client(tmp_path):
+    """Altes Verhalten (`connect_on_start = true`): Das Band ist schon vor „Start“ verbunden, so dass ein Start an der
+    Konsole erkannt wird. Der Ablauf mit Verbindung erst beim Start steht in test_connect_on_demand.py."""
+    from myrun_training.web.app import create_app
+    cfg = make_config(tmp_path)
+    cfg.treadmill.connect_on_start = True
+    app = create_app(cfg, sim=True, time_scale=30.0)
+    with TestClient(app) as c:
+        c.app_state = app.state.app_state
+        wait(lambda: c.app_state.safe_start_done, what="Dienststart-Prüfung")
+        yield c
+
+
 def walk_body(route="gipfelrunde", strength=100):
     return {"user": "anna", "course3d": {"kind": "island_terrain", "route_id": route, "terrain_strength_pct": strength}}
 

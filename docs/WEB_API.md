@@ -16,7 +16,17 @@ myrun-training serve --host 0.0.0.0 --port 8080 # echtes Laufband (Standard aus 
 
 Beispiel-Workouts (Paketdaten) werden beim Start in eine leere Bibliothek kopiert.
 
-**Zustand beim Start** (`[treadmill] connect_on_start = true`, Standard): im Hintergrund wird das Band
+**Verbindung (Standard `connect_on_start = false`, Entscheidung des Nutzers 03.12.2026):** Der Dienst verbindet das Band weder beim
+Start noch beim Laden. `POST /api/training/start` verbindet bei Bedarf (unter der Lebenszyklus-Sperre, Zeitlimit
+`connect_timeout_s`), führt die Vorbereitung aus (FTMS-Init, Setup, Status) und sendet dann START; Verbindungsfehler →
+**503**, Band nicht startbereit → **409**, jeweils ohne START, Engine bleibt `ready`, Verbindung getrennt. `POST /api/stop`
+und `POST /api/training/stop` verbinden ohne Verbindung bei Bedarf (bewusste Nutzeraktion) und senden STOP. Nach
+Trainingsende wird nach `idle_disconnect_s` (Standard 30 s) ohne STOP getrennt, sofern kein neues Training geladen wurde
+und das Band steht. Ohne Training bricht eine Verbindung nicht automatisch wieder auf. Der Snapshot trägt `connected` und
+`band_connect` (`"on_start"` | `"always"`); die Oberfläche zeigt ohne Training neutral „Laufband: verbindet beim Start“.
+`POST /api/training/load` liefert in diesem Modus `prepare: {ready: true, …}` ohne Bandkontakt.
+
+**Zustand beim Start** (nur mit `[treadmill] connect_on_start = true`, altes Verhalten): im Hintergrund wird das Band
 verbunden, initialisiert und `@STATUS#` gelesen (nie START). Läuft es, wird es nach Entscheidung des Nutzers
 (29.11.2026) **nur beobachtet**, nicht gestoppt (`on_service_start_running = "observe"`, Standard): Dienst-Alarm
 `service_observe` (kritisch) und `service_observe` im Snapshot (`{reason: "service_start" | "state_unknown", speed_kmh}`,
@@ -96,15 +106,15 @@ Nutzer/Workout existiert), **413** zu groß, **503** Laufband nicht erreichbar. 
 | `POST /api/history/{user}/{run}/upload` | Upload zu Garmin im Hintergrund starten → **202** `{upload: {state: "pending", …}}`; 409 ohne Anmeldung oder wenn für den Lauf schon ein Upload läuft; Status später in `summary.json` (`upload {state: pending/ok/duplicate/failed/skipped, message, t}`) |
 | `DELETE /api/history/{user}/{run}` | Lauf löschen |
 | `GET /api/treadmill` | verbunden?, Telemetrie, letzter Status, Fehler |
-| `POST /api/treadmill/connect`, `/disconnect` | Verbindung (Trennen nur ohne aktives Training) |
+| `POST /api/treadmill/connect`, `/disconnect` | Verbindung von Hand (Trennen nur ohne aktives Training); bleibt bis zum Trennen oder Trainingsende |
 | `GET /api/treadmill/known` | gemerkte BLE-Adresse: `{sim, config_address, remembered, address, name, learned_at}` (`config_address`: config.toml setzt eine Adresse, diese hat Vorrang; Platzhalter-Beispiel `AA:BB:CC:DD:EE:FF`) |
 | `DELETE /api/treadmill/known` | gemerkte Adresse vergessen (löscht `<data_dir>/treadmill.json`, idempotent; Origin-Prüfung wie andere schreibende Endpunkte); 409 bei aktivem Training und im Simulator; Antwort wie GET |
 | `GET /api/system/update` | Software-Update (siehe [Web-Update](INSTALLATION.md#web-update)): `{version, available, unavailable_reason (sim\|not_installed\|null), unavailable_text, request_pending, request_action, request_stuck, running, training_active, status, status_error}`. `status` ist der Inhalt von `<data_dir>/update-status.json` (nur bekannte Felder: `action`, `running`, `phase`, `result`, `message`, `error`, Zeiten, `branch`, `current_commit`, `current_subject`, `remote_commit`, `behind`, `ahead`, `commits [{sha, subject}]` (≤ 20), `commits_truncated`, `before_commit`, `after_commit`, `rolled_back`, `log` (≤ 50 Zeilen), `stale`); `null` ohne Datei, bei kaputter Datei steht der Grund in `status_error`. `request_stuck`: die Anforderung liegt seit über 90 s unbearbeitet (root-Unit reagiert nicht) |
 | `POST /api/system/update/check` | „Auf Updates prüfen“: legt die Anforderungsdatei `update-request` (`check`) an → **202** mit der Antwort von GET. 409, wenn das Web-Update nicht eingerichtet ist (Markierungsdatei `/etc/myrun_training/web-update-enabled` fehlt), im Simulator oder wenn schon eine Prüfung/ein Update läuft; Origin-Prüfung wie bei anderen schreibenden Endpunkten |
 | `POST /api/system/update` `{"confirm": true}` | „Aktualisieren“: legt `update-request` (`update`) an → **202**. Ohne `confirm: true` 400; **409** bei aktivem Training, laufendem Band, nicht eingerichtet, Simulator oder laufendem Update. Der Dienst führt nichts selbst aus: Die root-Unit `myrun-update.service` prüft erneut (Training, Fast-Forward, Gesundheit nach dem Neustart, sonst Zurückrollen). Der Dienst startet dabei neu: Clients fragen `GET /api/system/update` weiter ab, bis die Antwort wieder kommt |
 | `GET /api/treadmill/errorlog` | Fehlerspeicher (`@RERRORLOG#`) |
-| `POST /api/training/load` `{user, workout, course3d?}` | Engine anlegen, verbinden, vorbereiten → `{snapshot, prepare}`. Optional `course3d: {kind, loop_km?}` wählt eine 3D-Strecke (siehe [3D-Strecken](#3d-strecken)); ungültig → 400 |
-| `POST /api/training/start` `{"confirm": true, "load_id": "…"}` | START; ohne `confirm: true` → 400. Die `load_id` aus dem Snapshot ist für Kalendereinheiten Pflicht und wird, falls angegeben, auch bei Workouts aus der Bibliothek geprüft. Bei fehlender oder abweichender Pflicht-ID → 409 |
+| `POST /api/training/load` `{user, workout, course3d?}` | Engine anlegen und vorbereiten (mit `connect_on_start = false` ohne Bandkontakt; die Verbindung folgt bei `start`) → `{snapshot, prepare}`. Optional `course3d: {kind, loop_km?}` wählt eine 3D-Strecke (siehe [3D-Strecken](#3d-strecken)); ungültig → 400 |
+| `POST /api/training/start` `{"confirm": true, "load_id": "…"}` | START (mit `connect_on_start = false`: verbindet vorher, Fehler 503/409 ohne START); ohne `confirm: true` → 400. Die `load_id` aus dem Snapshot ist für Kalendereinheiten Pflicht und wird, falls angegeben, auch bei Workouts aus der Bibliothek geprüft. Bei fehlender oder abweichender Pflicht-ID → 409 |
 | `POST /api/training/pause`, `/resume`, `/skip` | Bedienung |
 | `POST /api/training/take_control` `{"confirm": true}` | „Steuerung übernehmen“ aus dem Zustand `listen_only` (nur beobachten); ohne `confirm: true` → 400, in anderen Zuständen oder bei stehendem Band bzw. ohne frischen Status → 409. Antwort: Snapshot |
 | `POST /api/training/adjust` `{speed_delta_kmh?, incline_delta_pct?}` oder `{"reset": "speed"\|"incline"\|"all"}` | Handversatz ± (je Befehl höchstens ±5), gilt **bis zum Trainingsende** (auch über Schrittwechsel); `reset` setzt ihn zurück. Bei ERG aus → 409 |

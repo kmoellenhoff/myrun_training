@@ -96,8 +96,15 @@ async def test_resume_then_stop_race(tmp_path):
 
 
 def test_rest_start_parallel_to_stop(tmp_path):
-    app = create_app(make_config(tmp_path), sim=True, time_scale=TIME_SCALE)
+    """START/STOP-Rennen mit schon verbundenem Band (altes Verhalten `connect_on_start = true`; der Ablauf mit Verbindung
+    beim Start steht in test_connect_on_demand.py)."""
+    cfg = make_config(tmp_path)
+    cfg.treadmill.connect_on_start = True
+    app = create_app(cfg, sim=True, time_scale=TIME_SCALE)
     with TestClient(app) as c:
+        deadline = time.monotonic() + 10
+        while not app.state.app_state.safe_start_done and time.monotonic() < deadline:
+            time.sleep(0.03)
         setup_training(c, workout=wk("lang", dur=3000))
         sim = app.state.app_state.sim_device
         sim.text_latency_s = 0.5

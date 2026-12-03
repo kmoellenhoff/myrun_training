@@ -23,7 +23,10 @@ STOP-Knopf** („STOP / Pause“). Er ist nie hinter einer Rückfrage und nie ge
 Laufband einschalten und warten, bis es startbereit ist. Alle anderen Apps vom Band trennen: Das MyRun nimmt
 nur **eine** Verbindung an. Dann unter **Laufband → Verbinden**. Angezeigt werden Status, Zustand (z. B.
 `QSWaitForStart…`), Firmware und letzte Ereignisse; „Fehlerspeicher lesen“ zeigt gespeicherte Gerätefehler.
-Der Dienst verbindet sich meist schon beim Start von selbst.
+Im Normalbetrieb musst du das nicht tun: Der Dienst verbindet das Band **erst beim Druck auf „Start“** und trennt es
+ca. 30 s nach Trainingsende wieder. Ohne Training steht dort neutral „nicht verbunden – verbindet beim Start“ (kein
+Alarm). „Verbinden“ von Hand bleibt möglich (zum Ansehen von Status und Fehlerspeicher) und hält die Verbindung bis zum
+Trennen oder Trainingsende. Der **STOP-Knopf** verbindet bei Bedarf und sendet STOP.
 Nach dem ersten Fund merkt er sich die Adresse des Bands (Karte „Laufband gemerkt: …“ auf der Seite Laufband); so
 verbindet er künftig schneller. Bei einem **neuen Band** dort **Vergessen** drücken (nur ohne aktives Training, mit
 Rückfrage). Steht in `config.toml` eine Adresse, ist diese aktiv und es wird nichts gemerkt. Hilfe bei Problemen: [FEHLERSUCHE.md](FEHLERSUCHE.md).
@@ -123,12 +126,16 @@ Für TrainingPeaks stehen der [Dateiimport und das Kalenderabo](TRAININGPEAKS.md
 
 1. **Nutzer und Workout wählen.** Die Vorschau zeigt Schritte, Dauer, Profil und warnt, wenn Tempi über der
    gültigen Grenze liegen (sie werden dann auf die Grenze gekappt).
-2. **„Laden und Laufband vorbereiten“.** Die Software verbindet bei Bedarf, initialisiert das Gerät und liest den
-   Status. Erst wenn alles „bereit“ ist, erscheint der Startbereich.
+2. **„Laden und Laufband vorbereiten“.** Das Training wird geladen; mit dem Standard verbindet sich das Band erst
+   bei START (Schritt 3). Erst wenn alles „bereit“ ist, erscheint der Startbereich.
 3. **Sicherheitsbestätigung und START.** Der Knopf START bleibt gesperrt, bis du das Kästchen „Band frei,
    niemand steht darauf, Not-Stopp-Schlüssel befestigt“ angehakt hast. START funktioniert nur, wenn das Band im
    Zustand „wartet auf Start“ ist; sonst kommt eine Fehlermeldung (Band aus- und einschalten, siehe
    [FEHLERSUCHE.md](FEHLERSUCHE.md)).
+
+Beim Druck auf START verbindet die Software zuerst das Band, initialisiert das Gerät und liest den Status (dauert einige
+Sekunden). Gelingt das nicht, erscheint eine Meldung („Verbindung zum Laufband fehlgeschlagen … Es wurde nichts
+gestartet“) und das Training bleibt bereit: Band einschalten, andere Apps trennen, START erneut drücken.
 
 Nach dem START läuft das Band mit etwa 1,2 km/h an und beschleunigt auf das Soll-Tempo des ersten Schritts. Erst
 wenn es läuft, zählt die Trainingszeit, und die Steigung wird gesetzt. **Stell dich erst auf das Band, wenn es
@@ -178,7 +185,8 @@ erst nach der ersten Berührung der Seite: Tippe nach dem Öffnen einmal irgendw
 noch nicht freigeschaltet“. Der Schalter „Ton an/aus“ im Kopf wird im Browser gemerkt.
 
 **Laute Alarme (rot, Ton) gibt es nur bei aktivem Training.** Ohne Training (Leerlauf) erscheinen
-Verbindungs- und Statusmeldungen nur als blauer Hinweis ohne Ton, z. B. „Laufband noch nicht verbunden –
+Verbindungs- und Statusmeldungen nur als blauer Hinweis ohne Ton. Ein nicht verbundenes Laufband ist ohne Training der
+Normalzustand und erzeugt keinen Hinweis (Laufband-Seite und 3D-Anzeige zeigen „verbindet beim Start“). Mit `connect_on_start = true` z. B. „Laufband noch nicht verbunden –
 Verbindungsversuche laufen.“ oder „Zustand des Bandes noch unbekannt (keine Verbindung). Vor dem Training Band
 prüfen.“. Auch „Band läuft (Bedienung an der Konsole) – die App beobachtet nur.“ ist ruhig: Du kannst direkt am Band
 trainieren. Sobald ein Training startet, gelten die lauten Regeln. Typische Alarme im Training:
@@ -283,7 +291,7 @@ Die **Höhe in der FIT-Datei** kommt immer aus der tatsächlichen Bandsteigung, 
 
 - **Werkzeugleiste unten:** Enthält Insel-Modus, ERG, Karte, Mitläufer, Klang, Sprüche, Vollbild, Kamera und Qualität (bei „Strecke ablaufen“ auch Tempo). Nach 5 Sekunden ohne Eingabe blendet sie weich aus und erscheint bei Mausbewegung, Antippen oder Tastendruck wieder; solange ein Menü offen ist oder der Zeiger darauf liegt, bleibt sie sichtbar. Der rote **STOP-Knopf** bleibt immer sichtbar.
 - **ERG in der 3D-Ansicht:** Über „ERG: an / aus“ in der Werkzeugleiste schaltest du ERG sofort aus; beim Wiedereinschalten fragt die App aus Sicherheitsgründen mit dem nächsten Soll-Tempo und der Steigung nach (genau wie auf der Live-Seite).
-- **Statusanzeigen:** Grüne Verbindungs- und Betriebsbadges („Pi verbunden“, „Band verbunden“, „ERG an“) blenden nach kurzer Zeit aus und erscheinen bei Bewegung oder Änderungen wieder. Störungen oder Warnzustände („Pi getrennt“, „Band getrennt“, „verbindet …“, „ERG aus“) bleiben immer sichtbar.
+- **Statusanzeigen:** Grüne Verbindungs- und Betriebsbadges („Pi verbunden“, „Band verbunden“, „ERG an“) blenden nach kurzer Zeit aus und erscheinen bei Bewegung oder Änderungen wieder. Ohne Training erscheint das Band-Badge neutral „Laufband: verbindet beim Start“ und blendet ebenfalls aus. Störungen oder Warnzustände („Pi getrennt“, im Training „Band getrennt“, „verbindet …“, „ERG aus“) bleiben immer sichtbar.
 - **Minikarte:** Die runde, halbtransparente Karte unten rechts zeigt Insel, Wege, deine bisher gelaufene Strecke, deine Position mit Blickrichtung und Mitläufer. Über **„Karte“** in der Werkzeugleiste schaltest du sie ein oder aus (wird im Browser gemerkt). Details: [3D.md](3D.md#bedienleiste-statusanzeigen-erg-knopf-und-minikarte).
 
 ### Strecke ablaufen (Start per App, Tempo an App oder Konsole)

@@ -293,3 +293,28 @@ test('Statusbadges: nextChangeMs liefert Restzeit nur wenn mindestens ein grüne
   assert.equal(vis.nextChangeMs(24999), 1);
   assert.equal(vis.nextChangeMs(25000), null);
 });
+
+test('Band ohne Training nicht verbunden (idle, verbindet beim Start): neutral, blendet aus; „down“ bleibt sichtbar', () => {
+  const vis = createStatusVisibility({ now: () => 0 });
+  const idle = {
+    piState: 'up', piText: 'Pi verbunden', bandState: 'idle', bandText: 'Laufband: verbindet beim Start',
+    ergState: 'none', loadId: null, trainingState: 'idle',
+  };
+  vis.observe(idle, 0);
+  assert.deepEqual(vis.evaluate(0), { pi: true, band: true, erg: false, allGreen: true, inWindow: true });
+  assert.deepEqual(vis.evaluate(10000), { pi: false, band: false, erg: false, allGreen: true, inWindow: false });
+  // Während eines Trainings bleibt „Band getrennt“ dauerhaft sichtbar und ist kein Normalzustand.
+  vis.observe({ ...idle, bandState: 'down', bandText: 'Band getrennt', trainingState: 'running' }, 20000);
+  assert.deepEqual(vis.evaluate(60000), { pi: false, band: true, erg: false, allGreen: false, inWindow: false });
+});
+
+test('HUD und Banner: neutrale Anzeige ohne Training nur bei band_connect on_start (statische Prüfung)', async () => {
+  const hud = await readFile(new URL('../src/myrun_training/web/static/3d/hud.js', import.meta.url), 'utf8');
+  assert.match(hud, /band_connect === 'on_start'/);
+  assert.match(hud, /Laufband: verbindet beim Start/);
+  assert.match(hud, /'Band getrennt'/);
+  const app = await readFile(new URL('../src/myrun_training/web/static/app.js', import.meta.url), 'utf8');
+  assert.match(app, /band_connect === 'on_start'/);
+  assert.doesNotMatch(app, /Laufband: verbindet beim Start/);      // kein Dauerbanner ohne Training
+  assert.match(app, /wasActive\(\)[\s\S]{0,200}banner critical blink/);
+});

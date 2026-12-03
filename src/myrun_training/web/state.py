@@ -85,6 +85,12 @@ class AppState:
         # {"reason": "service_start" | "state_unknown", "speed_kmh": float | None}; kein automatischer STOP.
         self.service_observe: dict | None = None
         self._observe_task: asyncio.Task | None = None
+        # Verbindung erst beim Start (connect_on_start = false): gemeinsamer Verbindungsaufbau (Start, STOP, Seite
+        # „Laufband“) und Trennen nach Trainingsende
+        self._connect_task: asyncio.Task | None = None
+        self._idle_task: asyncio.Task | None = None
+        self._idle_engine: TrainingEngine | None = None
+        self.idle_disconnect_s = float(config.treadmill.idle_disconnect_s)
         self._treasure_task: asyncio.Task | None = None     # C4: additive Neuberechnung der Schatzkarte beim Start
         self.treasure_wait_s = TREASURE_WAIT_S
         self.tm.add_listener(self._on_tm_event)
@@ -101,7 +107,8 @@ class AppState:
         if self.config.treadmill.connect_on_start:
             self._safe_task = asyncio.get_running_loop().create_task(self._safe_start())
         else:
-            log.warning("connect_on_start = false: Zustand des Bandes beim Dienststart wird NICHT geprüft")
+            log.info("connect_on_start = false: Das Laufband wird erst beim Start eines Trainings verbunden "
+                     "(auch nach einem Neustart des Dienstes nicht von selbst)")
 
     # ------------------------------------------------------------------ Schatzkarte beim Dienststart (C4)
     async def _treasure_catchup(self) -> None:
@@ -220,6 +227,75 @@ class AppState:
                     log.debug("Trennen nach Fehlversuch fehlgeschlagen", exc_info=True)
                 await asyncio.sleep(self.safe_start_retry_s)
 
+    # ------------------------------------------------------------------ Verbindung nur beim Training
+    def band_connect_mode(self) -> str:
+        """„on_start“: Band verbindet erst beim Start (Standard); „always“: wie früher beim Dienststart."""
+        return "always" if self.config.treadmill.connect_on_start else "on_start"
+
+    async def connect_band(self) -> None:
+        """Band verbinden (Zeitlimit `connect_timeout_s`); gleichzeitige Aufrufe (Start, STOP, Seite „Laufband“) teilen
+        sich einen Verbindungsaufbau. Wirft bei Misserfolg. Nur durch eine Nutzeraktion aufrufen, nie automatisch."""
+        if self.tm.connected:
+            return
+        t = self._connect_task
+        if t is None or t.done():
+            t = self._connect_task = asyncio.get_running_loop().create_task(self._connect_now())
+        await asyncio.shield(t)
+
+    async def _connect_now(self) -> None:
+        await asyncio.wait_for(self.tm.connect(), float(self.config.treadmill.connect_timeout_s) + 5.0)
+
+    async def drop_band(self) -> None:
+        """Verbindung sauber trennen (ohne STOP; Aufrufer entscheiden vorher, ob gestoppt werden muss). Wirft nie."""
+        try:
+            await self.tm.disconnect()
+        except Exception:       # noqa: BLE001
+            log.debug("Trennen fehlgeschlagen", exc_info=True)
+        self.broadcast({"type": "snapshot", "data": self.snapshot()})
+
+    def arm_idle_disconnect(self, engine: TrainingEngine | None) -> None:
+        """Nach Trainingsende (oder einem STOP ohne Training): nach `idle_disconnect_s` trennen, falls bis dahin kein neues
+        Training geladen/gestartet wurde und das Band steht. Mehrfaches Aufrufen für dieselbe Engine ist harmlos."""
+        if self.config.treadmill.connect_on_start:
+            return
+        t = self._idle_task
+        if t is not None and not t.done():
+            if self._idle_engine is engine:
+                return
+            t.cancel()
+        self._idle_engine = engine
+        self._idle_task = asyncio.get_running_loop().create_task(self._idle_disconnect(engine))
+
+    async def _idle_disconnect(self, engine: TrainingEngine | None) -> None:
+        """Trennt (ohne STOP) nur, wenn keine Engine aktiv ist, keine neue Engine geladen wurde und das Band steht. Läuft
+        das Band noch (z. B. Bedienung an der Konsole), bleibt die Verbindung und es wird später erneut geprüft."""
+        try:
+            while True:
+                await asyncio.sleep(self.idle_disconnect_s)
+                if not self.tm.connected:
+                    return
+                if self.engine is not engine or self.engine_busy():
+                    return
+                if self.tm.telemetry.state is None or self.tm.status_is_stale:
+                    try:
+                        await asyncio.wait_for(self.tm.refresh_status(), 5.0)
+                    except Exception:       # noqa: BLE001
+                        log.debug("Status vor dem Trennen nicht lesbar", exc_info=True)
+                async with self.lock:
+                    if not self.tm.connected or self.engine is not engine or self.engine_busy():
+                        return
+                    if not self._belt_standing():
+                        log.info("Band läuft oder Zustand unbekannt: bleibt verbunden, neue Prüfung in %.0f s",
+                                 self.idle_disconnect_s)
+                        continue
+                    log.info("Training beendet: Verbindung zum Laufband wird getrennt")
+                    await self.drop_band()
+                    return
+        except asyncio.CancelledError:
+            raise
+        except Exception:       # noqa: BLE001
+            log.warning("Trennen nach Trainingsende fehlgeschlagen", exc_info=True)
+
     # ------------------------------------------------------------------ Beobachtungszustand (kein Training)
     def _begin_observe(self, reason: str, speed_kmh: float | None) -> None:
         """Band läuft (oder Zustand unbekannt) und niemand steuert es: nur beobachten, Popup mit STOP in der
@@ -283,6 +359,9 @@ class AppState:
         o, self._observe_task = self._observe_task, None
         if o is not None:
             o.cancel()
+        it, self._idle_task = self._idle_task, None
+        if it is not None:
+            it.cancel()
         tt, self._treasure_task = self._treasure_task, None
         if tt is not None:
             tt.cancel()
@@ -434,6 +513,8 @@ class AppState:
             snap = await q.get()
             if snap.get("state") in ("finishing", "finished", "aborted"):
                 self._photo_begin_finish(engine)
+            if snap.get("state") in ("finished", "aborted"):
+                self.arm_idle_disconnect(engine)
             self.broadcast({"type": "snapshot", "data": self._decorate(snap)})
 
     def configure_photos(self, engine, user) -> None:
@@ -537,10 +618,22 @@ class AppState:
         return e is not None and (e.state in ACTIVE or e.state == EngineState.finishing)
 
     # ------------------------------------------------------------------ Not-STOP
+    async def connect_for_stop(self) -> None:
+        """Bewusste Nutzeraktion „STOP“ ohne Verbindung: verbindet bei Bedarf (kein automatisches Verbinden) und trennt
+        später wieder (Leerlauf-Trennen). Scheitert es, folgt die übliche Meldung „STOP NICHT bestätigt“. Wirft nie."""
+        if self.tm.connected or self.tm.link_recovering or self.config.treadmill.connect_on_start:
+            return
+        try:
+            await self.connect_band()
+            self.arm_idle_disconnect(self.engine)
+        except Exception as ex:     # noqa: BLE001
+            log.error("Verbinden für STOP fehlgeschlagen: %s: %s", type(ex).__name__, ex)
+
     async def emergency_stop(self) -> dict:
         """STOP, immer. Keine Sperre, kein 409. Liefert {stop_confirmed, message}."""
         e = self.engine
         try:
+            await self.connect_for_stop()
             if e is not None and self.engine_busy():
                 ok = await e.stop()
             else:
@@ -566,6 +659,7 @@ class AppState:
             snap["photo_settings"] = dataclasses.asdict(settings) if settings is not None else {"enabled": False}
             snap["photo_route_id"] = (e.course3d_choice or {}).get("route_id")
         snap["connected"] = self.tm.connected
+        snap["band_connect"] = self.band_connect_mode()
         snap["service_observe"] = dict(self.service_observe) if self.service_observe else None
         if self.service_alarms:
             snap["alarms"] = [self._presented_service_alarm(a) for a in self.service_alarms] + list(snap.get("alarms") or [])
@@ -601,6 +695,10 @@ class AppState:
         now = datetime.now(timezone.utc).isoformat(timespec="seconds")
         self.broadcast({"type": "event", "data": {"kind": ev.kind, "message": ev.message, "t": now}})
         self.broadcast({"type": "snapshot", "data": self.snapshot()})
+        if (ev.kind == "connection_lost" and not self.config.treadmill.connect_on_start
+                and not self.engine_busy() and not self.tm.stop_pending):
+            # Ohne aktives Training verbindet nichts automatisch: die Wiederverbindungsschleife wird beendet.
+            asyncio.get_running_loop().create_task(self.drop_band())
 
 
 def put_drop_oldest(q: asyncio.Queue, msg) -> None:

@@ -41,7 +41,8 @@ wichtig – ihre **Grenzen**. Zurück zur [README](../README.md).
 | Verbindungsverlust | kurz: weiter; lang: nur beobachten; Band steht: Pause; angeforderter STOP wird immer gesendet | unten |
 | Veralteter Status | nur beobachten, Popup mit STOP (kein automatischer STOP) | unten |
 | Hardwarefehler, Sicherheitsschlüssel | Abbruch | unten |
-| Dienststart | laufendes Band wird nur beobachtet, ruhiger Hinweis mit STOP-Knopf (kein Alarmton) | unten |
+| Verbindung nur beim Training | Band verbindet erst bei „Start", trennt ca. 30 s nach Trainingsende; nie automatisch (auch nicht nach Absturz) | unten |
+| Dienststart (nur `connect_on_start = true`) | laufendes Band wird nur beobachtet, ruhiger Hinweis mit STOP-Knopf (kein Alarmton) | unten |
 | Laute Alarme | nur bei aktivem Training in der App; sonst ruhig (Stufe Hinweis, kein Ton/Blinken) | unten |
 | systemd-Watchdog | hängender Dienst wird neu gestartet | unten |
 | BLE-Koordinator | Laufband hat Vorrang vor Herzfrequenz-Gurt | unten |
@@ -220,10 +221,40 @@ Details: [CLI.md](CLI.md) (Abschnitt „Verhalten bei Verbindungsverlust“), [E
 
 Tabelle aller Reaktionen: [ENGINE.md](ENGINE.md).
 
+## Verbindung nur beim Training
+
+**Entscheidung des Nutzers (03.12.2026), streng:** Das Laufband verbindet sich **nur beim Druck auf „Start“** eines Trainings
+(`POST /api/training/start`, nicht beim Laden) und wird ca. 30 s nach Trainingsende wieder getrennt. Auch nach einem Absturz
+oder Watchdog-Neustart des Dienstes verbindet er sich **nicht** von selbst (`[treadmill] connect_on_start = false`, Standard;
+`true` stellt das alte Verhalten her, siehe nächster Abschnitt).
+
+- **Start:** Unter der Lebenszyklus-Sperre verbinden (Zeitlimit `connect_timeout_s`), FTMS-Init, Setup und Status lesen (nur
+  belegte Befehle, wie früher beim Laden), dann die bestehenden Prüfungen und START (nur im Zustand `QSWaitForStart*`, nach
+  Bestätigung). Misslingt das Verbinden oder ist das Band nicht startbereit: 503 bzw. 409 mit deutscher Meldung, **kein
+  START**, die Verbindung wird sauber getrennt, das Training bleibt „bereit“. Löst jemand während des Verbindens STOP aus,
+  wird nicht gestartet (Zähler `_stop_seq`).
+- **Während des Trainings** ändert sich nichts: Verbindungsverlust, Wiederverbindung, `resume_if_short`, „nur beobachten“ und
+  alle Alarme gelten wie oben beschrieben.
+- **Ende:** Nach Trainingsende (fertig, abgebrochen, beendet und gespeichert) trennt der Dienst nach `idle_disconnect_s`
+  (Standard 30 s) **ohne STOP**, aber nur, wenn inzwischen kein neues Training geladen/gestartet wurde, keine Engine aktiv ist
+  und das Band laut Status steht. Läuft es noch (z. B. Bedienung an der Konsole) oder ist der Zustand unbekannt, bleibt die
+  Verbindung und wird nach weiteren `idle_disconnect_s` erneut geprüft.
+- **Ohne Training** verbindet nichts automatisch: Statusabfrage, Telemetrie und die Seite „Laufband“ verbinden nie von selbst;
+  bricht eine von Hand hergestellte Verbindung ab, wird sie nicht wiederhergestellt. „Nicht verbunden“ ist der Normalzustand
+  und wird neutral angezeigt („Laufband: verbindet beim Start“, kein roter Alarm, kein Ton); im aktiven Training bleibt „Band
+  getrennt“ rot/sichtbar.
+- **STOP ohne Verbindung:** Ein vom Nutzer gedrückter STOP (`/api/stop`, `/api/training/stop`) verbindet bei Bedarf und sendet
+  STOP (bewusste Nutzeraktion, kein automatisches Verbinden); danach wird wie oben getrennt. Gelingt das Verbinden nicht,
+  erscheint „STOP NICHT bestätigt“ mit dem Hinweis auf den Not-Stopp-Schlüssel.
+- **Folge nach einem Absturz mitten im Training:** Der neu gestartete Dienst weiß nichts vom laufenden Band und verbindet
+  nicht. Das Band über die **Konsole** oder den **Not-Stopp-Schlüssel** anhalten oder die **STOP-Leiste der App** drücken
+  (verbindet und sendet STOP). Die Läufererkennung des Bandes (ab 3 km/h) ersetzt das nicht. Wer das alte Verhalten
+  (Dienststart verbindet, beobachtet ein laufendes Band) braucht, setzt `connect_on_start = true`.
+
 ## Dienststart und systemd-Watchdog
 
-- **Beim Dienststart** (Absturz, Watchdog, Stromausfall, Update) weiß der neue Prozess nicht, ob das Band noch
-  läuft. Im Hintergrund verbindet er (mit Vorrang), liest den Status – nie START. Läuft das Band, wird es nach
+- **Beim Dienststart mit `connect_on_start = true`** (altes Verhalten; Standard ist seit 03.12.2026 `false`, siehe oben; nach Absturz, Watchdog, Stromausfall, Update) weiß der neue Prozess
+  nicht, ob das Band noch läuft. Im Hintergrund verbindet er (mit Vorrang), liest den Status – nie START. Läuft das Band, wird es nach
   Entscheidung des Nutzers (29.11.2026) **nicht mehr automatisch gestoppt** (Standard
   `[treadmill] on_service_start_running = "observe"`), sondern **nur beobachtet**: ruhiger Hinweis (Stufe `info`)
   `service_observe` („Band läuft (Ist X km/h) (Bedienung an der Konsole) – die App beobachtet nur.“), Popup mit „Band stoppen (STOP)“ und „Weiter beobachten“ (schließt nur das Popup). Steht
@@ -243,10 +274,10 @@ Tabelle aller Reaktionen: [ENGINE.md](ENGINE.md).
   `connection_lost`, `reconnect_failed`, `safety_key` (Schlüssel gezogen) und `fault` (Hardwarefehler) der Engine im Leerlauf (`idle`/`ready`/`finished`/`aborted`) nur ruhig
   (Stufe `info`, kein Ton, kein Blinken), auch wenn das Band nachweislich läuft: Jemand kann direkt an der Konsole
   trainieren. STOP (Leiste, Popup) bleibt immer verfügbar. Startet ein Training, gelten sofort wieder die lauten
-  Regeln. Nur Darstellung: Befehle, SafetyGuard, Wiederverbindung, `on_service_start_running` und STOP sind unverändert. Abschaltbar nur per
-  `[treadmill] connect_on_start = false`. Tabelle: [INSTALLATION.md](INSTALLATION.md).
+  Regeln. Nur Darstellung: Befehle, SafetyGuard, Wiederverbindung, `on_service_start_running` und STOP sind unverändert. Die Dienst-Alarme des Dienststarts entstehen nur mit
+  `[treadmill] connect_on_start = true`; die Darstellungsregel gilt immer. Tabelle: [INSTALLATION.md](INSTALLATION.md).
 - **systemd-Watchdog:** Die Unit läuft als `Type=notify` mit `WatchdogSec=30`; der Dienst meldet alle 10 s
-  `WATCHDOG=1` aus der Ereignisschleife. Hängt sie, startet systemd den Dienst neu, und der neue Dienststart (beobachten) greift.
+  `WATCHDOG=1` aus der Ereignisschleife. Hängt sie, startet systemd den Dienst neu, und der neue Dienststart greift (mit `connect_on_start = true`: beobachten; sonst verbindet er nicht von selbst).
   Das dauert bis zu 30 s plus Neustart; in dieser Zeit ist **kein** Software-STOP möglich.
 - **Reguläres Beenden** (`systemctl stop`, SIGTERM, Strg+C bei `serve`): Ein laufendes Training wird mit STOP beendet
   und gespeichert.

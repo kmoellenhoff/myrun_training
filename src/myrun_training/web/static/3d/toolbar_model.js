@@ -72,10 +72,12 @@ export function createStatusVisibility({
 
   function evaluate(t = now()) {
     const inWindow = t < revealUntil;
-    const allGreen = piState === 'up' && bandState === 'up' && (ergState === 'up' || ergState === 'none');
+    // Band „idle“ (ohne Training nicht verbunden, verbindet beim Start) ist ein Normalzustand wie „up“: blendet aus.
+    const bandCalm = bandState === 'up' || bandState === 'idle';
+    const allGreen = piState === 'up' && bandCalm && (ergState === 'up' || ergState === 'none');
     return {
       pi: piState !== 'up' || inWindow,
-      band: bandState !== 'up' || inWindow,
+      band: !bandCalm || inWindow,
       erg: ergState !== 'none' && (ergState !== 'up' || inWindow),
       allGreen,
       inWindow,
@@ -130,7 +132,7 @@ export function createStatusVisibility({
 
   function nextChangeMs(t = now()) {
     if (t >= revealUntil) return null;
-    const hasGreenBadge = piState === 'up' || bandState === 'up' || ergState === 'up';
+    const hasGreenBadge = piState === 'up' || bandState === 'up' || bandState === 'idle' || ergState === 'up';
     if (!hasGreenBadge) return null;
     return Math.max(0, revealUntil - t);
   }

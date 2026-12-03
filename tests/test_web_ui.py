@@ -148,6 +148,8 @@ def test_quiet_alarms_have_no_sound_or_popup():
     """Stufe info: kein Ton, kein Blinken (nur critical füllt criticalKeys); Zustand unbekannt ohne Popup."""
     app_js = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
     assert "if (crit) criticalKeys.add(" in app_js and "a.level === 'info' ? 'info'" in app_js
-    assert "wasActive() ? 'banner critical blink' : 'banner warn'" in app_js
+    assert "if (wasActive()) {" in app_js and "banner critical blink" in app_js and "banner warn" in app_js
+    # ohne Training nicht verbunden = Normalzustand: kein Banner, nie rot (Entscheidung 03.12.2026)
+    assert "ctx.snap.band_connect === 'on_start'" in app_js and "Laufband: verbindet beim Start" not in app_js
     obs = (STATIC_DIR / "observe.js").read_text(encoding="utf-8")
     assert "o.reason !== 'state_unknown'" in obs

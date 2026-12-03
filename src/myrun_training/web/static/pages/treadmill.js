@@ -52,8 +52,10 @@ export async function mount(view) {
     try { t = await api.treadmill(); } catch (e) { clear(R.status); R.status.append(h('p', { class: 'err' }, e.message)); return; }
     const tel = t.telemetry || {};
     const active = ctx.snap && ACTIVE_STATES.includes(ctx.snap.state);
+    const idleBand = !active && ctx.snap && ctx.snap.band_connect === 'on_start';   // ohne Training ist „nicht verbunden“ normal
     clear(R.status);
-    R.status.append(...[h('p', null, 'Verbindung Pi ↔ Laufband: ', h('strong', { class: t.connected ? 'okc' : 'err' }, t.connected ? 'verbunden' : 'nicht verbunden'), t.sim ? ' (Simulator)' : ''),
+    R.status.append(...[h('p', null, 'Verbindung Pi ↔ Laufband: ', h('strong', { class: t.connected ? 'okc' : (idleBand ? 'muted' : 'err') }, t.connected ? 'verbunden' : 'nicht verbunden'),
+        !t.connected && idleBand ? ' – verbindet beim Start eines Trainings' : '', t.sim ? ' (Simulator)' : ''),
       t.fault ? h('p', { class: 'err' }, 'Hardwarefehler gemeldet!') : null,
       h('table', null, h('tbody', null,
         row('Zustand (Gerät)', tel.state || '–'), row('Tempo Ist', `${num(tel.speed_meas_kmh)} km/h · ${pace(tel.speed_meas_kmh)} min/km`), row('Tempo Soll', `${num(tel.speed_set_kmh)} km/h · ${pace(tel.speed_set_kmh)} min/km`),

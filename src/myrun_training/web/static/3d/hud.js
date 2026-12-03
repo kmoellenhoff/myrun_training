@@ -1,5 +1,5 @@
 // Trainingswerte als DOM-Overlay. Die Seite liefert Daten und optional den STOP-Handler.
-import { dur, h, km, num, pace } from '../util.js';
+import { ACTIVE_STATES, dur, h, km, num, pace } from '../util.js';
 import { createStatusVisibility } from './toolbar_model.js';
 import {
   formatStepAmount,
@@ -308,9 +308,14 @@ export function createHud(container, { onStop, showStop = false } = {}) {
     pi.dataset.state = link === 'up' ? 'up' : link === 'down' ? 'down' : 'unknown';
     pi.textContent = link === 'up' ? 'Pi verbunden' : link === 'down' ? 'Pi getrennt'
       : link === 'connecting' ? 'Pi verbindet …' : 'Pi –';
+    // Ohne aktives Training ist „nicht verbunden“ der Normalzustand (Band verbindet beim Start): neutral statt „Band getrennt“.
+    const trainingActive = ACTIVE_STATES.includes(s.state);
+    const idleBand = !piUnavailable && s.connected === false && !trainingActive && s.band_connect === 'on_start';
     band.dataset.state = !piUnavailable && s.connected === true ? 'up'
+      : idleBand ? 'idle'
       : !piUnavailable && s.connected === false ? 'down' : 'unknown';
-    band.textContent = band.dataset.state === 'up' ? 'Band verbunden' : band.dataset.state === 'down' ? 'Band getrennt' : 'Band –';
+    band.textContent = band.dataset.state === 'up' ? 'Band verbunden' : band.dataset.state === 'idle' ? 'Laufband: verbindet beim Start'
+      : band.dataset.state === 'down' ? 'Band getrennt' : 'Band –';
 
     statusVis.observe({
       piState: pi.dataset.state,

@@ -312,13 +312,21 @@ def test_incline_only_when_belt_runs(client):
 
 
 def test_emergency_stop_without_training(client):
+    """STOP ohne Verbindung verbindet bei Bedarf und sendet STOP (bewusste Nutzeraktion, 03.12.2026); nie 409."""
+    dev = client.app_state.sim_device
+    dev.allow_reconnect = False
+    dev._unreachable = True                                                   # Band nicht erreichbar
     r = client.post("/api/stop")
     assert r.status_code == 200 and r.json()["stop_confirmed"] is False       # keine Verbindung: nie 409
     assert "Not-Stopp" in r.json()["message"]
+    dev._unreachable = False
+    dev.allow_reconnect = True
+    r = client.post("/api/stop")                                              # verbindet selbst
+    assert r.status_code == 200 and r.json()["stop_confirmed"] is True
+    assert bytes(P.stop_payload()) in dev.ftms_writes
     client.post("/api/treadmill/connect")
     r = client.post("/api/stop")
     assert r.status_code == 200 and r.json()["stop_confirmed"] is True
-    assert bytes(P.stop_payload()) in client.app_state.sim_device.ftms_writes
 
 
 def test_emergency_stop_during_training_ignores_lock(client):

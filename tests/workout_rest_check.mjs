@@ -481,7 +481,8 @@ try {
   await pageLive.goto(`${base}/#/live`);
   await pageLive.waitForFunction(() => {
     const cur = document.querySelector('.stepbox .cur');
-    return cur && cur.textContent.includes('Strecke ablaufen');
+    // mit gewählter Route zeigt die Schrittbox seit dem Routenrest „Route: <Name>“ statt „Strecke ablaufen“
+    return cur && /Strecke ablaufen|Route:/.test(cur.textContent);
   }, null, { timeout: 30000 });
 
   const liveWalk = await pageLive.evaluate(() => {
@@ -493,7 +494,9 @@ try {
     };
     return {
       cur: document.querySelector('.stepbox .cur')?.textContent?.trim() || '',
-      workoutRemVisible: isVisible(document.querySelector('.stepbox .workout-rem')),
+      // mit Route zeigt .workout-rem die Routenzeile; eine Workout-Restdauer darf nicht erscheinen
+      workoutRemVisible: isVisible(document.querySelector('.stepbox .workout-rem'))
+        && /Workout gesamt/.test(document.querySelector('.stepbox .workout-rem')?.textContent || ''),
       steplistVisible: isVisible(document.querySelector('.steplist')),
     };
   });

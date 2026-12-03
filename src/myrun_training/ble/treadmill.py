@@ -183,6 +183,21 @@ class MyRunTreadmill:
         return self._connected
 
     @property
+    def stop_seq(self) -> int:
+        """Zähler der STOP-Anforderungen (zum Erkennen eines STOP während eines Verbindungsaufbaus)."""
+        return self._stop_seq
+
+    @property
+    def link_recovering(self) -> bool:
+        """Die Wiederverbindung nach einem Verbindungsverlust läuft (oder ist noch offen)."""
+        return self._reconnecting or (self._lost_at is not None and not self._closing)
+
+    @property
+    def stop_pending(self) -> bool:
+        """Ein während einer Trennung angeforderter STOP wartet auf die Wiederverbindung."""
+        return self._stop_pending
+
+    @property
     def fault(self) -> bool:
         return self._fault
 

@@ -15,6 +15,10 @@ setzen. Falls auf dem Pi noch der Simulator aktiv ist, vorher zurückstellen:
       Wichtigste Frage: Was macht das Band, wenn die Bluetooth-Verbindung mitten im Lauf abreißt, und ist es danach über
       die Konsole bedienbar?
 - [ ] Software-STOP (rote Leiste unten) hält das Band an – auf Live-Seite und in der 3D-Ansicht.
+- [ ] **Neu: Verbindung nur beim Training.** Ohne Training ist das Band nicht verbunden (Konsole frei). „Start“ verbindet
+      (einige Sekunden) und startet; ca. 30 s nach Trainingsende trennt die App. Ohne Verbindung: STOP-Leiste drücken
+      → verbindet und stoppt (Dauer notieren, bis zu ~20 s). Dienst neu starten während das Band läuft (`sudo systemctl
+      restart myrun-training`): App verbindet NICHT von selbst – Band über Konsole/Schlüssel anhalten.
 - [ ] Not-Stopp-Schlüssel ziehen während eines App-Trainings: Band steht, App zeigt den Zustand verständlich, lauter Alarm.
 - [ ] Tempo über der Nutzergrenze anfordern (Taste „Tempo +“ bzw. Workout mit hohem Tempo): Band bleibt an der Grenze.
 - [ ] Steigung ändern bei stehendem Band: wird nicht gesendet (erst bei laufendem Band).

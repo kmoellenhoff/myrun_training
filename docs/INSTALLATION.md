@@ -161,7 +161,8 @@ Die Datei gehört nur auf den Pi, **nie in ein Repository** (sie enthält die Ad
 | `status_interval_s` | `2.0` | Abstand der `@STATUS#`-Abfrage in Sekunden (0,5 bis 60). Bestimmt auch den Watchdog für veralteten Status. |
 | `connect_timeout_s` | `20` | Zeitlimit für den ersten Verbindungsaufbau. |
 | `reconnect_timeout_s` | `30` | Wie lange nach einem Verbindungsverlust wiederverbunden wird, bevor ein Alarm erscheint. Danach wird weiter versucht. |
-| `connect_on_start` | `true` | Beim Dienststart das Band verbinden und den Zustand lesen. Nur zum Testen abschalten. |
+| `connect_on_start` | `false` | **Standard (Entscheidung des Nutzers, 03.12.2026):** Das Band wird nur beim Druck auf „Start“ eines Trainings verbunden und ca. `idle_disconnect_s` nach Trainingsende getrennt; der Dienst verbindet nie von selbst, auch nicht nach einem Absturz oder Watchdog-Neustart. `true` = altes Verhalten: beim Dienststart verbinden, Zustand lesen (siehe unten), immer verbunden bleiben. |
+| `idle_disconnect_s` | `30` | Wartezeit (5 bis 600 s) nach Trainingsende bis zum Trennen (nur bei `connect_on_start = false`). Getrennt wird nur, wenn kein neues Training geladen/gestartet wurde und das Band steht (kein STOP beim Trennen); läuft es noch, bleibt die Verbindung und wird später erneut geprüft. |
 | `on_reconnect` | `"resume_if_short"` | Verhalten nach Verbindungsverlust: `resume_if_short` (kurze Trennung: Training läuft weiter, länger: nur beobachten), `listen_only` (immer nur beobachten), `stop` (altes Verhalten, STOP). Steht das Band, wird immer pausiert. Details: [SICHERHEIT.md](SICHERHEIT.md). |
 | `resume_window_s` | `10` | Bis zu dieser Trennungsdauer (1 bis 30 s) läuft das Training bei `resume_if_short` weiter. |
 | `on_service_start_running` | `"observe"` | Band läuft beim Dienststart (oder Zustand unlesbar): `observe` (nur beobachten, Alarm und Popup mit STOP) oder `stop` (altes Verhalten). |
@@ -284,9 +285,22 @@ sie nur nach `/var/lib/myrun_training`). Sie ist `Type=notify` mit `WatchdogSec=
 systemd ihn neu. Beim Start beobachtet der Dienst ein womöglich noch laufendes Band und zeigt dazu einen Alarm
 mit STOP-Knopf (Einzelheiten und Alarmarten: [SICHERHEIT.md](SICHERHEIT.md)).
 
-### Sicherer Zustand beim Dienststart
+### Verbindung nur beim Training (Standard)
 
-Nach einem Absturz, Watchdog-Neustart, Stromausfall oder Update weiß der neue Prozess nicht, ob das Band noch
+Mit dem Standard `connect_on_start = false` verbindet der Dienst das Laufband **nicht** beim Dienststart und nicht beim
+Laden eines Trainings, sondern erst beim Druck auf „Start“ (`POST /api/training/start`): unter der Lebenszyklus-Sperre
+verbinden (Zeitlimit `connect_timeout_s`), FTMS-Init/Setup und Status lesen (wie früher beim Laden), dann START.
+Schlägt das fehl, gibt es 503 mit verständlicher Meldung, das Training bleibt „bereit“, die Verbindung wird getrennt und
+es wurde nichts gestartet. Nach Trainingsende (fertig, abgebrochen, beendet) trennt der Dienst nach `idle_disconnect_s`.
+Ohne Training ist „nicht verbunden“ der Normalzustand (neutrale Anzeige „Laufband: verbindet beim Start“, kein Alarm).
+Ein von Hand auf der Seite **Laufband** hergestelltes Verbinden bleibt bis zum Trennen oder Trainingsende bestehen; bricht
+es ohne Training ab, wird nicht automatisch wiederverbunden. Ein gedrückter STOP verbindet bei Bedarf (bewusste
+Nutzeraktion). **Folge:** Nach einem Absturz mitten im Training verbindet sich der Dienst nicht von selbst; das Band über
+die Konsole bzw. den Not-Stopp-Schlüssel anhalten oder die STOP-Leiste der App drücken ([SICHERHEIT.md](SICHERHEIT.md)).
+
+### Sicherer Zustand beim Dienststart (`connect_on_start = true`)
+
+Nur mit `connect_on_start = true` (altes Verhalten): Nach einem Absturz, Watchdog-Neustart, Stromausfall oder Update weiß der neue Prozess nicht, ob das Band noch
 läuft. Deshalb verbindet der Dienst im Hintergrund (der Webserver wartet nicht darauf), liest den Status und
 sendet nie START. Läuft das Band, wird es nach Entscheidung des Nutzers (29.11.2026) **nicht automatisch
 gestoppt**, sondern nur beobachtet (`on_service_start_running = "observe"`, Standard). Das Ergebnis erscheint als
@@ -299,8 +313,8 @@ Alarm in der Oberfläche; das Popup bietet „Band stoppen (STOP)“ und „Weit
 | `no_connection_on_start` (kritisch) | keine Verbindung nach Dienststart; Versuche laufen alle 5 s weiter, der Alarm endet nach Erfolg. Band physisch prüfen |
 
 Der systemd-Watchdog bleibt: Hängt die Ereignisschleife, startet systemd den Dienst neu, danach gilt der neue
-Dienststart (beobachten). Abschaltbar nur per `[treadmill] connect_on_start = false` (nicht empfohlen). Test ohne Laufband:
-`myrun-training serve --sim --sim-running` (das simulierte Band läuft beim Start).
+Dienststart. Test ohne Laufband: `myrun-training serve --sim --sim-running` (das simulierte Band läuft beim Start; mit
+`connect_on_start = true` wird es beobachtet, sonst erst beim Start oder durch STOP verbunden).
 
 ## 6. Update
 
