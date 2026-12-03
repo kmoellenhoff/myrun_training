@@ -194,6 +194,11 @@ Server → Client (JSON):
 
 - Zusätzliche Snapshot-Felder (Verbindungsverlust, [ENGINE.md](ENGINE.md)): `listen_reason`, `can_take_control`, `takeover`,
   `reconnect`; app-weit `service_observe`. Zustand `listen_only` = „nur beobachten“.
+- Snapshot-Felder für Workout-Schritte und Gesamt-Restdauer ([ENGINE.md](ENGINE.md#snapshot-und-aufzeichnung)):
+  `workout_remaining` (`{s, m, basis: "time"|"distance"|"mixed", approx}`) und `upcoming_steps` (bis zu 3
+  kommende Schritte inkl. `repeat_index`/`repeat_count` bei Wiederholungen). Reine Anzeige; `workout_remaining`
+  fehlt im Leerlauf, nach Trainingsende und bei „Strecke ablaufen“ (`course_walk`), `upcoming_steps` ist dort
+  und am letzten Schritt leer (`[]`).
 - Beim Verbinden sofort ein `snapshot` (Engine-Snapshot, sonst `state: "idle"` mit `telemetry`/`connected`),
   danach ca. 1/s und bei jedem Engine-Snapshot bzw. Laufband-Ereignis (zusätzlich `event`).
 - `snapshot.hr` (auch ohne Training): `{bpm, connected, state, zone, hr_max}`; `zone` 1–5 aus dem Maximalpuls

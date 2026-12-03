@@ -14,7 +14,7 @@ Start: `myrun-training serve --host 0.0.0.0 --port 8080` (Simulator: `--sim`), d
 
 | Seite | Inhalt |
 |---|---|
-| **Live** (`#/live`) | „Heute geplant“ vor dem Laden oder nach dem Ende eines Trainings; während des Trainings Tempo (km/h), Pace, Steigung, Restzeit im Intervall, Distanz, Herzfrequenz, Profil mit Positionsmarke, Geist-Abstand (nur mit Geister-Läufer), Pause/Fortsetzen, Überspringen, Tempo ±0,5, Steigung ±0,5 (Versatz bis Trainingsende, zurücksetzbar), ERG-Schalter, Hinweise der Engine |
+| **Live** (`#/live`) | „Heute geplant“ vor dem Laden oder nach dem Ende eines Trainings; während des Trainings Tempo (km/h), Pace, Steigung, Restzeit im Intervall, Gesamt-Restdauer und nächste 2–3 Schritte, Distanz, Herzfrequenz, Profil mit Positionsmarke, Geist-Abstand (nur mit Geister-Läufer), Pause/Fortsetzen, Überspringen, Tempo ±0,5, Steigung ±0,5 (Versatz bis Trainingsende, zurücksetzbar), ERG-Schalter, Hinweise der Engine |
 | **Training** (`#/training`) | Nutzer und geplanten Lauf unter „Heute geplant“ oder Workout aus der Bibliothek wählen; Vorschau, „Laden und Laufband vorbereiten“, Sicherheitsbestätigung, START |
 | **Kalender** (`#/kalender`) | Woche und Nutzer wählen, geplante Läufe aus Intervals.icu anzeigen, direkt prüfen, laden und starten; optional in die Bibliothek übernehmen |
 | **Bibliothek** | Liste, Import von ZWO, FIT-Workouts und MyRun-JSON mit Warnungen, ZWO-Export, Löschen, Schätzung für einen Nutzer |
@@ -22,7 +22,7 @@ Start: `myrun-training serve --host 0.0.0.0 --port 8080` (Simulator: `--sim`), d
 | **Historie** | Läufe je Nutzer (mit Garmin-Upload-Status), Details mit Diagramm (Tempo Ist/Soll, Steigung, HF), Runden, Alarme, **FIT-Download** (`activity.fit` und für Garmin umgeschrieben), Garmin-Upload-Status mit „Zu Garmin hochladen“/„Erneut hochladen“, CSV-Download, Löschen; bei aktivem virtuellem Kurs die gelaufene Strecke auf der Inselskizze |
 | **Nutzer** | anlegen/bearbeiten, Referenz-Paces als „m:ss“, persönliche Grenzen, Maximalpuls; **HF-Gurt koppeln** (Suchen → Liste → Auswählen; Entfernen); **Garmin Connect** (Gerät, Seriennummer, Auto-Upload, Anmelden/Abmelden); **Virtueller Kurs** (Option, Startpunkt, Inselskizze, GPX, siehe [VIRTUELLER_KURS.md](VIRTUELLER_KURS.md)) |
 | **Laufband** | Verbinden/Trennen, Status, Fehlerspeicher, letzte Ereignisse |
-| **Strecke 3D** (`#/3d`) | Reine Anzeige (H1: Grundszene mit Himmel, Meer und Eiland, noch ohne Trainingswerte); Details und Geräteregeln in [3D.md](3D.md#h1--grundgerüst). Die STOP-Leiste bleibt sichtbar. **Kreuzungen (H11):** Auf Klaus Island (fest) erscheint etwa 200 m vor einer Kreuzung unten mittig eine Auswahl (Pfeil, Name, Länge je Weg; die Standardroute ist markiert). Antippen oder die Pfeiltasten ← (links), ↑ (geradeaus), → (rechts) wählen den Weg ab der nächsten Kreuzung; ohne Eingabe geht es auf der Küstenrunde weiter. Das ist nur eine Anzeige-Wahl, das Laufband wird nicht angesprochen ([3D.md](3D.md#h11--wegenetz)). **H11b:** Die vorab gewählte Route ist an jeder Kreuzung vorausgewählt („Vorgabe“); unten links schaltet der Umschalter „Insel-Modus“ (Kulisse / Weg folgt Band / Gelände) mit Bestätigungsdialog und Stärke-Regler um ([3D.md](3D.md#h11b--route-vorab-wählen-wegenetz-bei-weg-folgt-band-insel-steuert-steigung)). **H12:** Mit gewähltem Geister-Läufer erscheint eine durchscheinende Geistfigur mit Schild und oben mittig der Abstand zum Geist ([3D.md](3D.md#h12--geister-tempomacher)) |
+| **Strecke 3D** (`#/3d`) | Reine Anzeige (H1: Grundszene mit Himmel, Meer und Eiland, noch ohne Trainingswerte); Details und Geräteregeln in [3D.md](3D.md#h1--grundgerüst). Die STOP-Leiste bleibt sichtbar. Die Intervall-Kachel zeigt aktuellen Schritt, Gesamt-Restdauer und nächste Schritte (auf Smartphone quer kompakt). **Kreuzungen (H11):** Auf Klaus Island (fest) erscheint etwa 200 m vor einer Kreuzung unten mittig eine Auswahl (Pfeil, Name, Länge je Weg; die Standardroute ist markiert). Antippen oder die Pfeiltasten ← (links), ↑ (geradeaus), → (rechts) wählen den Weg ab der nächsten Kreuzung; ohne Eingabe geht es auf der Küstenrunde weiter. Das ist nur eine Anzeige-Wahl, das Laufband wird nicht angesprochen ([3D.md](3D.md#h11--wegenetz)). **H11b:** Die vorab gewählte Route ist an jeder Kreuzung vorausgewählt („Vorgabe“); unten links schaltet der Umschalter „Insel-Modus“ (Kulisse / Weg folgt Band / Gelände) mit Bestätigungsdialog und Stärke-Regler um ([3D.md](3D.md#h11b--route-vorab-wählen-wegenetz-bei-weg-folgt-band-insel-steuert-steigung)). **H12:** Mit gewähltem Geister-Läufer erscheint eine durchscheinende Geistfigur mit Schild und oben mittig der Abstand zum Geist ([3D.md](3D.md#h12--geister-tempomacher)) |
 
 Bedienung am Telefon: Menü-Knopf oben rechts. Bedienflächen sind mindestens 48 px hoch; Hoch- und
 Querformat werden unterstützt, es gibt keine horizontale Scrollleiste.
@@ -56,6 +56,19 @@ in der 3D-Ansicht als einklappbare Spalte am rechten Rand über der Werkzeugleis
 Pace (min/km) steht neben Tempo und Ø-Tempo in Live-Seite, 3D-Einblendung (Pace-Kachel), Historie, Laufband-Seite, Beobachten und Übersicht.
 Screenshots: `img/strecke_ablaufen_tempo*.png`.
 STOP / Pause (01.12.2026): Screenshots `img/stop_pause_*.png` (Lauf, Pause mit „Fortsetzen“, Rückfrage „Training beenden“, Ende, ERG aus mit gekappter Konsolen-Tempo, Strecke ablaufen live und in 3D mit ausklappbarer Tempo-Tafel neben der Kreuzungsauswahl).
+
+## Workout-Schritte und Restdauer
+
+Auf der **Live-Seite** (`stepbox` in `pages/live.js`) und in der **3D-Ansicht** (Intervall-Kachel in `3d/hud.js`)
+erscheinen während eines Workouts der aktuelle Schritt (Name, Restdauer bzw. Rest-m, Fortschritt), die
+**Gesamt-Restdauer** (`noch mm:ss` bei reinen Zeit-Workouts, `noch X,X km` bzw. `noch X m` bei reinen
+Distanz-Workouts, `noch ca. mm:ss` bei gemischten Workouts mit offenen Distanzschritten) sowie die nächsten
+2–3 Schritte (Name inkl. Wiederholung, Dauer/Distanz, Tempo/Pace und Steigung laut Plan). Auf dem Smartphone
+im Querformat zeigt die 3D-Ansicht kompakt nur den nächsten Schritt. Bei „Strecke ablaufen“ werden
+Gesamt-Restdauer und Schrittvorschau ausgeblendet. Beide Ansichten nutzen die gemeinsame Formatierung in
+`workout-steps.js` (reine Anzeige, keine Befehle ans Laufband). Screenshots:
+[Live](img/workout_rest_live.png), [3D Desktop](img/workout_rest_3d_desktop.png),
+[3D Smartphone quer](img/workout_rest_3d_phone.png).
 
 ## Herzfrequenz
 

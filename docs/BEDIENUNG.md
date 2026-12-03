@@ -137,7 +137,11 @@ läuft** und sicher dein Tempo erreicht hat.
 ## 6. Live-Ansicht
 
 Die Seite **Live** zeigt in sehr großen Ziffern Tempo (km/h) und Pace, Steigung, Restzeit im Schritt, Distanz und
-Herzfrequenz (mit Zone). Dazu den aktuellen und nächsten Schritt, ein Profil mit Positionsmarke und Hinweise.
+Herzfrequenz (mit Zone). Dazu erscheinen der aktuelle Schritt, die nächsten bis zu 3 Schritte (mit Dauer/Distanz,
+Tempo/Pace und Steigung laut Plan), die **Gesamt-Restdauer** des Workouts (Restzeit, Rest-km oder „ca.“ bei
+gemischten Workouts), ein Profil mit Positionsmarke und Hinweise. Dieselbe Schrittvorschau und Gesamt-Restdauer
+stehen auch in der **3D-Ansicht** (auf dem Smartphone im Querformat kompakt nur der nächste Schritt); bei
+„Strecke ablaufen“ werden sie ausgeblendet.
 
 | Knopf | Wirkung |
 |---|---|
