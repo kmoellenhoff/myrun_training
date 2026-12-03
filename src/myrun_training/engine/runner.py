@@ -296,7 +296,10 @@ class TrainingEngine:
         self._listen_idle = 0
         self._listen_reason: str | None = None      # reconnect_long | status_stale
         self._resumed_at: float | None = None
+        self._last_turn_time: float | None = None
+        self._route_turn: dict | None = None
         self._ghost: GhostRunner | None = None     # H12: wird mit load() verworfen, danach `set_ghost()`
+        self._ghost_segments: list[dict] | None = None
         self._ghost_t = 0.0                 # H12: Geist-Zeit = Trainingszeit nur im Zustand running
         self._course_walk = False           # Strecke ablaufen (siehe Abschnitt am Ende der Bedienung)
         self._cw_idle = 0
@@ -502,14 +505,55 @@ class TrainingEngine:
                 else:
                     edge_id, offset = rt.position(self._distance)
                 out.update(edge_id=edge_id, edge_offset_m=round(offset, 1), route_distance_m=round(self._distance, 1))
+                out["can_turn"] = (self._state in (S.running, S.paused) and rt.can_turn(self._distance)
+                                   and (self._last_turn_time is None or time.monotonic() - self._last_turn_time >= 0.8))
+                if self._route_turn is not None:
+                    out["route_turn"] = self._route_turn
+                if self._route_turn is not None or rt.deviates:
+                    out["route_segments"] = self._display_route_segments()
                 junction = rt.next_junction(self._distance)
-                if self._arch is not None and (out.get("transfer") or edge_id in ("steg_ab", "ueberfahrt_ab")):
+                display_edge = edge_id.removesuffix("~r")
+                if self._arch is not None and (out.get("transfer") or (
+                        not edge_id.endswith("~r") and display_edge.startswith(("steg_ab", "ueberfahrt_ab")))):
                     junction = None             # H16a: auf dem Steg und während der Überfahrt keine Kreuzungswahl einblenden
                 if junction is not None:
                     out["next_junction"] = junction
             except Exception:       # noqa: BLE001
                 log.exception("Wegenetz konnte nicht ausgewertet werden")
         return out
+
+    def _display_route_segments(self) -> list[dict]:
+        """Tatsächlich gelaufene Abschnitte für die Wiedergabe in der aktuellen Inselansicht."""
+        rt = self._route
+        if rt is None:
+            return []
+        rt.advance(self._distance)
+        island = rt.island_at(self._distance) if self._arch is not None else None
+        rows = []
+        for seg in rt.segments:
+            if seg.end_m < self._distance - 1500 or seg.start_m > self._distance:
+                continue
+            pieces = [(seg.start_m, seg.end_m)]
+            if self._arch is not None and rt.net.edges[seg.edge_id].get("transfer"):
+                from ..courses.archipelago import FIRST_M
+                split = seg.start_m + FIRST_M - seg.edge_offset_m
+                if seg.start_m < split < seg.end_m:
+                    pieces = [(seg.start_m, split), (split, seg.end_m)]
+            for start, end in pieces:
+                offset = seg.edge_offset_m + start - seg.start_m
+                edge_id = seg.edge_id
+                if self._arch is not None:
+                    loc = rt.locate(start)
+                    if loc["island"] != island:
+                        continue
+                    edge_id, offset = loc["edge_id"], loc["offset"]
+                row = {"edge_id": edge_id, "start_m": start, "length_m": end - start}
+                if offset:
+                    row["edge_offset_m"] = offset
+                if island is not None:
+                    row["island"] = island
+                rows.append(row)
+        return rows
 
     def _course_edge_id(self) -> str | None:
         """Kante des Wegenetzes unter der Figur für die Aufzeichnung (Spalte `course_edge_id`); None ohne Netz."""
@@ -528,6 +572,7 @@ class TrainingEngine:
         None schaltet den Geist aus. Die Zeitreihe wird hier übergeben, während des Laufs werden keine Dateien gelesen."""
         if spec is None:
             self._ghost = None
+            self._ghost_segments = None
             return
         mode = spec.get("mode")
         if mode not in GHOST_MODES:
@@ -542,11 +587,61 @@ class TrainingEngine:
         else:
             self._ghost = GhostRunner(mode, str(spec.get("label") or "Früherer Lauf"), series=spec.get("series"),
                                       source_run_id=spec.get("source_run_id"))
+        self._ghost_segments = None
+        raw_segments = spec.get("route_segments") if mode != "pace" else None
+        if isinstance(raw_segments, list):
+            try:
+                rows = []
+                for row in raw_segments:
+                    if not isinstance(row, dict) or not isinstance(row.get("edge_id"), str):
+                        raise ValueError("ungültige Kante")
+                    start = float(row["start_m"])
+                    length = float(row["length_m"])
+                    offset = float(row.get("edge_offset_m", 0))
+                    if (not all(math.isfinite(x) for x in (start, length, offset)) or start < 0 or length < 0
+                            or offset < 0 or (rows and start < rows[-1]["start_m"])):
+                        raise ValueError("ungültiger Abschnitt")
+                    rows.append({**row, "start_m": start, "length_m": length, "edge_offset_m": offset})
+                self._ghost_segments = rows or None
+            except (TypeError, ValueError, KeyError, OverflowError):
+                log.warning("Geist: ungültige aufgezeichnete Routenfolge")
         self._ghost_t = 0.0
+
+    def _ghost_matches_route(self) -> bool:
+        if self._ghost is None or self._ghost.mode == "pace" or self._route is None:
+            return True
+        if not self._ghost_segments:
+            return not self._route.deviates
+        actual = self._route.summary(self._distance)["edges"]
+        expected = self._ghost_segments
+        # Ein Wendepunkt ist nicht metergenau reproduzierbar. Bis 10 m Unterschied
+        # gelten dieselben Abschnitte als vergleichbar; abweichende Wege nicht.
+        # Abweichende Abzweigungen sofort erkennen; nur eine Wendung auf derselben
+        # Kante erhält die Toleranz für geringfügig unterschiedliche Wendepunkte.
+        def current(rows):
+            return next((r for r in reversed(rows) if r["start_m"] <= self._distance), None)
+        x, y = current(actual), current(expected)
+        if x and y and (x.get("island"), x.get("edge_id")) != (y.get("island"), y.get("edge_id")):
+            base = lambda eid: eid[:-2] if eid.endswith("~r") else eid
+            if x.get("island") != y.get("island") or base(x["edge_id"]) != base(y["edge_id"]):
+                return False
+        limit = max(0.0, self._distance - 10.0)
+        a = [r for r in actual if float(r.get("start_m", 0)) <= limit]
+        b = [r for r in expected if float(r.get("start_m", 0)) <= limit]
+        if len(a) != len(b):
+            return False
+        for x, y in zip(a, b):
+            if (x.get("island"), x.get("edge_id")) != (y.get("island"), y.get("edge_id")):
+                return False
+            if abs(float(x.get("start_m", 0)) - float(y.get("start_m", 0))) > 10:
+                return False
+            if abs(float(x.get("edge_offset_m", 0)) - float(y.get("edge_offset_m", 0))) > 10:
+                return False
+        return True
 
     def _ghost_state(self) -> dict | None:
         g = self._ghost
-        if g is None:
+        if g is None or not self._ghost_matches_route():
             return None
         t = self._ghost_t
         gd = g.distance_at(t)
@@ -571,13 +666,47 @@ class TrainingEngine:
 
     def _ghost_scene(self, c: dict, positioning: str) -> dict:
         g = self._ghost
-        if g is None:
+        if g is None or not self._ghost_matches_route():
             return {}
         gd = g.distance_at(self._ghost_t)
         out = {"ghost_progress_m": round(self._ghost_course_position(c, positioning, gd), 1)}
         if self._route is not None:
-            out["ghost_route_distance_m"] = round(gd, 1)    # folgt der eigenen Kantenfolge (Wahlen werden nicht verbraucht)
+            out["ghost_route_distance_m"] = round(gd, 1)
+            if self._ghost_segments:
+                island = self._route.island_at(self._distance) if self._arch is not None else None
+                out["ghost_route_segments"] = self._ghost_display_segments(island)
         return out
+
+    def _ghost_display_segments(self, island: str | None) -> list[dict]:
+        if island is None:
+            gd = self._ghost.distance_at(self._ghost_t) if self._ghost else 0.0
+            return [r for r in self._ghost_segments or []
+                    if r["start_m"] + r["length_m"] >= gd - 1500 and r["start_m"] <= gd + 3000]
+        from ..courses.archipelago import FIRST_M, TRANSFER_BY_ID
+        rows = []
+        ghost_distance = self._ghost.distance_at(self._ghost_t) if self._ghost else 0.0
+        for row in self._ghost_segments or []:
+            if row["start_m"] + row["length_m"] < ghost_distance - 1500 or row["start_m"] > ghost_distance + 3000:
+                continue
+            if row.get("island") == island:
+                rows.append(row)
+                continue
+            transfer = TRANSFER_BY_ID.get(row.get("edge_id")) if row.get("island") is None else None
+            if not transfer:
+                continue
+            start, length = float(row["start_m"]), float(row["length_m"])
+            offset = float(row.get("edge_offset_m", 0))
+            for lo, hi, course, edge in (
+                (0.0, FIRST_M, transfer["from_course"], "ueberfahrt_ab" + transfer["from_site"]),
+                (FIRST_M, float(transfer["length_m"]), transfer["to_course"], "ueberfahrt_an" + transfer["to_site"]),
+            ):
+                a, b = max(offset, lo), min(offset + length, hi)
+                if course == island and b > a:
+                    part = {"edge_id": edge, "start_m": start + a - offset, "length_m": b - a, "island": island}
+                    if a > lo:
+                        part["edge_offset_m"] = a - lo
+                    rows.append(part)
+        return rows
 
     # ------------------------------------------------------------------ Insel-Modus (H11b)
     def _island_mode(self) -> str | None:
@@ -693,6 +822,23 @@ class TrainingEngine:
         if self._state in (S.finished, S.aborted):
             raise EngineError("Das Training ist beendet")
         return self._route.choose(self._distance, node_id, edge_id)
+
+    def turn_around(self) -> dict:
+        """Richtung auf dem Wegenetz ändern, ohne einen Laufbandbefehl auszulösen."""
+        if self._route is None:
+            raise EngineError("Der gewählte Kurs hat kein Wegenetz")
+        if self._state not in (S.running, S.paused):
+            raise EngineError("Wenden ist nur im laufenden oder pausierten Training möglich")
+        now = time.monotonic()
+        if self._last_turn_time is not None and now - self._last_turn_time < 0.8:
+            raise EngineError("Bitte vor dem nächsten Wenden kurz warten")
+        if not self._route.can_turn(self._distance):
+            raise EngineError("Wenden ist auf diesem Abschnitt nicht möglich")
+        result = self._route.turn(self._distance)
+        self._last_turn_time = now
+        self._route_turn = result
+        self._push_snapshot()
+        return result
 
     async def prepare(self) -> PrepareReport:
         """Verbinden (falls nötig), Laufband vorbereiten. Nicht bereit: Meldung, Zustand bleibt idle."""

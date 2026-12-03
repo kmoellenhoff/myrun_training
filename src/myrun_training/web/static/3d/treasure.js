@@ -106,6 +106,7 @@ export function duckSpot(course) {
   if (!net || !duck) return null;
   let best = null;
   for (const e of net.edges || []) {
+    if (e.reverse_of) continue;
     const pts = e.path || [];
     let acc = 0;
     for (let i = 1; i < pts.length; i++) {
@@ -118,7 +119,7 @@ export function duckSpot(course) {
       acc += seg;
     }
   }
-  return best ? { edge_id: best.edge_id, offset_m: Math.round(best.offset_m * 10) / 10 } : null;
+  return best ? { edge_id: best.edge_id, offset_m: Math.round(best.offset_m * 10) / 10, length_m: net.edges.find(e => e.id === best.edge_id).length_m } : null;
 }
 
 // Meldet einmal je Lauf (`key`), wenn die Figur an der Ente vorbeikommt: auf der Kante des Fundorts innerhalb von ±15 m.
@@ -134,7 +135,8 @@ export function createDuckWatcher(spot, radius = DUCK_RADIUS_M) {
       if (runKey !== key || (dist != null && last != null && dist < last - 1)) { key = runKey; done = false; }
       last = dist;
       if (done || snap.state !== 'running') return false;
-      if (sc.edge_id === spot.edge_id && Math.abs(sc.edge_offset_m - spot.offset_m) <= radius) { done = true; return true; }
+      if ((sc.edge_id === spot.edge_id && Math.abs(sc.edge_offset_m - spot.offset_m) <= radius) ||
+          (sc.edge_id === `${spot.edge_id}~r` && Number.isFinite(spot.length_m) && Math.abs(spot.length_m - sc.edge_offset_m - spot.offset_m) <= radius)) { done = true; return true; }
       return false;
     },
     get found() { return done; },

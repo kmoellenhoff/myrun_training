@@ -33,12 +33,13 @@ export function buildModel(course) {
   if (!net || !(net.edges || []).length) return null;
   const nodes = new Map(net.nodes.map((n) => [n.id, n]));
   const edges = new Map(net.edges.map((e) => [e.id, e]));
+  const physical = net.edges.filter((e) => !e.reverse_of);
   const defIds = new Set(net.default_route || []);
   const coastNodes = new Set();
   for (const id of defIds) { const e = edges.get(id); if (e) { coastNodes.add(e.from); coastNodes.add(e.to); } }
 
   // Abzweige = zusammenhängende Kanten abseits der Standardroute (verbunden über Knoten, die nicht an der Küste liegen)
-  const others = net.edges.filter((e) => !defIds.has(e.id));
+  const others = physical.filter((e) => !defIds.has(e.id));
   const parent = new Map(others.map((e) => [e.id, e.id]));
   const find = (x) => { while (parent.get(x) !== x) { parent.set(x, parent.get(parent.get(x))); x = parent.get(x); } return x; };
   const byNode = new Map();
@@ -57,20 +58,20 @@ export function buildModel(course) {
   // Routen: Länge, Abzweige, Anstieg; Farbe aus der Palette (nach Reihenfolge)
   const routes = (net.routes || []).map((r, i) => {
     const list = r.edges.map((id) => edges.get(id)).filter(Boolean);
-    const used = [...new Set(list.map((e) => branchOf.get(e.id)).filter(Boolean))];
+    const used = [...new Set(list.map((e) => branchOf.get(e.reverse_of || e.id)).filter(Boolean))];
     return { id: r.id, name: r.name, length_m: r.length_m, edges: r.edges, branches: used, ascent_m: ascent(list), color: PALETTE[i % PALETTE.length], isDefault: r.edges.length === defIds.size && r.edges.every((id) => defIds.has(id)) };
   });
 
-  const edgeList = net.edges.map((e) => ({ id: e.id, name: e.name, length_m: e.length_m, path: e.path, from: e.from, to: e.to, coast: defIds.has(e.id), color: defIds.has(e.id) ? COAST_COLOR : (branchOf.get(e.id)?.color || '#ffffff'), branch: branchOf.get(e.id) || null, elevation: e.elevation }));
+  const edgeList = physical.map((e) => ({ id: e.id, name: e.name, length_m: e.length_m, path: e.path, from: e.from, to: e.to, coast: defIds.has(e.id), color: defIds.has(e.id) ? COAST_COLOR : (branchOf.get(e.id)?.color || '#ffffff'), branch: branchOf.get(e.id) || null, elevation: e.elevation }));
 
   // Kreuzungen: Knoten mit mehreren Ausgängen oder Eingängen
   const outN = new Map(), inN = new Map();
-  for (const e of net.edges) { outN.set(e.from, (outN.get(e.from) || 0) + 1); inN.set(e.to, (inN.get(e.to) || 0) + 1); }
+  for (const e of physical) { outN.set(e.from, (outN.get(e.from) || 0) + 1); inN.set(e.to, (inN.get(e.to) || 0) + 1); }
   const junctions = net.nodes.map((n) => ({ ...n, junction: (outN.get(n.id) || 0) > 1 || (inN.get(n.id) || 0) > 1, coast: coastNodes.has(n.id) }));
 
   // Höhenstützpunkte entlang aller Kanten (alle ~35 m)
   const samples = [];
-  for (const e of net.edges) {
+  for (const e of physical) {
     const L = e.length_m, n = Math.max(1, Math.round(L / 35));
     let k = 1; const cum = [0];
     for (let i = 1; i < e.path.length; i++) cum.push(cum[i - 1] + Math.hypot(e.path[i][0] - e.path[i - 1][0], e.path[i][1] - e.path[i - 1][1]));

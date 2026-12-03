@@ -197,6 +197,24 @@ Schritt mit Soll-Tempo/Pace, Rest, Fortschritt, Meldungen, Zeit, Distanz, Teleme
 (ca. 1/s und bei Zustandswechsel). Der `Recorder` legt jede Sekunde (Engine-Zeit, auch in Pausen) ein Sample
 an, führt Runden je Schritt (`Lap`) und eine Ereignisliste.
 
+### Wegenetz und Wenden
+
+`RouteTracker` verwaltet die tatsächlichen gerichteten Kantenabschnitte mit Trainingsdistanz und Einstiegsversatz.
+Gegenkanten (`~r`, `reverse_of`) kehren Geometrie und Höhenverlauf um. Die direkte Gegenkante wird bei einer
+Kreuzungswahl ausgeschlossen. `turn_around()` ist im Zustand `running` oder `paused` auf einem geeigneten
+Netzabschnitt möglich: Der Tracker beendet den aktuellen Abschnitt und beginnt die Gegenkante am gespiegelten
+Versatz. Während einer Fähr- oder Brückenüberfahrt ist Wenden gesperrt; auf Stegen ist es möglich. Eine Sperre von
+0,8 s verhindert wiederholtes Wenden durch Doppelklick. Die Trainingsdistanz bleibt monoton und der Vorgang sendet
+keinen Bandbefehl. Die Gelände-Steigung benutzt das gerichtete Höhenprofil und weiterhin den vorhandenen Weg über
+`_apply_targets`, `_apply_incline` und SafetyGuard.
+
+Nach einer Abweichung oder Wendung hält `scene3d.route_segments` die jüngsten Abschnitte für die Wiedergabe.
+Diese und `course3d.route.edges` halten Kanten-ID, Startdistanz, Länge und bei Bedarf den
+Kantenversatz; im Archipel kommt die Inselzuordnung hinzu. Ein historischer Geist erhält seine Zeitreihe und
+Kantenfolge beim Laden. Bei nicht passender eigener Folge wird der Vergleich ausgeblendet; ein Pace-Geist folgt der
+aktuellen Route. Die Historie unterscheidet Gegenrichtung und Wendestellen im Kursschlüssel, während bisherige
+Vorwärts-Schlüssel unverändert bleiben. Einzelheiten und API: [3D.md](3D.md#zweiseitige-wege), [WEB_API.md](WEB_API.md#3d-strecken).
+
 ## Historie
 
 Ablage unter `<data_dir>/history/<nutzer-id>/<JJJJMMTT_HHMMSS>_<workout-id>/` (Zeit in UTC; bei gleicher

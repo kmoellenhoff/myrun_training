@@ -107,7 +107,7 @@ def test_three_vendored_locally_and_3d_page_wired():
         assert "api." not in txt and "fetch(" not in txt and "WebSocket" not in txt, path.name
     # die Seite darf nur den Kurs lesen (H5/H6) und die Wegwahl an der Kreuzung senden (H11, Anzeige), nie Befehle ans Band
     txt = page
-    assert set(re.findall(r"\bapi\.(?!js)(\w+)", txt)) <= {"course3d", "course3dById", "routeChoice"}
+    assert set(re.findall(r"\bapi\.(?!js)(\w+)", txt)) <= {"course3d", "course3dById", "routeChoice", "turnAround"}
     assert "fetch(" not in txt and "WebSocket" not in txt
     assert "createCourseView" in txt and "H5/H6" in txt and "stopCourseView" in txt
 

@@ -3,6 +3,7 @@
 // zwischen den ~1-Hz-Snapshots wird mit dem Ist-Tempo weich extrapoliert, Sprünge werden schnell, aber nicht ruckartig
 // nachgezogen. Ohne scene3d (kein Training/kein Kurs) fliegt die Kamera langsam im Leerlauf entlang des Wegs.
 import { THREE } from './engine.js';
+import { baseEdgeId } from './edge-id.js';
 import { clamp } from './noise.js';
 import { createRouteTrack } from './route.js';      // H11: Wegenetz
 import { ferryShot } from './ferrycam.js';        // C2: Kamera bei Steg und Überfahrt
@@ -27,7 +28,7 @@ export function createMotion({ engine, course, avatar, camera, ghost = null, bot
   const tanAt = (d, out) => (useNet ? net.tangentAt(d, out) : course.tangentAt(d, out));
 
   // H12: Weg- und Positionsfunktionen für die Geistfigur (gleiche Berechnung wie die eigene Figur, bei Wegenetz entlang der Kantenfolge)
-  const path = { get routed() { return useNet; }, closed, length: L, posAt: (d, out) => posAt(d, out), tanAt: (d, out) => tanAt(d, out), edgeAt: (d) => (useNet ? net.edgeAt(d) : null) };
+  const path = { network: course.network, get routed() { return useNet; }, closed, length: L, posAt: (d, out) => posAt(d, out), tanAt: (d, out) => tanAt(d, out), edgeAt: (d) => (useNet ? net.edgeAt(d) : null) };
 
   function update(snapshot) {
     const sc = snapshot && snapshot.scene3d;
@@ -62,11 +63,14 @@ export function createMotion({ engine, course, avatar, camera, ghost = null, bot
     if (!yInit) { y = figure.y; yInit = true; }
     y += (figure.y - y) * Math.min(1, dt / 0.15 || 1);
     figure.y = Math.abs(figure.y - y) > 4 ? figure.y : y;
-    tanAt(d, dirV); tanAt(d + 5, tmp); dirV.add(tmp).normalize();
+    tanAt(d, dirV); tanAt(d + 5, tmp);
+    // Gegenläufige Tangenten am Wendepunkt dürfen sich nicht zu Null aufheben.
+    if (dirV.dot(tmp) > 0) dirV.add(tmp).normalize();
     const ty = Math.atan2(dirV.x, dirV.z);
     if (!yawInit) { yaw = ty; yawInit = true; }
     let dy = ty - yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-    yaw += dy * Math.min(1, dt / 0.12 || 1);
+    yaw += dy * Math.min(1, dt / 0.3 || 1);
+    dirV.set(Math.sin(yaw), 0, Math.cos(yaw));
     avatar.group.position.copy(figure); avatar.group.rotation.y = yaw;
     avatar.group.visible = camera.mode !== 'ego';        // Ego-Ansicht: eigene Figur ausblenden (keine Teile im Bild)
   }
@@ -99,6 +103,13 @@ export function createMotion({ engine, course, avatar, camera, ghost = null, bot
       }
       if (course.ferry) course.ferry.follow(figure, dirV, at ? at.edge_id : null);      // H16a
       posAt(p - camera.backM, backP); posAt(p + camera.aheadM, aheadP);
+      if (useNet) {
+        const before = net.edgeAt(p - camera.backM), after = net.edgeAt(p + camera.aheadM);
+        if (before && after && before.edge_id !== after.edge_id && baseEdgeId(before.edge_id) === baseEdgeId(after.edge_id)) {
+          backP.copy(figure).addScaledVector(dirV, -camera.backM);
+          aheadP.copy(figure).addScaledVector(dirV, camera.aheadM);
+        }
+      }
       // C2: Steg und Überfahrt: Kamera an der gezeichneten Position der Figur (Zeitraffer der Übergangskante), nicht an der Routendistanz
       let shot = null;
       if (at) {

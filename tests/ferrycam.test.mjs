@@ -11,6 +11,11 @@ test('Phase je Kante', () => {
   assert.equal(ferryPhase(ferry, 'ueberfahrt_ab'), 'out');
   assert.equal(ferryPhase(ferry, 'ueberfahrt_an'), 'in');
   assert.equal(ferryPhase(ferry, 'steg_an'), 'pier_in');
+  assert.equal(ferryPhase(ferry, 'steg_ab~r'), 'pier_in');
+  assert.equal(ferryPhase(ferry, 'steg_an~r'), 'pier_out');
+  assert.equal(ferryPhase(ferry, 'ueberfahrt_ab~r'), null);
+  assert.equal(shotWeight(ferryPhase(ferry, 'steg_ab~r'), 1), 0);
+  assert.equal(shotWeight(ferryPhase(ferry, 'steg_an~r'), 1), 1);
   assert.equal(ferryPhase(ferry, 'kueste_1'), null);
   assert.equal(ferryPhase(null, 'x'), null);
 });

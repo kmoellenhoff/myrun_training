@@ -139,3 +139,19 @@ test('Streuner starten nahe dem angegebenen Bereich', () => {
   assert.ok(near.includes('ab') && near.includes('bc') && !near.includes('cd'));
   for (const seed of ['a', 'b', 'c', 'd']) assert.ok(near.includes(createRoamWalk(net, seed, { near }).at(0).edge_id));
 });
+
+test('Streuner wenden an Kreuzungen nicht still auf die Gegenkante', () => {
+  const edges = new Map([
+    ['ab', { id: 'ab', from: 'a', to: 'b', len: 100 }],
+    ['ab~r', { id: 'ab~r', from: 'b', to: 'a', len: 100, data: { reverse_of: 'ab' } }],
+    ['bc', { id: 'bc', from: 'b', to: 'c', len: 100 }],
+    ['ad', { id: 'ad', from: 'a', to: 'd', len: 100 }],
+  ]);
+  const net = { edges, out: new Map([['b', ['ab~r', 'bc']], ['a', ['ab', 'ad']]]) };
+  for (let i = 0; i < 30; i++) {
+    const walk = createRoamWalk(net, String(i), { near: ['ab'] });
+    assert.equal(walk.at(101).edge_id, 'bc');
+    const back = createRoamWalk(net, String(i), { near: ['ab~r'] });
+    assert.equal(back.at(101).edge_id, 'ad');
+  }
+});

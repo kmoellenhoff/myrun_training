@@ -146,6 +146,7 @@ Reine Daten für die Seite „Strecke 3D“ ([3D.md](3D.md#h7--server-und-auswah
 | `GET /api/courses3d/{id}` | vollständiger `course3d` eines festen Kurses (`klaus_island`, `klaus_island_follow`, `track_400`, `beispiel_*`); unbekannte oder ungültige id → 404 |
 | `GET /api/training/course3d` | Kurs zum geladenen Training; ohne Wahl → 404 „Kein 3D-Kurs gewählt“ |
 | `POST /api/training/route_choice` `{node_id, edge_id}` | Wahl an der **nächsten** Kreuzung des Wegenetzes (Klaus Island fest, siehe [3D.md](3D.md#h11--wegenetz)) → `{ok, choice: {node_id, edge_id, distance_m}}`. **400** bei ungültigen Angaben (unbekannter Knoten/Kante, Kante geht nicht vom Knoten ab, Knoten ohne Auswahl); **409** ohne Training/3D-Kurs, bei Kursen ohne Wegenetz, nach Trainingsende und bei **zu später** bzw. zu früher Wahl (nicht die nächste Kreuzung; die Wahl wirkt nie rückwirkend). Reine Anzeige, kein Befehl ans Laufband |
+| `POST /api/training/turn_around` | Ohne Body: auf der Gegenkante an der gespiegelten Position weiterlaufen → `{ok: true, turn: {edge_id, edge_offset_m, at_m}}` (im Archipel zusätzlich `island`). **409** ohne Wegenetz, außerhalb von `running`/`paused`, auf Überfahrten oder innerhalb der Sperre von 0,8 s. Kein Laufbandbefehl. |
 
 `course3d.island` (optional, H16b: `klaus_island` Vorgabe | `vulkaninsel`, nur bei `island_*`; Kurse `vulkaninsel`, `vulkaninsel_follow`, Routen siehe [VULKANINSEL.md](VULKANINSEL.md)). `course3d.kind` beim Laden: `island_fixed`, `island_follow`, `track_400` (feste Kurse), `workout_generated` (aus Workout
 und Nutzer erzeugt), `loop_adapted` (`loop_km` 1 bis 50 Pflicht; solange der Generator fehlt → 409 „noch nicht
@@ -155,6 +156,19 @@ Mit Wegenetz (H11) enthält `scene3d` zusätzlich `edge_id`, `edge_offset_m`, `r
 einer Kreuzung – `next_junction {node_id, name, distance_m, options: [{edge_id, name, length_m, direction}], default_edge_id,
 chosen_edge_id?}`; `summary.json` speichert unter `course3d.route` die gewählte Kantenfolge mit Startdistanz, `samples.csv` die
 Spalte `course_edge_id`.
+
+Die Netze in den Kursantworten enthalten Gegenkanten mit stabiler ID `<kante>~r` und `reverse_of` auf die
+Hinkante. Nach einer Abweichung von der Vorgabe oder einer Wendung beschreibt `scene3d.route_segments` die
+jüngsten gelaufenen Abschnitte der aktuellen Insel als
+`[{edge_id, start_m, length_m, edge_offset_m?, island?}]`. Dieselbe Form hat die gespeicherte Folge unter
+`course3d.route.edges`; `edge_offset_m` bezeichnet den Einstieg innerhalb der gerichteten Kante und ist bei null
+optional. Bei einem historischen Geist kann `scene3d.ghost_route_segments` dessen gespeicherte Abschnitte zur
+Darstellung enthalten. An Kreuzungen ist die direkte Gegenkante der Ankunft keine Abbiegemöglichkeit.
+
+`GET /api/history/{user_id}/ghost_candidates` liefert neben `count`, `best` und `last` bei vorhandenen Einträgen `variants`: explizit
+wählbare Läufe mit Gegenrichtung auf demselben Grundkurs, jeweils mit Lauf-ID und Zusammenfassung. Ein Eintrag kann
+beim Laden mit `ghost: {mode: "best", run_id: "…"}` (oder `last`) gezielt gewählt werden. Ohne `run_id` bleiben
+`best` und `last` auf der bisherigen Vorwärtsgruppe. Der Vergleich wird bei unpassender gelaufener Folge ausgeblendet.
 
 ### Kalendertraining
 

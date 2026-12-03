@@ -2,6 +2,7 @@
 // Sprüche aus 3d/sprueche.js (Inhalt = sprueche.json). Reine Anzeige: kein Netz, keine Befehle, ohne three.js, keine Sprachausgabe.
 // Das Duell wird durch Laufen beantwortet (Tempo halten), nicht durch Antworten.
 import SPRUECHE from './sprueche.js';
+import { baseEdgeId } from './edge-id.js';
 
 export const FREQUENCY = Object.freeze({ selten: 90, normal: 45, oft: 20 });      // Mindestabstand zweier Sprüche in s
 export const IMPORTANT_MIN_S = 8;           // wichtige Anlässe dürfen vordrängeln, aber nicht schneller als die Anzeigedauer
@@ -114,7 +115,7 @@ const TRANSFERS = Object.freeze({
   mist_boat: new Set(['nebelboot_klaus_island_nebelinsel', 'nebelboot_nebelinsel_klaus_island']),
 });
 function places(c) {
-  const inEdges = (island, edges) => c.island === island && edges.includes(c.edge);
+  const inEdges = (island, edges) => c.island === island && edges.includes(baseEdgeId(c.edge));
   return {
     crater: inEdges('vulkaninsel', ['rim_kurz', 'rim_voll']),
     lava: inEdges('vulkaninsel', ['lava_a', 'lava_b']),

@@ -235,6 +235,12 @@ Beim Laden eines Trainings (Seite **Training**) wählst du die **3D-Strecke** in
 An jeder Kreuzung ist der Weg der gewählten Route vorausgewählt („Vorgabe“); du kannst im 3D-Overlay trotzdem abbiegen, an der nächsten
 Kreuzung gilt wieder die Route. Auch „Weg folgt Band“ hat Kreuzungen und Routen.
 
+**Umkehren:** Die Inselwege sind in beide Richtungen begehbar. Im laufenden oder pausierten Training mit Wegenetz
+wählt **Umkehren** in der 3D-Ansicht oder auf der Live-Seite die Gegenrichtung, auch mitten auf einem Weg. Die
+Trainingsdistanz zählt weiter. An einer Kreuzung führt keine Abbiegevorgabe automatisch zurück auf den gerade
+verlassenen Weg; zum Wenden nutzt du den Knopf. Auf Stegen ist Wenden möglich, während einer eigentlichen Fähr- oder
+Brückenüberfahrt nicht. Zwischen zwei Wendungen liegt eine kurze Sperre. Das Wenden sendet keinen Befehl ans Laufband.
+
 **Stadion:** Kurz hinter dem Start am Hafen zweigt die „Stadionzufahrt“ ab (Weggabel Stadion). Im Stadion am Salzmuschelkai (400-m-Bahn
 mit Tribünen, Bar und dem Piraten-Sportfest im Innenraum) fragt die Kreuzung an der Ziellinie „Noch eine Runde“ oder „Zurück zur
 Küste“; ohne Wahl geht es zurück zur Küste. Mit der Route **Stadion (400-m-Bahn)** startest du direkt auf der Bahn und läufst Runden, bis
@@ -312,6 +318,11 @@ Beim Laden einer Einheit aus **Training** oder **Kalender** kannst du den **Geis
 *Letzter Lauf* vergleichen frühere Läufe desselben Nutzers auf derselben 3D-Strecke ab 500 m. *Feste Pace* (mm:ss,
 2:30 bis 15:00 min/km) geht auch ohne 3D-Strecke. Die Auswahl wird je Nutzer gemerkt. Unter dem Feld steht, welcher
 frühere Lauf gemeint ist. Gibt es noch keinen passenden Lauf, zeigt die App einen Hinweis und lädt das Training ohne Geist.
+
+Aufzeichnungen mit Gegenrichtung oder Wenden kannst du unter **Aufzeichnung mit Gegenrichtung** gezielt auswählen.
+Der Geist folgt dann seiner gespeicherten Strecke. Der Vergleich wird nur angezeigt, solange deine gelaufene Strecke zur
+Aufzeichnung passt. Die automatische Auswahl für *Bester Lauf* und *Letzter Lauf* verwendet die bisherigen Vorwärtsläufe;
+der Geist mit fester Pace folgt deiner Strecke.
 
 Der Geist läuft nur als **Anzeige**: In der 3D-Ansicht als durchscheinende Figur mit Schild („Geist · +12 m“) und oben mittig
 „Geist: 12 m hinter dir · 3 s“ (grün = du bist vorn, orange = Geist vorn), auf der Live-Seite als Kachel „Geist“. Er läuft nur, wenn

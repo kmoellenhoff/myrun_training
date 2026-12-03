@@ -200,7 +200,7 @@ class ArchipelagoRoute:
                 self._transfer_ends.append(start + length)
             else:
                 c, _t = island(e["island"])
-                rg = RouteGeometry(c["network"], [(str(tid), 0.0)])
+                rg = RouteGeometry(c["network"], [(str(tid), 0.0, float(e.get("edge_offset_m", 0.0)))])
                 self._segs.append((start, length, e["island"], rg, None))
             self.length_m = max(self.length_m, start + length)
         self._starts = [s[0] for s in self._segs]
@@ -229,16 +229,18 @@ class ArchipelagoRoute:
         return geo_to_local(*self.geo_at(distance_m), *self.origin)
 
 
-def _legacy_edges(network: dict, edges: list[tuple[str, float]]) -> list[tuple[str, float]]:
+def _legacy_edges(network: dict, edges: list[tuple[str, float] | tuple[str, float, float]]) -> list[tuple[str, float] | tuple[str, float, float]]:
     """H11c: Läufe aus der Zeit vor der Weggabel Stadion kennen die erste Küstenkante nur ungeteilt (`kueste_1`, 248 m).
     Die Kante hat jetzt nur noch 100 m (bis zur Weggabel), die Fortsetzung heißt `kueste_1b`: fehlt sie in der gespeicherten
     Folge, wird sie hinter `kueste_1` ergänzt (gleicher Weg, keine Sprünge in GPS und Historie)."""
     by_id = {e["id"]: e for e in network["edges"]}
-    out: list[tuple[str, float]] = []
-    for i, (edge_id, start) in enumerate(edges):
-        out.append((edge_id, start))
+    out: list[tuple[str, float] | tuple[str, float, float]] = []
+    for i, item in enumerate(edges):
+        edge_id, start = item[:2]
+        out.append(item)
         nxt = edges[i + 1][0] if i + 1 < len(edges) else None
         if (edge_id == "kueste_1" and "kueste_1b" in by_id and nxt in by_id
+                and edges[i + 1][1] - start > float(by_id["kueste_1"]["length_m"]) + 0.1
                 and by_id[nxt]["from"] == by_id["kueste_1b"]["to"]):      # die nächste Kante beginnt erst hinter der Lücke
             out.append(("kueste_1b", start + float(by_id["kueste_1"]["length_m"])))
     return out
@@ -257,6 +259,6 @@ def geo_track_for_choice(choice: dict, total_distance_m: float = 0.0) -> GeoTrac
             and (route.get("deviates") or route.get("route_id") or choice.get("route_id"))):
         # H11/H11b: gewählte Kantenfolge statt der Standardrunde (ohne Abweichung und ohne vorab gewählte Route bleibt es
         # bei der Runde: Läufe wie bisher; `deviates` gilt gegenüber der gewählten Route)
-        stored = [(str(e["edge_id"]), float(e["start_m"])) for e in route["edges"]]
+        stored = [(str(e["edge_id"]), float(e["start_m"]), float(e.get("edge_offset_m", 0.0))) for e in route["edges"]]
         track.route = RouteGeometry(course["network"], _legacy_edges(course["network"], stored))
     return track

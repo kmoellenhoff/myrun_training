@@ -1,3 +1,4 @@
+import { reverseEdgeModel, baseEdgeId } from './edge-id.js';
 import { createLiveNetwork } from './live_network.js';
 import { createGroundAnchors } from './ground_anchors.js';
 import { liveTerrainEnabled, createLiveCorridor, applyLiveCorridor, REACH_M, PLATEAU_CORE_M, PLATEAU_MAX_BLEND_M } from './live_terrain.js';      // C6
@@ -169,11 +170,12 @@ export function buildCourse(engine, course, props, opts = {}) {
   if (netData) {
     const defIds = new Set(netData.default_route), edges = new Map(), out = new Map(), defAt = new Map(), nodeDef = new Map();
     for (const n of netData.nodes) { out.set(n.id, []); if (n.default_edge) nodeDef.set(n.id, n.default_edge); }
-    for (const e of netData.edges) {
-      const m = createEdgeModel(e, model);
+    for (const e of [...netData.edges].sort((a, b) => Number(!!a.reverse_of) - Number(!!b.reverse_of))) {
+      const original = e.reverse_of && edges.get(e.reverse_of);
+      const m = original ? reverseEdgeModel(original.model, e.id) : createEdgeModel(e, model);
       edges.set(e.id, { id: e.id, from: e.from, to: e.to, len: e.length_m, model: m, data: e });
       out.get(e.from).push(e.id);
-      if (defIds.has(e.id)) { if (!defAt.has(e.from)) defAt.set(e.from, e.id); } else if (!e.ferry && !e.deck) branchModels.push(m);      // H16a: Stege und Überfahrt ohne Wegband (der Steg liegt als Modell im Wasser); Lagunen-Atoll: Holzstege (`deck`) ebenso
+      if (defIds.has(e.id)) { if (!defAt.has(e.from)) defAt.set(e.from, e.id); } else if (!e.reverse_of && !e.ferry && !e.deck) branchModels.push(m);      // H16a: Stege und Überfahrt ohne Wegband (der Steg liegt als Modell im Wasser); Lagunen-Atoll: Holzstege (`deck`) ebenso
     }
     const prev = (id) => {
       const from = edges.get(id).from;
@@ -416,14 +418,21 @@ export function buildCourse(engine, course, props, opts = {}) {
       infield.group.position.y = plateauLevel - 0.04;         // Rasenhöhe
       sg.add(infield.group);
       // Runde und Weg in der Runde: die Rundenzählung folgt der Distanz auf der Stadionrunde (Kante `loop_edge`), nicht dem Gesamtweg
-      const lap = { last: null, count: 0 };
+      const lap = { lastDist: null, direction: null, distance: 0, completed: 0 };
       const lapDistance = (snap) => {
         const sc = snap && snap.scene3d;
-        if (!sc || sc.edge_id !== stadiumData.loop_edge || !Number.isFinite(sc.route_distance_m) || !Number.isFinite(sc.edge_offset_m)) return null;
-        const u0 = sc.route_distance_m - sc.edge_offset_m;
-        if (lap.last != null && u0 > lap.last + 1) lap.count += 1;       // die nächste Rundkante (nach genau einer Runde) beginnt weiter vorn
-        lap.last = u0;
-        return lap.count * stadiumData.lap_m + sc.edge_offset_m;
+        if (!sc || baseEdgeId(sc.edge_id) !== stadiumData.loop_edge || !Number.isFinite(sc.route_distance_m) || !Number.isFinite(sc.edge_offset_m)) {
+          lap.lastDist = null; lap.direction = null; lap.distance = 0;
+          return null;
+        }
+        if (lap.direction !== sc.edge_id || lap.lastDist == null || sc.route_distance_m < lap.lastDist) {
+          lap.distance = lap.direction == null ? sc.edge_offset_m : 0;
+        } else {
+          lap.distance += sc.route_distance_m - lap.lastDist;
+          while (lap.distance >= stadiumData.lap_m) { lap.distance -= stadiumData.lap_m; lap.completed++; }
+        }
+        lap.direction = sc.edge_id; lap.lastDist = sc.route_distance_m;
+        return lap.completed * stadiumData.lap_m + lap.distance;
       };
       infieldFun = createStadiumFun(infield.parts, { quality: engine.quality, lapLength: stadiumData.lap_m, lapDistance });
     }
@@ -555,18 +564,24 @@ export function buildCourse(engine, course, props, opts = {}) {
 
   // ---- H11: Wegweiser an den Knoten des Netzes (Ortsname, Richtung, Ziel, Länge), links der Laufrichtung (landeinwärts)
   if (net) {
-    const defIds = new Set(net.data.default_route), order = { links: 0, geradeaus: 1, rechts: 2 };
+    const order = { links: 0, geradeaus: 1, rechts: 2 };
+    const nodesById = new Map(net.data.nodes.map(node => [node.id, node]));
     for (const node of net.data.nodes) {
       const outIds = net.out.get(node.id) || [];
       if (!outIds.length || /^n_anleger/.test(node.id) && net.data.edges.some((e) => e.display_only)) continue;      // H16a: am Anleger kein Wegweiser
-      const inc = net.data.default_route.map((id) => net.edges.get(id)).find((e) => e.to === node.id) || [...net.edges.values()].find((e) => e.to === node.id);
-      const outEdges = outIds.map((id) => net.edges.get(id).data), dirs = directions(inc ? inc.data : null, outEdges);
-      const rows = outEdges.map((e) => ({ direction: dirs.get(e.id), name: e.name, length_m: e.length_m })).sort((a, b) => order[a.direction] - order[b.direction]);
-      const sign = createSignpost({ title: node.name, rows, th });
-      const m = inc ? inc.model : net.edges.get(outIds[0]).model, last = inc ? m.count - 1 : 0;
-      const tx = m.tx[last], ty = m.ty[last], side = model.landSign * 4.6;
-      const cx = node.x - ty * side, cy = node.y + tx * side;
-      place(sign, cx, cy, { dy: -0.1, yaw: Math.atan2(-tx, ty) });
+      const incoming = [...net.edges.values()].filter((e) => e.to === node.id && !e.data.display_only);
+      for (const inc of incoming) {
+        const reverse = inc.data.reverse_of || inc.id + '~r';
+        const outEdges = outIds.filter(id => id !== reverse).map(id => net.edges.get(id).data).filter(e => !e.display_only && !(e.reverse_of && e.ferry));
+        if (!outEdges.length) continue;
+        const dirs = directions(inc.data, outEdges);
+        const rows = outEdges.map((e) => ({ direction: dirs.get(e.id), name: e.reverse_of ? (e.from === e.to ? e.name + ' (Gegenrichtung)' : 'Richtung ' + (nodesById.get(e.to)?.name || e.name)) : e.name, length_m: e.length_m })).sort((a, b) => order[a.direction] - order[b.direction]);
+        const sign = createSignpost({ title: node.name, rows, th });
+        const m = inc.model, last = m.count - 1;
+        const tx = m.tx[last], ty = m.ty[last], side = model.landSign * 4.6;
+        const cx = node.x - ty * side - tx * 2, cy = node.y + tx * side - ty * 2;
+        place(sign, cx, cy, { dy: -0.1, yaw: Math.atan2(-tx, ty) });
+      }
     }
   }
 

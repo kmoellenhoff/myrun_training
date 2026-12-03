@@ -9,13 +9,27 @@ const KEYS = { ArrowLeft: 'links', ArrowUp: 'geradeaus', ArrowRight: 'rechts' };
 const fmtNum = (v) => String(Math.round(v * 10) / 10).replace('.', ',');
 const fmtLength = (m) => (m >= 1000 ? `${fmtNum(m / 1000)} km` : `${Math.round(m / 10) * 10} m`);
 
-export function createJunctions(container, { onChoose } = {}) {
+export function createJunctions(container, { onChoose, onTurnAround } = {}) {
   const title = h('div', { class: 's3d-junc-title' });
   const buttons = h('div', { class: 's3d-junc-options' });
   const hint = h('div', { class: 's3d-junc-hint', role: 'status' });
-  const root = h('div', { class: 's3d-junc', role: 'group', 'aria-label': 'Kreuzung: Weg wählen', hidden: true }, title, buttons, hint);
+  const turn = h('button', { type: 'button', class: 's3d-junc-turn', onclick: () => turnAround() }, 'Umkehren');
+  const root = h('div', { class: 's3d-junc', role: 'group', 'aria-label': 'Weg wählen oder umkehren', hidden: true }, title, buttons, turn, hint);
   container.append(root);
   let current = null, picked = null, shownKey = '', error = '';
+  let canTurn = false, turning = false, turnTimer = null, disposed = false;
+
+  function turnAround() {
+    if (!canTurn || turning) return;
+    turning = true; error = ''; paint();
+    Promise.resolve().then(() => onTurnAround && onTurnAround()).catch((e) => {
+      error = e && e.message ? e.message : 'Umkehren nicht möglich';
+    }).finally(() => {
+      if (disposed) return;
+      turnTimer = setTimeout(() => { turning = false; turnTimer = null; paint(); }, 900);
+      paint();
+    });
+  }
 
   function choose(opt) {
     if (!current) return;
@@ -36,7 +50,15 @@ export function createJunctions(container, { onChoose } = {}) {
   }
 
   function paint() {
-    if (!current) { root.hidden = true; shownKey = ''; return; }
+    turn.hidden = !canTurn;
+    turn.disabled = turning;
+    title.hidden = buttons.hidden = !current;
+    if (!current) {
+      root.hidden = !canTurn; shownKey = '';
+      hint.textContent = error;
+      hint.classList.toggle('is-error', !!error);
+      return;
+    }
     const sel = chosenId(), def = current.default_edge_id;
     title.textContent = `${current.name} – in ${Math.max(0, Math.round(current.distance_m / 10) * 10)} m`;
     const key = [current.node_id, sel, error, current.options.map((o) => o.edge_id).join()].join('|');
@@ -71,8 +93,10 @@ export function createJunctions(container, { onChoose } = {}) {
   return {
     update(snapshot) {
       const nj = snapshot && snapshot.scene3d && snapshot.scene3d.next_junction;
+      canTurn = snapshot?.scene3d?.can_turn === true;
       if (!nj || !Array.isArray(nj.options) || !nj.options.length) {
-        if (current) { current = null; picked = null; error = ''; paint(); }
+        if (current) { current = null; picked = null; error = ''; }
+        paint();
         return;
       }
       if (!current || current.node_id !== nj.node_id) { picked = null; error = ''; }
@@ -80,6 +104,6 @@ export function createJunctions(container, { onChoose } = {}) {
       paint();
     },
     get visible() { return !root.hidden; },
-    dispose() { window.removeEventListener('keydown', onKey); root.remove(); },
+    dispose() { disposed = true; clearTimeout(turnTimer); window.removeEventListener('keydown', onKey); root.remove(); },
   };
 }

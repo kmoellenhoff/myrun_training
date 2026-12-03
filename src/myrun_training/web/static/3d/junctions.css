@@ -22,4 +22,7 @@
 .s3d-junc-tag { grid-column: 2; justify-self: start; margin-top: 2px; padding: 0 7px; border-radius: 999px; font-size: .7em; background: rgba(255, 255, 255, .14); }
 .s3d-junc-hint { margin-top: 6px; font-size: .75em; font-weight: 500; color: #c6d1db; }
 .s3d-junc-hint.is-error { color: #ff9f9f; }
+.s3d-junc-turn { margin-top: 7px; padding: 6px 12px; color: inherit; font: inherit; cursor: pointer; border: 1px solid rgba(219, 236, 250, .55); border-radius: 8px; background: rgba(11, 16, 24, .65); }
+.s3d-junc-turn[hidden] { display: none; }
+.s3d-junc-turn:disabled { opacity: .5; cursor: default; }
 @media (max-width: 1100px) { .s3d-junc { width: min(560px, 92%); bottom: 64px; } }

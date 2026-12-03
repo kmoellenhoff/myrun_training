@@ -31,12 +31,15 @@ export function createSignpost({ title, rows, th }) {
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   const bw = 4.4, bh = bw * H / W;
-  const board = new THREE.Mesh(new THREE.PlaneGeometry(bw, bh), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }));
+  const boardGeometry = new THREE.PlaneGeometry(bw, bh);
+  const board = new THREE.Mesh(boardGeometry, new THREE.MeshBasicMaterial({ map: tex, side: THREE.FrontSide }));
+  const back = new THREE.Mesh(boardGeometry, new THREE.MeshBasicMaterial({ color: th.sign, side: THREE.BackSide }));
   const postH = 2.6 + bh;
   board.position.set(0, postH - bh / 2 - 0.15, 0.09);
+  back.position.copy(board.position);
   const post = new THREE.Mesh(new THREE.BoxGeometry(0.16, postH, 0.16), new THREE.MeshBasicMaterial({ color: 0x6b432c }));
   post.position.y = postH / 2;
-  group.add(post, board);
+  group.add(post, board, back);
   group.userData.boardHeight = postH;
   return group;
 }

@@ -1,3 +1,4 @@
+import { baseEdgeId } from '../3d/edge-id.js';
 // Seite „Inselkarte“: 2D-Karte (SVG) und 3D-Ansicht der Insel. Alles wird zur Laufzeit aus dem Kurs mit Wegenetz
 // gebaut (GET /api/courses3d, GET /api/courses3d/<id>): neue Routen, Kanten und Orte erscheinen von selbst.
 // Reine Anzeige: sendet nichts an das Laufband.
@@ -244,7 +245,7 @@ export async function mount(view, { query } = {}) {
     const r = routeById(selected);
     for (const b of chips.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.route === (selected || '')));
     for (const tr of legend.querySelectorAll('tr[data-route]')) tr.classList.toggle('sel', tr.dataset.route === selected);
-    const ids = r ? r.edges : null;
+    const ids = r ? r.edges.map(baseEdgeId) : null;
     if (map2d) map2d.setHighlight(ids);
     if (map3d) map3d.setHighlight(ids);
     if (r) info.textContent = `${r.name} · ${fmtLen(r.length_m)} · Anstieg ${Math.round(r.ascent_m)} m · ${r.branches.length ? 'Abzweige: ' + r.branches.map((b) => b.name).join(', ') : 'nur Küstenweg'}`;

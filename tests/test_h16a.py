@@ -65,7 +65,7 @@ def test_ferry_junction_and_pier_edges(klaus, vulkan):
     for c, other in ((klaus, "Vulkaninsel"), (vulkan, "Klaus Island")):
         ed = edges_of(c)
         net = Network(c["network"])
-        assert set(net.out["n_faehre"]) == {ed["steg_ab"]["id"], c["scenery"]["ferry"]["split_edges"][1]}
+        assert {e for e in net.out["n_faehre"] if not net.edges[e].get("reverse_of")} == {ed["steg_ab"]["id"], c["scenery"]["ferry"]["split_edges"][1]}
         assert net.default_out("n_faehre") == c["scenery"]["ferry"]["split_edges"][1]       # Vorgabe: auf der Insel bleiben
         assert ed["steg_ab"]["to"] == "n_anleger" and ed["steg_an"]["from"] == "n_anleger_an" and ed["steg_an"]["to"] == "n_faehre"
         assert ed["ueberfahrt_ab"]["length_m"] + ed["ueberfahrt_an"]["length_m"] == A.TRANSFER_M

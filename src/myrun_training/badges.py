@@ -27,7 +27,7 @@ from pathlib import Path
 from .courses import catalog
 from .courses.course3d import Course3DError
 from .courses.geomap import _legacy_edges, course_from_choice
-from .courses.network import Network, RouteTracker
+from .courses.network import Network, RouteTracker, base_edge_id
 from .errors import MyRunError
 
 log = logging.getLogger(__name__)
@@ -204,6 +204,8 @@ def duck_spot(course_id: str) -> tuple[str, float] | None:
     px, py = float(duck["x"]), float(duck["y"])
     best: tuple[float, str, float] | None = None
     for e in course["network"]["edges"]:
+        if e.get("reverse_of"):
+            continue
         pts = e["path"]
         acc = 0.0
         for a, b in zip(pts, pts[1:]):
@@ -336,7 +338,12 @@ def evaluate_run(summary: dict, samples: list[dict]) -> dict:
     facts["course_id"] = canonical_course_id(course["id"])
     facts["islands"] = [facts["course_id"]]
     seq = _route_edges(summary, course, d_end)
-    facts.update(_part_facts(facts["course_id"], net, [(e, s, float(by_id[e]["length_m"])) for e, s in seq], d_end))
+    stored = {(str(e["edge_id"]), float(e["start_m"])): e for e in ((summary.get("course3d") or {}).get("route") or {}).get("edges", []) if isinstance(e, dict) and "edge_id" in e and "start_m" in e}
+    entries = []
+    for eid, start in seq:
+        rec = stored.get((eid, start), {})
+        entries.append((eid, start, float(rec.get("length_m", by_id[eid]["length_m"])), float(rec.get("edge_offset_m", 0))))
+    facts.update(_part_facts(facts["course_id"], net, entries, d_end))
     return facts
 
 
@@ -346,16 +353,28 @@ def _part_facts(course_id: str, net: dict, seq: list[tuple[str, float, float]], 
     by_id = {e["id"]: e for e in net["edges"]}
     out: dict = {"edge_counts": {}, "nodes": [], "routes": [], "duck": False}
     done: list[str] = []
-    for edge_id, start, length in seq:
-        if length >= float(by_id[edge_id]["length_m"]) - EDGE_TOLERANCE_M and d_end >= start + length - EDGE_TOLERANCE_M:
+    for entry in seq:
+        edge_id, start, length = entry[:3]
+        offset = entry[3] if len(entry) > 3 else 0.0
+        if offset <= EDGE_TOLERANCE_M and length >= float(by_id[edge_id]["length_m"]) - EDGE_TOLERANCE_M and d_end >= start + length - EDGE_TOLERANCE_M:
             done.append(edge_id)
-            out["edge_counts"][edge_id] = out["edge_counts"].get(edge_id, 0) + 1
+            base = base_edge_id(edge_id)
+            out["edge_counts"][base] = out["edge_counts"].get(base, 0) + 1
     out["nodes"] = sorted({by_id[i]["to"] for i in done})
     visits = routes_seq if routes_seq is not None else [done]
     out["routes"] = [r["id"] for r in net.get("routes") or [] if any(_contains_run(v, list(r["edges"])) for v in visits)]
     spot = duck_spot(course_id)
     if spot is not None:
-        out["duck"] = any(eid == spot[0] and d_end >= start + spot[1] - DUCK_RADIUS_M for eid, start, _l in seq)
+        for entry in seq:
+            eid, start, length = entry[:3]
+            offset = entry[3] if len(entry) > 3 else 0.0
+            if base_edge_id(eid) != spot[0]:
+                continue
+            target = float(by_id[eid]["length_m"]) - spot[1] if eid != spot[0] else spot[1]
+            travelled = min(length, max(0.0, d_end - start))
+            if offset - DUCK_RADIUS_M <= target <= offset + travelled + DUCK_RADIUS_M:
+                out["duck"] = True
+                break
     return out
 
 
@@ -372,16 +391,24 @@ def _unsplit(island: str, ext_net: dict, base_net: dict, entries: list[tuple[str
     out: list[tuple[str, float, float] | None] = []
     pending: dict[tuple[str, str], dict[str, tuple[float, float]]] = {}
     slots: dict[tuple[str, str], int] = {}      # Platz der zuerst gelaufenen Hälfte (die Kante steht dort in der Folge)
-    for edge_id, start, length in entries:
-        if edge_id in stubs:
+    for entry in entries:
+        edge_id, start, length = entry[:3]
+        offset = entry[3] if len(entry) > 3 else 0.0
+        base_id = base_edge_id(edge_id)
+        reverse = edge_id != base_id
+        if base_id in stubs:
             continue
-        pair = pair_of.get(edge_id)
+        base_pair = pair_of.get(base_id)
+        pair = tuple(x + ("~r" if reverse else "") for x in base_pair) if base_pair else None
         if pair is not None:
             first, second = pair
             pend = pending.setdefault(pair, {})
             if not pend:
                 slots[pair] = len(out)
                 out.append(None)
+            if offset > EDGE_TOLERANCE_M or length < float(next(e for e in ext_net["edges"] if e["id"] == edge_id)["length_m"]) - EDGE_TOLERANCE_M:
+                pend.clear()
+                continue
             pend[edge_id] = (start, length)
             if first in pend and second in pend:
                 end = max(s + ln for s, ln in pend.values())
@@ -389,7 +416,7 @@ def _unsplit(island: str, ext_net: dict, base_net: dict, entries: list[tuple[str
                 out[slots[pair]] = (first, end - size, size)
                 pend.clear()
             continue
-        out.append((edge_id, start, length))
+        out.append((edge_id, start, length, offset))
     return [e for e in out if e is not None]
 
 
@@ -410,7 +437,7 @@ def _evaluate_archipelago(summary: dict, course: dict, d_end: float, facts: dict
         if not visits or visits[-1][0] != island:
             visits.append((island, []))
         seg_len = min(length, max(0.0, d_end - start)) if d_end < start + length else length
-        visits[-1][1].append((str(e["edge_id"]), start, seg_len))
+        visits[-1][1].append((str(e["edge_id"]), start, seg_len, float(e.get("edge_offset_m", 0))))
     facts["transfers"] = crossings
     facts["bridges"] = sum(1 for e in stored if e.get("island") is None and str(e.get("edge_id", "")).startswith("bruecke_")
                            and d_end >= float(e["start_m"]) + float(e["length_m"]) - EDGE_TOLERANCE_M)
@@ -429,7 +456,7 @@ def _evaluate_archipelago(summary: dict, course: dict, d_end: float, facts: dict
             facts["islands"].append(island)
         full = {x["id"]: float(x["length_m"]) for x in base["network"]["edges"]}
         part = _part_facts(cid, base["network"], seq, d_end,
-                           routes_seq=[[e for e, _s, ln in seq if ln >= full[e] - EDGE_TOLERANCE_M]])
+                           routes_seq=[[entry[0] for entry in seq if (entry[3] if len(entry) > 3 else 0) <= EDGE_TOLERANCE_M and entry[2] >= full[entry[0]] - EDGE_TOLERANCE_M]])
         acc = parts.setdefault(cid, {"edge_counts": {}, "nodes": set(), "routes": set(), "duck": False})
         for k, n in part["edge_counts"].items():
             acc["edge_counts"][k] = acc["edge_counts"].get(k, 0) + n
@@ -460,8 +487,9 @@ def coverage(state: dict, course_id: str) -> dict:
     edges = ((state.get("courses") or {}).get(course_id) or {}).get("edges") or {}
     if course is None:
         return {"coverage_pct": 0.0, "length_m": 0.0, "covered_m": 0.0}
-    total = sum(float(e["length_m"]) for e in course["network"]["edges"])
-    covered = sum(float(e["length_m"]) for e in course["network"]["edges"] if (edges.get(e["id"]) or {}).get("count", 0) > 0)
+    physical = [e for e in course["network"]["edges"] if not e.get("reverse_of")]
+    total = sum(float(e["length_m"]) for e in physical)
+    covered = sum(float(e["length_m"]) for e in physical if (edges.get(e["id"]) or {}).get("count", 0) > 0)
     return {"coverage_pct": round(covered / total * 100.0, 1) if total else 0.0, "length_m": round(total, 1),
             "covered_m": round(covered, 1)}
 
@@ -492,15 +520,23 @@ def apply_facts(state: dict, facts: dict) -> list[str]:
         cid = part.get("course_id")
         if not cid:
             continue
-        c = state["courses"].setdefault(cid, {"edges": {}})
+        c = state["courses"].setdefault(cid, {"edges": {}, "nodes": {}})
+        course = network_courses().get(cid)
+        net = course["network"] if course else {"routes": [], "edges": []}
+        if "nodes" not in c:  # Altdaten aus den bis dahin bekannten Hinrichtungen übernehmen.
+            c["nodes"] = {}
+            for edge in net["edges"]:
+                rec = c["edges"].get(edge["id"])
+                if not edge.get("reverse_of") and rec and rec.get("count", 0) > 0:
+                    node, date = edge["to"], rec["first"]
+                    if node not in c["nodes"] or date < c["nodes"][node]:
+                        c["nodes"][node] = date
         for edge_id, n in part["edge_counts"].items():
             rec = c["edges"].get(edge_id)
             if rec is None:
                 c["edges"][edge_id] = {"count": n, "first": when}
             else:
                 rec["count"] += n
-        course = network_courses().get(cid)
-        net = course["network"] if course else {"routes": [], "edges": []}
         for r in net.get("routes") or []:
             if r["id"] in part["routes"]:
                 award(route_badge_id(net, r))
@@ -508,6 +544,8 @@ def apply_facts(state: dict, facts: dict) -> list[str]:
             if "alle_routen" not in badges:
                 award("alle_routen")
         for node in part["nodes"]:
+            if "nodes" in c:
+                c["nodes"].setdefault(node, when)
             if node in PLACE_BADGES:
                 award(PLACE_BADGES[node])
         if cid == "lagunen_atoll" and all(part["edge_counts"].get(e, 0) >= 1 for e in LAGOON_DECKS):
@@ -728,11 +766,15 @@ def view(history, user_id: str) -> dict:
         net = course["network"]
         edges = ((state["courses"].get(cid) or {}).get("edges")) or {}
         coast = {n for e in net["edges"] if e["id"] in set(net.get("default_route") or ()) for n in (e["from"], e["to"])}
-        reached: dict[str, str] = {}       # Ortsknoten -> erstes Datum
-        for e in net["edges"]:
-            rec = edges.get(e["id"])
-            if rec and rec.get("count", 0) > 0 and (e["to"] not in reached or rec["first"] < reached[e["to"]]):
-                reached[e["to"]] = rec["first"]
+        saved = state["courses"].get(cid) or {}
+        reached: dict[str, str] = dict(saved.get("nodes") or {})
+        if "nodes" not in saved:  # Alte Schatzkarten speichern nur Kanten.
+            for e in net["edges"]:
+                if e.get("reverse_of"):
+                    continue
+                rec = edges.get(e["id"])
+                if rec and rec.get("count", 0) > 0 and (e["to"] not in reached or rec["first"] < reached[e["to"]]):
+                    reached[e["to"]] = rec["first"]
         touched = {end for e in net["edges"] for end in (e["from"], e["to"])}      # H16b: Anleger ohne Kanten ist (noch) kein Ort
         places = [{"node_id": n["id"], "name": n["name"], "x": n["x"], "y": n["y"], "reached": n["id"] in reached,
                    "first": reached.get(n["id"])} for n in net["nodes"] if n["id"] not in coast and n["id"] in touched]
