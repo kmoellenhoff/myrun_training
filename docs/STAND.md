@@ -586,3 +586,5 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   stoppte am 5-h-Limit mit sauberem Übergabestand; Claude ergänzte Playwright-Prüfung `tests/routenrest_check.mjs`,
   Screenshots und Smartphone-Feinschliff. pytest 1473 grün, Node 73/73. Details: [auftraege/GEMINI_ROUTENREST.md](auftraege/GEMINI_ROUTENREST.md).
   Am Gerät noch ungeprüft (Tablet/Pi-Bildschirm): Routenrest, Höhenprofil, Leiste, Umkehren.
+- 03.12.2026: Gerätetest-Checkliste für den Nutzer: [GERAETETEST.md](GERAETETEST.md) (Sicherheit zuerst, dann Training,
+  3D am Tablet, Pi/Update, Konten). Rückmeldungen dort abhaken bzw. an Claude geben.
