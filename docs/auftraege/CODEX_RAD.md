@@ -108,3 +108,7 @@ docs/GARMIN.md/STRAVA.md (Sportart), docs/SICHERHEIT.md (Regeln für die Rolle).
   für globale Leistung, Steigung und Radgewicht sind validiert. Bestehende Profile bleiben lesbar.
   82 gezielte Profil-, Konfigurations- und Geräte-API-Tests bestanden. Nächster Schritt: Physik, FTP-Workouts
   und Radaufzeichnung ergänzen. Die Freischaltung folgt nach der Prüfung des vollständigen Simulator-Trainings.
+- R2.2: Reines Physikmodell mit Trägheit, Luft- und Rollwiderstand, richtungsabhängiger Steigung, 24 virtuellen
+  Gängen und Rampenfunktion. Der Treiber liefert je Messgröße nur frische FTMS-/CP-/CSC-Werte und prüft
+  bekannte Gerätefähigkeiten vor Zielbefehlen. 31 gezielte Physik-, Treiber- und Sensortests bestanden.
+  Nächster Schritt: Leistungsworkouts und sportartspezifische Aufzeichnung anbinden.

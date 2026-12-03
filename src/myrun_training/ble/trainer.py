@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 import math
+import time
 from dataclasses import asdict
 
 from ..errors import CommandNotAllowed, CommandRejected, LimitViolation, NotConnected
@@ -62,12 +63,14 @@ def _finite(value):
 
 class Trainer:
     def __init__(self, address, name="", *, max_power_w, min_grade_pct, max_grade_pct,
-                 client_factory=None, coordinator=None, ack_timeout_s=3.0):
+                 client_factory=None, coordinator=None, ack_timeout_s=3.0, clock=time.monotonic):
         self.address, self.name = address, name
         self.max_power_w = _finite(max_power_w)
         self.min_grade_pct, self.max_grade_pct = _finite(min_grade_pct), _finite(max_grade_pct)
         if self.max_power_w < 0 or self.min_grade_pct > self.max_grade_pct:
             raise LimitViolation("Ungültige Rollengrenzen")
+        self._clock = clock
+        self._readings = {"ftms": {}, "power": {}, "csc": {}}
         self._factory = client_factory or default_trainer_client_factory
         self._coordinator = coordinator or get_coordinator()
         self._timeout = _finite(ack_timeout_s)
@@ -107,6 +110,31 @@ class Trainer:
                 "power_range": convert(self.power_range), "inclination_range": convert(self.inclination_range),
                 "machine_status": convert(self.machine_status), "error": self.last_error}
 
+    def measurements(self, max_age_s=5):
+        """Aktuelle Einzelwerte, mit lesendem Sensor-Fallback bei veralteten FTMS-Feldern."""
+        age_limit = _finite(max_age_s)
+        if age_limit < 0:
+            raise ValueError("max_age_s muss nichtnegativ sein")
+        result = {"power_w": None, "cadence_rpm": None, "speed_kmh": None}
+        if not self.connected:
+            return result
+        now = self._clock()
+        for field in result:
+            sources = ("ftms", "power", "csc") if field != "speed_kmh" else ("ftms", "csc", "power")
+            for source in sources:
+                reading = self._readings[source].get(field)
+                if reading is not None and 0 <= now - reading[1] <= age_limit:
+                    result[field] = reading[0]
+                    break
+        return result
+
+    def _record(self, source, sample):
+        now = self._clock()
+        for field in ("power_w", "cadence_rpm", "speed_kmh"):
+            value = getattr(sample, field, None)
+            if value is not None:
+                self._readings[source][field] = (value, now)
+
     def _invalidate(self):
         self._generation += 1
         self._has_control = False
@@ -130,6 +158,8 @@ class Trainer:
         self._connection_epoch += 1
         self._invalidate()
         self._decoder.reset()
+        for readings in self._readings.values():
+            readings.clear()
         self.telemetry = self.power_sample = self.csc_sample = None
         self.last_error = "Verbindung verloren"
 
@@ -141,6 +171,10 @@ class Trainer:
         self._control_enabled = False
         self._uncertain = False
         self._invalidate()
+        self._decoder.reset()
+        for readings in self._readings.values():
+            readings.clear()
+        self.telemetry = self.power_sample = self.csc_sample = None
         client = None
         try:
             async with self._coordinator.trainer_priority() as owner:
@@ -201,6 +235,8 @@ class Trainer:
         self._connection_epoch += 1
         self._invalidate()
         self._decoder.reset()
+        for readings in self._readings.values():
+            readings.clear()
         self.telemetry = self.power_sample = self.csc_sample = None
         if client is not None:
             await client.disconnect()
@@ -208,6 +244,7 @@ class Trainer:
     def _on_bike(self, sender, data):
         try:
             self.telemetry = P.parse_indoor_bike_data(data)
+            self._record("ftms", self.telemetry)
         except ValueError:
             pass
 
@@ -221,11 +258,13 @@ class Trainer:
         sample = self._decoder.feed_power(data)
         if sample is not None:
             self.power_sample = sample
+            self._record("power", sample)
 
     def _on_csc(self, sender, data):
         sample = self._decoder.feed_csc(data)
         if sample is not None:
             self.csc_sample = sample
+            self._record("csc", sample)
 
     def _on_control(self, sender, data):
         if self._pending is not None and not self._pending.done():
@@ -249,8 +288,8 @@ class Trainer:
             future = asyncio.get_running_loop().create_future()
             self._pending, self._pending_opcode = future, payload[0]
             try:
-                await asyncio.wait_for(
-                    self._client.write_gatt_char(P.FTMS_CONTROL_POINT, payload, response=True), self._timeout)
+                async with asyncio.timeout(self._timeout):
+                    await self._client.write_gatt_char(P.FTMS_CONTROL_POINT, payload, response=True)
                 self._check()
                 if generation != self._generation:
                     raise CommandNotAllowed("Rollensteuerung unterbrochen")
@@ -290,6 +329,8 @@ class Trainer:
             raise LimitViolation("Zielleistung außerhalb der Grenzen")
         if self.power_range is not None and not self.power_range.minimum <= watts <= self.power_range.maximum:
             raise LimitViolation("Zielleistung außerhalb des Gerätebereichs")
+        if self.feature is not None and not self.feature.target_power_supported:
+            raise CommandNotAllowed("Rolle unterstützt keine Zielleistung")
         payload = P.target_power_payload(int(watts))
         await self._require_control()
         await self._transaction(payload)
@@ -300,6 +341,8 @@ class Trainer:
             raise LimitViolation("Steigung außerhalb der Grenzen")
         if self.inclination_range is not None and not self.inclination_range.minimum <= grade <= self.inclination_range.maximum:
             raise LimitViolation("Steigung außerhalb des Gerätebereichs")
+        if self.feature is not None and not self.feature.simulation_supported:
+            raise CommandNotAllowed("Rolle unterstützt keine Simulation")
         payload = P.simulation_payload(0.0, grade, 0.004, 0.51)
         await self._require_control()
         await self._transaction(payload)

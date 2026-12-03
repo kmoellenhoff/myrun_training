@@ -171,3 +171,71 @@ async def test_simulator_driver_integration():
     assert sim.target_power_w == 200
     await trainer.disconnect()
     await sim.close()
+
+
+@pytest.mark.asyncio
+async def test_measurements_independent_freshness_and_sensor_fallback():
+    now = [0.0]
+    clients = []
+    def factory(address, cb):
+        c = Client(cb)
+        clients.append(c)
+        return c
+    trainer = Trainer('test', max_power_w=300, min_grade_pct=-10, max_grade_pct=15,
+                      client_factory=factory, clock=lambda: now[0])
+    await trainer.connect()
+    client = clients[-1]
+    bike = client.subs[P.INDOOR_BIKE_DATA]
+    # First FTMS packet carries power and cadence without speed; next carries speed only.
+    bike(None, struct.pack('<HHh', 1 | (1 << 2) | (1 << 6), 180, 160))
+    now[0] = 3
+    bike(None, struct.pack('<HH', 0, 2500))
+    assert trainer.measurements() == {'power_w': 160, 'cadence_rpm': 90, 'speed_kmh': 25}
+    # Cycling Power instant watts; CSC reports crank events, whose second sample yields cadence.
+    client.subs[CYCLING_POWER_MEASUREMENT](None, struct.pack('<Hh', 0, 120))
+    from myrun_training.ble.cycling_sensors import CSC_MEASUREMENT
+    csc = client.subs[CSC_MEASUREMENT]
+    csc(None, struct.pack('<BHH', 2, 1, 1024))
+    now[0] = 4
+    csc(None, struct.pack('<BHH', 2, 2, 2048))
+    now[0] = 6
+    assert trainer.measurements() == {'power_w': 120, 'cadence_rpm': 60, 'speed_kmh': 25}
+    now[0] = 10
+    assert trainer.measurements() == {'power_w': None, 'cadence_rpm': None, 'speed_kmh': None}
+    client.lose()
+    assert trainer.measurements() == {'power_w': None, 'cadence_rpm': None, 'speed_kmh': None}
+
+
+@pytest.mark.asyncio
+async def test_declared_unsupported_modes_never_write():
+    trainer, clients = make_trainer()
+    await trainer.connect()
+    trainer.set_control_enabled(True)
+    trainer.feature = P.FitnessMachineFeature(0, 0)
+    with pytest.raises(CommandNotAllowed):
+        await trainer.set_target_power(100, max_power_w=200)
+    with pytest.raises(CommandNotAllowed):
+        await trainer.set_simulation(1, min_grade_pct=-10, max_grade_pct=15)
+    assert clients[-1].writes == []
+
+
+@pytest.mark.asyncio
+async def test_disable_cannot_overtake_write_initiation():
+    trainer, clients = make_trainer()
+    await trainer.connect()
+    trainer.set_control_enabled(True)
+    original_check = trainer._check
+    scheduled = False
+    def check():
+        nonlocal scheduled
+        original_check()
+        if not scheduled:
+            scheduled = True
+            asyncio.get_running_loop().call_soon(trainer.set_control_enabled, False)
+    trainer._check = check
+    # The write starts in the same task as the guard, before the queued disable.
+    await trainer.request_control()
+    assert clients[-1].writes == [b'\x00']
+    await asyncio.sleep(0)
+    with pytest.raises(CommandNotAllowed):
+        await trainer.pause()
