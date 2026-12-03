@@ -27,9 +27,10 @@ und mergt.
 2. **Sportart:** Laufen (Laufband) oder Radfahren (Rolle).
 3. **Was:** Workout (Kalender „Heute geplant“ oder Bibliothek), freies Laufen/Fahren auf einer Insel („Strecke
    ablaufen/abfahren“, mit Routenwahl), Sonstiges.
-4. **Gerät:** Laufband bzw. Rolle (gemerktes Gerät oder Suche), optional HF-Gurt. Bluetooth verbindet sich erst beim
-   Druck auf „Start“ und trennt ca. 30 s nach Trainingsende (Entscheidung des Nutzers 03.12.2026, auch nach Absturz kein
-   automatisches Verbinden).
+4. **Gerät:** Laufband bzw. Rolle (gemerktes Gerät oder Suche), optional HF-Gurt. **Hier wird die Verbindung
+   hergestellt** (Entscheidung des Nutzers 03.12.2026): Training laden, dann `POST /api/training/connect`; „Start“ erst,
+   wenn das Gerät bereit ist. Ohne Start innerhalb `prestart_disconnect_s` (5 min) wird getrennt, nach Trainingsende nach
+   ca. 30 s. Der Dienst verbindet nie von selbst (auch nicht nach Absturz); „Start“ verbindet als Rückfall bei Bedarf.
 5. **Start** → direkt in die 3D-Ansicht.
 
 Der Ablauf ersetzt die Seite „Training“ und ist die Startseite (`#/start`). Menü: Start, Live, Strecke 3D, Historie,
@@ -76,6 +77,9 @@ Neue Felder sind optional; ohne sie verhält sich alles wie heute (Laufen).
     {"id": "bike", "name": "Radfahren", "device": "trainer", "available": false}]`.
   Gemini legt den Endpunkt an (`src/myrun_training/sports.py`, Konstante `BIKE_AVAILABLE = False`); Codex schaltet
   `available` für Rad frei, sobald der Radmodus fertig ist.
+- **Gerät verbinden:** `POST /api/training/connect` (`{"load_id"}` optional) verbindet und bereitet das Gerät des
+  geladenen Trainings vor (Laufband auf `main`; Rolle ergänzt Codex an derselben Stelle). Snapshot `band_ready`
+  (Laufband verbunden und vorbereitet), für die Rolle entsprechend `bike.trainer_connected`.
 - **Laden:** Die vorhandenen Lade-Endpunkte (Workout, Strecke ablaufen) bekommen optional `"sport"` (Standard `"run"`).
   Snapshot: `"sport": "run" | "bike"`.
 - **Rolle (Codex):** `GET /api/trainer` (Status, gemerktes Gerät, verbunden), `POST /api/trainer/scan` (Liste

@@ -31,10 +31,11 @@ Geführter Ablauf beim Öffnen der App, neue **Startseite** (`#/start`), ersetzt
    Bausteine **wiederverwenden, nicht kopieren**: `workout-launch.js`, `course-walk-launch.js`, `course-choice-ui.js`,
    `ghost-ui.js`, `calendar-runs.js`, Logik aus `pages/training.js`.
 4. **Gerät:** Laufen: gemerktes Laufband (Name/„gemerkt“ aus `GET /api/treadmill/known`) und HF-Gurt aus dem Profil.
-   **Neu (Entscheidung des Nutzers 03.12.2026):** Das Laufband verbindet sich erst beim Druck auf „Start“ und trennt
-   sich ca. 30 s nach Trainingsende (Server-Änderung auf `main`, nicht Teil dieses Auftrags). Der Schritt zeigt daher
-   nur „verbindet beim Start“, **kein** Knopf „Verbinden“ und keine eigene Verbindungslogik. Vor Arbeitsbeginn bzw.
-   zwischendurch `git merge origin/main`. Rad: Platzhalter für die Rolle (die Endpunkte `/api/trainer…` aus
+   **Neu (Entscheidung des Nutzers 03.12.2026): In diesem Schritt wird die Verbindung hergestellt.** Beim Betreten
+   des Schritts das gewählte Training laden (vorhandene Lade-Wege) und dann `POST /api/training/connect` aufrufen
+   (Server auf `main`, siehe docs/WEB_API.md); Status sichtbar („verbindet …“, „bereit“, Fehler mit „Erneut versuchen“).
+   „Weiter zum Start“ erst, wenn `band_ready` wahr ist. Keine eigene Verbindungslogik im Browser; der Server trennt nach
+   5 min ohne Start selbst. Vor Arbeitsbeginn bzw. zwischendurch `git merge origin/main`. Rad: Platzhalter für die Rolle (die Endpunkte `/api/trainer…` aus
    Abschnitt 5 liefert später Codex; bis dahin nicht aufrufen).
 5. **Start:** Training laden und starten mit den vorhandenen Bestätigungen und Abläufen (nichts davon weglassen), danach
    direkt in die **3D-Ansicht** (`#/3d`). Wo 3D auf dem Gerät nicht verfügbar ist (Regeln in `pages/scene3d.js`, z. B.
