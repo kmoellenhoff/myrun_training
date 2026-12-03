@@ -84,14 +84,15 @@ docs/ENGINE.md. Relative Links prüfen. `docs/STAND.md` **nicht** ändern.
 
 - **Erledigt:**
   - Reine Frontend-Formatierungs- und Höhenprofillogik in `src/myrun_training/web/static/route-progress.js` (`formatRouteProgress`, `resolveElevationData`, `interpolateAltitude`; nur `util.js`, kein DOM/Netz/API) samt Node-Tests in `tests/routenrest.test.mjs`.
+  - Server Teil A: `RouteTracker.route_progress(distance_m)` (inkl. `route_name`, `_route_cum`, Zustände `"on"`/`"off"`/`"done"`, Abweichen, Rückkehr, Wenden, Stadion-Schleife und Archipel-Sequenzen mit mehrfach besuchten Knoten/Kanten) in `src/myrun_training/courses/network.py` + Unit-Tests in `tests/test_routenrest.py`.
 - **In Arbeit / Offen:**
-  - Server Teil A (`RouteTracker.route_progress` in `courses/network.py` + Tests in `tests/test_routenrest.py`) – nächster konkreter Schritt.
-  - Server Teil B (`RouteTracker.route_profile` mit Cache in `courses/network.py` + Tests).
-  - Engine-Anbindung (`engine/runner.py` `_scene3d()`).
-  - Oberfläche (`3d/hud.js`, `3d/hud.css`, `pages/scene3d.js`, `pages/live.js`, `style.css`).
+  - Nächster konkreter Schritt: Server Teil B (`RouteTracker.route_profile` mit Cache in `courses/network.py`) und Engine-Anbindung (`engine/runner.py` `_scene3d()`).
+  - Oberfläche (`3d/hud.js`, `3d/hud.css`, `pages/scene3d.js`, `pages/live.js`) – Unteragenten laufen parallel.
   - Playwright-Sichtprüfung + Screenshots (`docs/img/routenrest_*.png`), Doku (`docs/3D.md`, `docs/BEDIENUNG.md`, `docs/WEB_API.md`, `docs/ENGINE.md`), vollständige Testsuite + Abschluss-Review.
 - **Testergebnisse:**
-  - `node --test tests/*.test.mjs`: alle Node-Tests inkl. 8 neuer Tests in `tests/routenrest.test.mjs` grün.
+  - `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_routenrest.py tests/test_zweiseitig_core.py tests/test_network3d.py`: **71 passed**.
+  - `node --test tests/*.test.mjs`: **73 passed**.
 - **Abweichungen:**
   - Keine.
+
 

@@ -171,7 +171,9 @@ class RouteTracker:
     def __init__(self, network: Network, route_id: str | None = None) -> None:
         self.net = network
         self.route_id = route_id
+        self.route_name: str | None = None
         self._route_edges = list(network.default_route)
+        self._route_cum: list[float] = []               # kumulative Startdistanzen je Routenkante (Ende = Gesamtlänge)
         self._prefer: dict[str, str] = {}               # Knoten -> bevorzugte Ausgangskante der gewählten Route
         self._seq_turns = 0
         self._seq: list[str] | None = None              # H16a: Archipel-Route (Kante für Kante, Knoten dürfen mehrfach vorkommen)
@@ -180,7 +182,12 @@ class RouteTracker:
             route = next((r for r in network.routes if r.get("id") == route_id), None)
             if route is None or not route.get("edges"):
                 raise RouteChoiceError("Unbekannte Route")
+            self.route_name = str(route.get("name") or route_id)
             self._route_edges = list(route["edges"])
+            cum = [0.0]
+            for eid in self._route_edges:
+                cum.append(cum[-1] + network.length(eid))
+            self._route_cum = cum
             if route.get("sequence"):
                 self._seq = list(route["edges"])
             else:
@@ -380,6 +387,76 @@ class RouteTracker:
                            "length_m": round(s.end_m - s.start_m, 3),
                            **({"edge_offset_m": round(s.edge_offset_m, 3)} if s.edge_offset_m else {})} for s in segs],
                 "choices": list(self.taken), "deviates": self.deviates, "route_id": self.route_id}
+
+    def route_progress(self, distance_m: float) -> dict | None:
+        """Fortschritt entlang der gewählten benannten Route (reine Anzeige; ohne Route `None`).
+
+        Liefert `{route_id, name, total_m, done_m, remaining_m, state}` mit `state` in `"on"`, `"off"`, `"done"`.
+        Funktioniert für normale Routen und Archipel-Folgen (`sequence`), auch bei mehrfach besuchten Knoten/Kanten."""
+        if self.route_id is None or not self._route_edges:
+            return None
+        d = max(0.0, float(distance_m))
+        cur = self.segment_at(d)
+        total = self._route_cum[-1]
+        route = self._route_edges
+        cur_idx = next(i for i, s in enumerate(self.segments) if s is cur)
+        walked = self.segments[:cur_idx + 1]
+        pos = 0
+        on_route = False
+        completed = False
+        for seg in walked:
+            if completed:
+                continue
+            is_last = seg is cur
+            edge_len = self.net.length(seg.edge_id)
+            if is_last:
+                end_off = seg.edge_offset_m + max(0.0, min(d - seg.start_m, seg.end_m - seg.start_m))
+            else:
+                end_off = seg.edge_offset_m + (seg.end_m - seg.start_m)
+            finished_edge = (not is_last) and (end_off >= edge_len - 1e-3)
+            if pos < len(route) and seg.edge_id == route[pos]:
+                on_route = True
+                if finished_edge:
+                    pos += 1
+                    if pos >= len(route):
+                        completed = True
+            elif on_route and pos < len(route) and seg.edge_id == route[pos] + "~r":
+                on_route = False
+            elif pos > 0 and seg.edge_id == route[pos - 1] + "~r":
+                on_route = False
+                pos -= 1
+            elif pos < len(route) and seg.edge_id == route[pos] + "~r":
+                on_route = False
+            else:
+                ahead = next((k for k in range(pos, len(route)) if route[k] == seg.edge_id), None)
+                if ahead is not None:
+                    pos = ahead
+                    on_route = True
+                    if finished_edge:
+                        pos += 1
+                        if pos >= len(route):
+                            completed = True
+                elif self._seq is None:
+                    behind = next((k for k in range(pos - 1, -1, -1) if route[k] == seg.edge_id), None)
+                    if behind is not None:
+                        pos = behind
+                        on_route = True
+                        if finished_edge:
+                            pos += 1
+                            if pos >= len(route):
+                                completed = True
+                    else:
+                        on_route = False
+                else:
+                    on_route = False
+        base = {"route_id": self.route_id, "name": self.route_name, "total_m": round(total, 1)}
+        if completed:
+            return {**base, "done_m": round(total, 1), "remaining_m": 0.0, "state": "done"}
+        if on_route and pos < len(route):
+            cur_off = cur.edge_offset_m + max(0.0, min(d - cur.start_m, cur.end_m - cur.start_m))
+            done = max(0.0, min(total, self._route_cum[pos] + cur_off))
+            return {**base, "done_m": round(done, 1), "remaining_m": round(max(0.0, total - done), 1), "state": "on"}
+        return {**base, "done_m": None, "remaining_m": None, "state": "off"}
 
 
 class RouteGeometry:
