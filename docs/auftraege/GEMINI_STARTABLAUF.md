@@ -100,9 +100,13 @@ auch in README.md und anderen Doku-Dateien, die auf „Training“ oder „Laufb
   - Touch-freundliche, responsive Stilregeln in `src/myrun_training/web/static/style.css` (`.settings-tabs`, `.start-steps`, `.start-cards`, `.start-card`, `.start-nav`, Querformat-Anpassung) ergänzt.
   - Interne Links in `pages/live.js`, `pages/library.js`, `pages/calendar.js` auf `#/start` und `#/einstellungen/nutzer` umgestellt; Verdrahtungs- und CSS-Tests in `tests/test_startablauf.py` ergänzt.
   - **Testergebnis:** `node --test tests/*.test.mjs` (88 passed), `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_web_ui.py tests/test_startablauf.py tests/test_auto3d.py tests/test_sports.py tests/test_h12.py` (108 passed).
+- **Commit 4 (erledigt):**
+  - Playwright-Sichtprüfung `tests/startablauf_check.mjs` mit lokalem Simulator (`--sim`, synthetische Nutzer `Testläufer A` und `Testläufer B`) erstellt und erfolgreich ausgeführt (`OK`, Exit-Code 0, keine `pageerror` / JS-`console.error`).
+  - Geprüft: 8-Punkte-Menü, 1-Nutzer-Überspringen, 2-Nutzer-Auswahl, „Radfahren“ deaktiviert („kommt bald“), Workout-Ablauf und Freies Training (Strecke ablaufen) bis `band_ready` in Schritt 4 und `START` → direkt `#/3d`, Zurück-Knopf mit Erhalt der Wahl, „Training läuft“-Karte auf `#/start` und automatische Live-Startseite bei laufendem Training, Weiterleitungen (`#/training?modus=strecke`, `/?strava=ok#/nutzer`, `#/laufband`), Einstellungen-Reiter sowie Tablet (1280×800) und Smartphone quer (844×390) ohne horizontales Überlaufen.
+  - 8 Screenshots unter `docs/img/startablauf_*.png` erzeugt und visuell geprüft (`tablet_nutzer`, `tablet_sportart`, `tablet_training`, `tablet_geraet`, `tablet_start`, `tablet_einstellungen`, `phone_sportart`, `phone_training`).
 - **Offen:**
-  - Playwright-Sichtprüfung mit Simulator (`tests/startablauf_check.mjs`) für 1 Nutzer, 2 Nutzer, Workout, Freies Training, Start → 3D, Zurück-Knöpfe, Weiterleitungen, Rad deaktiviert, Einstellungen-Reiter, Tablet (1280×800) und Smartphone quer (844×390) + Screenshots `docs/img/startablauf_*.png` (inkl. visueller Prüfung).
-  - Doku (`docs/WEB_UI.md`, `docs/BEDIENUNG.md`, `docs/WEB_API.md`, Linkprüfung inkl. `README.md`), vollständiger Testlauf (`uv run --extra dev python -m pytest -q -x -p no:cacheprovider` + `node --test tests/*.test.mjs`) und unabhängige Abschlussprüfung.
-- **Nächster konkreter Schritt:** Commit 4 – `tests/startablauf_check.mjs` erstellen, gegen lokalen Simulator ausführen, Screenshots `docs/img/startablauf_*.png` erzeugen und visuell prüfen.
+  - Dokumentation (`docs/WEB_UI.md`, `docs/BEDIENUNG.md`, `docs/WEB_API.md`, `README.md` und betroffene `docs/*.md`, ohne `docs/STAND.md`) + Linkprüfung committen.
+  - Vollständiger Testlauf (`uv run --extra dev python -m pytest -q -x -p no:cacheprovider` + `node --test tests/*.test.mjs`) und unabhängige Abschlussprüfung.
+- **Nächster konkreter Schritt:** Commit 5 – Dokumentation prüfen und committen, vollständige Test-Suite ausführen, unabhängige Prüfung durchführen und Abschlussstand pushen.
 - **Abweichungen:** keine.
 
