@@ -31,7 +31,7 @@ setzen. Falls auf dem Pi noch der Simulator aktiv ist, vorher zurückstellen:
 - [ ] Workout mit Zeit- und Distanzschritten: Schrittliste, „noch …“ je Schritt, „Gesamt noch ca. …“ (Live und 3D).
 - [ ] „Strecke ablaufen“ mit gewählter Route: „Route: x von y km · noch z km“, nach Wenden „abseits der Route“,
       zurück auf der Route zählt es weiter.
-- [ ] Gemerkte BLE-Adresse: zweiter Verbindungsaufbau schneller; Laufband-Seite zeigt die Adresse, „Vergessen“ wirkt.
+- [ ] Gemerkte BLE-Adresse: zweiter Verbindungsaufbau schneller; **Einstellungen → Geräte** zeigt die Adresse, „Vergessen“ wirkt.
 - [ ] Automatisch zur 3D-Ansicht beim Start (Profil → `auto_3d_on_start`), falls eingeschaltet.
 - [ ] HF-Gurt verbindet sich neben dem Laufband; Laufband hat Vorrang (kein Abbruch der Band-Verbindung).
 
@@ -51,7 +51,7 @@ setzen. Falls auf dem Pi noch der Simulator aktiv ist, vorher zurückstellen:
 ## D. Pi, Installation, Update
 
 - [ ] `sudo install/install.sh` einmal erneut (für Web-Update); Dienst startet, BlueZ-Zugriff klappt.
-- [ ] Laufband-Seite → „Software-Update“: prüfen, aktualisieren mit Rückfrage, Neustart; im Training gesperrt.
+- [ ] **Einstellungen → Geräte** → „Software-Update“: prüfen, aktualisieren mit Rückfrage, Neustart; im Training gesperrt.
 - [ ] Rückfall: Nach einem fehlerhaften Update rollt der Pi nach 60 s automatisch zurück (nur testen, wenn du magst).
 
 ## E. Konten (eigene Zugangsdaten, nur lokal)

@@ -235,7 +235,7 @@ oder Watchdog-Neustart des Dienstes verbindet er sich **nicht** von selbst (`[tr
   der Dienst nach `prestart_disconnect_s` (Standard 300 s, 30 bis 1800) **ohne STOP**, aber nur, wenn keine Engine aktiv ist und
   das Band laut Status steht; läuft es (z. B. Konsole), bleibt die Verbindung und wird nach weiteren `prestart_disconnect_s` erneut
   geprüft. Ein Start hebt die Frist auf; ein anderes geladenes Training lässt sie weiterlaufen. Dasselbe gilt für das
-  Verbinden von Hand auf der Seite „Laufband“.
+  Verbinden von Hand unter **Einstellungen → Geräte** (Weiterleitung von `#/laufband`).
 - **Start (Rückfall):** Ist das Band schon verbunden und vorbereitet, wird es nicht erneut verbunden. Sonst (Schritt „Gerät“
   übersprungen oder Verbindung inzwischen abgerissen) unter der Lebenszyklus-Sperre verbinden (Zeitlimit `connect_timeout_s`), FTMS-Init, Setup und Status lesen (nur
   belegte Befehle, wie früher beim Laden), dann die bestehenden Prüfungen und START (nur im Zustand `QSWaitForStart*`, nach
@@ -248,7 +248,7 @@ oder Watchdog-Neustart des Dienstes verbindet er sich **nicht** von selbst (`[tr
   (Standard 30 s) **ohne STOP**, aber nur, wenn inzwischen kein neues Training geladen/gestartet wurde, keine Engine aktiv ist
   und das Band laut Status steht. Läuft es noch (z. B. Bedienung an der Konsole) oder ist der Zustand unbekannt, bleibt die
   Verbindung und wird nach weiteren `idle_disconnect_s` erneut geprüft.
-- **Ohne Training** verbindet nichts automatisch: Statusabfrage, Telemetrie und die Seite „Laufband“ verbinden nie von selbst;
+- **Ohne Training** verbindet nichts automatisch: Statusabfrage, Telemetrie und der Bereich **Einstellungen → Geräte** verbinden nie von selbst;
   bricht eine von Hand hergestellte Verbindung ab, wird sie nicht wiederhergestellt. „Nicht verbunden“ ist der Normalzustand
   und wird neutral angezeigt („Laufband: verbindet beim Start“, kein roter Alarm, kein Ton); im aktiven Training bleibt „Band
   getrennt“ rot/sichtbar.

@@ -42,6 +42,7 @@ const gesture = () => { wake.activate(); };
 
 export const api = {
   info: () => request('GET', '/api/info'),
+  sports: () => request('GET', '/api/sports'),
   users: () => request('GET', '/api/users'),
   user: (id) => request('GET', `/api/users/${q(id)}`),
   userCreate: (u) => request('POST', '/api/users', u),
@@ -139,6 +140,7 @@ export const api = {
   islandMode: (mode, { confirm = false, strength = null } = {}) => request('POST', '/api/training/island_mode',
     { mode, confirm, ...(strength != null ? { terrain_strength_pct: strength } : {}) }, 30000),
   course3dById: (id) => request('GET', `/api/courses3d/${q(id)}`, undefined, 30000),
+  trainingConnect: (loadId = null) => request('POST', '/api/training/connect', loadId ? { load_id: loadId } : {}, 60000),
   start: (loadId) => (gesture(), request('POST', '/api/training/start', { confirm: true, load_id: loadId }, 60000)),
   pause: () => request('POST', '/api/training/pause', {}, 60000),
   resume: () => (gesture(), request('POST', '/api/training/resume', {}, 60000)),

@@ -162,7 +162,7 @@ Die Datei gehört nur auf den Pi, **nie in ein Repository** (sie enthält die Ad
 | `connect_timeout_s` | `20` | Zeitlimit für den ersten Verbindungsaufbau. |
 | `reconnect_timeout_s` | `30` | Wie lange nach einem Verbindungsverlust wiederverbunden wird, bevor ein Alarm erscheint. Danach wird weiter versucht. |
 | `connect_on_start` | `false` | **Standard (Entscheidung des Nutzers, 03.12.2026):** Das Band wird nur beim Druck auf „Start“ eines Trainings verbunden und ca. `idle_disconnect_s` nach Trainingsende getrennt; der Dienst verbindet nie von selbst, auch nicht nach einem Absturz oder Watchdog-Neustart. `true` = altes Verhalten: beim Dienststart verbinden, Zustand lesen (siehe unten), immer verbunden bleiben. |
-| `prestart_disconnect_s` | `300` | Wartezeit (30 bis 1800 s), nach der ohne Trainingsstart wieder getrennt wird, wenn im Schritt „Gerät“ (`POST /api/training/connect`) oder auf der Seite „Laufband“ verbunden wurde (nur bei `connect_on_start = false`). Getrennt wird ohne STOP nur, wenn keine Engine aktiv ist und das Band steht; sonst Prüfung nach derselben Zeit erneut. |
+| `prestart_disconnect_s` | `300` | Wartezeit (30 bis 1800 s), nach der ohne Trainingsstart wieder getrennt wird, wenn im Schritt „Gerät“ (`POST /api/training/connect`) oder unter **Einstellungen → Geräte** (Weiterleitung von `#/laufband`) verbunden wurde (nur bei `connect_on_start = false`). Getrennt wird ohne STOP nur, wenn keine Engine aktiv ist und das Band steht; sonst Prüfung nach derselben Zeit erneut. |
 | `idle_disconnect_s` | `30` | Wartezeit (5 bis 600 s) nach Trainingsende bis zum Trennen (nur bei `connect_on_start = false`). Getrennt wird nur, wenn kein neues Training geladen/gestartet wurde und das Band steht (kein STOP beim Trennen); läuft es noch, bleibt die Verbindung und wird später erneut geprüft. |
 | `on_reconnect` | `"resume_if_short"` | Verhalten nach Verbindungsverlust: `resume_if_short` (kurze Trennung: Training läuft weiter, länger: nur beobachten), `listen_only` (immer nur beobachten), `stop` (altes Verhalten, STOP). Steht das Band, wird immer pausiert. Details: [SICHERHEIT.md](SICHERHEIT.md). |
 | `resume_window_s` | `10` | Bis zu dieser Trennungsdauer (1 bis 30 s) läuft das Training bei `resume_if_short` weiter. |
@@ -233,7 +233,7 @@ sudo systemctl start myrun-training
 der mit „MyRun“ beginnt. Die Adresse (Format `AA:BB:CC:DD:EE:FF`) trägst du unter `[treadmill] address` ein.
 Mit `sudo` aufrufen, weil die Konfigurationsdatei nur für root und den Dienstnutzer lesbar ist.
 
-Danach in der Weboberfläche unter **Laufband → Verbinden** prüfen, dass die Verbindung klappt. Der erste Test
+Danach in der Weboberfläche unter **Einstellungen → Geräte → Verbinden** prüfen, dass die Verbindung klappt. Der erste Test
 am Gerät ist ein reiner Statusabruf ohne START: `sudo /opt/myrun_training/venv/bin/myrun-training status`
 (Dienst vorher anhalten).
 
@@ -250,7 +250,7 @@ Gesamtdauer bleibt etwa `connect_timeout_s`). Wird das Band per Namen unter eine
 die gemerkte Adresse aktualisiert. Eine unlesbare Datei wird mit Warnung im Log ignoriert. Der Simulator merkt
 nichts. Das Verhalten bei Verbindungsverlust im Training ist davon nicht betroffen.
 
-Anzeigen und löschen: Weboberfläche **Laufband → Vergessen** (nur ohne aktives Training) oder
+Anzeigen und löschen: Weboberfläche **Einstellungen → Geräte → Vergessen** (nur ohne aktives Training) oder
 `myrun-training treadmill info` / `treadmill forget`. Bei einem neuen Band (oder wenn die Suche hängt) einmal
 „Vergessen“, dann wird neu gesucht und die neue Adresse gemerkt.
 
@@ -259,7 +259,7 @@ Anzeigen und löschen: Weboberfläche **Laufband → Vergessen** (nur ohne aktiv
 Es gibt keine pauschale Tempo-Sperre mehr (entfernt auf Wunsch des Nutzers, 01.12.2026). Solange der Abbruchtest am
 Gerät noch nicht durchgeführt und ausgewertet ist ([PHASE0_BLE_ABBRUCHTEST.md](PHASE0_BLE_ABBRUCHTEST.md)), ist nicht
 bekannt, was das Band bei einem Verbindungsabbruch tut. Empfehlung: im Nutzerprofil eine vorsichtige Nutzergrenze
-setzen (Weboberfläche, Seite „Nutzer“) oder `max_speed_kmh` in `[limits]` niedrig wählen und schrittweise erhöhen:
+setzen (Weboberfläche, **Einstellungen → Nutzer**) oder `max_speed_kmh` in `[limits]` niedrig wählen und schrittweise erhöhen:
 
 ```bash
 sudo nano /etc/myrun_training/config.toml     # unter [limits]: max_speed_kmh = 8.0
@@ -295,7 +295,7 @@ verbinden (Zeitlimit `connect_timeout_s`), FTMS-Init/Setup und Status lesen (wie
 Schlägt das fehl, gibt es 503 mit verständlicher Meldung, das Training bleibt „bereit“, die Verbindung wird getrennt und
 es wurde nichts gestartet. Nach Trainingsende (fertig, abgebrochen, beendet) trennt der Dienst nach `idle_disconnect_s`.
 Ohne Training ist „nicht verbunden“ der Normalzustand (neutrale Anzeige „Laufband: verbindet beim Start“, kein Alarm).
-Ein von Hand auf der Seite **Laufband** hergestelltes Verbinden wird ohne Training nach `prestart_disconnect_s` getrennt; bricht
+Ein von Hand unter **Einstellungen → Geräte** hergestelltes Verbinden wird ohne Training nach `prestart_disconnect_s` getrennt; bricht
 es ohne Training ab, wird nicht automatisch wiederverbunden. Ein gedrückter STOP verbindet bei Bedarf (bewusste
 Nutzeraktion). **Folge:** Nach einem Absturz mitten im Training verbindet sich der Dienst nicht von selbst; das Band über
 die Konsole bzw. den Not-Stopp-Schlüssel anhalten oder die STOP-Leiste der App drücken ([SICHERHEIT.md](SICHERHEIT.md)).
@@ -337,7 +337,7 @@ noch laufendes Band gestoppt. Konfiguration und Daten bleiben unverändert; neue
 
 ### Web-Update
 
-In der Weboberfläche (Seite **Laufband**, Bereich **Software-Update**) lässt sich der Stand prüfen und die Software
+In der Weboberfläche (**Einstellungen → Geräte**, Bereich **Software-Update**) lässt sich der Stand prüfen und die Software
 aktualisieren, ohne SSH. Der Webdienst bekommt dafür **keine zusätzlichen Rechte** und keine sudoers-Regel:
 
 1. Der Dienst (Nutzer `myrun`, `ProtectSystem=strict`) legt nur die Datei `/var/lib/myrun_training/update-request`

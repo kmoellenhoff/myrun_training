@@ -52,7 +52,7 @@ export function mount(view, { query }) {
     if (initial !== revision) return;
     if (!users.length) {
       showStatus('Es gibt noch keinen Nutzer.');
-      status.append(h('a', { class: 'btn', href: '#/nutzer' }, 'Nutzer anlegen'));
+      status.append(h('a', { class: 'btn', href: '#/einstellungen/nutzer' }, 'Nutzer anlegen'));
       return;
     }
     for (const user of users) userSelect.append(h('option', { value: user.id }, user.name));

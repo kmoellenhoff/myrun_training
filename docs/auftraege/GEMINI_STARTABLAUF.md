@@ -75,4 +75,50 @@ auch in README.md und anderen Doku-Dateien, die auf „Training“ oder „Laufb
 
 ## Fortschritt (vom Bearbeiter bei jedem Commit gepflegt)
 
-- (noch nichts)
+- **Commit 1 (erledigt):**
+  - `src/myrun_training/sports.py` (`BIKE_AVAILABLE = False`, `list_sports()`) und Endpunkt `GET /api/sports` in `src/myrun_training/web/api.py` nach Schnittstelle in `docs/PLAN_CYCLING.md` Abschnitt 5 angelegt.
+  - `src/myrun_training/web/static/api.js` um `api.sports()` und `api.trainingConnect(loadId)` ergänzt (ohne bestehende `gesture()`-Aufrufe oder Sicherheitslogik zu verändern).
+  - Reine Startablauf- und Routing-Logik in `src/myrun_training/web/static/start-flow.js` (`START_STEPS`, `resolveRoute`, `initialStartStep`, `previousStep`, `canGoToStep`, `defaultSport`, `canContinueFromDevice`, `startTargetRoute`) umgesetzt.
+  - Tests angelegt: `tests/test_sports.py` (Python) und `tests/startablauf.test.mjs` (Node, 12 Tests).
+  - **Testergebnis:** `node --test tests/*.test.mjs` (87 passed), `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_sports.py tests/test_web_ui.py` (59 passed).
+- **Commit 2 (erledigt):**
+  - Neues 8-Punkte-Menü (`Start`, `Live`, `Strecke 3D`, `Historie`, `Kalender`, `Bibliothek`, `Inselkarte`, `Einstellungen`), Standardroute `#/start` (bzw. `#/live` bei aktivem Training) und Weiterleitungen (`#/training` → `#/start`, `#/nutzer` → `#/einstellungen/nutzer`, `#/laufband` → `#/einstellungen/geraete` inkl. Query- und `location.search`-Erhalt) in `src/myrun_training/web/static/app.js` und `index.html` eingebaut.
+  - Neue Seite `src/myrun_training/web/static/pages/settings.js` mit den Reitern „Nutzer“ (`pages/users.js`) und „Geräte“ (`pages/treadmill.js` samt Update) und sauberem `destroy()`-Aufräumen angelegt.
+  - `src/myrun_training/web/static/auto-3d.js` um `'start'` ergänzt; Grundgerüst `src/myrun_training/web/static/pages/start.js` angelegt.
+  - `workout-launch.js` und `course-walk-launch.js` rückwärtskompatibel um `wizard`-Modus, `onStateChange`, `canProceed()`, `unavailableReason()`, `summary()` und `loadSelected()` erweitert (Kalender und `pages/training.js` unverändert).
+  - Tests ergänzt/aktualisiert: `tests/test_startablauf.py` (neu), `tests/auto3d.test.mjs`, `tests/test_web_ui.py`.
+  - **Testergebnis:** `node --test tests/*.test.mjs` (88 passed), `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_startablauf.py tests/test_auto3d.py tests/test_web_ui.py tests/test_app_icon.py tests/test_sports.py tests/test_h12.py` (green).
+- **Commit 3 (erledigt):**
+  - Vollständiger geführter 5-Schritte-Startablauf in `src/myrun_training/web/static/pages/start.js` umgesetzt:
+    - Aktives Training zeigt Karte „Training läuft“ mit „Zur 3D-Ansicht“ (`#/3d`) und „Live“ (`#/live`).
+    - Schrittanzeige (`1 Nutzer · 2 Sportart · 3 Training · 4 Gerät · 5 Start`) mit direktem Rücksprung zu abgeschlossenen Schritten; getroffene Wahl bleibt erhalten.
+    - Schritt 1 (Nutzer): bei 1 Nutzer automatisch gewählt und übersprungen; bei >1 Nutzer große Karten + `store('myrun.user')`; bei 0 Nutzern Link zu `#/einstellungen/nutzer`.
+    - Schritt 2 (Sportart): aus `GET /api/sports`, „Laufen“ vorausgewählt, „Radfahren“ sichtbar deaktiviert mit „kommt bald“, immer angezeigt.
+    - Schritt 3 (Training): „Heute geplant“ (`calendar-runs.js`), „Workout aus der Bibliothek“ (`workout-launch.js`), „Freies Training / Strecke ablaufen“ (`course-walk-launch.js`), „Sonstiges“ (Editor, Bibliothek/Import, Kalender) – bestehende Bausteine wiederverwendet.
+    - Schritt 4 (Gerät): zeigt gemerktes Laufband (`GET /api/treadmill/known`) und HF-Gurt aus Profil; lädt Training und ruft `POST /api/training/connect` beim Betreten auf, Status („verbindet …“, „Laufband bereit“, Fehler + „Erneut versuchen“), „Weiter zum Start“ erst bei `band_ready === true`; kein eigener Trenn-Timer im Browser; Rad nur Platzhalter ohne `/api/trainer…`.
+    - Schritt 5 (Start): Zusammenfassung, unveränderte Sicherheitsbestätigung, `START` (`api.start(loadId)`), danach direkte Navigation nach `#/3d` bzw. `#/live` gemäß `startTargetRoute` / `detectDevice()`.
+  - Touch-freundliche, responsive Stilregeln in `src/myrun_training/web/static/style.css` (`.settings-tabs`, `.start-steps`, `.start-cards`, `.start-card`, `.start-nav`, Querformat-Anpassung) ergänzt.
+  - Interne Links in `pages/live.js`, `pages/library.js`, `pages/calendar.js` auf `#/start` und `#/einstellungen/nutzer` umgestellt; Verdrahtungs- und CSS-Tests in `tests/test_startablauf.py` ergänzt.
+  - **Testergebnis:** `node --test tests/*.test.mjs` (88 passed), `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_web_ui.py tests/test_startablauf.py tests/test_auto3d.py tests/test_sports.py tests/test_h12.py` (108 passed).
+- **Commit 4 (erledigt):**
+  - Playwright-Sichtprüfung `tests/startablauf_check.mjs` mit lokalem Simulator (`--sim`, synthetische Nutzer `Testläufer A` und `Testläufer B`) erstellt und erfolgreich ausgeführt (`OK`, Exit-Code 0, keine `pageerror` / JS-`console.error`).
+  - Geprüft: 8-Punkte-Menü, 1-Nutzer-Überspringen, 2-Nutzer-Auswahl, „Radfahren“ deaktiviert („kommt bald“), Workout-Ablauf und Freies Training (Strecke ablaufen) bis `band_ready` in Schritt 4 und `START` → direkt `#/3d`, Zurück-Knopf mit Erhalt der Wahl, „Training läuft“-Karte auf `#/start` und automatische Live-Startseite bei laufendem Training, Weiterleitungen (`#/training?modus=strecke`, `/?strava=ok#/nutzer`, `#/laufband`), Einstellungen-Reiter sowie Tablet (1280×800) und Smartphone quer (844×390) ohne horizontales Überlaufen.
+  - 8 Screenshots unter `docs/img/startablauf_*.png` erzeugt und visuell geprüft (`tablet_nutzer`, `tablet_sportart`, `tablet_training`, `tablet_geraet`, `tablet_start`, `tablet_einstellungen`, `phone_sportart`, `phone_training`).
+- **Commit 5 (erledigt):**
+  - Dokumentation aktualisiert: `docs/WEB_API.md` (`GET /api/sports`, Verweise auf Einstellungen/Geräte und Strava-Weiterleitung), `docs/WEB_UI.md` (8-Punkte-Menü, 5-Schritte-Startablauf, Einstellungen, Weiterleitungen, `auto-3d.js`, Strecke ablaufen), `docs/BEDIENUNG.md` (neuer Ablauf & Menü), `README.md` sowie betroffene `docs/*.md` (`3D.md`, `FEHLERSUCHE.md`, `GARMIN.md`, `GERAETETEST.md`, `HF.md`, `INSTALLATION.md`, `SICHERHEIT.md`, `STRAVA.md`, `VIRTUELLER_KURS.md`). `docs/STAND.md` blieb unverändert.
+  - Relative Markdown-Links geprüft: 311 relative Links in den 13 geänderten Doku-Dateien (davon 114 in `README.md`, `docs/WEB_UI.md`, `docs/BEDIENUNG.md`, `docs/WEB_API.md`), 0 fehlend.
+  - **Vollständiger Testlauf:**
+    - `node --test tests/*.test.mjs`: **88 passed, 0 failed**.
+    - `uv run --extra dev python -m pytest -q -x -p no:cacheprovider`: **1479 passed, 31 skipped, 0 failed** (`uv.lock` danach entfernt).
+    - Playwright (`tests/startablauf_check.mjs`): **OK** (Exit-Code 0, 8 Screenshots visuell geprüft).
+- **Commit 6 (erledigt – Abschlussstand):**
+  - Unabhängige Prüfung durchgeführt: alle Schnittstellen (`GET /api/sports`, `POST /api/training/connect`), Sicherheits- und Datenschutzregeln, Wiederverwendung bestehender Module, Weiterleitungen, 8-Punkte-Menü, Linkprüfung und Tests ohne Beanstandung.
+  - Befund aus der Prüfung behoben: `config_address` wird in `formatKnownTreadmill()` (`src/myrun_training/web/static/pages/start.js`) nun vor `remembered` geprüft (Vorrang der `config.toml`-Adresse); die 8 Screenshots `docs/img/startablauf_*.png` in `docs/WEB_UI.md` verlinkt; `uv.lock` entfernt.
+  - **Abschließendes Testergebnis:**
+    - `node --test tests/*.test.mjs`: **88 passed, 0 failed**.
+    - `uv run --extra dev python -m pytest -q -x -p no:cacheprovider`: **1479 passed, 31 skipped, 0 failed** (gezielt nach dem 2-Zeilen-Fix erneut geprüft: `69 passed`).
+    - Playwright (`tests/startablauf_check.mjs`): **OK** (Exit-Code 0).
+- **Offen:** nichts – Auftrag vollständig umgesetzt, bereit für Prüfung und Merge durch Claude.
+- **Nächster konkreter Schritt:** Prüfung und Merge von `gemini/startablauf` durch Claude.
+- **Abweichungen:** keine.
+

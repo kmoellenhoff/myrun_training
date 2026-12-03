@@ -38,7 +38,7 @@ Symptom: „Laufband nicht erreichbar“ (503), `scan` listet kein MyRun, Verbin
    dazwischen.
 6. **Neues oder getauschtes Band.** Der Dienst merkt sich die Adresse des zuerst gefundenen Bands
    (`<data_dir>/treadmill.json`). Wird es nicht mehr gefunden, sucht er automatisch per Namen und aktualisiert die
-   Adresse; hilft das nicht, in der Weboberfläche **Laufband → Vergessen** (oder `myrun-training treadmill forget`)
+   Adresse; hilft das nicht, in der Weboberfläche **Einstellungen → Geräte → Vergessen** (oder `myrun-training treadmill forget`)
    und neu verbinden. Eine Adresse in `config.toml` hat immer Vorrang und muss dann stimmen.
 7. **BlueZ hängt.** `sudo systemctl restart bluetooth`, danach den Dienst neu starten.
 
@@ -47,7 +47,7 @@ Symptom: „Laufband nicht erreichbar“ (503), `scan` listet kein MyRun, Verbin
 Meldung „START nur im Zustand QSWaitForStart* möglich (aktuell …)“ (Rückgabewert 4 in der Kommandozeile):
 Das Band ist nicht startbereit, z. B. weil es noch ausläuft, einen Fehler hat oder von einer früheren Sitzung in
 einem anderen Zustand steht. Abhilfe: Warten, bis das Band steht, dann notfalls **aus- und wieder einschalten**
-(Not-Stopp-Schlüssel steckt) und die Seite „Laufband“ → Status prüfen; der Zustand muss `QSWaitForStart…` lauten.
+(Not-Stopp-Schlüssel steckt) und unter **Einstellungen → Geräte** den Status prüfen; der Zustand muss `QSWaitForStart…` lauten.
 Steht dort `QSHardwareFault`, siehe nächster Abschnitt. Nach einer **Pause** wartet „Fortsetzen“ bis zu 30 s auf
 den Stillstand des Bandes, bevor es START sendet; kommt das Band nicht zur Ruhe, schlägt das Fortsetzen fehl
 (Meldung bzw. Alarm), dann Band physisch prüfen.
@@ -59,7 +59,7 @@ angehakt ist oder das Training nicht „bereit“ ist.
 
 - `QSHardwareFault` bedeutet, dass das Gerät einen Fehler meldet. Die Software sperrt dann START, Tempo und Steigung;
   nur STOP geht. Ein laufendes Training wird abgebrochen.
-- Den **Fehlerspeicher** zeigt **Laufband → Fehlerspeicher lesen** (oder `myrun-training status`, in der Konsole
+- Den **Fehlerspeicher** zeigt **Einstellungen → Geräte → Fehlerspeicher lesen** (oder `myrun-training status`, in der Konsole
   `errorlog`). Neue Einträge seit dem Training stehen in der Historie des Laufs.
 - Bedeutung der Fehlercodes und weitere Diagnose (Lesebefehle, `@DUMPIO#`, Auswertung):
   [myrun_diagnostics](https://github.com/kmoellenhoff/myrun_diagnostics). Die Software löscht den Fehlerspeicher
@@ -93,7 +93,7 @@ Problem im WLAN zwischen Browser und Pi, nicht am Band: Das Training läuft auf 
 
 Jede Antwort des Textkanals trägt eine Prüfsumme ([SICHERHEIT.md](SICHERHEIT.md#prüfsumme-der-textantworten)). Stimmt
 sie nicht (z. B. fehlt ein Zeichen), verwirft die Software die Antwort und zählt sie in `corrupt_replies`
-(Telemetrie der Laufband-Seite); im Log steht höchstens alle 30 s
+(Telemetrie unter **Einstellungen → Geräte**); im Log steht höchstens alle 30 s
 „Antwort auf … mit falscher Prüfsumme verworfen“, die rohe Antwort im DEBUG-Log (`journalctl`, Loglevel DEBUG).
 
 - **Einzelne verworfene Antworten** sind harmlos: der nächste Statuszyklus liest neu, Tempo und Steigung in

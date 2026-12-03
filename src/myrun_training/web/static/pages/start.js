@@ -1,0 +1,1194 @@
+// Geführter 5-Schritte-Startablauf: Nutzer, Sportart, Training, Gerät, Start.
+// Reine Oberfläche – nutzt die bestehenden Bausteine (workout-launch, course-walk-launch, calendar-runs)
+// und steuert nie direkt das Laufband; Verbindung/Start laufen ausschließlich über die Server-API.
+import { api } from '../api.js';
+import { ctx } from '../ctx.js';
+import { dateKey, todayRuns, calendarSelection, plannedRun } from '../calendar-runs.js';
+import { workoutLaunch } from '../workout-launch.js';
+import { courseWalkLaunch } from '../course-walk-launch.js';
+import { detectDevice } from '../3d/device.js';
+import {
+  START_STEPS,
+  initialStartStep,
+  previousStep,
+  canGoToStep,
+  defaultSport,
+  canContinueFromDevice,
+  startTargetRoute,
+} from '../start-flow.js';
+import { h, clear, num, dur, km, store, ACTIVE_STATES } from '../util.js';
+
+const FALLBACK_SPORTS = [
+  { id: 'run', name: 'Laufen', device: 'treadmill', available: true },
+  { id: 'bike', name: 'Radfahren', device: 'trainer', available: false },
+];
+
+const SPORT_META = {
+  run: {
+    subtitle: 'Laufband',
+    desc: 'Geplante Läufe, Workouts aus der Bibliothek oder freies Training auf einer Insel.',
+  },
+  bike: {
+    subtitle: 'Rolle (Indoor Cycling)',
+    desc: 'Training mit Smart-Trainer auf der Rolle.',
+  },
+};
+
+const COURSE_LABELS = {
+  klaus_island: 'Klaus Island',
+  island: 'Klaus Island',
+  vulkaninsel: 'Vulkaninsel',
+  lagunen_atoll: 'Lagunen-Atoll',
+  nebelinsel: 'Nebelinsel',
+  archipel: 'Klaus-Archipel',
+  klaus_archipel: 'Klaus-Archipel',
+  workout: 'Workout-Strecke',
+};
+
+const CONFIRM_TEXT = 'Das Band ist frei, niemand steht darauf, und der Not-Stopp-Schlüssel ist befestigt (in Reichweite).';
+
+function formatCourseLength(lengthM) {
+  if (lengthM == null || !Number.isFinite(lengthM) || lengthM <= 0) return '';
+  if (lengthM < 1000) return `${Math.round(lengthM)} m`;
+  return `${km(lengthM, 1)} km`;
+}
+
+function formatScene3d(scene3d) {
+  if (!scene3d) return null;
+  const routeName = scene3d.route_progress?.name;
+  const len = formatCourseLength(scene3d.length_m);
+  if (routeName) return len ? `${routeName} (${len})` : routeName;
+  const key = scene3d.archipelago || scene3d.island || scene3d.course_id || scene3d.kind || '';
+  const base = COURSE_LABELS[key] || COURSE_LABELS[scene3d.kind] || key || '3D-Strecke';
+  return len ? `${base} (${len})` : base;
+}
+
+function eventKey(event) {
+  return `${event.date || ''}::${event.id || ''}`;
+}
+
+function snapKeyOf(snap) {
+  if (!snap) return '';
+  return [
+    snap.state || '',
+    snap.state_text || '',
+    snap.load_id || '',
+    snap.band_ready === true ? '1' : '0',
+    snap.workout?.name || '',
+    snap.user?.id || '',
+    snap.scene3d?.course_id || '',
+    snap.scene3d?.route_progress?.name || '',
+    snap.limits?.max_speed_kmh ?? '',
+    snap.limits?.max_incline_pct ?? '',
+    (snap.hints || []).join('|'),
+    snap.bike?.trainer_connected === true ? '1' : '0',
+  ].join('~');
+}
+
+export function mount(view, { query = new URLSearchParams() } = {}) {
+  let destroyed = false;
+  let initialized = false;
+  let initError = null;
+
+  let users = [];
+  let sports = FALLBACK_SPORTS;
+  let skipUserStep = false;
+  let step = 1;
+  let userId = '';
+  let savedUserId = store('myrun.user') || '';
+  let sport = 'run';
+
+  let what = 'library'; // 'today' | 'library' | 'walk' | 'other'
+  let whatTouched = false;
+  let userDataSeq = 0;
+  let userDataLoadedFor = '';
+  let todayState = 'idle'; // 'idle' | 'loading' | 'ready' | 'error'
+  let todayEvents = [];
+  let todayError = '';
+  let libraryState = 'idle'; // 'idle' | 'loading' | 'ready' | 'error'
+  let workouts = [];
+  let selectedWorkout = '';
+  let selectedEventKey = '';
+
+  let selectionVersion = 0;
+  let lastSelectionKey = '';
+  let loadedId = null;
+  let loadedVersion = -1;
+  let loadedFromExternal = false;
+
+  let knownTreadmill = null;
+  let knownLoaded = false;
+  let knownSeq = 0;
+  let connectSeq = 0;
+  let connecting = false;
+  let connectPhase = ''; // '' | 'loading' | 'connecting'
+  let connectError = null;
+
+  let confirmedLoad = null;
+  let starting = false;
+
+  // Persistente Bausteine für Schritt 3 (bleiben beim Zurückgehen vollständig erhalten)
+  const preview = h('div', { id: 'start-training-preview', role: 'status' });
+  const launch = workoutLaunch({
+    preview,
+    getUser: () => userId,
+    wizard: true,
+    onStateChange: () => {
+      syncSelectionVersion();
+      if (step === 3) updateStep3Action();
+    },
+  });
+  const launchDetails = h('div', { class: 'workout-details start-workout-details' }, preview, launch.choices);
+  const walk = courseWalkLaunch({
+    getUser: () => userId,
+    wizard: true,
+    onStateChange: () => {
+      syncSelectionVersion();
+      if (step === 3) updateStep3Action();
+    },
+  });
+
+  // Grundgerüst: aktive Trainingskarte vs. geführter Ablauf
+  const activeCard = h('section', { class: 'card start-active' });
+  const stepNav = h('nav', { class: 'start-steps', 'aria-label': 'Startablauf' });
+  const bodyWrap = h('div', { class: 'start-body' });
+  const wizardWrap = h('div', { class: 'start-wizard' }, stepNav, bodyWrap);
+  view.append(activeCard, wizardWrap);
+
+  // Gezielte DOM-Referenzen für Schritt 3, 4 und 5 (damit Updates ohne Komplett-Neuaufbau funktionieren)
+  let step3Refs = null;
+  let step4Refs = null;
+  let step5Refs = null;
+
+  const currentUser = () => users.find((u) => u.id === userId) || null;
+  const currentSportObj = () => sports.find((s) => s.id === sport) || sports[0] || FALLBACK_SPORTS[0];
+
+  function selectionKey() {
+    if (sport !== 'run') return `sport:${sport}`;
+    if (what === 'walk') {
+      const s = walk.summary();
+      return JSON.stringify(['walk', userId, s?.course3d || null, s?.ghost || null]);
+    }
+    if (what === 'today' || what === 'library') {
+      const s = launch.summary();
+      return JSON.stringify([
+        what,
+        userId,
+        what === 'library' ? selectedWorkout : selectedEventKey,
+        s?.name || '',
+        s?.course3d || null,
+        s?.ghost || null,
+      ]);
+    }
+    return `other:${userId}`;
+  }
+
+  function syncSelectionVersion() {
+    if (!initialized) return;
+    const next = selectionKey();
+    if (next !== lastSelectionKey) {
+      lastSelectionKey = next;
+      selectionVersion += 1;
+      loadedFromExternal = false;
+    }
+  }
+
+  function step3CanProceed() {
+    if (sport !== 'run' || what === 'other') return false;
+    if (what === 'walk') return walk.canProceed();
+    if (what === 'today') return Boolean(selectedEventKey) && launch.canProceed();
+    if (what === 'library') return Boolean(selectedWorkout) && launch.canProceed();
+    return false;
+  }
+
+  function step3Reason() {
+    if (what === 'walk') return walk.unavailableReason();
+    if (what === 'today') {
+      if (!selectedEventKey) return 'Bitte zuerst einen geplanten Lauf wählen.';
+      return launch.unavailableReason();
+    }
+    if (what === 'library') {
+      if (!selectedWorkout) return 'Bitte zuerst ein Workout wählen.';
+      return launch.unavailableReason();
+    }
+    return null;
+  }
+
+  function activeSummary() {
+    if (what === 'walk') return walk.summary();
+    return launch.summary();
+  }
+
+  function renderActiveCard() {
+    const snap = ctx.snap;
+    const name = snap?.workout?.name || '';
+    const stateText = snap?.state_text || '';
+    clear(activeCard).append(
+      h('h1', null, 'Training läuft'),
+      name || stateText
+        ? h('p', { class: 'start-active-meta' },
+          h('strong', null, name || stateText),
+          name && stateText ? ` · ${stateText}` : '')
+        : h('p', { class: 'muted' }, 'Es ist bereits ein Training aktiv. Wechsle direkt zur laufenden Anzeige.'),
+      h('div', { class: 'row start-active-actions' },
+        h('a', { class: 'btn primary', href: '#/3d' }, 'Zur 3D-Ansicht'),
+        h('a', { class: 'btn', href: '#/live' }, 'Live'),
+      ),
+    );
+  }
+
+  function renderStepNav() {
+    const u = currentUser();
+    const list = h('ol', { class: 'start-steps-list' }, START_STEPS.map((s) => {
+      const baseLabel = `${s.id} ${s.label}`;
+      if (skipUserStep && s.id === 1) {
+        return h('li', { class: 'start-steps-item' },
+          h('span', { class: 'start-step skipped' }, u ? `${baseLabel} · ${u.name}` : baseLabel));
+      }
+      if (s.id === step) {
+        return h('li', { class: 'start-steps-item' },
+          h('span', { class: 'start-step current', 'aria-current': 'step' }, baseLabel));
+      }
+      if (canGoToStep(s.id, step, { skipUserStep })) {
+        return h('li', { class: 'start-steps-item' },
+          h('button', {
+            type: 'button',
+            class: 'start-step done',
+            onclick: () => goToStep(s.id),
+          }, baseLabel));
+      }
+      return h('li', { class: 'start-steps-item' },
+        h('span', { class: 'start-step upcoming' }, baseLabel));
+    }));
+    clear(stepNav).append(list);
+  }
+
+  function goToStep(nextStep) {
+    if (step === 4 && nextStep !== 4) {
+      connectSeq += 1;
+      connecting = false;
+      connectPhase = '';
+    }
+    if (step === 5 && nextStep !== 5) {
+      confirmedLoad = null;
+    }
+    step = nextStep;
+    renderWizard();
+    if (step === 4 && !ACTIVE_STATES.includes(ctx.snap?.state)) {
+      enterDeviceStep();
+    }
+  }
+
+  function loadUserData(uid) {
+    const seq = ++userDataSeq;
+    userDataLoadedFor = uid || '';
+    todayEvents = [];
+    todayError = '';
+    workouts = [];
+    if (!uid) {
+      todayState = 'idle';
+      libraryState = 'idle';
+      return;
+    }
+    todayState = 'loading';
+    libraryState = 'loading';
+    walk.restore();
+
+    const day = dateKey(new Date());
+    todayRuns(uid, day).then(({ events }) => {
+      if (seq !== userDataSeq || destroyed) return;
+      todayEvents = Array.isArray(events) ? events : [];
+      todayState = 'ready';
+      if (!whatTouched && !selectedWorkout && !selectedEventKey && step < 3) {
+        what = todayEvents.length > 0 ? 'today' : 'library';
+      }
+      if (step === 3 && sport === 'run') {
+        updateStep3Counts();
+        if (what === 'today') renderStep3Content();
+      }
+    }).catch((err) => {
+      if (seq !== userDataSeq || destroyed) return;
+      todayEvents = [];
+      todayError = err?.message || 'Kalender konnte nicht geladen werden.';
+      todayState = 'error';
+      if (step === 3 && sport === 'run') {
+        updateStep3Counts();
+        if (what === 'today') renderStep3Content();
+      }
+    });
+
+    api.workouts(uid).then((result) => {
+      if (seq !== userDataSeq || destroyed) return;
+      workouts = Array.isArray(result) ? result : [];
+      libraryState = 'ready';
+      if (selectedWorkout && workouts.some((w) => w.id === selectedWorkout && !w.error)) {
+        selectLibraryWorkout(selectedWorkout, { silentVersion: false });
+      }
+      if (step === 3 && sport === 'run') {
+        updateStep3Counts();
+        if (what === 'library') renderStep3Content();
+      }
+    }).catch((err) => {
+      if (seq !== userDataSeq || destroyed) return;
+      workouts = [];
+      libraryState = 'error';
+      ctx.notify(err?.message || 'Workouts konnten nicht geladen werden.', 'error');
+      if (step === 3 && sport === 'run') {
+        updateStep3Counts();
+        if (what === 'library') renderStep3Content();
+      }
+    });
+  }
+
+  function selectLibraryWorkout(id, { silentVersion = false } = {}) {
+    selectedWorkout = id;
+    selectedEventKey = '';
+    const user = userId;
+    launch.select({
+      preview: () => api.resolved(id, user),
+      load: (_, { course3d, ghost }) => api.load(user, id, course3d, ghost),
+    });
+    if (!silentVersion) syncSelectionVersion();
+    if (step === 3) updateStep3Action();
+  }
+
+  function selectCalendarRun(event) {
+    selectedEventKey = eventKey(event);
+    selectedWorkout = '';
+    launch.select(calendarSelection(userId, event));
+    syncSelectionVersion();
+    if (step === 3) updateStep3Action();
+  }
+
+  // ---- Schritt 1: Nutzer ----
+  function renderStep1() {
+    const panel = h('section', { class: 'start-panel', 'data-step': '1' },
+      h('h1', null, 'Wer trainiert?'));
+
+    if (!users.length) {
+      panel.append(
+        h('div', { class: 'card' },
+          h('h2', null, 'Noch kein Nutzer angelegt'),
+          h('p', { class: 'muted' }, 'Lege zuerst einen Nutzer an, um ein Training zu starten.'),
+          h('div', { class: 'row' },
+            h('a', { class: 'btn primary', href: '#/einstellungen/nutzer' }, 'Nutzer anlegen'),
+          ),
+        ),
+      );
+      return panel;
+    }
+
+    const lastId = userId || savedUserId;
+    const cards = h('div', { class: 'start-cards' }, users.map((u) => {
+      const isLast = Boolean(lastId && u.id === lastId);
+      const hr = u.hr_sensor;
+      return h('button', {
+        type: 'button',
+        class: 'start-card' + (isLast ? ' sel' : ''),
+        'data-user': u.id,
+        onclick: () => {
+          const changed = u.id !== userId;
+          userId = u.id;
+          savedUserId = u.id;
+          store('myrun.user', u.id);
+          if (changed || userDataLoadedFor !== u.id) {
+            selectedWorkout = '';
+            selectedEventKey = '';
+            loadedId = null;
+            loadedVersion = -1;
+            loadedFromExternal = false;
+            connectError = null;
+            whatTouched = false;
+            what = 'library';
+            launch.select(null);
+            loadUserData(u.id);
+            syncSelectionVersion();
+          }
+          goToStep(2);
+        },
+      },
+      h('span', { class: 'start-card-head' },
+        h('strong', { class: 'start-card-title' }, u.name),
+        isLast ? h('span', { class: 'start-card-badge' }, 'Zuletzt gewählt') : null),
+      hr?.paired
+        ? h('span', { class: 'start-card-sub muted' }, `HF-Gurt: ${hr.name || 'gekoppelt'}`)
+        : null);
+    }));
+    panel.append(cards);
+    return panel;
+  }
+
+  // ---- Schritt 2: Sportart ----
+  function renderStep2() {
+    const panel = h('section', { class: 'start-panel', 'data-step': '2' },
+      h('h1', null, 'Welche Sportart?'));
+
+    const cards = h('div', { class: 'start-cards' }, sports.map((s) => {
+      const avail = s.available === true;
+      const selected = avail && sport === s.id;
+      const meta = SPORT_META[s.id] || { subtitle: s.device || '', desc: '' };
+      return h('button', {
+        type: 'button',
+        class: 'start-card' + (selected ? ' sel' : '') + (avail ? '' : ' disabled'),
+        disabled: !avail,
+        'aria-disabled': avail ? null : 'true',
+        'aria-pressed': avail ? String(selected) : null,
+        'data-sport': s.id,
+        onclick: () => {
+          if (!avail) return;
+          if (sport !== s.id) {
+            sport = s.id;
+            loadedId = null;
+            loadedVersion = -1;
+            loadedFromExternal = false;
+            syncSelectionVersion();
+            renderWizard();
+          }
+        },
+      },
+      h('span', { class: 'start-card-head' },
+        h('strong', { class: 'start-card-title' }, s.name),
+        !avail ? h('span', { class: 'start-card-badge soon' }, 'kommt bald') : null),
+      meta.subtitle ? h('span', { class: 'start-card-sub' }, meta.subtitle) : null,
+      meta.desc ? h('span', { class: 'start-card-desc muted' }, meta.desc) : null);
+    }));
+
+    const nav = h('div', { class: 'start-nav' },
+      !skipUserStep
+        ? h('button', {
+          type: 'button',
+          class: 'btn',
+          onclick: () => goToStep(previousStep(2, { skipUserStep })),
+        }, 'Zurück')
+        : null,
+      h('button', {
+        type: 'button',
+        class: 'btn primary',
+        onclick: () => goToStep(3),
+      }, 'Weiter'),
+    );
+
+    panel.append(cards, nav);
+    return panel;
+  }
+
+  // ---- Schritt 3: Training / Was ----
+  function todayCountText() {
+    if (todayState === 'loading') return 'Kalender wird geladen …';
+    if (todayState === 'error') return 'Kalender nicht verfügbar';
+    if (!todayEvents.length) return 'kein Lauf geplant';
+    return todayEvents.length === 1 ? '1 Lauf geplant' : `${todayEvents.length} Läufe geplant`;
+  }
+
+  function libraryCountText() {
+    if (libraryState === 'loading') return 'Workouts werden geladen …';
+    if (libraryState === 'error') return 'Bibliothek nicht verfügbar';
+    const valid = workouts.filter((w) => !w.error).length;
+    if (!valid) return 'keine Workouts';
+    return valid === 1 ? '1 Workout' : `${valid} Workouts`;
+  }
+
+  function updateStep3Counts() {
+    if (!step3Refs) return;
+    step3Refs.todaySub.textContent = todayCountText();
+    step3Refs.librarySub.textContent = libraryCountText();
+  }
+
+  function updateStep3Action() {
+    if (!step3Refs) return;
+    const isOther = what === 'other';
+    step3Refs.nextBtn.hidden = isOther;
+    if (isOther) {
+      step3Refs.hint.hidden = true;
+      step3Refs.hint.textContent = '';
+      return;
+    }
+    const ok = step3CanProceed();
+    step3Refs.nextBtn.disabled = !ok;
+    const reason = ok ? '' : (step3Reason() || '');
+    step3Refs.hint.textContent = reason;
+    step3Refs.hint.hidden = !reason;
+  }
+
+  function renderStep3Content() {
+    if (!step3Refs) return;
+    const box = step3Refs.content;
+    clear(box);
+
+    if (what === 'today') {
+      if (todayState === 'loading') {
+        box.append(h('p', { class: 'muted' }, 'Kalender wird geladen …'));
+      } else if (todayState === 'error') {
+        box.append(
+          h('div', { class: 'card' },
+            h('p', { class: 'banner warn' }, todayError),
+            h('div', { class: 'row' }, h('a', { class: 'btn', href: '#/kalender' }, 'Zum Kalender')),
+          ),
+        );
+      } else if (!todayEvents.length) {
+        box.append(
+          h('div', { class: 'card' },
+            h('p', { class: 'muted' }, 'Heute ist kein Lauf geplant.'),
+            h('div', { class: 'row' }, h('a', { class: 'btn', href: '#/kalender' }, 'Zum Kalender')),
+          ),
+        );
+      } else {
+        const listCard = h('section', { class: 'card today-runs' }, h('h2', null, 'Heute geplant'));
+        for (const event of todayEvents) {
+          const key = eventKey(event);
+          const selected = key === selectedEventKey;
+          const action = h('button', {
+            type: 'button',
+            class: 'btn small' + (selected ? ' primary' : ''),
+            'aria-pressed': String(selected),
+            onclick: () => {
+              if (selectedEventKey === key) return;
+              selectCalendarRun(event);
+              renderStep3Content();
+            },
+          }, selected ? 'Ausgewählt' : 'Auswählen');
+          listCard.append(plannedRun(event, action));
+        }
+        box.append(listCard);
+        if (selectedEventKey) box.append(launchDetails);
+      }
+    } else if (what === 'library') {
+      if (libraryState === 'loading') {
+        box.append(h('p', { class: 'muted' }, 'Workouts werden geladen …'));
+      } else if (!workouts.length) {
+        box.append(
+          h('div', { class: 'card' },
+            h('p', { class: 'muted' }, 'Keine Workouts in der Bibliothek.'),
+            h('div', { class: 'row' }, h('a', { class: 'btn', href: '#/editor' }, 'Workout anlegen')),
+          ),
+        );
+      } else {
+        const list = h('div', { class: 'start-workout-list' });
+        for (const workout of workouts) {
+          if (workout.error) {
+            list.append(h('div', { class: 'card err' }, `${workout.name}: ${workout.error}`));
+            continue;
+          }
+          const selected = workout.id === selectedWorkout;
+          const radio = h('input', { type: 'radio', name: 'start-wk', value: workout.id, checked: selected });
+          const card = h('label', { class: 'card workout-choice' + (selected ? ' sel' : '') },
+            radio,
+            h('span', null,
+              h('strong', null, workout.name),
+              h('br'),
+              h('span', { class: 'muted num' }, [
+                workout.est_duration_s != null ? 'ca. ' + dur(workout.est_duration_s) : null,
+                workout.est_distance_m ? km(workout.est_distance_m) + ' km' : null,
+                `${workout.segments} Segmente`,
+              ].filter(Boolean).join(' · ') + ' '),
+              (workout.tags || []).map((tag) => h('span', { class: 'tag' }, tag)),
+            ),
+          );
+          radio.addEventListener('change', () => {
+            if (!radio.checked) return;
+            for (const el of list.querySelectorAll('.workout-choice')) el.classList.remove('sel');
+            card.classList.add('sel');
+            selectLibraryWorkout(workout.id);
+            if (!launchDetails.parentElement) box.append(launchDetails);
+          });
+          list.append(card);
+        }
+        box.append(list);
+        if (selectedWorkout) box.append(launchDetails);
+      }
+    } else if (what === 'walk') {
+      box.append(walk.el);
+    } else if (what === 'other') {
+      box.append(
+        h('div', { class: 'start-cards start-other-cards' },
+          h('a', { class: 'start-card start-link-card', href: '#/editor' },
+            h('strong', { class: 'start-card-title' }, 'Workout-Editor'),
+            h('span', { class: 'start-card-sub muted' }, 'Neues Workout erstellen oder bearbeiten'),
+          ),
+          h('a', { class: 'start-card start-link-card', href: '#/bibliothek' },
+            h('strong', { class: 'start-card-title' }, 'Bibliothek & Import'),
+            h('span', { class: 'start-card-sub muted' }, 'Workouts verwalten und ZWO-Dateien importieren'),
+          ),
+          h('a', { class: 'start-card start-link-card', href: '#/kalender' },
+            h('strong', { class: 'start-card-title' }, 'Kalender'),
+            h('span', { class: 'start-card-sub muted' }, 'Geplante Läufe im Kalender ansehen'),
+          ),
+        ),
+      );
+    }
+
+    updateStep3Action();
+  }
+
+  function renderStep3() {
+    step3Refs = null;
+    const panel = h('section', { class: 'start-panel', 'data-step': '3' },
+      h('h1', null, 'Welches Training?'));
+
+    if (sport === 'bike') {
+      panel.append(
+        h('div', { class: 'card' }, h('p', { class: 'muted' }, 'Radfahren kommt bald.')),
+        h('div', { class: 'start-nav' },
+          h('button', { type: 'button', class: 'btn', onclick: () => goToStep(2) }, 'Zurück'),
+        ),
+      );
+      return panel;
+    }
+
+    const todaySub = h('span', { class: 'start-card-sub muted' }, todayCountText());
+    const librarySub = h('span', { class: 'start-card-sub muted' }, libraryCountText());
+
+    const mkWhatCard = (id, title, subEl) => h('button', {
+      type: 'button',
+      class: 'start-card' + (what === id ? ' sel' : ''),
+      'data-what': id,
+      'aria-pressed': String(what === id),
+      onclick: () => {
+        whatTouched = true;
+        if (what === id) return;
+        what = id;
+        for (const [k, btn] of Object.entries(whatBtns)) {
+          btn.classList.toggle('sel', k === what);
+          btn.setAttribute('aria-pressed', String(k === what));
+        }
+        syncSelectionVersion();
+        renderStep3Content();
+      },
+    }, h('strong', { class: 'start-card-title' }, title), subEl);
+
+    const whatBtns = {
+      today: mkWhatCard('today', 'Heute geplant', todaySub),
+      library: mkWhatCard('library', 'Workout aus der Bibliothek', librarySub),
+      walk: mkWhatCard('walk', 'Freies Training',
+        h('span', { class: 'start-card-sub muted' }, 'Strecke ablaufen – Insel & Route frei wählen')),
+      other: mkWhatCard('other', 'Sonstiges',
+        h('span', { class: 'start-card-sub muted' }, 'Editor, Import, Kalender')),
+    };
+
+    const whatGrid = h('div', { class: 'start-cards start-what-cards' },
+      whatBtns.today, whatBtns.library, whatBtns.walk, whatBtns.other);
+    const content = h('div', { class: 'start-what-content' });
+    const hint = h('p', { class: 'muted start-hint', role: 'status' });
+    const nextBtn = h('button', {
+      type: 'button',
+      class: 'btn primary',
+      id: 'start-to-device',
+      onclick: () => {
+        if (!step3CanProceed()) return;
+        goToStep(4);
+      },
+    }, 'Weiter zum Gerät');
+
+    const nav = h('div', { class: 'start-nav' },
+      h('button', { type: 'button', class: 'btn', onclick: () => goToStep(2) }, 'Zurück'),
+      nextBtn,
+    );
+
+    step3Refs = { todaySub, librarySub, content, hint, nextBtn };
+    panel.append(whatGrid, content, hint, nav);
+    renderStep3Content();
+    return panel;
+  }
+
+  // ---- Schritt 4: Gerät ----
+  function formatKnownTreadmill(k) {
+    if (!k) return 'Laufband-Status wird geladen …';
+    if (k.sim) return 'Simulator (kein Laufband gemerkt)';
+    if (k.config_address) return 'Aus Konfiguration (config.toml – hat Vorrang)';
+    if (k.remembered) return `${k.name || 'Laufband'} (${k.address}) – gemerkt`;
+    return 'Noch kein Laufband gemerkt (wird beim Verbinden per Namen gesucht)';
+  }
+
+  function updateKnownBox() {
+    if (!step4Refs) return;
+    step4Refs.treadmillText.textContent = knownLoaded
+      ? formatKnownTreadmill(knownTreadmill)
+      : 'Laufband-Status wird geladen …';
+  }
+
+  function updateDeviceStatus() {
+    if (!step4Refs) return;
+    const { statusBox, nextBtn } = step4Refs;
+    clear(statusBox);
+
+    const ready = canContinueFromDevice({
+      sport,
+      snap: ctx.snap,
+      connecting,
+      loadId: loadedId,
+    });
+    nextBtn.disabled = !ready;
+
+    if (connecting) {
+      const msg = connectPhase === 'loading'
+        ? 'Training wird geladen …'
+        : 'Verbinde mit Laufband …';
+      statusBox.append(h('div', { class: 'banner info' }, msg));
+      return;
+    }
+
+    if (connectError) {
+      statusBox.append(
+        h('div', { class: 'banner critical' }, connectError),
+        h('div', { class: 'row' },
+          h('button', {
+            type: 'button',
+            class: 'btn primary',
+            id: 'start-device-retry',
+            onclick: () => connectForDevice(),
+          }, 'Erneut versuchen'),
+        ),
+      );
+      return;
+    }
+
+    if (ready) {
+      statusBox.append(
+        h('div', { class: 'banner start-ready-banner' },
+          h('strong', { class: 'okc' }, 'Laufband bereit'),
+          ' – Verbindung steht, du kannst weiter zum Start.'),
+        ctx.snap?.hints?.length
+          ? h('ul', { class: 'hints' }, ctx.snap.hints.map((hint) => h('li', null, hint)))
+          : null,
+      );
+      return;
+    }
+
+    statusBox.append(
+      h('div', { class: 'banner warn' }, 'Laufband nicht verbunden.'),
+      h('div', { class: 'row' },
+        h('button', {
+          type: 'button',
+          class: 'btn primary',
+          id: 'start-device-retry',
+          onclick: () => connectForDevice(),
+        }, 'Erneut versuchen'),
+      ),
+    );
+  }
+
+  async function connectForDevice() {
+    if (sport !== 'run' || destroyed) return;
+    const seq = ++connectSeq;
+    connecting = true;
+    connectError = null;
+    connectPhase = 'loading';
+    updateDeviceStatus();
+
+    try {
+      const needsLoad = !loadedFromExternal && (
+        loadedVersion !== selectionVersion
+        || ctx.snap?.state !== 'ready'
+        || !loadedId
+        || ctx.snap?.load_id !== loadedId
+      );
+      if (needsLoad) {
+        const res = await (what === 'walk' ? walk.loadSelected() : launch.loadSelected());
+        if (seq !== connectSeq || destroyed) return;
+        loadedId = res.snapshot?.load_id || null;
+        loadedVersion = selectionVersion;
+      } else if (!loadedId && ctx.snap?.load_id) {
+        loadedId = ctx.snap.load_id;
+      }
+
+      if (seq !== connectSeq || destroyed) return;
+      connectPhase = 'connecting';
+      updateDeviceStatus();
+
+      const snap = await api.trainingConnect(loadedId);
+      if (seq !== connectSeq || destroyed) return;
+      ctx.setSnap(snap);
+      loadedId = snap?.load_id || loadedId;
+      connectError = null;
+    } catch (err) {
+      if (seq !== connectSeq || destroyed) return;
+      connectError = err?.message || 'Verbindung zum Laufband fehlgeschlagen.';
+      if (err?.status === 409 && !loadedFromExternal) {
+        loadedVersion = -1;
+        loadedId = null;
+      }
+    } finally {
+      if (seq === connectSeq && !destroyed) {
+        connecting = false;
+        connectPhase = '';
+        updateDeviceStatus();
+      }
+    }
+  }
+
+  function enterDeviceStep() {
+    if (sport !== 'run') return;
+
+    const kSeq = ++knownSeq;
+    knownLoaded = false;
+    updateKnownBox();
+    api.treadmillKnown().then((k) => {
+      if (kSeq !== knownSeq || destroyed) return;
+      knownTreadmill = k;
+      knownLoaded = true;
+      updateKnownBox();
+    }).catch(() => {
+      if (kSeq !== knownSeq || destroyed) return;
+      knownTreadmill = { sim: false, remembered: false, config_address: false };
+      knownLoaded = true;
+      updateKnownBox();
+    });
+
+    const alreadyLoaded = (loadedFromExternal || loadedVersion === selectionVersion)
+      && ctx.snap?.state === 'ready'
+      && (!loadedId || ctx.snap?.load_id === loadedId);
+    if (alreadyLoaded && canContinueFromDevice({ sport, snap: ctx.snap, connecting: false, loadId: loadedId })) {
+      connecting = false;
+      connectPhase = '';
+      connectError = null;
+      updateDeviceStatus();
+    } else {
+      connectForDevice();
+    }
+  }
+
+  function renderStep4() {
+    step4Refs = null;
+    const panel = h('section', { class: 'start-panel', 'data-step': '4' },
+      h('h1', null, 'Gerät verbinden'));
+
+    if (sport === 'bike') {
+      panel.append(
+        h('div', { class: 'card' }, h('p', { class: 'muted' }, 'Rolle (Indoor Cycling) – kommt bald.')),
+        h('div', { class: 'start-nav' },
+          h('button', { type: 'button', class: 'btn', onclick: () => goToStep(3) }, 'Zurück'),
+        ),
+      );
+      return panel;
+    }
+
+    const u = currentUser();
+    const hr = u?.hr_sensor;
+    const treadmillText = h('p', { class: 'start-device-value' },
+      knownLoaded ? formatKnownTreadmill(knownTreadmill) : 'Laufband-Status wird geladen …');
+
+    const deviceCard = h('div', { class: 'card start-device-card' },
+      h('div', { class: 'start-device-row' },
+        h('div', null,
+          h('strong', null, 'Laufband'),
+          treadmillText),
+        h('a', { class: 'btn small', href: '#/einstellungen/geraete' }, 'Geräte verwalten'),
+      ),
+      h('div', { class: 'start-device-row' },
+        h('div', null,
+          h('strong', null, 'HF-Gurt'),
+          h('p', { class: 'start-device-value' + (hr?.paired ? '' : ' muted') },
+            hr?.paired ? `${hr.name || 'HF-Gurt'} (gekoppelt)` : 'Kein HF-Gurt im Profil gekoppelt')),
+        !hr?.paired ? h('a', { class: 'btn small', href: '#/einstellungen/nutzer' }, 'Im Profil einrichten') : null,
+      ),
+    );
+
+    const statusBox = h('div', { class: 'start-device-status', role: 'status' });
+    const nextBtn = h('button', {
+      type: 'button',
+      class: 'btn primary',
+      id: 'start-to-confirm',
+      disabled: !canContinueFromDevice({ sport, snap: ctx.snap, connecting, loadId: loadedId }),
+      onclick: () => goToStep(5),
+    }, 'Weiter zum Start');
+
+    const nav = h('div', { class: 'start-nav' },
+      h('button', { type: 'button', class: 'btn', onclick: () => goToStep(3) }, 'Zurück'),
+      nextBtn,
+    );
+
+    step4Refs = { treadmillText, statusBox, nextBtn };
+    panel.append(deviceCard, statusBox, nav);
+    updateDeviceStatus();
+    return panel;
+  }
+
+  // ---- Schritt 5: Start ----
+  function canStartNow() {
+    const snap = ctx.snap;
+    const effectiveLoadId = loadedId || snap?.load_id || null;
+    return Boolean(
+      step5Refs?.confirmInput?.checked
+      && !starting
+      && snap?.state === 'ready'
+      && effectiveLoadId
+      && (!loadedId || snap.load_id === loadedId),
+    );
+  }
+
+  function renderStep5Summary() {
+    if (!step5Refs) return;
+    const snap = ctx.snap;
+    const sm = activeSummary();
+    const uName = snap?.user?.name || currentUser()?.name || '–';
+    const sportName = currentSportObj()?.name || 'Laufen';
+    const workoutName = snap?.workout?.name || sm?.name || '–';
+    const metaParts = [];
+    if (!snap?.course_walk && !sm?.courseWalk) {
+      if (sm?.duration_s != null) metaParts.push(`ca. ${dur(sm.duration_s)}`);
+      if (sm?.distance_m) metaParts.push(`ca. ${km(sm.distance_m)} km`);
+    }
+    const trainingText = metaParts.length ? `${workoutName} (${metaParts.join(' · ')})` : workoutName;
+    const sceneText = formatScene3d(snap?.scene3d);
+    const lim = snap?.limits;
+    const limitText = lim?.max_speed_kmh != null
+      ? [
+        `${num(lim.max_speed_kmh)} km/h`,
+        lim.max_incline_pct != null ? `Steigung max. ${num(lim.max_incline_pct)} %` : null,
+      ].filter(Boolean).join(' · ')
+      : null;
+    const bandReady = snap?.band_ready === true;
+
+    const row = (label, value) => h('tr', null, h('th', null, label), h('td', null, value));
+    const rows = [
+      row('Nutzer', uName),
+      row('Sportart', sportName),
+      row('Training', trainingText),
+      sceneText ? row('3D-Strecke', sceneText) : null,
+      limitText ? row('Tempogrenze', h('span', { class: 'num' }, limitText)) : null,
+      row('Gerät', bandReady
+        ? h('span', { class: 'okc' }, 'Laufband bereit')
+        : h('span', { class: 'start-not-ready' },
+          h('span', { class: 'err' }, 'Laufband nicht bereit '),
+          h('button', { type: 'button', class: 'btn small', onclick: () => goToStep(4) }, 'Zu Schritt 4'))),
+    ].filter(Boolean);
+
+    clear(step5Refs.summaryCard).append(
+      h('table', { class: 'start-summary-table' }, h('tbody', null, rows)),
+      snap?.hints?.length
+        ? h('ul', { class: 'hints' }, snap.hints.map((hint) => h('li', null, hint)))
+        : null,
+    );
+  }
+
+  function updateStep5Controls() {
+    if (!step5Refs) return;
+    const snap = ctx.snap;
+    const activeLoadId = loadedId || snap?.load_id || null;
+    if (confirmedLoad && activeLoadId && confirmedLoad !== activeLoadId) {
+      confirmedLoad = null;
+      step5Refs.confirmInput.checked = false;
+    }
+    step5Refs.confirmInput.disabled = starting;
+    step5Refs.startBtn.disabled = !canStartNow();
+    step5Refs.startBtn.textContent = starting ? 'Startet …' : 'START';
+  }
+
+  async function doStart() {
+    if (!canStartNow()) return;
+    const loadId = loadedId || ctx.snap?.load_id;
+    starting = true;
+    updateStep5Controls();
+    try {
+      const started = await api.start(loadId);
+      ctx.setSnap(started);
+      confirmedLoad = null;
+      const target = startTargetRoute({
+        snap: started,
+        device: detectDevice(),
+        phoneActivated: store('myrun3d.phone_active') === '1',
+      });
+      if (!destroyed) location.hash = target;
+    } catch (e) {
+      if (!destroyed) ctx.notify(e?.message || 'Start fehlgeschlagen.', 'error');
+    } finally {
+      starting = false;
+      if (!destroyed) updateStep5Controls();
+    }
+  }
+
+  function renderStep5() {
+    step5Refs = null;
+    const panel = h('section', { class: 'start-panel', 'data-step': '5' },
+      h('h1', null, 'Bereit zum Start'));
+
+    const summaryCard = h('div', { class: 'card start-summary' });
+    const activeLoadId = loadedId || ctx.snap?.load_id || null;
+    const confirmInput = h('input', {
+      type: 'checkbox',
+      id: 'start-confirm',
+      checked: Boolean(activeLoadId && confirmedLoad === activeLoadId),
+      disabled: starting,
+    });
+    const startBtn = h('button', {
+      type: 'button',
+      class: 'btn go workout-start',
+      id: 'start-go-btn',
+      onclick: doStart,
+    }, 'START');
+
+    confirmInput.addEventListener('change', () => {
+      const id = loadedId || ctx.snap?.load_id || null;
+      confirmedLoad = confirmInput.checked ? id : null;
+      updateStep5Controls();
+    });
+
+    const confirmCard = h('div', { class: 'card sel start-confirm-card' },
+      h('label', { class: 'check', for: 'start-confirm' },
+        confirmInput,
+        h('span', null, CONFIRM_TEXT)),
+      startBtn,
+    );
+
+    const nav = h('div', { class: 'start-nav' },
+      h('button', { type: 'button', class: 'btn', onclick: () => goToStep(4) }, 'Zurück'),
+    );
+
+    step5Refs = { summaryCard, confirmInput, startBtn };
+    panel.append(summaryCard, confirmCard, nav);
+    renderStep5Summary();
+    updateStep5Controls();
+    return panel;
+  }
+
+  function renderWizard() {
+    step3Refs = null;
+    step4Refs = null;
+    step5Refs = null;
+
+    if (!initialized) {
+      clear(stepNav);
+      clear(bodyWrap).append(
+        initError
+          ? h('div', { class: 'card' },
+            h('p', { class: 'banner warn' }, initError),
+            h('button', { type: 'button', class: 'btn primary', onclick: () => init() }, 'Erneut laden'))
+          : h('div', { class: 'card' }, h('p', { class: 'muted' }, 'Startablauf wird geladen …')),
+      );
+      return;
+    }
+
+    renderStepNav();
+    clear(bodyWrap);
+    if (step === 1) bodyWrap.append(renderStep1());
+    else if (step === 2) bodyWrap.append(renderStep2());
+    else if (step === 3) bodyWrap.append(renderStep3());
+    else if (step === 4) bodyWrap.append(renderStep4());
+    else bodyWrap.append(renderStep5());
+  }
+
+  function syncActiveVisibility() {
+    const active = ACTIVE_STATES.includes(ctx.snap?.state);
+    activeCard.hidden = !active;
+    wizardWrap.hidden = active;
+    if (active) renderActiveCard();
+    return active;
+  }
+
+  async function init() {
+    initError = null;
+    initialized = false;
+    if (!syncActiveVisibility()) renderWizard();
+
+    try {
+      const [usersRes, sportsRes] = await Promise.all([
+        api.users(),
+        api.sports().catch(() => FALLBACK_SPORTS),
+      ]);
+      if (destroyed) return;
+      users = Array.isArray(usersRes) ? usersRes : [];
+      sports = Array.isArray(sportsRes) && sportsRes.length ? sportsRes : FALLBACK_SPORTS;
+
+      const initState = initialStartStep({ users, query, savedUserId });
+      skipUserStep = initState.skipUserStep;
+      step = initState.step;
+      userId = initState.userId;
+      sport = defaultSport(sports);
+
+      if (initState.initialMode === 'walk') {
+        what = 'walk';
+        whatTouched = true;
+      } else if (initState.initialWorkout) {
+        what = 'library';
+        selectedWorkout = initState.initialWorkout;
+        whatTouched = true;
+      } else {
+        what = 'library';
+      }
+
+      if (query.get('ready') === '1') {
+        if (!ctx.snap) {
+          try {
+            ctx.setSnap(await api.training());
+          } catch { /* Zustand noch nicht verfügbar */ }
+        }
+        if (destroyed) return;
+        const snap = ctx.snap;
+        if (snap?.state === 'ready' && snap.load_id && (!userId || snap.user?.id === userId)) {
+          if (!userId && snap.user?.id && users.some((u) => u.id === snap.user.id)) {
+            userId = snap.user.id;
+          }
+          loadedId = snap.load_id;
+          loadedFromExternal = true;
+          step = snap.band_ready === true ? 5 : 4;
+        }
+      }
+
+      if (userId) {
+        savedUserId = userId;
+        store('myrun.user', userId);
+        loadUserData(userId);
+      }
+
+      lastSelectionKey = selectionKey();
+      initialized = true;
+      if (!syncActiveVisibility()) {
+        renderWizard();
+        if (step === 4) enterDeviceStep();
+      }
+    } catch (err) {
+      if (destroyed) return;
+      initError = err?.message || 'Startdaten konnten nicht geladen werden.';
+      if (!syncActiveVisibility()) renderWizard();
+    }
+  }
+
+  let wasActive = ACTIVE_STATES.includes(ctx.snap?.state);
+  let lastSnapKey = snapKeyOf(ctx.snap);
+
+  const off = ctx.on(() => {
+    if (destroyed) return;
+    const key = snapKeyOf(ctx.snap);
+    if (key === lastSnapKey) return;
+    lastSnapKey = key;
+
+    const nowActive = ACTIVE_STATES.includes(ctx.snap?.state);
+    if (nowActive !== wasActive) {
+      wasActive = nowActive;
+      syncActiveVisibility();
+      if (!nowActive && initialized) {
+        renderWizard();
+        if (step === 4) enterDeviceStep();
+      }
+      return;
+    }
+
+    if (nowActive) {
+      renderActiveCard();
+      return;
+    }
+
+    if (!initialized) return;
+    if (step === 4) {
+      updateDeviceStatus();
+    } else if (step === 5) {
+      renderStep5Summary();
+      updateStep5Controls();
+    }
+  });
+
+  syncActiveVisibility();
+  init();
+
+  return {
+    destroy() {
+      destroyed = true;
+      connectSeq += 1;
+      userDataSeq += 1;
+      knownSeq += 1;
+      off();
+      launch.destroy();
+      walk.destroy();
+    },
+  };
+}

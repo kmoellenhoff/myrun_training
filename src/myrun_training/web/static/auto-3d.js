@@ -2,9 +2,9 @@
 // Regel: Der Wechsel passiert genau einmal je Training (load_id), und zwar beim Übergang bereit/Start -> Lauf, den dieser
 // Browser selbst miterlebt (auch Start an der Konsole). Kein Wechsel nach Pause/Weiter, nach einem Neuladen mitten im Lauf,
 // bei Trainings ohne 3D-Kurs (Snapshot ohne `scene3d`), wenn die 3D-Ansicht schon offen ist oder wenn gerade eine andere
-// Seite bedient wird (Editor, Profil, Historie, Laufband …): nur auf „Live“ und „Training“ wird gewechselt.
+// Seite bedient wird (Editor, Profil, Historie, Laufband …): nur auf „Live“, „Start“ und „Training“ wird gewechselt.
 
-export const AUTO_3D_ROUTES = ['live', 'training'];
+export const AUTO_3D_ROUTES = ['live', 'training', 'start'];
 const BEFORE_RUN = ['ready', 'starting'];
 
 export function createAuto3d({ route, go }) {
