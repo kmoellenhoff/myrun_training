@@ -75,4 +75,18 @@ auch in README.md und anderen Doku-Dateien, die auf „Training“ oder „Laufb
 
 ## Fortschritt (vom Bearbeiter bei jedem Commit gepflegt)
 
-- (noch nichts)
+- **Commit 1 (erledigt):**
+  - `src/myrun_training/sports.py` (`BIKE_AVAILABLE = False`, `list_sports()`) und Endpunkt `GET /api/sports` in `src/myrun_training/web/api.py` nach Schnittstelle in `docs/PLAN_CYCLING.md` Abschnitt 5 angelegt.
+  - `src/myrun_training/web/static/api.js` um `api.sports()` und `api.trainingConnect(loadId)` ergänzt (ohne bestehende `gesture()`-Aufrufe oder Sicherheitslogik zu verändern).
+  - Reine Startablauf- und Routing-Logik in `src/myrun_training/web/static/start-flow.js` (`START_STEPS`, `resolveRoute`, `initialStartStep`, `previousStep`, `canGoToStep`, `defaultSport`, `canContinueFromDevice`, `startTargetRoute`) umgesetzt.
+  - Tests angelegt: `tests/test_sports.py` (Python) und `tests/startablauf.test.mjs` (Node, 12 Tests).
+  - **Testergebnis:** `node --test tests/*.test.mjs` (87 passed), `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_sports.py tests/test_web_ui.py` (59 passed).
+- **Offen:**
+  - Neues Menü (8 Punkte), Seite `pages/settings.js` (Nutzer + Geräte), Weiterleitungen (`#/training`, `#/nutzer`, `#/laufband`), `auto-3d.js` um `'start'` erweitern.
+  - Geführter 5-Schritte-Startablauf (`pages/start.js`) mit Wiederverwendung von `workout-launch.js`, `course-walk-launch.js`, `course-choice-ui.js`, `ghost-ui.js`, `calendar-runs.js` sowie `POST /api/training/connect` in Schritt 4 und direktem Start → `#/3d` bzw. `#/live` in Schritt 5.
+  - Stilregeln in `style.css` für Tablet/Smartphone, interne Links aktualisieren.
+  - Playwright-Sichtprüfung mit Simulator (`tests/startablauf_check.mjs`) und Screenshots `docs/img/startablauf_*.png`.
+  - Doku (`docs/WEB_UI.md`, `docs/BEDIENUNG.md`, `docs/WEB_API.md`, Linkprüfung) und vollständiger Testlauf (`pytest` + `node --test`).
+- **Nächster konkreter Schritt:** Commit 2 – `pages/settings.js`, `app.js` (neues Menü, Weiterleitungen, Standardroute `#/start`), `auto-3d.js` (`'start'` ergänzen), Grundgerüst `pages/start.js` sowie `tests/test_startablauf.py` und Aktualisierung von `tests/test_web_ui.py`.
+- **Abweichungen:** keine.
+

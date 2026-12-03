@@ -18,7 +18,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 
-from .. import __version__
+from .. import __version__, sports
 from ..courses import archipelago as archipelago_mod
 from ..courses import catalog as catalog3d
 from ..courses.course3d import Course3DError
@@ -97,6 +97,11 @@ async def info(request: Request):
             "limits": limits_dict(st.guard.limits),
             "config_limits": {"max_speed_kmh": c.max_speed_kmh, "max_incline_pct": c.max_incline_pct},
             "safety_notice": SAFETY_NOTICE}
+
+
+@router.get("/sports")
+async def sports_list():
+    return sports.list_sports()
 
 
 # --------------------------------------------------------------------------- Software-Update
