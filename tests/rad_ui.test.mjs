@@ -385,5 +385,17 @@ test('bikeProfileFromSnapshot und effectiveBikeMaxPower werten Serverfelder defe
   assert.equal(effectiveBikeMaxPower({ sport: 'bike', bike: {} }), null);
   assert.equal(effectiveBikeMaxPower({ sport: 'run', bike: { max_power_w: 280 } }), null);
   assert.equal(effectiveBikeMaxPower(null), null);
+
+  // Kommende Rad-Schritte ohne Wattziel (Hold / vor Codex-Merge) zeigen kein „0,0 %“
+  const bikeHold = formatUpcomingStep({
+    index: 2,
+    label: 'Sweet Spot',
+    duration_s: 600,
+    speed_start_kmh: null,
+    incline_start_pct: 0,
+    incline_end_pct: 0,
+  }, { bike: true });
+  assert.equal(bikeHold.incline, '');
+  assert.equal(bikeHold.meta, '10:00 · halten');
 });
 

@@ -74,14 +74,14 @@ export function formatStepPower(step) {
 }
 
 // Aufbereitete Darstellung eines kommenden Schritts als Einzelfelder und kompakte Zeile.
-export function formatUpcomingStep(step) {
+export function formatUpcomingStep(step, { bike = false } = {}) {
   if (!step) return null;
   const label = formatStepLabel(step);
   const amount = formatStepAmount(step.duration_s, step.distance_m);
   const hasPower = Number.isFinite(step.power_w_start) || Number.isFinite(step.power_w_end);
   const power = hasPower ? formatStepPower(step) : '';
   const speed = power || formatStepSpeed(step);
-  const incline = power ? '' : formatStepIncline(step);
+  const incline = (power || bike) ? '' : formatStepIncline(step);
   const meta = [amount, speed, incline].filter(Boolean).join(' · ');
   const line = [label, meta].filter(Boolean).join(' · ');
   return { label, amount, speed, incline, meta, line };

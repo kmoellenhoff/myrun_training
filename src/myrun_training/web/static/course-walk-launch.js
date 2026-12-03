@@ -13,7 +13,7 @@ export function courseWalkLaunch({ getUser, wizard = false, onStateChange = null
   const notifyChange = () => { if (!destroyed) onStateChange?.(); };
   const loadBox = h('div'), ready = h('div', { role: 'status' });
   const course = createCourseChooser(getUser, () => { if (!destroyed) { ghost.refresh(); drawLoad(); notifyChange(); } },
-    { idPrefix: 'walk3d', storagePrefix: 'myrun.walk3d', courseWalk: true });
+    { idPrefix: 'walk3d', storagePrefix: 'myrun.walk3d', courseWalk: true, getSport });
   const ghost = createGhostChooser(getUser, () => course.choice(), () => 'strecke-ablaufen',
     { idPrefix: 'walk-ghost', storagePrefix: 'myrun.walkghost', getSport });
   course.box.addEventListener('change', () => { ghost.refresh(); drawLoad(); notifyChange(); });
@@ -29,6 +29,7 @@ export function courseWalkLaunch({ getUser, wizard = false, onStateChange = null
     const bike = getSport() === 'bike';
     heading.textContent = bike ? 'Freies Fahren' : 'Strecke ablaufen';
     intro.textContent = bike ? INTRO_BIKE : INTRO_RUN;
+    course.refreshSport?.();
     ghost.refresh();
   }
   const el = h('section', { class: 'card course-walk', id: 'course-walk' },

@@ -125,3 +125,18 @@ def test_training_page_removed_and_checks_migrated_to_start() -> None:
     ):
         assert token in start, token
 
+
+def test_review_fixes_wired_cleanly() -> None:
+    live = (STATIC / "pages" / "live.js").read_text(encoding="utf-8")
+    assert "island.update(bike ? null : s)" in live
+    assert "walkTitle(" in live
+    assert "formatUpcomingStep(item, { bike })" in live
+    steps = (STATIC / "workout-steps.js").read_text(encoding="utf-8")
+    assert "{ bike = false }" in steps
+    cc = (STATIC / "course-choice-ui.js").read_text(encoding="utf-8")
+    assert "opts.getSport" in cc and "refreshSport" in cc
+    wl = (STATIC / "workout-launch.js").read_text(encoding="utf-8")
+    assert "{ getSport }" in wl and "Rad sicher in der Rolle eingespannt, Umfeld frei." in wl
+    cwl = (STATIC / "course-walk-launch.js").read_text(encoding="utf-8")
+    assert "courseWalk: true, getSport" in cwl
+

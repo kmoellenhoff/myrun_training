@@ -260,7 +260,9 @@ export function createHud(container, { onStop, showStop = false } = {}) {
       // Strecke ablaufen bzw. Freies Fahren: mit gewählter Route Rest und Fortschritt, sonst offen
       const rp = formatRouteProgress(s.scene3d?.route_progress, distanceM);
       step.textContent = isBike ? 'Freies Fahren' : 'Strecke ablaufen';
-      stepName.textContent = rp.name || cleanText(s.workout?.name) || (isBike ? 'Freies Fahren' : 'Strecke ablaufen');
+      const rawName = cleanText(s.workout?.name);
+      const bikeWalkName = isBike ? rawName.replace(/^Strecke ablaufen\s*:?\s*/i, '').trim() : rawName;
+      stepName.textContent = rp.name || bikeWalkName || (isBike ? 'Freies Fahren' : 'Strecke ablaufen');
       if (lastUpcomingKey) {
         upcomingList.replaceChildren();
         lastUpcomingKey = '';
@@ -311,7 +313,7 @@ export function createHud(container, { onStop, showStop = false } = {}) {
       remaining.textContent = amount ? `noch ${amount}` : '';
       progress.hidden = !Number.isFinite(current.progress);
       if (!progress.hidden) progress.value = clamp(current.progress, 0, 1);
-      const upcoming = selectUpcomingSteps(s, 3).map(formatUpcomingStep).filter(Boolean);
+      const upcoming = selectUpcomingSteps(s, 3).map((item) => formatUpcomingStep(item, { bike: isBike })).filter(Boolean);
       if (upcoming.length > 0) {
         next.hidden = true;
         next.textContent = '';

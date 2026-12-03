@@ -316,7 +316,11 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
       profile = listEntry;
     } else {
       profile = null;
-      api.user(uid).then((u) => { if (seq === userDataSeq && !destroyed) profile = u; if (step === 3 && sport === 'bike') renderStep3Content(); }).catch(() => { if (seq === userDataSeq) profile = null; });
+      api.user(uid).then((u) => {
+        if (seq === userDataSeq && !destroyed) profile = u;
+        if (step === 3 && sport === 'bike') renderStep3Content();
+        else if (step === 5 && sport === 'bike') renderStep5Summary();
+      }).catch(() => { if (seq === userDataSeq) profile = null; });
     }
     todayRuns(uid, day, sport).then(({ events }) => {
       if (seq !== userDataSeq || destroyed) return;
@@ -467,6 +471,7 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
             selectedWorkout = '';
             selectedEventKey = '';
             launch.select(null);
+            launch.refreshSport?.();
             whatTouched = false;
             what = 'library';
             if (userId) loadUserData(userId);
@@ -1003,7 +1008,7 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
       }, trainerScanning ? 'Suche läuft …' : 'Rolle suchen')));
       if (trainerFound.length) {
         box.append(h('ul', { class: 'start-trainer-list' }, trainerFound.map((d) => h('li', { class: 'row' },
-          h('span', null, `${d.name || 'Unbekanntes Gerät'} (${d.address})`),
+          h('span', null, `${d.name || 'Unbekanntes Gerät'} (${d.address})${Number.isFinite(d.rssi) ? ` · ${d.rssi} dBm` : ''}`),
           h('button', { type: 'button', class: 'btn small primary', 'data-address': d.address, onclick: () => saveTrainer(d) }, 'Merken und verbinden')))));
       } else if (!trainerScanning && trainerMsg === '') {
         box.append(h('p', { class: 'muted' }, 'Rolle einschalten, kurz treten und dann „Rolle suchen“ drücken.'));

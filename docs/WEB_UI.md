@@ -18,17 +18,18 @@ Das Menü umfasst acht Einträge: **Start**, **Live**, **Strecke 3D**, **Histori
 | Seite | Inhalt |
 |---|---|
 | **Start** (`#/start`) | Standardseite ohne Hash (außer ein Training läuft bereits, dann `#/live`). Geführter 5-Schritte-Startablauf (Nutzer → Sportart → Training → Gerät → Start, siehe [Ablauf eines Trainings](#ablauf-eines-trainings)); bei aktivem Training stattdessen „Training läuft“ mit Knöpfen „Zur 3D-Ansicht“ (`#/3d`) und „Live“ (`#/live`) |
-| **Live** (`#/live`) | „Heute geplant“ vor dem Laden oder nach dem Ende eines Trainings; während des Trainings Tempo (km/h), Pace, Steigung, Restzeit im Intervall, Gesamt-Restdauer und nächste 2–3 Schritte, Distanz, Herzfrequenz, Profil mit Positionsmarke, Geist-Abstand (nur mit Geister-Läufer), Pause/Fortsetzen, Überspringen, Tempo ±0,5, Steigung ±0,5 (Versatz bis Trainingsende, zurücksetzbar), ERG-Schalter, Hinweise der Engine |
-| **Strecke 3D** (`#/3d`) | Reine Anzeige (H1: Grundszene mit Himmel, Meer und Eiland, noch ohne Trainingswerte); Details und Geräteregeln in [3D.md](3D.md#h1--grundgerüst). Die STOP-Leiste bleibt sichtbar. Die Intervall-Kachel zeigt aktuellen Schritt, Gesamt-Restdauer und nächste Schritte (auf Smartphone quer kompakt). **Kreuzungen (H11):** Auf Klaus Island (fest) erscheint etwa 200 m vor einer Kreuzung unten mittig eine Auswahl (Pfeil, Name, Länge je Weg; die Standardroute ist markiert). Antippen oder die Pfeiltasten ← (links), ↑ (geradeaus), → (rechts) wählen den Weg ab der nächsten Kreuzung; ohne Eingabe geht es auf der Küstenrunde weiter. Das ist nur eine Anzeige-Wahl, das Laufband wird nicht angesprochen ([3D.md](3D.md#h11--wegenetz)). **H11b:** Die vorab gewählte Route ist an jeder Kreuzung vorausgewählt („Vorgabe“); der Umschalter „Insel-Modus“ (Kulisse / Weg folgt Band / Gelände) mit Bestätigungsdialog und Stärke-Regler sitzt in der unteren Werkzeugleiste ([3D.md](3D.md#h11b--route-vorab-wählen-wegenetz-bei-weg-folgt-band-insel-steuert-steigung)). **H12:** Mit gewähltem Geister-Läufer erscheint eine durchscheinende Geistfigur mit Schild und oben mittig der Abstand zum Geist ([3D.md](3D.md#h12--geister-tempomacher)). **Bedienleiste und Minikarte:** halbtransparente HUD-Kacheln, nach 5 s ausblendende Werkzeugleiste (samt Insel-Umschalter, ERG-Knopf mit Rückfrage beim Einschalten und Schalter „Karte“), dynamische grüne Statusanzeigen (Fehler/„ERG aus“ bleiben dauerhaft sichtbar) sowie eine runde Minikarte unten rechts ([3D.md](3D.md#bedienleiste-statusanzeigen-erg-knopf-und-minikarte)) |
-| **Historie** (`#/historie`) | Läufe je Nutzer (mit Garmin-Upload-Status), Details mit Diagramm (Tempo Ist/Soll, Steigung, HF), Runden, Alarme, **FIT-Download** (`activity.fit` und für Garmin umgeschrieben), Garmin-Upload-Status mit „Zu Garmin hochladen“/„Erneut hochladen“, CSV-Download, Löschen; bei aktivem virtuellem Kurs die gelaufene Strecke auf der Inselskizze |
-| **Kalender** (`#/kalender`) | Woche und Nutzer wählen, geplante Läufe aus Intervals.icu anzeigen, direkt prüfen, laden und starten; optional in die Bibliothek übernehmen |
-| **Bibliothek** (`#/bibliothek`) | Liste, Import von ZWO, FIT-Workouts und MyRun-JSON mit Warnungen, ZWO-Export, Löschen, Schätzung für einen Nutzer; Zugang zum **Editor** (`#/editor`) |
-| **Inselkarte** (`#/karte`) | Schatzkarte je Nutzer (bisher gelaufene Wege, Abdeckung, Truhen an erreichten Orten), Abzeichen sowie Insel- und Archipel-Übersicht |
-| **Einstellungen** (`#/einstellungen/nutzer`, `#/einstellungen/geraete`) | Zwei Reiter (`pages/settings.js`): **Nutzer** (`pages/users.js`: anlegen/bearbeiten, Referenz-Paces als „m:ss“, persönliche Grenzen, Maximalpuls, Läuferfigur, Anzeige-Optionen, **HF-Gurt koppeln**, **Garmin Connect**, **Strava**, **Virtueller Kurs**, siehe [VIRTUELLER_KURS.md](VIRTUELLER_KURS.md)) und **Geräte** (`pages/treadmill.js`: Laufband verbinden/trennen, gemerkte BLE-Adresse, Status, Fehlerspeicher, letzte Ereignisse und **Software-Update**) |
+| **Live** (`#/live`) | „Heute geplant“ vor dem Laden oder nach dem Ende eines Trainings; beim Laufen Tempo (km/h), Pace, Steigung, Restzeit im Intervall, Gesamt-Restdauer und nächste 2–3 Schritte, Distanz, Herzfrequenz, Profil mit Positionsmarke, Geist-Abstand, Pause/Fortsetzen, Überspringen, Tempo ±0,5, Steigung ±0,5 (Versatz), ERG-Schalter und Hinweise; beim Radfahren zusätzlich Leistung (W), Trittfrequenz (U/min), virtuelle Geschwindigkeit, Gang · Steigung und Rad-Bedienleiste (`bike-controls-ui.js`: ERG ↔ Steigung, Gang −/+, Ziel-Watt im freien Fahren) |
+| **Strecke 3D** (`#/3d`) | Reine Anzeige ([3D.md](3D.md#h1--grundgerüst)): eigene Figur, Bots und Geist erscheinen je nach Sportart als Läufer oder Radfahrer (`3d/cyclist.js`, [3D.md](3D.md#radfahrerfigur-und-rad-ansicht)). Die STOP-Leiste bleibt sichtbar. Die Intervall-Kachel zeigt aktuellen Schritt, Gesamt-Restdauer und nächste Schritte (auf Smartphone quer kompakt); beim Radfahren stehen im HUD Leistung, Trittfrequenz, virtuelle Geschwindigkeit und Gang · Steigung, dazu in `.s3d-tools` die Rad-Bedienleiste. **Kreuzungen (H11):** Auf Klaus Island erscheint rund 200 m vor einer Kreuzung unten mittig eine Auswahl (Antippen oder Pfeiltasten ← ↑ →, [3D.md](3D.md#h11--wegenetz)). **H11b:** Vorab gewählte Route („Vorgabe“) und „Insel-Modus“ in der Werkzeugleiste ([3D.md](3D.md#h11b--route-vorab-wählen-wegenetz-bei-weg-folgt-band-insel-steuert-steigung)). **H12:** Durchscheinende Geistfigur mit Schild und Abstandsanzeige ([3D.md](3D.md#h12--geister-tempomacher)). **Bedienleiste und Minikarte:** halbtransparente HUD-Kacheln, nach 5 s ausblendende Werkzeugleiste, dynamische Statusanzeigen und runde Minikarte unten rechts ([3D.md](3D.md#bedienleiste-statusanzeigen-erg-knopf-und-minikarte)) |
+| **Historie** (`#/historie`) | Läufe und Radfahrten je Nutzer (Sportart-Filter & -Badge, Garmin-/Strava-Upload-Status), Details mit Diagramm (beim Laufen Tempo Ist/Soll & Steigung; beim Radfahren Leistung, Trittfrequenz & Geschwindigkeit sowie `Ø Leistung`, `Max. Leistung`, `Ø Trittfrequenz` ohne Lauf-Pace), Runden, Alarme, **FIT-Download**, CSV-Download, Löschen; bei 3D-Kurs die gelaufene bzw. gefahrene Strecke auf der Inselskizze |
+| **Kalender** (`#/kalender`) | Woche, Nutzer und Sportart (`Laufen`/`Rad`, übernimmt Nutzer-FTP) wählen, geplante Einheiten aus Intervals.icu anzeigen, direkt prüfen, laden und starten; optional in die Bibliothek übernehmen |
+| **Bibliothek** (`#/bibliothek`) | Liste mit Sportart-Filter (`Alle` / `Laufen` / `Rad`), Import von ZWO, FIT-Workouts und MyRun-JSON mit Sportartwahl und Warnungen, ZWO-Export, Löschen, Schätzung für einen Nutzer; Zugang zum **Editor** (`#/editor`) |
+| **Inselkarte** (`#/karte`) | Schatzkarte je Nutzer (nach Sportart wählbar, Standard Laufen, `?sport=bike` für Rad: bisher befahrene/gelaufene Wege, Abdeckung, Truhen), Abzeichen sowie Insel- und Archipel-Übersicht |
+| **Einstellungen** (`#/einstellungen/nutzer`, `#/einstellungen/geraete`) | Zwei Reiter (`pages/settings.js`): **Nutzer** (`pages/users.js`: anlegen/bearbeiten, Referenz-Paces, Rad-Profilfelder **FTP**, **Gewicht**, **Leistungsgrenze**, persönliche Grenzen, Maximalpuls, Läuferfigur, Anzeige-Optionen, **HF-Gurt koppeln**, **Garmin Connect**, **Strava**, **Virtueller Kurs**, siehe [VIRTUELLER_KURS.md](VIRTUELLER_KURS.md)) und **Geräte** (`pages/treadmill.js` für Laufband verbinden/trennen/Fehlerspeicher/Ereignisse, `pages/trainer_panel.js` für **Rolle (Indoor Cycling)** suchen/merken/verbinden/trennen/vergessen/Messwerte sowie **Software-Update**) |
 | **Editor** (`#/editor`) | Erreichbar über Bibliothek oder „Sonstiges“ im Startablauf: Blöcke und Segmente anlegen, verschieben, löschen; Wiederholungsblöcke; Dauer (mm:ss) oder Distanz (m); Tempo als % der Pace, km/h oder „halten“ (mit Rampe); Steigung; Vorschau mit Fehlermeldung an der Stelle; Speichern |
 
 **Standardseite und Weiterleitungen (`start-flow.js`, `app.js`):** Ohne Hash öffnet die App `#/start` (bei bereits aktivem
-Training `#/live`). Alte Links leiten automatisch weiter (Query- und Suchparameter bleiben erhalten): `#/training` → `#/start`,
+Training `#/live`). Alte Links leiten automatisch weiter (Query- und Suchparameter bleiben erhalten): `#/training` → `#/start`
+(das frühere `pages/training.js` wurde entfernt und vollständig durch `pages/start.js` ersetzt),
 `#/nutzer` → `#/einstellungen/nutzer`, `#/laufband` → `#/einstellungen/geraete`.
 
 Bedienung am Telefon: Menü-Knopf oben rechts. Bedienflächen sind mindestens 48 px hoch; Hoch- und
@@ -47,7 +48,7 @@ iOS und „maskable“), daraus PNGs 32/192/512, `apple-touch-icon.png` (180), `
 Profilfeld `auto_3d_on_start` (**Einstellungen → Nutzer**, Abschnitt „Anzeige“, Standard aus; `auto-3d.js`, eingebunden in `app.js`). Der Snapshot
 liefert `user.auto_3d_on_start`. Beim Übergang bereit/Start → läuft, den dieser Browser miterlebt (auch Start an der Konsole), wechselt
 die Oberfläche einmal je Training (`load_id`) zu `#/3d` – nur wenn `scene3d` im Snapshot vorhanden ist (Training mit 3D-Kurs) und
-gerade `#/live`, `#/start` oder `#/training` offen ist. Kein Wechsel nach Pause/Weiter, nach Neuladen mitten im Lauf, aus anderen Seiten
+gerade `#/live` oder `#/start` (bzw. nach Weiterleitung von `#/training`) offen ist. Kein Wechsel nach Pause/Weiter, nach Neuladen mitten im Lauf, aus anderen Seiten
 (Editor, Einstellungen, Historie, Kalender, Bibliothek, Inselkarte) oder wenn die 3D-Ansicht schon offen ist; es wird auch nicht
 nachgeholt. Reine Anzeige, die STOP-Leiste bleibt. Test: `tests/auto3d.test.mjs`, `tests/test_auto3d.py`.
 
@@ -131,35 +132,42 @@ und **„Live“** (`#/live`).
 1. **Nutzer:** Auswahl aus den angelegten Profilen (zuletzt gewählter Nutzer wird unter `myrun.user` gemerkt). Gibt es
    nur einen Nutzer, wird er automatisch übernommen und Schritt 1 übersprungen; ohne Nutzer führt ein Link direkt zu
    `#/einstellungen/nutzer`.
-2. **Sportart:** Liste aus `GET /api/sports`. **Laufen** ist vorausgewählt; **Radfahren** erscheint sichtbar deaktiviert
-   mit dem Hinweis „kommt bald“, solange `available: false` gilt. Der Schritt wird auch bei nur einer verfügbaren Sportart
-   angezeigt.
+2. **Sportart:** Liste aus `GET /api/sports`. **Laufen** ist vorausgewählt; **Radfahren** ist direkt auswählbar
+   (`available: true`). Der Schritt wird auch bei nur einer verfügbaren Sportart angezeigt.
 3. **Training:** vier Bereiche unter Wiederverwendung der bestehenden Bausteine: **Heute geplant** (`calendar-runs.js`),
-   **Workout aus der Bibliothek** (`workout-launch.js`), **Freies Training** („Strecke ablaufen“ mit Insel-/Routenwahl und
-   Geist, `course-walk-launch.js`) sowie **Sonstiges** (Links zu Editor, Bibliothek/Import und Kalender).
-   Bei Workouts stehen Schritte, Profil, Tempogrenzen und FIT-Hinweise in der Vorschau; darunter wählt **3D-Strecke**
+   **Workout aus der Bibliothek** (`workout-launch.js`), **Freies Training** („Strecke ablaufen“ bzw. beim Radfahren
+   „Freies Fahren – ohne Workout, ohne FTP“ mit Insel-/Routenwahl und Geist, `course-walk-launch.js`) sowie **Sonstiges**
+   (Links zu Editor bzw. direktem ZWO-Import, Bibliothek und Kalender).
+   Bei Workouts stehen Schritte (beim Radfahren mit Watt/`% FTP`), Profil (`profileChart` bzw. `powerProfileChart`),
+   Grenzen und FIT-Hinweise in der Vorschau; fehlt bei einem `% FTP`-Rad-Workout die FTP im Nutzerprofil, zeigt ein
+   Hinweis den Direktlink zu `#/einstellungen/nutzer` und sperrt „Weiter“ für dieses Workout. Darunter wählt **3D-Strecke**
    die Kulisse für „Strecke 3D“ in drei Fragen (Karten mit je einer Erklärzeile):
    **Strecke** (Klaus Island mit Route – Küstenrunde als Standard, Dorf-, Leuchtturm-, Gipfel-, Wrackstrand-, Große Inselrunde,
    Stadion (400-m-Bahn) –, weitere Inseln/Archipel, Workout-Strecke mit Häkchen „als Runde von x km“ (nur wählbar, wenn der Server den Generator hat) oder keine
-   3D-Strecke), **Steigung** (nur Inseln: aus dem Workout oder aus dem Gelände der Insel mit Regler) und **Darstellung** (feste
-   Kulisse oder Weg folgt Band, nur bei Steigung aus dem Workout). Die Wahl gilt je Nutzer und bleibt im Browser gespeichert; die
-   Abbildung auf die API steht in [3D.md](3D.md#h11c--klare-streckenauswahl-stadion-als-ort-auf-klaus-island)
+   3D-Strecke), **Steigung** (beim Laufen auf Inseln: aus dem Workout oder aus dem Gelände der Insel mit Regler) und
+   **Darstellung** (beim Laufen: feste Kulisse oder Weg folgt Band, nur bei Steigung aus dem Workout). Die Wahl gilt je Nutzer
+   und bleibt im Browser gespeichert; die Abbildung auf die API steht in [3D.md](3D.md#h11c--klare-streckenauswahl-stadion-als-ort-auf-klaus-island)
    ([Desktop](img/3d_h11c_auswahl_desktop.png), [Handy](img/3d_h11c_auswahl_handy.png)).
-   Es ist nur eine Anzeige; die Steuerung des Laufbands ändert sich nicht.
-4. **Gerät:** zeigt das gemerkte Laufband (`GET /api/treadmill/known`) und den HF-Gurt aus dem Profil (Radfahren zeigt
-   derzeit einen Platzhalter ohne `/api/trainer…`). Beim Betreten lädt die Seite das gewählte Training und ruft
-   `POST /api/training/connect` auf; der Status bleibt sichtbar („verbindet …“, „Laufband bereit“ oder Fehler mit „Erneut
-   versuchen“). **„Weiter zum Start“** wird erst aktiv, wenn `band_ready` im Snapshot wahr ist. Es gibt keinen eigenen
-   Trenn-Timer im Browser – ohne Start trennt der Server nach `prestart_disconnect_s` (Standard 5 min) selbst.
-5. **Start:** Zusammenfassung und unveränderte Sicherheitsbestätigung. **START bleibt gesperrt**, bis das Kästchen
-   „Band frei, niemand steht darauf, Not-Stopp-Schlüssel befestigt“ angehakt ist. Die Oberfläche sendet
+   Es ist nur eine Anzeige; die Steuerung von Laufband oder Rolle ändert sich dadurch nicht.
+4. **Gerät:** zeigt beim Laufen das gemerkte Laufband (`GET /api/treadmill/known`) und den HF-Gurt aus dem Profil, beim
+   Radfahren die gemerkte Rolle (`GET /api/trainer` samt direkter Rollensuche/`Merken und verbinden` vor Ort) und vor
+   Trainingsstart gepollte Live-Leistung/Trittfrequenz. Beim Betreten lädt die Seite das gewählte Training und ruft
+   `POST /api/training/connect` auf; der Status bleibt sichtbar („verbindet …“, „Laufband bereit“ bzw. „Rolle bereit“
+   oder Fehler mit „Erneut versuchen“). **„Weiter zum Start“** wird erst aktiv, wenn `band_ready` im Snapshot wahr ist
+   (und bei Radfahren `bike.trainer_connected === true`). Es gibt keinen eigenen Trenn-Timer im Browser – ohne Start trennt
+   der Server nach `prestart_disconnect_s` (Standard 5 min) selbst.
+5. **Start:** Zusammenfassung und Sicherheitsbestätigung. **START bleibt gesperrt**, bis beim Laufen
+   „Band frei, niemand steht darauf, Not-Stopp-Schlüssel befestigt“ bzw. beim Radfahren
+   „Rad sicher in der Rolle eingespannt, Umfeld frei.“ angehakt ist. Die Oberfläche sendet
    `POST /api/training/start` mit `confirm: true` und der `load_id` des vorbereiteten Trainings und wechselt danach direkt
    zu **`#/3d`** – oder zu **`#/live`**, wenn kein 3D-Kurs gewählt wurde bzw. 3D auf dem Gerät nicht verfügbar ist (z. B.
    ohne WebGL 2 oder Smartphone hochkant, Regeln wie in `pages/scene3d.js`).
 
-Während des Laufs erfolgt die Bedienung auf **Strecke 3D** (`#/3d`) oder **Live** (`#/live`). „Fortsetzen“ kann bis ca.
-20 s dauern – der Knopf ist dann gesperrt und zeigt „Band läuft an …“. Nach dem Ende erscheint ein Link zum Lauf in der
-Historie (die FIT-Datei ist dann erzeugt; bei aktivem Auto-Upload zeigt die Seite den Upload-Status).
+Während des Trainings erfolgt die Bedienung auf **Strecke 3D** (`#/3d`) oder **Live** (`#/live`) (beim Radfahren über
+`bike-controls-ui.js`: ERG ↔ Steigung, Gang −/+ bzw. Tastatur, Ziel-Watt im freien Fahren und gemeinsamer ERG-Schalter).
+„Fortsetzen“ kann beim Laufband bis ca. 20 s dauern – der Knopf ist dann gesperrt und zeigt „Band läuft an …“. Nach dem
+Ende erscheint ein Link zum Training in der Historie (die FIT-Datei ist dann erzeugt; bei aktivem Auto-Upload zeigt die
+Seite den Upload-Status).
 
 Die Tagesvorschläge verwenden das lokale Datum des Browsers. Auf **Live** öffnet **Im Kalender prüfen**
 den jeweiligen Termin direkt im Wochenkalender. [Kalender einrichten](BEDIENUNG.md#trainingskalender-mit-pushing-limits)
@@ -228,11 +236,17 @@ den jeweiligen Termin direkt im Wochenkalender. [Kalender einrichten](BEDIENUNG.
 | ![Startablauf Schritt 3 Freies Training am Tablet](img/startablauf_tablet_training.png) | ![Startablauf Schritt 4 Gerät am Tablet](img/startablauf_tablet_geraet.png) |
 | ![Startablauf Schritt 5 Start am Tablet](img/startablauf_tablet_start.png) | ![Einstellungen Geräte am Tablet](img/startablauf_tablet_einstellungen.png) |
 | ![Startablauf Schritt 2 Sportart Smartphone quer](img/startablauf_phone_sportart.png) | ![Startablauf Schritt 3 Training Smartphone quer](img/startablauf_phone_training.png) |
+| ![Rad-Profilfelder FTP, Gewicht, Leistungsgrenze](img/rad_profil.png) | ![Einstellungen Rolle am Tablet](img/rad_einstellungen_rolle.png) |
+| ![Rad-Startablauf Schritt 2 Sportart](img/rad_start_sportart.png) | ![Rad-Startablauf Schritt 3 Training (% FTP)](img/rad_start_training.png) |
+| ![Rad-Startablauf Schritt 4 Rolle](img/rad_start_rolle.png) | ![Rad-Startablauf Schritt 5 Start](img/rad_start_start.png) |
+| ![Radtraining 3D im ERG-Modus](img/rad_3d_erg.png) | ![Radtraining 3D im Steigungsmodus](img/rad_3d_sim.png) |
+| ![Radtraining Live-Seite](img/rad_live.png) | ![Radtraining Sportart Smartphone quer](img/rad_phone_start.png) |
+| ![Radtraining 3D Smartphone quer](img/rad_phone_3d.png) | |
 
 ## Prüfung
 
-- `tests/test_web_ui.py`: Dateien werden ausgeliefert, keine externen URLs, kein `innerHTML`, STOP ohne Dialog.
-- Ende-zu-Ende mit Playwright gegen `serve --sim` (Nutzer anlegen → Workout laden → bestätigen → START →
-  Live → Pause/Fortsetzen → STOP → Editor speichern → Historie); die Screenshots stammen aus diesem Ablauf.
+- `tests/test_web_ui.py`, `tests/test_rad_ui.py`: Dateien werden ausgeliefert, keine externen URLs, kein `innerHTML`, STOP ohne Dialog, Verdrahtung und Startablauf.
+- `tests/rad_ui.test.mjs`, `tests/cyclist.test.mjs`: reine UI-, Rad-Steuer-, Diagramm- und Radfahrerfigur-Logik (Node).
+- Ende-zu-Ende mit Playwright gegen `serve --sim` (Laufen: `tests/startablauf_check.mjs`, `tests/leiste3d_check.mjs`, `tests/workout_rest_check.mjs`, `tests/routenrest_check.mjs`; Radfahren komplett: `tests/rad_ui_check.mjs`); die Screenshots stammen aus diesen Abläufen.
 - Der Kalenderablauf wurde im Browser mit nachgebildeter Intervals.icu-API geprüft, vom Tagesvorschlag auf
   **Live** über die FIT-Vorschau bis zum direkten Laden, START und STOP im Simulator.

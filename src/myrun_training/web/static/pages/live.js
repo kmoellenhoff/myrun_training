@@ -24,6 +24,12 @@ import { formatRouteProgress } from '../route-progress.js';
 const firstDefined = (...v) => v.find((x) => x != null);
 const SPEED_STEP_KMH = 0.5;      // Schrittweite der Tempo-Tasten (einheitlich 0,5 km/h)
 const sg = (v, d = 1) => (v > 0 ? '+' : '') + num(v, d);   // Zahl mit Vorzeichen (+0,4)
+function walkTitle(s, rp, bike) {
+  if (rp && rp.name) return `Route: ${rp.name}`;
+  const raw = (s?.workout?.name || '').trim();
+  if (!bike) return raw || 'Strecke ablaufen';
+  return raw.replace(/^Strecke ablaufen\s*:?\s*/i, '').trim() || 'Freies Fahren';
+}
 
 const IMAGE_TEXT = { pending: 'werden angehängt', ok: 'angehängt', failed: 'fehlgeschlagen', skipped: 'übersprungen' };
 const OUTCOME = { finished: 'Training beendet', aborted: 'Training abgebrochen' };
@@ -159,7 +165,7 @@ export function mount(view) {
       R.paces.textContent = '';
       R.inclines.textContent = s.terrain_incline_pct != null && s.erg_enabled !== false ? `Gelände ${num(s.terrain_incline_pct)} %` : (s.erg_enabled === false ? 'ERG aus' : '');
     }
-    R.stepcur.textContent = hasRoute && rp.name ? `Route: ${rp.name}` : (s.workout ? s.workout.name : (bike ? 'Freies Fahren' : 'Strecke ablaufen'));
+    R.stepcur.textContent = walkTitle(s, rp, bike);
     if (st === 'ready') {
       const startBtn = h('button', { class: 'btn go workout-start', type: 'button', id: 'walk-start', disabled: !cwConfirm || busy || ctx.link !== 'up',
         onclick: () => { if (cwConfirm) run(() => api.start(s.load_id)); } }, 'Start');
@@ -393,14 +399,14 @@ export function mount(view) {
     clear(R.steplist);
     if (cw) {
       if (rp.hasRoute) {
-        R.stepcur.textContent = rp.name ? `Route: ${rp.name}` : (s.workout ? s.workout.name : (bike ? 'Freies Fahren' : 'Strecke ablaufen'));
+        R.stepcur.textContent = walkTitle(s, rp, bike);
         R.steprem.textContent = rp.state === 'done' ? 'Route geschafft' : rp.remainingText;
         R.steprem.classList.remove('hidden');
         R.bar.style.width = rp.progress != null ? `${Math.round(rp.progress * 100)}%` : '0';
         R.workoutrem.textContent = rp.line;
         R.workoutrem.classList.remove('hidden');
       } else {
-        R.stepcur.textContent = s.workout ? s.workout.name : (bike ? 'Freies Fahren' : 'Strecke ablaufen');
+        R.stepcur.textContent = walkTitle(s, rp, bike);
         R.steprem.textContent = '';
         R.steprem.classList.add('hidden');
         R.bar.style.width = '0';
@@ -418,7 +424,7 @@ export function mount(view) {
       R.bar.style.width = `${Math.round((cur.progress || 0) * 100)}%`;
       R.workoutrem.textContent = workoutRem ? `Workout gesamt: ${workoutRem}` : '';
       R.workoutrem.classList.toggle('hidden', !workoutRem);
-      const upcoming = selectUpcomingSteps(s, 3).map(formatUpcomingStep).filter(Boolean);
+      const upcoming = selectUpcomingSteps(s, 3).map((item) => formatUpcomingStep(item, { bike })).filter(Boolean);
       if (upcoming.length) {
         R.stepnext.textContent = 'Danach:';
         R.stepnext.classList.remove('hidden');
@@ -481,7 +487,7 @@ export function mount(view) {
     }
     R.overview.classList.toggle('hidden', !ovk);
 
-    island.update(s);       // H11b
+    island.update(bike ? null : s);       // H11b: nur beim Laufen sichtbar
     paintNewBadges(s || {}, ended);       // H14
 
     // Versatz und ERG

@@ -129,26 +129,40 @@ ein Training, zeigt **Start** stattdessen „Training läuft“ mit Knöpfen fü
 
 1. **Nutzer:** Nutzer wählen (gibt es nur einen Nutzer, wird er automatisch genommen und der Schritt übersprungen; die
    letzte Wahl wird gemerkt).
-2. **Sportart:** **Laufen** ist vorausgewählt; **Radfahren** ist bereits sichtbar, aber noch als „kommt bald“ deaktiviert.
+2. **Sportart:** Auswahl zwischen **Laufen** (Laufband, Standard) und **Radfahren** (Rolle / Indoor Cycling).
 3. **Training:** **Heute geplant** (aus dem Kalender), **Workout aus der Bibliothek**, **Freies Training** („Strecke
-   ablaufen“ auf einer Insel mit Routen- und Geistwahl) oder **Sonstiges** (Links zu Editor, Bibliothek/Import und Kalender).
-   Bei Workouts zeigt die Vorschau Schritte, Dauer, Profil, 3D-Strecke, Geist und warnt, wenn Tempi über der gültigen
-   Grenze liegen (sie werden dann auf die Grenze gekappt).
-4. **Gerät:** Zeigt das gemerkte Laufband und den HF-Gurt aus dem Profil. Beim Betreten lädt die Software das Training
-   und **verbindet das Laufband** (`POST /api/training/connect`), initialisiert das Gerät und liest den Status (dauert
-   einige Sekunden; Status „verbindet …“, „Laufband bereit“ oder Fehlermeldung mit „Erneut versuchen“). **„Weiter zum
-   Start“** wird erst frei, wenn das Band bereit ist. Gelingt das Verbinden nicht, wird nichts gestartet: Band
-   einschalten, andere Apps trennen, „Erneut versuchen“ drücken. Startest du danach kein Training, trennt der Dienst das
-   Band nach 5 Minuten automatisch wieder.
-5. **Start:** Zusammenfassung prüfen, das Kästchen „Band frei, niemand steht darauf, Not-Stopp-Schlüssel befestigt“
-   anhaken und **START** drücken. START funktioniert nur, wenn das Band im Zustand „wartet auf Start“ ist; sonst kommt
-   eine Fehlermeldung (Band aus- und einschalten, siehe [FEHLERSUCHE.md](FEHLERSUCHE.md)). Nach dem Start wechselt die
+   ablaufen“ bzw. beim Radfahren „Freies Fahren“ auf einer Insel mit Routen- und Geistwahl) oder **Sonstiges**
+   (Links zu Editor, Bibliothek/Import und Kalender). Bei Workouts zeigt die Vorschau Schritte, Dauer, Profil,
+   3D-Strecke, Geist und warnt, wenn Sollwerte über der gültigen Grenze liegen (sie werden auf die Grenze gekappt).
+   Benötigt ein Rad-Workout eine FTP (`% FTP`) und sie fehlt im Profil, erscheint ein Link zum Profil, solange kann
+   dieses Workout nicht gestartet werden.
+4. **Gerät:** Zeigt beim Laufen das gemerkte Laufband und den HF-Gurt aus dem Profil, beim Radfahren die gemerkte
+   Rolle (oder bietet direkt vor Ort **Rolle suchen** und **Merken und verbinden** an). Beim Betreten lädt die
+   Software das Training und **verbindet das Gerät** (`POST /api/training/connect`), initialisiert es und liest den
+   Status (dauert einige Sekunden; Status „verbindet …“, „Laufband bereit“ bzw. „Rolle bereit“ oder Fehlermeldung
+   mit „Erneut versuchen“). **„Weiter zum Start“** wird erst frei, wenn das Gerät bereit ist. Gelingt das Verbinden
+   nicht, wird nichts gestartet: Gerät einschalten, andere Apps trennen, „Erneut versuchen“ drücken. Startest du
+   danach kein Training, trennt der Dienst das Gerät nach 5 Minuten automatisch wieder.
+5. **Start:** Zusammenfassung prüfen, beim Laufen das Kästchen „Band frei, niemand steht darauf, Not-Stopp-Schlüssel
+   befestigt“ bzw. beim Radfahren „Rad sicher in der Rolle eingespannt, Umfeld frei.“ anhaken und **START** drücken.
+   Beim Laufband funktioniert START nur, wenn das Band im Zustand „wartet auf Start“ ist; sonst kommt eine
+   Fehlermeldung (Band aus- und einschalten, siehe [FEHLERSUCHE.md](FEHLERSUCHE.md)). Nach dem Start wechselt die
    Oberfläche direkt in die **3D-Ansicht** (ohne 3D-Kurs oder wenn 3D auf dem Gerät nicht verfügbar ist – z. B.
    Smartphone hochkant – stattdessen auf die **Live**-Seite).
 
-Nach dem START läuft das Band mit etwa 1,2 km/h an und beschleunigt auf das Soll-Tempo des ersten Schritts. Erst
-wenn es läuft, zählt die Trainingszeit, und die Steigung wird gesetzt. **Stell dich erst auf das Band, wenn es
-läuft** und sicher dein Tempo erreicht hat.
+Nach dem START läuft beim Laufen das Band mit etwa 1,2 km/h an und beschleunigt auf das Soll-Tempo des ersten
+Schritts. Erst wenn es läuft, zählt die Trainingszeit, und die Steigung wird gesetzt. **Stell dich erst auf das Band,
+wenn es läuft** und sicher dein Tempo erreicht hat.
+
+### Radtraining (Rolle, Übersicht)
+
+Für das Radtraining trägst du unter **Einstellungen → Nutzer** im Bereich „Radfahren (Rolle)“ optional **FTP (W)**,
+**Gewicht (kg)** und **Leistungsgrenze (W)** ein; unter **Einstellungen → Geräte** („Rolle (Indoor Cycling)“) suchst,
+merkst und prüfst du deine FTMS-Rolle. Während der Fahrt (in **Live** und **Strecke 3D**) schaltest du zwischen
+**ERG** (feste Zielleistung in Watt) und **Steigung** (Geländesteigung + **Gang − / +** bzw. Pfeiltasten ↑/↓) um;
+im freien Fahren stellst du im ERG-Modus das Ziel in +5/+10 bzw. −5/−10 W direkt ein. **Bibliothek**,
+**Kalender**, **Historie** (mit Leistungs-/Trittfrequenzwerten ohne Lauf-Pace) und **Inselkarte** lassen sich nach
+Laufen und Radfahren filtern. Alle Details und Screenshots stehen in [RAD.md](RAD.md#bedienung-in-der-oberfläche).
 
 ## 6. Live-Ansicht
 
