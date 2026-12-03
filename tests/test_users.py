@@ -53,12 +53,31 @@ def test_store_roundtrip_multiple_users(tmp_path):
     assert not list((tmp_path / "users").glob("*.tmp"))
     data = json.loads((tmp_path / "users" / "anna.json").read_text(encoding="utf-8"))
     assert set(data) == {"id", "name", "ref_paces_s_per_km", "max_speed_kmh", "max_incline_pct", "hr_max",
-                         "garmin", "hr_sensor", "virtual_course", "avatar", "photos", "auto_3d_on_start", "bots", "strava"}
+                         "garmin", "hr_sensor", "virtual_course", "avatar", "photos", "auto_3d_on_start", "bots", "strava",
+                         "ftp_w", "weight_kg", "max_power_w"}
     assert data["avatar"] == "classic"
     st.delete("anna")
     assert [u.id for u in st.list()] == ["ben"]
     with pytest.raises(UserError):
         st.get("anna")
+
+
+def test_cycling_profile_roundtrip_and_legacy(tmp_path):
+    store = UserStore(tmp_path)
+    legacy = {"id": "anna", "name": "Anna", "ref_paces_s_per_km": {"10k": 300}}
+    profile = UserProfile.from_dict(legacy)
+    assert (profile.ftp_w, profile.weight_kg, profile.max_power_w) == (None, None, None)
+    profile.ftp_w, profile.weight_kg, profile.max_power_w = 220, 72.5, 350
+    store.save(profile)
+    loaded = store.get("anna")
+    assert (loaded.ftp_w, loaded.weight_kg, loaded.max_power_w) == (220, 72.5, 350)
+
+
+@pytest.mark.parametrize("field,value", [("ftp_w", 0), ("ftp_w", True), ("ftp_w", float("nan")),
+                                          ("max_power_w", 2001), ("weight_kg", 19), ("weight_kg", 301)])
+def test_cycling_profile_invalid(field, value):
+    with pytest.raises(UserError):
+        make(**{field: value}).validate()
 
 
 def test_avatar_roundtrip_and_legacy_profile(tmp_path):

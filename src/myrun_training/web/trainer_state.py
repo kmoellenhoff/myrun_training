@@ -9,6 +9,7 @@ import tempfile
 from pathlib import Path
 
 from ..ble.coordinator import get_coordinator
+from ..config import Config
 
 
 class TrainerStore:
@@ -47,7 +48,8 @@ class TrainerStore:
 
 
 class TrainerService:
-    def __init__(self, data_dir, *, sim=False, time_scale=1.0, prestart_s=300, idle_s=30, busy=lambda: False):
+    def __init__(self, data_dir, *, sim=False, time_scale=1.0, prestart_s=300, idle_s=30, busy=lambda: False,
+                 config=None):
         self.store = TrainerStore(data_dir)
         self.sim = sim
         self.time_scale = time_scale
@@ -56,6 +58,7 @@ class TrainerService:
         self.prestart_s = prestart_s
         self.idle_s = idle_s
         self.busy = busy
+        self.config = (config or Config()).trainer
         self._timer = None
         self._lock = asyncio.Lock()
         self.scanning = False
@@ -90,8 +93,8 @@ class TrainerService:
             if self.sim:
                 from ..ble.sim_trainer import sim_trainer_client_factory
                 factory = sim_trainer_client_factory(self._sim_device())
-            trainer = Trainer(known["address"], known["name"], max_power_w=400,
-                              min_grade_pct=-10, max_grade_pct=15,
+            trainer = Trainer(known["address"], known["name"], max_power_w=self.config.max_power_w,
+                              min_grade_pct=self.config.min_grade_pct, max_grade_pct=self.config.max_grade_pct,
                               client_factory=factory, coordinator=self.coordinator)
             try:
                 await trainer.connect()

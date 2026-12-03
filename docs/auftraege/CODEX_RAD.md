@@ -104,5 +104,7 @@ docs/GARMIN.md/STRAVA.md (Sportart), docs/SICHERHEIT.md (Regeln für die Rolle).
   erfolgreich. Gezielter Geräte-/HF-/Laufband-Lauf: 117 bestanden. Python-Vollsuite: 1497 bestanden,
   31 optionale Tests übersprungen (Garmin, Geografie, ShellCheck). Zwölf Node-Testdateien bestanden.
   [Rollen-Dokumentation](../RAD.md)
-- Nächster Schritt R2: Rad-Physik und Leistungsgrenzen, Workout/FTP und ZWO, getrennte Rad-Engine und
-  Datenpfade ergänzen. Die Freischaltung folgt erst nach Prüfung des kompletten Simulator-Trainings.
+- R2.1: Optionale Profilfelder für FTP, Gewicht und Leistungsgrenze sowie ein eigener Abschnitt `[trainer]`
+  für globale Leistung, Steigung und Radgewicht sind validiert. Bestehende Profile bleiben lesbar.
+  82 gezielte Profil-, Konfigurations- und Geräte-API-Tests bestanden. Nächster Schritt: Physik, FTP-Workouts
+  und Radaufzeichnung ergänzen. Die Freischaltung folgt nach der Prüfung des vollständigen Simulator-Trainings.
