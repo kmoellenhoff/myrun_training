@@ -56,4 +56,12 @@ docs/3D.md und docs/WEB_UI.md (Bedienleiste, Statusanzeigen, ERG-Knopf, Minikart
 
 ## Fortschritt (vom Bearbeiter gepflegt)
 
-- (noch nichts)
+- **Erledigt (Schritt 1 – reine Logik & gemeinsamer ERG-Baustein):**
+  - `web/static/3d/toolbar_model.js`: Zeitsteuerung der 3D-Werkzeugleiste (5 s Ausblenden, Hover/Fokus/Menü-Halten, Aktivitäts- und Auto-Änderungs-Auslöser) und Sichtbarkeitsregeln der Statusanzeigen (10 s Start-/Ladefenster, 5 s nach Änderung/Aktivität, nicht-grüne Zustände dauerhaft sichtbar); 11 Node-Tests in `tests/leiste3d_logic.test.mjs`.
+  - `web/static/3d/minimap_model.js` und `web/static/3d/minimap.js`: Kreisprojektion, Koordinatentransformation 3D `(x, Höhe, −y)` → Karte `(x, y)`, Blickrichtung, gelaufene Kanten (unbekannte IDs still ignoriert), Fallback ohne Wegenetz, Canvas-2D-Komponente mit zwischengespeichertem Hintergrund und 10-Hz-Drosselung; 9 Node-Tests in `tests/minimap.test.mjs`.
+  - `web/static/erg-ui.js` und Umstellung von `web/static/pages/live.js`: gemeinsamer ERG-Knopf mit sofortigem Ausschalten (`api.erg(false)`) und verbindlicher Rückfrage beim Einschalten (identische Texte).
+  - Testergebnisse Schritt 1: `node --test tests/*.test.mjs` 52/52 grün; gezielte pytest (`test_web_ui`, `test_hud_static`, `test_console_erg`, `test_h11b`) 123/123 grün.
+- **Offen:**
+  - Schritt 2: Einbindung in `3d/hud.css`, `3d/hud.js`, `3d/motion.js`, `3d/view.js`, `style.css` und `pages/scene3d.js` + Python-Testwrapper `tests/test_leiste3d.py`.
+  - Schritt 3: Playwright-Sichtprüfung (`tests/leiste3d_check.mjs`), Screenshots `docs/img/3d_leiste_*.png` (1280×720, Smartphone quer), Doku (`docs/3D.md`, `docs/WEB_UI.md`, `docs/BEDIENUNG.md`).
+  - Schritt 4: Prüfung durch prüfenden Agenten und vollständige Testsuite.
