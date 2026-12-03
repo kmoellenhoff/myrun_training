@@ -86,4 +86,9 @@ docs/GARMIN.md/STRAVA.md (Sportart), docs/SICHERHEIT.md (Regeln für die Rolle).
 
 ## Fortschritt (vom Bearbeiter bei jedem Commit gepflegt)
 
-- (noch nichts)
+- Ausgangspunkt: `codex/rad` basiert auf `origin/main` bei `d91f00d`. Die unveränderte Python-Vollsuite meldete
+  1468 bestandene und 31 übersprungene Tests. Alle zwölf Node-Testdateien bestanden.
+- R1.1: `ble/trainer_protocol.py` kodiert ausschließlich die freigegebenen FTMS-Steuerpunkte und dekodiert
+  Indoor-Bike-Daten, Merkmale, Bereiche, Quittungen sowie Statusdaten. `ble/cycling_sensors.py` verarbeitet
+  Cycling Power und CSC ausschließlich lesend. Elf gezielte Byte- und Sensortests bestanden. Nächster Schritt:
+  Rolle und Simulator über den Bluetooth-Koordinator anbinden und Verbindungsfehler prüfen.
