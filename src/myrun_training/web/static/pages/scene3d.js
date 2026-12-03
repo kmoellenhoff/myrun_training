@@ -33,7 +33,7 @@ const KEY_MINIMAP = 'myrun3d.minimap';    // Minikarte an/aus
 export function mount(view, { query } = {}) {
   let engine = null, stateKey = '', destroyed = false, fitTimer = null, unsubQ = null;
   let box = null, label = null;
-  let hud = null, unsubHud = null, sceneVersion = 0;
+  let hud = null, unsubHud = null, paintHud = null, sceneVersion = 0;
   const R = { root: h('div', { class: 's3d', role: 'region', 'aria-label': 'Strecke 3D' }) };
   view.classList.add('view3d');
   view.append(R.root);
@@ -61,6 +61,7 @@ export function mount(view, { query } = {}) {
       loadedCourse = course;
       courseView.setCourse(course);
       minimapCourse(course);
+      if (paintHud) paintHud();
       // ===== Fotos Anfang =====
       photoCourse(course);
       // ===== Fotos Ende =====
@@ -621,6 +622,7 @@ export function mount(view, { query } = {}) {
     clearInterval(fitTimer); fitTimer = null;
     if (unsubQ) { unsubQ(); unsubQ = null; }
     if (unsubHud) { unsubHud(); unsubHud = null; }
+    paintHud = null;
     if (hud) { hud.dispose(); hud = null; }
     if (engine) { engine.dispose(); engine = null; }       // Speicher freigeben
     box = null; label = null;
@@ -696,7 +698,11 @@ export function mount(view, { query } = {}) {
       R.root.append(message('3D-Ansicht angehalten', h('p', null, 'Der Browser hat die Grafik freigegeben (zu wenig Speicher). Die Seite neu laden, um sie wieder zu starten.'), liveLink()));
     });
     hud = createHud(box, { showStop: false });
-    const paintHud = () => hud.update({ ...ctx.snap, link_status: ctx.link });
+    paintHud = () => hud.update({
+      ...ctx.snap,
+      course3d: loadedCourse && (!ctx.snap?.scene3d?.course_id || loadedCourse.id === ctx.snap.scene3d.course_id) ? loadedCourse : null,
+      link_status: ctx.link,
+    });
     unsubHud = ctx.on(paintHud);
     paintHud();
     startToolbarAutoHide(box, tools);                           // Ausblendung der Werkzeugleiste

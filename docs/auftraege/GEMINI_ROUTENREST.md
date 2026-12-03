@@ -82,4 +82,9 @@ docs/ENGINE.md. Relative Links prüfen. `docs/STAND.md` **nicht** ändern.
 
 ## Fortschritt (vom Bearbeiter bei jedem Commit gepflegt)
 
-- (noch nichts)
+- **03.12.2026 – abgeschlossen (Claude nach Gemini-Notfall-Commit 1b78943):** Gemini hat Server (Teil A `route_progress`,
+  Teil B `route_profile` mit Cache), Oberfläche (3D-HUD, Live), Unit-/Engine-Tests und Doku geliefert. Claude hat geprüft
+  und ergänzt: Playwright-Sichtprüfung `tests/routenrest_check.mjs` (Desktop, Smartphone quer, Live, Wenden → „abseits“,
+  ohne Route → „offen“) und Screenshots `docs/img/routenrest_*.png`; Höhenprofil im Smartphone-Querformat ohne Vollbild
+  ausgeblendet (überdeckte sonst Kacheln); „abseits der Route“ im 3D-Intervallfeld nur noch einmal.
+- Tests: pytest 1473 grün (2 übersprungen), Node 73/73, Playwright `routenrest_check` und `leiste3d_check` OK.

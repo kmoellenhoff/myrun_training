@@ -31,9 +31,9 @@
 .s3d-hud .s3d-hud-right { top: var(--hud-inset); right: var(--hud-inset); width: min(39%, 344px); }
 .s3d-hud .s3d-hud-bottom {
   display: flex;
-  bottom: var(--hud-inset);
+  bottom: var(--tools-h, 64px);
   left: var(--hud-inset);
-  width: min(48%, 400px);
+  width: min(30%, 320px);
   align-items: flex-end;
 }
 .s3d-hud .s3d-hud-bottom > * { flex: 1 1 auto; }
@@ -233,7 +233,8 @@
   .s3d-hud { --hud-gap: 4px; --hud-inset: 6px; --hud-pad: 5px; font-size: 12px; }
   .s3d-hud .s3d-hud-left { width: min(38%, 250px); }
   .s3d-hud .s3d-hud-right { width: min(44%, 286px); }
-  .s3d-hud .s3d-hud-bottom { width: min(44%, 265px); }
+  .s3d-hud .s3d-hud-bottom { bottom: var(--tools-h, 46px); width: min(32%, 230px); }
+  .s3d-hud .s3d-hud-profile svg { max-height: 36px; }
   .s3d-hud .s3d-hud-panel { border-radius: 7px; }
   .s3d-hud [data-metric="speed"] .s3d-hud-value { font-size: clamp(1.7rem, 5vw, 2.6rem); }
   .s3d-hud .s3d-hud-value { font-size: 1rem; }
@@ -253,6 +254,10 @@
 @media (orientation: landscape) and (max-height: 430px) {
   .s3d-hud { --hud-gap: 3px; --hud-pad: 4px; font-size: 11px; }
   .s3d-hud .s3d-hud-left { width: min(32%, 224px); }
+  .s3d-hud .s3d-hud-bottom { bottom: var(--tools-h, 42px); width: min(32%, 224px); }
+  /* Ohne Vollbild ist die Szene im Smartphone-Querformat nur ca. 160 px hoch: Höhenprofil dann aus (verdeckt sonst Kacheln) */
+  body:not(.s3d-full) .s3d-hud .s3d-hud-profile { display: none; }
+  .s3d-hud .s3d-hud-profile svg { max-height: 28px; }
   .s3d-hud [data-metric="speed"] { display: grid; grid-template-columns: auto 1fr; align-items: baseline; column-gap: 6px; }
   .s3d-hud [data-metric="speed"] .s3d-hud-label:first-child { grid-column: 1 / -1; }
   .s3d-hud [data-metric="speed"] .s3d-hud-label:last-child { text-align: end; }

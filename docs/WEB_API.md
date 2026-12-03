@@ -165,6 +165,13 @@ jüngsten gelaufenen Abschnitte der aktuellen Insel als
 optional. Bei einem historischen Geist kann `scene3d.ghost_route_segments` dessen gespeicherte Abschnitte zur
 Darstellung enthalten. An Kreuzungen ist die direkte Gegenkante der Ankunft keine Abbiegemöglichkeit.
 
+Zusätzlich liefert `scene3d` im Wegenetz (reine Anzeige, keine Befehle ans Laufband):
+
+- `route_progress` (`{route_id, name, done_m, total_m, remaining_m, state: "on"|"off"|"done"}`): nur bei gewählter
+  Route; bei `"off"` sind `done_m` und `remaining_m` `null`.
+- `route_profile` (`[[distanz_m, höhe_m], …]`): höchstens 200 Punkte in Trainingsdistanz, gecacht; nur im Wegenetz mit
+  festem Höhenprofil (nicht bei `follow_incline`).
+
 `GET /api/history/{user_id}/ghost_candidates` liefert neben `count`, `best` und `last` bei vorhandenen Einträgen `variants`: explizit
 wählbare Läufe mit Gegenrichtung auf demselben Grundkurs, jeweils mit Lauf-ID und Zusammenfassung. Ein Eintrag kann
 beim Laden mit `ghost: {mode: "best", run_id: "…"}` (oder `last`) gezielt gewählt werden. Ohne `run_id` bleiben

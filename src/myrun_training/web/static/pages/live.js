@@ -15,6 +15,7 @@ import { klangMenu } from '../klang-ui.js';      // H15
 import { createBotsCard } from '../bots-ui.js';      // Mitläufer (Bots)
 import { ensureCss as ensureTreasureCss, loadTreasure, newBadgesBox } from '../treasure-ui.js';      // H14
 import { formatStepAmount, formatStepLabel, formatUpcomingStep, formatWorkoutRemaining, selectUpcomingSteps } from '../workout-steps.js';
+import { formatRouteProgress } from '../route-progress.js';
 
 const SPEED_STEP_KMH = 0.5;      // Schrittweite der Tempo-Tasten (einheitlich 0,5 km/h)
 const sg = (v, d = 1) => (v > 0 ? '+' : '') + num(v, d);   // Zahl mit Vorzeichen (+0,4)
@@ -123,10 +124,15 @@ export function mount(view) {
         h('button', { class: 'btn danger', type: 'button', id: 'walk-finish-yes', disabled: !canFinish, onclick: () => { askFinish = false; run(async () => (await api.finish()).snapshot); } }, 'Ja, beenden'),
         h('button', { class: 'btn', type: 'button', id: 'walk-finish-no', onclick: () => { askFinish = false; paint(); } }, 'Weiter laufen')))];
   }
-  function paintWalk(s, st) {
-    const cw = s && s.course_walk;
-    for (const e of [R.vm, R.vp, R.skip, R.chartTitle, R.chartBox, R.legend, R.bar.parentElement]) if (e) e.classList.toggle('hidden', !!cw);
-    if (cw) for (const e of [R.steprem, R.workoutrem, R.steplist, R.stepnext]) if (e) e.classList.add('hidden');
+  function paintWalk(s, st, rp) {
+    const cw = !!(s && s.course_walk);
+    const hasRoute = !!(cw && rp && rp.hasRoute);
+    for (const e of [R.vm, R.vp, R.skip, R.chartTitle, R.chartBox, R.legend]) if (e) e.classList.toggle('hidden', cw);
+    if (R.bar.parentElement) R.bar.parentElement.classList.toggle('hidden', cw ? !(hasRoute && rp.progress != null) : false);
+    if (cw) {
+      for (const e of [R.steplist, R.stepnext]) if (e) e.classList.add('hidden');
+      if (!hasRoute) for (const e of [R.steprem, R.workoutrem]) if (e) e.classList.add('hidden');
+    }
     R.remain.parentElement.classList.toggle('hidden', false);
     R.walkbox.classList.toggle('hidden', cw ? !['running', 'paused', 'connection_lost', 'listen_only', 'pausing'].includes(st) : !['paused', 'connection_lost'].includes(st));
     if (!cw) {      // normales Workout: nach STOP / Pause nur das Beenden mit Rückfrage anbieten (Fortsetzen: Knopf oben)
@@ -139,7 +145,7 @@ export function mount(view) {
     R.speeds.textContent = 'per App oder Konsole eingestellt' + (lim ? ` (Grenze ${num(lim.max_speed_kmh)} km/h)` : '');
     R.paces.textContent = '';
     R.inclines.textContent = s.terrain_incline_pct != null && s.erg_enabled !== false ? `Gelände ${num(s.terrain_incline_pct)} %` : (s.erg_enabled === false ? 'ERG aus' : '');
-    R.stepcur.textContent = s.workout ? s.workout.name : 'Strecke ablaufen';
+    R.stepcur.textContent = hasRoute && rp.name ? `Route: ${rp.name}` : (s.workout ? s.workout.name : 'Strecke ablaufen');
     if (st === 'ready') {
       const startBtn = h('button', { class: 'btn go workout-start', type: 'button', id: 'walk-start', disabled: !cwConfirm || busy || ctx.link !== 'up',
         onclick: () => { if (cwConfirm) run(() => api.start(s.load_id)); } }, 'Start');
@@ -281,14 +287,30 @@ export function mount(view) {
     const incl = tel.incline_meas_pct != null ? tel.incline_meas_pct : tel.incline_set_pct;
     R.incline.textContent = connected ? num(incl) : '–';
     R.inclines.textContent = cur ? `Soll ${num(cur.target_incline_pct)} %` : '';
-    R.remain.parentElement.querySelector('.k').textContent = s && s.course_walk ? 'Restdistanz' : 'Restzeit Intervall';
-    if (s && s.course_walk) { R.remain.textContent = 'offen'; R.remains.textContent = 'Strecke ablaufen – kein Ziel, Ende nur mit „Training beenden“'; }
-    else if (cur && cur.remaining_s != null) { R.remain.textContent = dur(cur.remaining_s); R.remains.textContent = 'Restzeit im Intervall'; }
+    const dm = s && active || (s && s.distance_m > 0) ? s.distance_m : tel.distance_m;
+    const cw = !!(s && s.course_walk);
+    const rp = cw ? formatRouteProgress(s.scene3d?.route_progress, dm) : null;
+    R.remain.parentElement.querySelector('.k').textContent = cw ? 'Restdistanz' : 'Restzeit Intervall';
+    if (cw) {
+      if (rp.hasRoute) {
+        if (rp.state === 'on') {
+          R.remain.textContent = rp.remainingText.replace(/^noch /, '');
+          R.remains.textContent = rp.line;
+        } else if (rp.state === 'done') {
+          R.remain.textContent = 'geschafft';
+          R.remains.textContent = rp.line;
+        } else {
+          R.remain.textContent = 'abseits';
+          R.remains.textContent = 'abseits der Route – kein geschätzter Rest';
+        }
+      } else {
+        R.remain.textContent = 'offen';
+        R.remains.textContent = 'Strecke ablaufen – kein Ziel, Ende nur mit „Training beenden“';
+      }
+    } else if (cur && cur.remaining_s != null) { R.remain.textContent = dur(cur.remaining_s); R.remains.textContent = 'Restzeit im Intervall'; }
     else if (cur && cur.remaining_m != null) { R.remain.textContent = `${Math.round(cur.remaining_m)} m`; R.remains.textContent = 'Restdistanz im Intervall'; }
     else { R.remain.textContent = '–'; R.remains.textContent = ''; }
-    const dm = s && active || (s && s.distance_m > 0) ? s.distance_m : tel.distance_m;
     R.dist.textContent = km(dm);
-    const cw = !!(s && s.course_walk);
     const workoutRem = active && !cw ? formatWorkoutRemaining(s.workout_remaining) : '';
     const distRem = workoutRem || (active && !cw && s && s.remaining_est_s != null ? `noch ca. ${dur(s.remaining_est_s)}` : '');
     R.dists.textContent = s && s.elapsed_s != null && (active || s.elapsed_s > 0) ? `Zeit ${dur(s.elapsed_s)}` + (distRem ? ` · ${distRem}` : '') : '';
@@ -307,20 +329,35 @@ export function mount(view) {
 
     // Schritte
     clear(R.steplist);
-    if (cur) {
+    if (cw) {
+      if (rp.hasRoute) {
+        R.stepcur.textContent = rp.name ? `Route: ${rp.name}` : (s.workout ? s.workout.name : 'Strecke ablaufen');
+        R.steprem.textContent = rp.state === 'done' ? 'Route geschafft' : rp.remainingText;
+        R.steprem.classList.remove('hidden');
+        R.bar.style.width = rp.progress != null ? `${Math.round(rp.progress * 100)}%` : '0';
+        R.workoutrem.textContent = rp.line;
+        R.workoutrem.classList.remove('hidden');
+      } else {
+        R.stepcur.textContent = s.workout ? s.workout.name : 'Strecke ablaufen';
+        R.steprem.textContent = '';
+        R.steprem.classList.add('hidden');
+        R.bar.style.width = '0';
+        R.workoutrem.textContent = '';
+        R.workoutrem.classList.add('hidden');
+      }
+      R.stepnext.textContent = '';
+      R.stepnext.classList.add('hidden');
+      R.steplist.classList.add('hidden');
+    } else if (cur) {
       R.stepcur.textContent = `Jetzt: ${formatStepLabel(cur)}`;
-      const stepRem = cw ? '' : formatStepAmount(cur.remaining_s, cur.remaining_m);
+      const stepRem = formatStepAmount(cur.remaining_s, cur.remaining_m);
       R.steprem.textContent = stepRem ? `noch ${stepRem}` : '';
       R.steprem.classList.toggle('hidden', !stepRem);
       R.bar.style.width = `${Math.round((cur.progress || 0) * 100)}%`;
       R.workoutrem.textContent = workoutRem ? `Workout gesamt: ${workoutRem}` : '';
       R.workoutrem.classList.toggle('hidden', !workoutRem);
-      const upcoming = cw ? [] : selectUpcomingSteps(s, 3).map(formatUpcomingStep).filter(Boolean);
-      if (cw) {
-        R.stepnext.textContent = '';
-        R.stepnext.classList.add('hidden');
-        R.steplist.classList.add('hidden');
-      } else if (upcoming.length) {
+      const upcoming = selectUpcomingSteps(s, 3).map(formatUpcomingStep).filter(Boolean);
+      if (upcoming.length) {
         R.stepnext.textContent = 'Danach:';
         R.stepnext.classList.remove('hidden');
         for (const item of upcoming) {
@@ -404,7 +441,7 @@ export function mount(view) {
     R.turn.classList.toggle('hidden', s?.scene3d?.can_turn !== true);
     R.turn.disabled = turning || busy;
 
-    paintWalk(s, st);       // Strecke ablaufen
+    paintWalk(s, st, rp);       // Strecke ablaufen
 
     // Diagramm
     const prof = (s && s.profile) || [];

@@ -172,7 +172,7 @@ Workouts, weil Historie, FIT, Geist und Aufzeichnung unverändert laufen und nur
   gestartetes Band, geht `ready` direkt nach `running` <-> `paused`, wenn der Gerätezustand nicht mehr `QSRunning*` ist bzw. das Ist-Tempo 3 Takte <= 0,2 km/h
   bleibt (ohne Befehl). Zurück nach `running` per `resume()` oder, wenn das Band an der Konsole wieder anläuft, nachdem es einmal stand (oder nach 10 Takten
   Weiterlauf trotz STOP).
-- **STOP-Knopf:** `stop()` sendet STOP und pausiert, beendet nie (in diesem Modus ist auch ein nicht bestätigter STOP kein Abbruch: Alarm, Pause). Snapshot: bei offenem Workout `current_step.open = true`, `remaining_m`/`distance_m` leer (kein Platzhalter „noch 999967 m“).
+- **STOP-Knopf:** `stop()` sendet STOP und pausiert, beendet nie (in diesem Modus ist auch ein nicht bestätigter STOP kein Abbruch: Alarm, Pause). Snapshot: bei offenem Workout `current_step.open = true`, `remaining_m`/`distance_m` leer (kein Platzhalter „noch 999967 m“); bei gewählter Netz-Route liefert `scene3d.route_progress` den Routenfortschritt (reine Anzeige).
 - **Ende:** nur `finish()` (nur `paused`, Band steht, `confirm` in der API), Ergebnis `finished`, `summary.json` mit
   `course_walk: true`.
 - Abgelehnte Steigungsbefehle brechen nicht ab (dreimal in Folge: keine weiteren Steigungsbefehle, Hinweis).
@@ -223,7 +223,12 @@ Diese und `course3d.route.edges` halten Kanten-ID, Startdistanz, Länge und bei 
 Kantenversatz; im Archipel kommt die Inselzuordnung hinzu. Ein historischer Geist erhält seine Zeitreihe und
 Kantenfolge beim Laden. Bei nicht passender eigener Folge wird der Vergleich ausgeblendet; ein Pace-Geist folgt der
 aktuellen Route. Die Historie unterscheidet Gegenrichtung und Wendestellen im Kursschlüssel, während bisherige
-Vorwärts-Schlüssel unverändert bleiben. Einzelheiten und API: [3D.md](3D.md#zweiseitige-wege), [WEB_API.md](WEB_API.md#3d-strecken).
+Vorwärts-Schlüssel unverändert bleiben.
+
+Im Snapshot ergänzt `_scene3d()` zudem `scene3d.route_progress` (nur bei gewählter Route) sowie `scene3d.route_profile`
+(gecachtes Höhenprofil im Wegenetz mit festem Profil, nicht bei `follow_incline`). Beide Felder sind reine Anzeige;
+Fehler im `try/except` werden nur geloggt und stören nie das Training. Einzelheiten und API:
+[3D.md](3D.md#routenrest-und-höhenprofil), [3D.md](3D.md#zweiseitige-wege), [WEB_API.md](WEB_API.md#3d-strecken).
 
 ## Historie
 
