@@ -327,6 +327,29 @@ async def test_mixed_workout_with_distance_ramp_and_hold_distance_step(er):
     er.assert_whitelist()
 
 
+async def test_hold_first_step_and_capped_distance_ramp(er):
+    # Nutzer-Referenz 10k = 10,0 km/h, Nutzergrenze 6,0 km/h:
+    # Schritt 1 (hold, Distanz 300 m) -> Fallback 10,0 km/h, gekappt auf 6,0 km/h -> 180,0 s
+    # Schritt 2 (Distanz-Rampe 600 m von 4,0 auf 12,0 km/h) -> gekappt auf 4,0..6,0 km/h -> Mittel 5,0 km/h -> 432,0 s
+    # Schritt 3 (Zeit 60 s) -> 60,0 s
+    capped_user = UserProfile(id="carla", name="Carla", ref_paces_s_per_km={"10k": 360.0}, max_speed_kmh=6.0)
+    wk = workout(
+        seg("Start-Hold", dist=300, mode="hold"),
+        seg("Gekappte Rampe", dist=600, v0=4.0, v1=12.0),
+        seg("Auslaufen", dur=60, v0=4.0),
+    )
+    await _start_with_user(er, wk, capped_user)
+    await er.until_step(1)
+
+    snap = er.engine.snapshot()
+    wr = snap["workout_remaining"]
+    assert wr["basis"] == "mixed" and wr["approx"] is True and wr["m"] is None
+    rem_m1 = snap["current_step"]["remaining_m"]
+    expected = rem_m1 / (6.0 / 3.6) + 600.0 / (5.0 / 3.6) + 60.0
+    assert wr["s"] == pytest.approx(expected, abs=0.15)
+    er.assert_whitelist()
+
+
 # --------------------------------------------------------------------------- Pause friert Restdauer ein
 async def test_pause_freezes_workout_remaining(er):
     wk = workout(seg("Warm", dur=120, v0=6), seg("Strecke", dist=400, v0=8))
