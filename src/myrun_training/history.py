@@ -166,7 +166,8 @@ class HistoryStore:
                          "ghost": s.get("ghost"),
                          "fit": (s.get("fit") or {}).get("state"),
                          "upload": (s.get("upload") or {}).get("state"),
-                         "strava": (s.get("strava") or {}).get("state")})
+                         "strava": (s.get("strava") or {}).get("state"),
+                         "simulated": bool(s.get("simulated"))})     # VORÜBERGEHEND (Entwicklung) – wird entfernt
         return rows
 
     def get(self, user_id: str, run_id: str, include_samples: bool = False) -> dict:
