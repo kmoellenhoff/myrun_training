@@ -58,7 +58,9 @@ Laufband nicht. `GET /api/sports` meldet, ob die jeweilige Sportart freigeschalt
 
 Der Rad-Snapshot enthält `sport: "bike"`, `telemetry.power_w`, `telemetry.cadence_rpm` und die
 modellierte Geschwindigkeit `telemetry.speed_kmh`; `bike` enthält `mode`, `target_power_w`,
-`sent_power_w`, `gear`, `gears`, `grade_pct`, `ftp_w` und `trainer_connected`. Profilfelder
+`sent_power_w`, `gear`, `gears`, `grade_pct`, `ftp_w`, `trainer_connected` und `max_power_w`.
+`bike.max_power_w` zeigt die geltende Leistungsgrenze aus Profil, Konfiguration und Gerätebereich
+in Watt an. Ohne geladenen Nutzer ist der Wert `null`. Profilfelder
 `ftp_w`, `weight_kg` und `max_power_w` sind optional. Geräteverhalten, Grenzen und Physik:
 [RAD.md](RAD.md). Historie, Geister und Abzeichen berücksichtigen die Sportart;
 Kalender- und Schatz-Endpunkte akzeptieren `sport=run|bike`.
@@ -88,7 +90,8 @@ Nutzer/Workout existiert), **413** zu groß, **503** Laufband nicht erreichbar. 
 | `GET /api/sports` | Sportarten mit Gerät und `available` |
 | `GET /api/info` | Version, `sim`, wirksame Grenzen (`speed_limit_source`), Sicherheitshinweis |
 | `GET /api/sports` | Verfügbare Sportarten für den Startablauf: `[{"id": "run", "name": "Laufen", "device": "treadmill", "available": true}, {"id": "bike", "name": "Radfahren", "device": "trainer", "available": false}]` (`BIKE_AVAILABLE` in `src/myrun_training/sports.py`) |
-| `GET /api/users`, `POST /api/users` | Liste, anlegen (201; 409 wenn vorhanden) |
+| `GET /api/users` | Nutzerliste. Pro Profil auch `ftp_w`, `weight_kg` und `max_power_w` wie in der Einzelansicht, jeweils `null` ohne Angabe. |
+| `POST /api/users` | Profil anlegen (201; 409 wenn vorhanden) |
 | `GET /api/courses`, `GET /api/courses/{id}`, `GET /api/courses/{id}.gpx` | virtuelle Kurse: Kurzinfo, mit Punkten, GPX 1.1 (404 bei unbekannter Kennung). Profilschlüssel `virtual_course {enabled, course, start_offset_m}` in `/api/users` (PUT/POST, 400 bei ungültigen Werten) |
 | `GET /api/users/{id}/garmin` | Garmin-Status: `linked` („hinterlegt“), `needs_relogin`, `login_at`, `upload_enabled`, `upload_images`, `device`, `device_name`, `serial_number`, `effective_serial`, `mfa_pending`, `packages` (nie Token, nie E-Mail) |
 | `PUT /api/users/{id}/garmin` `{upload_enabled?, upload_images?, device?, serial_number?}` | Einstellungen am Profil (400 bei unbekanntem Gerät/ungültiger Seriennummer; 409 während des Trainings des Nutzers) → Status |
@@ -127,8 +130,8 @@ Nutzer/Workout existiert), **413** zu groß, **503** Laufband nicht erreichbar. 
 | `POST /api/calendar/{user}/{event}/import?day=YYYY-MM-DD` | Geplante FIT-Einheit als Workout speichern → **201** `{workout, warnings}`. 404 bei verschobenem/gelöschtem Termin, 409 bei bereits vorhandener Kopie, 422 ohne FIT-Datei |
 | `GET /api/calendar/{user}/{event}/preview?day=YYYY-MM-DD` | Geplante FIT-Einheit auflösen → `{workout, user, steps, summary, profile_points, limits, warnings, revision}` |
 | `POST /api/calendar/{user}/{event}/load?day=YYYY-MM-DD&revision=…` | FIT-Einheit direkt laden und Laufband vorbereiten → `{snapshot, prepare}`. Bei 409 wegen einer geänderten Einheit oder Vorschau erneut prüfen |
-| `GET /api/history/{user}` | Läufe, neueste zuerst; je Lauf `simulated` (true bei Simulator-Läufen; vorübergehend, Entwicklung) |
-| `GET /api/history/{user}/{run}` | `summary.json` |
+| `GET /api/history/{user}` | Läufe und Radfahrten, neueste zuerst; je Lauf `simulated` (true bei Simulator-Läufen; vorübergehend, Entwicklung). Radfahrten liefern `avg_power_w`, `max_power_w` und `avg_cadence_rpm` auf oberster Ebene. Bei älteren Radfahrten ohne diese Angaben stehen die Werte auf `null`. |
+| `GET /api/history/{user}/{run}` | `summary.json`. Neue Radfahrten enthalten `avg_power_w`, `max_power_w` und `avg_cadence_rpm` unter `totals`. |
 | `GET /api/history/{user}/{run}/track` | gelaufene Strecke auf dem virtuellen Kurs (`course`, `start_offset_m`, `distance_m`, `points [[lat, lon], …]`, ausgedünnt); `null` ohne Kurs |
 | `GET /api/history/{user}/{run}/samples.csv` | Rohdaten |
 | `GET /api/history/{user}/{run}/activity.fit` | FIT-Aktivität (404, wenn nicht erzeugt); `summary.json` zeigt `fit {state, message}` und `files {fit, garmin_fit}` |
@@ -269,6 +272,10 @@ Server → Client (JSON):
   kommende Schritte inkl. `repeat_index`/`repeat_count` bei Wiederholungen). Reine Anzeige; `workout_remaining`
   fehlt im Leerlauf, nach Trainingsende und bei „Strecke ablaufen“ (`course_walk`), `upcoming_steps` ist dort
   und am letzten Schritt leer (`[]`).
+- In Rad-Snapshots enthalten `current_step`, `next_step` und `upcoming_steps` die aufgelösten Ziele
+  `power_w_start` und `power_w_end` in Watt (`null` bei freien Schritten). Jede `profile`-Zeile hat die Form
+  `[t0, t1, tempo0, tempo1, steigung0, steigung1, power_w_start, power_w_end]`. Lauf-Snapshots behalten die
+  ersten sechs Profilwerte und die bisherigen Schrittfelder.
 - Beim Verbinden sofort ein `snapshot` (Engine-Snapshot, sonst `state: "idle"` mit `telemetry`/`connected`),
   danach ca. 1/s und bei jedem Engine-Snapshot bzw. Laufband-Ereignis (zusätzlich `event`).
 - `snapshot.hr` (auch ohne Training): `{bpm, connected, state, zone, hr_max}`; `zone` 1–5 aus dem Maximalpuls

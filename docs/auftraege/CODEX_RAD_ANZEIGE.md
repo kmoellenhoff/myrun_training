@@ -42,4 +42,26 @@ Doku: docs/WEB_API.md (Felder), docs/RAD.md, docs/ENGINE.md. Relative Links prü
 
 ## Fortschritt (vom Bearbeiter bei jedem Commit gepflegt)
 
-- (noch nichts)
+- Punkt 1 erledigt. `bike.max_power_w` zeigt die geltende Grenze aus Profil, Konfiguration und Rolle an.
+  Ohne geladenen Nutzer liefert der Rad-Snapshot `null`. Die Prüfung verwendet den bestehenden Grenzwert.
+  Fünf gezielte Tests bestanden. In der Vollsuite und dem Nachlauf ab einem Timeout im bestehenden
+  Rollentreibertest zusammen 1569 bestanden, 31 optionale übersprungen. Node: 88 bestanden.
+  Als Nächstes folgen die Wattziele in Schritten und Profil.
+- Punkt 2 erledigt. Rad-Snapshots zeigen aufgelöste Wattziele in aktuellen und folgenden Schritten sowie
+  als zwei zusätzliche Werte am Ende jeder Profilzeile. Freie Abschnitte liefern `null`. Die REST-Vorschau
+  bleibt beim bisherigen Profilformat. Lauf-Snapshot und Laufprofil stimmen mit `main` überein.
+  Python-Vollsuite: 1572 bestanden, 31 optionale übersprungen. Node: 88 bestanden.
+  Als Nächstes folgen Rad-Kennzahlen in Zusammenfassung und Historie.
+- Punkt 3 erledigt. Rad-Zusammenfassungen und Historienliste liefern mittlere und höchste Leistung sowie
+  mittlere Trittfrequenz aus gültigen Messwerten im Zustand `running`. Null zählt mit, fehlende Werte
+  erscheinen als `null`. Die Historie zeigt `null` auch bei älteren Radfahrten ohne Kennzahlen. Alte
+  Laufdaten behalten ihre Form. Simulator-Kennzahlen gegen die gespeicherte CSV geprüft.
+  Python-Vollsuite: 1574 bestanden, 31 optionale übersprungen. Node: 88 bestanden.
+  Als Nächstes folgen Rad-Profilwerte in der Nutzerliste.
+- Punkt 4 erledigt. `GET /api/users` liefert `ftp_w`, `weight_kg` und `max_power_w` je Nutzer wie der
+  Einzelabruf. Bei fehlenden Angaben liefert die Liste `null`. Die Prüfung umfasst mehrere Profile
+  mit und ohne Radwerte. Python-Vollsuite: 1575 bestanden, 31 optionale übersprungen. Node: 88 bestanden.
+- Abschlussprüfung: Der HTTP-Simulator lieferte alle vier Ergänzungen einschließlich einer 220-W-Grenze,
+  aufgelöster Wattziele und der Kennzahlen aus dem aufgezeichneten CSV. Lauf-Snapshot und Lauf-Summary
+  sowie der SHA-256-Wert des Lauf-FIT stimmen im Vergleich mit `6679d17` überein. Alle Änderungen am
+  Server dienen der Anzeige. Die Oberfläche bleibt bei Gemini. [API-Felder](../WEB_API.md#radtraining)

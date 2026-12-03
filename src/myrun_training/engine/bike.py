@@ -436,6 +436,19 @@ class BikeTrainingEngine(TrainingEngine):
     def build_summary(self):
         out = super().build_summary()
         out['sport'] = 'bike'
+        running_samples = [row for row in self.recorder.samples if row.get('state') == 'running']
+
+        def values(field):
+            recorded = (row.get(field) for row in running_samples)
+            return [value for value in recorded if isinstance(value, (int, float))
+                    and not isinstance(value, bool) and math.isfinite(value) and value >= 0]
+
+        power, cadence = values('power_w'), values('cadence_rpm')
+        out['totals'].update(
+            avg_power_w=sum(power) / len(power) if power else None,
+            max_power_w=max(power) if power else None,
+            avg_cadence_rpm=sum(cadence) / len(cadence) if cadence else None,
+        )
         return out
 
     def _can_finish(self):
@@ -452,9 +465,11 @@ class BikeTrainingEngine(TrainingEngine):
             a, b = step.power_w_start, step.power_w_end
             if a is not None:
                 target = a + ((b if b is not None else a) - a) * self._progress(step)
-        target = min(self._bounds()[0], target) if self.user else target
+        max_power_w = self._bounds()[0] if self.user else None
+        target = min(max_power_w, target) if max_power_w is not None else target
         out['bike'] = dict(mode=self.mode, target_power_w=target if self.mode == 'erg' else None,
                            sent_power_w=self._sent_power,
+                           max_power_w=max_power_w,
                            gear=self.gear, gears=24, grade_pct=self._terrain_raw,
                            ftp_w=getattr(self.user, 'ftp_w', None), trainer_connected=self.trainer.connected)
         return out

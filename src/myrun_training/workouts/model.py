@@ -383,15 +383,19 @@ def summary(steps: list[ResolvedStep]) -> dict:
             "max_incline_pct": max(inclines) if inclines else None}
 
 
-def profile_points(steps: list[ResolvedStep]) -> list[tuple]:
+def profile_points(steps: list[ResolvedStep], *, sport: str = "run") -> list[tuple]:
     """(t_start, t_end, speed_start, speed_end, incline_start, incline_end) je Schritt.
 
-    Bei hold-Segmenten bleibt das zuletzt bekannte Tempo (None, falls noch keines bekannt)."""
+    Bei hold-Segmenten bleibt das zuletzt bekannte Tempo (None, falls noch keines bekannt).
+    Für Rad folgen zwei Werte: aufgelöste Watt am Anfang und Ende (None bei hold)."""
     pts, t, last = [], 0.0, None
     for s in steps:
         s0 = s.speed_start_kmh if s.speed_start_kmh is not None else last
         s1 = s.speed_end_kmh if s.speed_end_kmh is not None else s0
-        pts.append((t, t + s.est_duration_s, s0, s1, s.incline_start_pct, s.incline_end_pct))
+        point = (t, t + s.est_duration_s, s0, s1, s.incline_start_pct, s.incline_end_pct)
+        if sport == "bike":
+            point += (s.power_w_start, s.power_w_end)
+        pts.append(point)
         t += s.est_duration_s
         last = s1
     return pts
