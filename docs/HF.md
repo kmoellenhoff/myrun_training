@@ -86,3 +86,8 @@ Das Laufband hat bei Scan und Verbindungsaufbau immer Vorrang (`BleCoordinator`,
 - Die HF-Suche nach dem gespeicherten Gurt dauert höchstens 5 s; bei erfolglosen Versuchen wächst die Pause
   von 5 s über 10 und 20 bis auf 30 s und beginnt nach einer erfolgreichen Verbindung neu.
 - Der API-Scan (`GET /api/hr/scan`) ist ebenfalls abbrechbar (dann 503 mit Hinweis) und läuft nie im Training.
+
+## Rolle und Radsensoren
+
+Der HF-Gurt bleibt eine eigene, lesende Quelle. Die Grundlagen für FTMS-Rollen und lesende Cycling-Power-/
+CSC-Messungen sowie deren Simulator sind in [RAD.md](RAD.md) beschrieben.

@@ -1274,6 +1274,71 @@ async def _hr_monitor(args, backend) -> int:
     return RC_OK if n_ok else RC_ARGS
 
 
+async def cmd_trainer(args, cfg: Config) -> int:
+    """Rolle suchen und ausschließlich passive Messwerte anzeigen."""
+    from .ble.trainer import Trainer, scan_trainer_devices
+    from .ble.sim_trainer import SimulatedTrainerDevice, sim_scan_trainer_devices, sim_trainer_client_factory
+
+    scale = _sim_scale(args, cfg)
+    if scale <= 0:
+        out("Fehler: --time-scale muss positiv sein")
+        return RC_ARGS
+    device = SimulatedTrainerDevice(time_scale=scale) if args.sim else None
+    trainer = None
+    try:
+        if args.trainer_command == "scan":
+            rows = await (sim_scan_trainer_devices(device) if device else scan_trainer_devices())
+            for row in rows:
+                out(f"  {row['name'] or '-'}  {row['address']}  RSSI {row['rssi']}  "
+                    f"Dienste: {', '.join(row['services'])}")
+            out(f"{len(rows)} Gerät(e) gefunden.")
+            return RC_OK
+        address = args.trainer_address or (device.address if device else None)
+        if not address:
+            out("Fehler: --address ADR erforderlich (Adresse aus `trainer scan`)")
+            return RC_ARGS
+        seconds = args.seconds if args.trainer_command == "monitor" else 1
+        if seconds is not None and seconds <= 0:
+            out("Fehler: --seconds muss positiv sein")
+            return RC_ARGS
+        factory = sim_trainer_client_factory(device) if device else None
+        # Nur lesen: Steuerung bleibt deaktiviert; die Grenzen werden nicht angewandt.
+        trainer = Trainer(address, max_power_w=0, min_grade_pct=0, max_grade_pct=0,
+                          client_factory=factory)
+        await trainer.connect()
+        count = 0
+        # Benachrichtigungen treffen asynchron ein; beim ersten Bild kurz darauf warten.
+        for _ in range(30):
+            if not trainer.connected or any((trainer.telemetry, trainer.power_sample, trainer.csc_sample)):
+                break
+            await asyncio.sleep(.1 / scale)
+        while seconds is None or count < seconds:
+            if count:
+                await asyncio.sleep(1.0 / scale)
+            if not trainer.connected:
+                out("Rolle getrennt.")
+                return RC_ARGS
+            sample = trainer.telemetry
+            power = sample.power_w if sample else None
+            cadence = sample.cadence_rpm if sample else None
+            speed = sample.speed_kmh if sample else None
+            if power is None and trainer.power_sample is not None:
+                power = trainer.power_sample.power_w
+            if cadence is None and trainer.csc_sample is not None:
+                cadence = trainer.csc_sample.cadence_rpm
+            count += 1
+            out(f"[{count:4d} s] Leistung {fmt(power, 0, 'W')} | "
+                f"Trittfrequenz {fmt(cadence, 1, 'rpm')} | Tempo {fmt(speed, 1, 'km/h')}")
+        return RC_OK
+    finally:
+        try:
+            if trainer is not None:
+                await trainer.disconnect()
+        finally:
+            if device is not None:
+                await device.close()
+
+
 async def cmd_stability(args, cfg: Config) -> int:
     """Laufband (nur prepare, KEIN START) und HF-Gurt gleichzeitig; alle 2 s @STATUS#, Auswertung am Ende."""
     s = Session(args, cfg)
@@ -1389,6 +1454,14 @@ def build_parser() -> argparse.ArgumentParser:
     hm = hsub_hr.add_parser("monitor", help="HF anzeigen (je Sekunde eine Zeile)")
     hm.add_argument("--address", help="BLE-Adresse des Gurts (aus `hr scan`); mit --sim optional")
     hm.add_argument("--seconds", type=int, help="Dauer in Sekunden (ohne Angabe bis Strg+C)")
+    trainer = sub.add_parser("trainer", help="Rolle: scan, status, monitor (nur lesend)")
+    trainer_sub = trainer.add_subparsers(dest="trainer_command", required=True)
+    trainer_sub.add_parser("scan", help="Rollen und Radsensoren suchen")
+    for name in ("status", "monitor"):
+        tp = trainer_sub.add_parser(name, help="Rollen-Messwerte passiv anzeigen")
+        tp.add_argument("--address", dest="trainer_address", help="BLE-Adresse aus trainer scan; bei --sim optional")
+        if name == "monitor":
+            tp.add_argument("--seconds", type=int, help="Dauer in Sekunden (ohne Angabe bis Strg+C)")
     st = sub.add_parser("stability", help="Stabilitätstest: Laufband (kein START) und HF-Gurt gleichzeitig verbunden")
     st.add_argument("--minutes", type=float, default=60.0, help="Dauer in Minuten (Standard 60)")
     st.add_argument("--hr-address", help="BLE-Adresse des HF-Gurts (ohne Angabe nur Laufband)")
@@ -1469,7 +1542,7 @@ def main(argv: list[str] | None = None) -> int:
             out(f"Fehler: {e}")
             return RC_ARGS
     handler = {"scan": cmd_scan, "status": cmd_status, "console": cmd_console, "run": cmd_run,
-               "train": cmd_train, "hr": cmd_hr, "stability": cmd_stability}[args.command]
+               "train": cmd_train, "hr": cmd_hr, "trainer": cmd_trainer, "stability": cmd_stability}[args.command]
     try:
         rc = asyncio.run(handler(args, cfg))
     except KeyboardInterrupt:

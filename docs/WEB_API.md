@@ -78,6 +78,11 @@ Nutzer/Workout existiert), **413** zu groß, **503** Laufband nicht erreichbar. 
 | `POST /api/history/{user}/{run}/strava` | „Bei Strava nachbessern“ im Hintergrund → **202** `{strava: {state: "pending", …}}`; 409 ohne App-Daten/Verbindung oder bei laufender Nachbearbeitung; Status später in `summary.json` (`strava {state: pending/ok/skipped/failed, activity_id, message, t}`). Siehe [STRAVA.md](STRAVA.md) |
 | `GET /api/garmin/devices[?all=1]` | wählbare Geräte aus Fit File Faker: `{devices: [{id, name, product_id, category, description}], packages}`; 503 ohne Paket |
 | `GET/PUT/DELETE /api/users/{id}` | Profil lesen, ändern oder löschen. Paces als `ref_paces` („m:ss“) und `ref_paces_s_per_km`. |
+| `GET /api/trainer` | Status des gemerkten und ggf. verbundenen Geräts; Details in [RAD.md](RAD.md) |
+| `POST /api/trainer/scan[?timeout=10]` | FTMS-, Cycling-Power- und CSC-Geräte suchen; 409 bei Training oder laufender Suche |
+| `PUT /api/trainer/known` `{address, name?}`, `DELETE /api/trainer/known` | Gerät merken bzw. vergessen; 409 solange verbunden |
+| `POST /api/trainer/connect`, `POST /api/trainer/disconnect` | Gemerktes Gerät passiv verbinden bzw. trennen; Trennen bei aktivem Radtraining 409 |
+| `POST /api/sim/trainer/console` `{power_w?, cadence_rpm?, speed_kmh?}` | Nur mit `--sim`: simulierte Rollenmesswerte setzen; Bereiche siehe [RAD.md](RAD.md) |
 | `GET /api/hr/scan[?timeout=10]` | HF-Gurte suchen (Heart Rate Service) → `[{name, address, rssi}]`; **409 bei aktivem Training** (die Suche könnte die Laufband-Verbindung stören) oder laufender Suche |
 | `GET /api/hr` | HF-Status: `user`, `state` (`none`/`connecting`/`connected`/`reconnecting`), `connected`, `bpm`, `contact`, `age_s`, `error`, `scanning`, `simulated` (ohne Adresse) |
 | `PUT /api/users/{id}/hr_sensor` `{address, name}` | Gurt koppeln = am Profil merken (400 bei ungültiger Adresse; 409 während des Trainings des Nutzers) |

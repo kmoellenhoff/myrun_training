@@ -29,6 +29,7 @@ from ..ble import protocol as P
 from ..safety import EffectiveLimits, SafetyGuard, de
 from ..users import UserProfile, UserStore
 from ..workouts.library import WorkoutLibrary, default_examples_dir
+from .trainer_state import TrainerService
 
 log = logging.getLogger("myrun_training.web")
 
@@ -60,6 +61,10 @@ class AppState:
         self.strava = StravaService(paths["data"], self.history, self.users, config=config.strava)
         self.garmin.on_uploaded = self.strava.on_garmin_uploaded
         self.engine: TrainingEngine | None = None
+        self.trainer_service = TrainerService(paths["data"], sim=sim, time_scale=self.time_scale,
+                                              prestart_s=config.treadmill.prestart_disconnect_s,
+                                              idle_s=config.treadmill.idle_disconnect_s,
+                                              busy=self.engine_busy)
         self.load_id: str | None = None
         self.require_load_id = False
         self.photo_session = None
@@ -259,6 +264,9 @@ class AppState:
     def arm_idle_disconnect(self, engine: TrainingEngine | None) -> None:
         """Nach Trainingsende (oder einem STOP ohne Training): nach `idle_disconnect_s` trennen, falls bis dahin kein neues
         Training geladen/gestartet wurde und das Band steht. Mehrfaches Aufrufen für dieselbe Engine ist harmlos."""
+        if engine is not None and getattr(engine, "sport", "run") == "bike":
+            self.trainer_service.arm_idle()
+            return
         if self.config.treadmill.connect_on_start:
             return
         t = self._idle_task
@@ -430,6 +438,7 @@ class AppState:
                 if self.sim_device is not None:
                     await self.sim_device.close()
                 await self.hr.close()
+                await self.trainer_service.close()
 
     # ------------------------------------------------------------------ Herzfrequenz
     def hr_bpm(self) -> int | None:

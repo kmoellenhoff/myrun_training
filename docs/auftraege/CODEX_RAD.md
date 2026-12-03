@@ -97,3 +97,12 @@ docs/GARMIN.md/STRAVA.md (Sportart), docs/SICHERHEIT.md (Regeln für die Rolle).
   auch bei ausgeschaltetem Laufband verbinden. Der Vorrang endet nach der Suche beziehungsweise dem Aufbau.
   Treiber, Simulator und Koordinator bestanden zwölf gezielte Tests, darunter Timeout, verspätete Quittung,
   Sensorverbindung und Abbruch. Nächster Schritt: Geräte-API und CLI mit Zeitlimits als R1 abschließen.
+- R1.3 abgeschlossen: Geräte-API und CLI können die Rolle suchen, merken, passiv verbinden und Messwerte
+  ausgeben. Die Adresse bleibt lokal in `trainer.json` (600). Rollenverbindungen werden nur ausdrücklich
+  gestartet und nach der Vorstart- beziehungsweise Leerlauffrist getrennt. Der REST-Simulator lieferte nach
+  Scan, Geräteauswahl und passiver Verbindung 175 W bei 85 rpm. `trainer scan` und `trainer status` im Simulator
+  erfolgreich. Gezielter Geräte-/HF-/Laufband-Lauf: 117 bestanden. Python-Vollsuite: 1497 bestanden,
+  31 optionale Tests übersprungen (Garmin, Geografie, ShellCheck). Zwölf Node-Testdateien bestanden.
+  [Rollen-Dokumentation](../RAD.md)
+- Nächster Schritt R2: Rad-Physik und Leistungsgrenzen, Workout/FTP und ZWO, getrennte Rad-Engine und
+  Datenpfade ergänzen. Die Freischaltung folgt erst nach Prüfung des kompletten Simulator-Trainings.

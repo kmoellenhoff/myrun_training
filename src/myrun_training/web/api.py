@@ -1448,6 +1448,13 @@ async def training_connect(request: Request):
         eng = need_engine(st)
         if eng.state != EngineState.ready:
             raise err(409, f"Verbinden nur bei bereitem Training möglich (Zustand „{STATE_TEXT[eng.state]}“)")
+        if getattr(eng, "sport", "run") == "bike":
+            try:
+                await st.trainer_service.connect()
+            except Exception as e:
+                raise err(503, f"Rolle nicht verbunden: {e or type(e).__name__}") from e
+            st.trainer_service.arm_prestart()
+            return snap(st)
         await ensure_band_ready(st, eng, for_start=False)
         st.arm_prestart_disconnect()        # Frist (neu) starten; ein Start hebt sie auf
         return snap(st)
