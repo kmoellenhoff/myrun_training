@@ -46,6 +46,7 @@ export const api = {
   user: (id) => request('GET', `/api/users/${q(id)}`),
   userCreate: (u) => request('POST', '/api/users', u),
   userSave: (id, u) => request('PUT', `/api/users/${q(id)}`, u),
+  userBots: (id, level) => request('PUT', `/api/users/${q(id)}/bots`, { level }),      // Mitläufer-Stufe (reine Anzeige)
   userDelete: (id) => request('DELETE', `/api/users/${q(id)}`),
   workouts: (user) => request('GET', '/api/workouts' + (user ? `?user=${q(user)}` : '')),
   workout: (id) => request('GET', `/api/workouts/${q(id)}`),

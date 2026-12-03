@@ -12,6 +12,7 @@ import { createWalkSpeed } from '../walk-speed-ui.js';      // Strecke ablaufen:
 import { createGhostBadge } from '../3d/ghost.js';      // H12
 import { attach as attachBanter, createBubble, settingsMenu, ensureCss } from '../banter-ui.js';      // H13
 import { klangMenu, setView3d } from '../klang-ui.js';      // H15
+import { botsMenu, createBotsNotice } from '../bots-ui.js';      // Mitläufer (Bots)
 import { duckSpot, createDuckWatcher, hasGolden } from '../3d/treasure.js';      // H14
 import { loadTreasure, duckToast, goldenChestEffect } from '../treasure-ui.js';      // H14
 // ===== Fotos Anfang =====
@@ -61,7 +62,7 @@ export function mount(view, { query } = {}) {
   }
   function startCourseView(engine_, quality, mod, cameraBtn) {
     const mode = store(KEY_CAMERA) === 'ego' ? 'ego' : 'verfolger';
-    courseView = mod.createCourseView(engine_, { quality, cameraMode: mode });
+    courseView = mod.createCourseView(engine_, { quality, cameraMode: mode, onBotsReduced: () => { if (botsNotice) botsNotice.show(); } });
     cameraBtn.textContent = mode === 'ego' ? 'Kamera: Ego' : 'Kamera: Verfolger';
     cameraBtn.onclick = () => {
       const next = courseView.cameraMode === 'ego' ? 'verfolger' : 'ego';
@@ -301,6 +302,19 @@ export function mount(view, { query } = {}) {
   }
   // ===== H15 Ende =====
 
+  // ===== Mitläufer (Bots): Menü in der Werkzeugleiste und Hinweis bei Reduzierung wegen niedriger Bildrate (reine Anzeige) =====
+  let botsUi = null, botsNotice = null;
+  function startBots(host, tools) {
+    botsUi = botsMenu({ up: true });
+    tools.prepend(botsUi.el);
+    botsNotice = createBotsNotice(host);
+  }
+  function stopBots() {
+    if (botsUi) { botsUi.dispose(); botsUi = null; }
+    if (botsNotice) { botsNotice.dispose(); botsNotice = null; }
+  }
+  // ===== Mitläufer Ende =====
+
   // ===== H14 Anfang: Einblendung „Gummiente gefunden!“ beim Passieren (nur Anzeige; die verbindliche Auswertung macht der Server
   // beim Speichern) und Truhen-Effekt „Goldene Truhe“, wenn der gespeicherte Lauf als Bestleistung gewertet wurde =====
   let trState = null, offTreasure = null;
@@ -388,6 +402,7 @@ export function mount(view, { query } = {}) {
     stopWalkSpeed();                        // Strecke ablaufen
     stopBanter();                           // H13
     stopKlang();                            // H15
+    stopBots();                             // Mitläufer
     stopTreasure();                         // H14
     stopFullscreen();                       // Vollbild
     stopCourseView();                       // H5/H6
@@ -454,6 +469,7 @@ export function mount(view, { query } = {}) {
     startWalkSpeed(box, tools);                                 // Strecke ablaufen
     startBanter(box, tools);                                    // H13
     startKlang(tools);                                          // H15
+    startBots(box, tools);                                      // Mitläufer
     startTreasure(box);                                         // H14
     startFullscreen(tools);                                     // Vollbild
     engine.onContextLost(() => {

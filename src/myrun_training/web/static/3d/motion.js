@@ -12,7 +12,7 @@ const JUMP_M = 30;             // ab hier schnelles Nachziehen
 const CATCHUP_MS = 25;         // höchstes Nachzieh-Tempo (m/s)
 const IDLE_SPEED = 9;          // Leerlauf-Rundflug (m/s)
 
-export function createMotion({ engine, course, avatar, camera, ghost = null }) {      // ghost: H12 (3d/ghost.js), optional
+export function createMotion({ engine, course, avatar, camera, ghost = null, bots = null }) {      // ghost: H12 (3d/ghost.js), bots: Mitläufer (3d/bots.js), beide optional
   const L = course.length, closed = course.closed;
   const net = course.network ? createRouteTrack(course.network) : null;     // H11: Kantenfolge statt Runde
   let useNet = false;
@@ -27,7 +27,7 @@ export function createMotion({ engine, course, avatar, camera, ghost = null }) {
   const tanAt = (d, out) => (useNet ? net.tangentAt(d, out) : course.tangentAt(d, out));
 
   // H12: Weg- und Positionsfunktionen für die Geistfigur (gleiche Berechnung wie die eigene Figur, bei Wegenetz entlang der Kantenfolge)
-  const path = { get routed() { return useNet; }, closed, length: L, posAt: (d, out) => posAt(d, out), tanAt: (d, out) => tanAt(d, out) };
+  const path = { get routed() { return useNet; }, closed, length: L, posAt: (d, out) => posAt(d, out), tanAt: (d, out) => tanAt(d, out), edgeAt: (d) => (useNet ? net.edgeAt(d) : null) };
 
   function update(snapshot) {
     const sc = snapshot && snapshot.scene3d;
@@ -35,6 +35,7 @@ export function createMotion({ engine, course, avatar, camera, ghost = null }) {
       if (mode !== 'idle') { mode = 'idle'; camera.snap(); }
       useNet = false;
       if (ghost) ghost.update(null, path);
+      if (bots) bots.update(null, path, course);
       return;
     }
     const t = now(), tel = snapshot.telemetry || {};
@@ -53,6 +54,7 @@ export function createMotion({ engine, course, avatar, camera, ghost = null }) {
     tgt = g; tgtT = t; lastSnapT = t;
     if (course.setLive) course.setLive({ dist: g, alt: sc.altitude_rel_m, incline: Number.isFinite(tel.incline_meas_pct) ? tel.incline_meas_pct : (tel.incline_set_pct ?? 0) });
     if (ghost) ghost.update(snapshot, path);
+    if (bots) bots.update(snapshot, path, course);
   }
 
   function placeFigure(dt, d) {
@@ -119,13 +121,14 @@ export function createMotion({ engine, course, avatar, camera, ghost = null }) {
       focus.copy(backP); focus.y = course.groundAt(backP.x, backP.z);
     }
     if (ghost) ghost.tick(dt, path);        // H12
+    if (bots) bots.tick(dt, path, { p, lead: wrapSigned(p - tgt), moving: moving && t - lastSnapT < STALE_S, speedKmh, active: mode === 'run' });      // Mitläufer
   }
 
   return {
     update, tick,
     setCameraMode(m) { camera.setMode(m); },
     get focus() { return focus; },
-    debug() { return { ghost: ghost ? ghost.debug() : null, mode, progress: p, target: tgt, vProg, moving, speedKmh, x: figure.x, y: figure.y, z: figure.z, network: useNet, edge: useNet ? net.edgeAt(p) : null }; },
+    debug() { return { ghost: ghost ? ghost.debug() : null, bots: bots ? bots.debug() : null, mode, progress: p, target: tgt, vProg, moving, speedKmh, x: figure.x, y: figure.y, z: figure.z, network: useNet, edge: useNet ? net.edgeAt(p) : null }; },
     dispose() { /* nichts freizugeben: Figur und Kamera gehören view.js */ },
   };
 }

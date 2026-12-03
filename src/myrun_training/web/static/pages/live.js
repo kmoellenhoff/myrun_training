@@ -11,6 +11,7 @@ import { createIslandSwitch } from '../island-mode.js';      // H11b
 import { ghostGap } from '../ghost-ui.js';      // H12
 import { attach as attachBanter, createLine, ensureCss } from '../banter-ui.js';      // H13
 import { klangMenu } from '../klang-ui.js';      // H15
+import { createBotsCard } from '../bots-ui.js';      // Mitläufer (Bots)
 import { ensureCss as ensureTreasureCss, loadTreasure, newBadgesBox } from '../treasure-ui.js';      // H14
 
 const SPEED_STEP_KMH = 0.5;      // Schrittweite der Tempo-Tasten (einheitlich 0,5 km/h)
@@ -172,6 +173,9 @@ export function mount(view) {
   banterLine.el.append(klangUi.el);
   // ===== H15 Ende =====
 
+  // Mitläufer (Bots): ausklappbare Karte, reine Anzeige-Einstellung
+  const botsCard = createBotsCard();
+
   // ===== H14 Anfang: „Neue Abzeichen“ am Trainingsende (der Server wertet beim Speichern aus; hier nur Anzeige) =====
   R.newBadges = h('div', { class: 'hidden' });
   let badgeKey = null;
@@ -194,7 +198,7 @@ export function mount(view) {
       h('div', null, values),
       h('div', null,
         h('div', { class: 'stepbox' }, R.stepcur, h('div', { class: 'progressbar' }, R.bar), R.stepnext),
-        R.controls, R.walkbox, R.ergconfirm, island.el, R.offsetline, R.end, R.newBadges, R.overview,
+        R.controls, R.walkbox, R.ergconfirm, island.el, R.offsetline, botsCard.el, R.end, R.newBadges, R.overview,
         R.chartTitle, R.chartBox, R.legend,
         R.hints)));
 
@@ -377,6 +381,6 @@ export function mount(view) {
 
   const off = ctx.on(paint);
   paint();
-  return { destroy() { destroyed = true; off(); detachBanter(); banterLine.dispose(); klangUi.dispose();      // H13, H15
+  return { destroy() { destroyed = true; off(); detachBanter(); banterLine.dispose(); klangUi.dispose(); botsCard.dispose();      // H13, H15, Bots
     if (ovHandle) ovHandle.destroy(); if (chart) chart.destroy(); } };
 }

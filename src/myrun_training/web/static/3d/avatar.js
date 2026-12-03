@@ -29,8 +29,10 @@ function ghostMaterial(m) {
 
 export function createAvatar(asset = null, opts = {}) {
   const ghost = !!opts.ghost;
+  // opts.tint (Hexfarbe): Trikotfarbe bzw. Farbstich (Mitläufer); opts.castShadow (Standard true): Schattenwurf (Mitläufer: false)
+  const style = { tint: opts.tint ?? null, shadow: opts.castShadow !== false };
   const group = new THREE.Group();
-  const build = (asset) => asset ? createModelAvatar(asset, ghost) : createFallbackAvatar(ghost);
+  const build = (asset) => asset ? createModelAvatar(asset, ghost, style) : createFallbackAvatar(ghost, style);
   let figure = build(asset), speed = 0, active = false;
   group.add(figure.group);
 
@@ -57,15 +59,21 @@ export function createAvatar(asset = null, opts = {}) {
   };
 }
 
-function createModelAvatar(asset, ghost) {
+function createModelAvatar(asset, ghost, style = {}) {
   const group = new THREE.Group(), model = asset.clone();
   group.add(model);
   const disposeShadow = ghost ? () => {} : addGroundShadow(group);
   const skeletons = new Set(), ghostMats = [];
+  const tintColor = style.tint != null ? new THREE.Color(style.tint) : null;
+  const tintMat = (m) => { const c = m.clone(); if (c.color) c.color.lerp(tintColor, 0.35); return c; };
   model.traverse((object) => {
     if (object.isSkinnedMesh) {
       skeletons.add(object.skeleton);
-      object.castShadow = !ghost;
+      object.castShadow = !ghost && style.shadow !== false;
+    }
+    if (tintColor && !ghost && object.isMesh) {      // Mitläufer: eigene Materialkopien mit Farbstich
+      object.material = Array.isArray(object.material) ? object.material.map(tintMat) : tintMat(object.material);
+      ghostMats.push(...[].concat(object.material));
     }
     if (ghost && object.isMesh) {
       object.castShadow = false;
@@ -100,17 +108,17 @@ function createModelAvatar(asset, ghost) {
   };
 }
 
-function createFallbackAvatar(ghost = false) {
+function createFallbackAvatar(ghost = false, style = {}) {
   const group = new THREE.Group();
   const root = new THREE.Group(); group.add(root);
   const lam = (c) => (ghost
     ? new THREE.MeshLambertMaterial({ color: new THREE.Color(c).lerp(GHOST_TINT, 0.65), flatShading: true, transparent: true, opacity: 0.35, depthWrite: false })
     : new THREE.MeshLambertMaterial({ color: c, flatShading: true }));
-  const M = { shirt: lam(0x2f9de6), shirt2: lam(0xdff3ff), shorts: lam(0x1b2740), skin: lam(0xe9b48b), hair: lam(0x3b2a20), shoe: lam(0xf4f4f4), sole: lam(0xff7a3d), band: lam(0xff4d4d) };
+  const M = { shirt: lam(style.tint != null && !ghost ? style.tint : 0x2f9de6), shirt2: lam(0xdff3ff), shorts: lam(0x1b2740), skin: lam(0xe9b48b), hair: lam(0x3b2a20), shoe: lam(0xf4f4f4), sole: lam(0xff7a3d), band: lam(0xff4d4d) };
   const geos = [];
   const box = (w, h, d, mat, x, y, z, parent) => {
     const g = new THREE.BoxGeometry(w, h, d); geos.push(g);
-    const m = new THREE.Mesh(g, mat); m.position.set(x, y, z); m.castShadow = !ghost; parent.add(m); return m;
+    const m = new THREE.Mesh(g, mat); m.position.set(x, y, z); m.castShadow = !ghost && style.shadow !== false; parent.add(m); return m;
   };
   const hips = new THREE.Group(); hips.position.y = 0.93; root.add(hips);
   box(0.37, 0.2, 0.25, M.shorts, 0, 0, 0, hips);
@@ -119,9 +127,9 @@ function createFallbackAvatar(ghost = false) {
   box(0.1, 0.1, 0.1, M.skin, 0, 0.64, 0, torso);
   const head = new THREE.Group(); head.position.set(0, 0.8, 0.02); head.rotation.x = -0.12; torso.add(head);
   const hg = new THREE.IcosahedronGeometry(0.135, 1); geos.push(hg);
-  const hm = new THREE.Mesh(hg, M.skin); hm.castShadow = !ghost; head.add(hm);
+  const hm = new THREE.Mesh(hg, M.skin); hm.castShadow = !ghost && style.shadow !== false; head.add(hm);
   const hairG = new THREE.SphereGeometry(0.145, 8, 5, 0, Math.PI * 2, 0, Math.PI * 0.55); geos.push(hairG);
-  const hair = new THREE.Mesh(hairG, M.hair); hair.position.set(0, 0.01, -0.02); hair.rotation.x = -0.35; hair.castShadow = !ghost; head.add(hair);
+  const hair = new THREE.Mesh(hairG, M.hair); hair.position.set(0, 0.01, -0.02); hair.rotation.x = -0.35; hair.castShadow = !ghost && style.shadow !== false; head.add(hair);
   const bandG = new THREE.CylinderGeometry(0.142, 0.142, 0.04, 9); geos.push(bandG);
   const band = new THREE.Mesh(bandG, M.band); band.position.y = 0.045; head.add(band);
 

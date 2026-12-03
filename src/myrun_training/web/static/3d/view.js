@@ -11,18 +11,25 @@ import { createAvatar } from './avatar.js';
 import { createCameraRig } from './camera.js';
 import { createMotion } from './motion.js';
 import { createGhost } from './ghost.js';      // H12
+import { createBots } from './bots.js';      // Mitläufer (Bots)
+import { createFpsGuard } from './bots_model.js';
 
-export function createCourseView(engine, { quality, exag = 3, cameraMode = 'verfolger' } = {}) {
-  let props = null, course = null, avatar = null, ghost = null, rig = null, motion = null, c3d = null, lastSnap = null, mode = cameraMode, gone = false;
+export function createCourseView(engine, { quality, exag = 3, cameraMode = 'verfolger', onBotsReduced = null } = {}) {
+  let props = null, course = null, avatar = null, ghost = null, bots = null, rig = null, motion = null, c3d = null, lastSnap = null, mode = cameraMode, gone = false;
 
   let assets, figureId = 'classic', figureAsset = null;
+  // Leistungsschutz der Mitläufer (nur Ansicht und Sitzung); lebt über den Neuaufbau der Szene hinweg
+  const botsGuard = createFpsGuard();
+  const onBotsPick = () => botsGuard.reset();      // bots-ui.js: der Nutzer wählt die Stufe selbst neu
+  window.addEventListener('myrun-bots-pick', onBotsPick);
 
   function teardown() {
     if (avatar) { avatar.group.removeFromParent(); avatar.dispose(); }
     if (ghost) ghost.dispose();
+    if (bots) bots.dispose();
     if (course) course.dispose();
     if (props) props.dispose();
-    props = course = avatar = ghost = rig = motion = null;
+    props = course = avatar = ghost = bots = rig = motion = null;
   }
 
   function setCourse(next) {
@@ -35,9 +42,10 @@ export function createCourseView(engine, { quality, exag = 3, cameraMode = 'verf
     avatar = createAvatar(figureAsset);
     engine.scene.add(avatar.group);
     ghost = createGhost(engine, figureAsset);      // H12: Geist-Tempomacher (reine Anzeige)
+    bots = createBots(engine, { guard: botsGuard, onReduced: () => { if (onBotsReduced) onBotsReduced(); } });      // Mitläufer: reine Anzeige
     rig = createCameraRig(engine, { style: course.stadium ? 'stadium' : 'island', groundAt: course.groundAt });
     rig.setMode(mode);
-    motion = createMotion({ engine, course, avatar, camera: rig, ghost });
+    motion = createMotion({ engine, course, avatar, camera: rig, ghost, bots });
     if (lastSnap) motion.update(lastSnap);
     // ===== H17 Anfang
     if (lastSnap && course.stadiumFun) course.stadiumFun.onSnapshot(lastSnap);
@@ -75,7 +83,7 @@ export function createCourseView(engine, { quality, exag = 3, cameraMode = 'verf
     course.update(dt, t, motion.focus, engine.camera.position);
   });
   // Qualitätswechsel: Szene mit der neuen Stufe neu aufbauen (Dichte, Detailstufen, Schatten)
-  const offQuality = engine.onQuality(() => { if (c3d && !gone) { const c = c3d; setCourse(c); } });
+  const offQuality = engine.onQuality(() => { botsGuard.noteQualityChange(); if (c3d && !gone) { const c = c3d; setCourse(c); } });
 
   return {
     setCourse,
@@ -139,6 +147,6 @@ export function createCourseView(engine, { quality, exag = 3, cameraMode = 'verf
     get courseId() { return c3d ? c3d.id : null; },
     get engine() { return engine; },
     debug() { return motion ? { ...motion.debug(), gates: course.gates } : null; },
-    dispose() { gone = true; offFrame(); offQuality(); teardown(); },
+    dispose() { gone = true; offFrame(); offQuality(); window.removeEventListener('myrun-bots-pick', onBotsPick); teardown(); },
   };
 }

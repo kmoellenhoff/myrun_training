@@ -558,3 +558,9 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   (`<data_dir>/secrets/.strava_app/app.json`, 600), OAuth je Nutzer (Tokens 600, state einmalig/10 min), nach
   Garmin-Upload Strava-Aktivität suchen (10 × 60 s) und Name/Beschreibung/VirtualRun setzen; Knopf in der Historie.
   Anleitung docs/STRAVA.md. Am echten Konto noch ungeprüft.
+- 03.12.2026: Mitläufer (Bots) in der 3D-Ansicht, reine Anzeige: Profilfeld `bots` (off/few/medium/many),
+  `PUT /api/users/{id}/bots` (auch im Training), Karte auf der Live-Seite und Menü in der 3D-Leiste. Folger laufen
+  deine Route (gleiche Abbiegungen), Streuner frei über die Insel; Tempo = Läufertempo · (Faktor ± langsame
+  Schwankung ≤ 10 %), deterministisch über `load_id`. Inseltypische Fantasienamen (Piraten auf Klaus Island usw.).
+  Leistungsschutz: < 24 FPS über 8 s → nur für die Ansicht auf „Wenige“, mit Hinweis. Doku 3D.md „Mitläufer (Bots)“.
+  Am Tablet/Pi-Bildschirm noch ungeprüft. Plan: Ideen für später (Abschnitt 8, Indoor Cycling mit ERG als Standard).

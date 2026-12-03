@@ -318,6 +318,14 @@ Der Geist läuft nur als **Anzeige**: In der 3D-Ansicht als durchscheinende Figu
 du läufst (Pause hält ihn an) und steuert das Laufband nie. In größerer Entfernung wird die Figur für bessere Sichtbarkeit
 allmählich vergrößert; das Schild bleibt über ihr. In der Historie steht am Ende z. B. „Geist (Pace 6:00 min/km): 120 m voraus“.
 
+### Mitläufer (Bots)
+
+Auf der Live-Seite die Karte **Mitläufer (Bots)** aufklappen (oder in der 3D-Ansicht das Menü **Mitläufer** in der Werkzeugleiste) und
+**Aus**, **Wenige (3)**, **Mittel (6)** oder **Viele (12)** wählen. Die Bots laufen nur in der 3D-Ansicht, ungefähr in deinem Tempo mit langsamen
+Schwankungen; die Einstellung gilt für deinen Nutzer und lässt sich auch im Training ändern. Das Laufband wird dadurch nie gesteuert. Auf der
+Karte stehen im Training die Folger mit ihrem Abstand. Fällt die Bildrate dauerhaft ab, reduziert die 3D-Ansicht auf „Wenige“ (mit Hinweis).
+Details: [3D.md](3D.md#mitläufer-bots).
+
 ### Sprüche und Laufduell
 
 Beim Laufen kommentiert der **Papagei** den Lauf (Start, volle Kilometer, Pause und Weiter, Stadion, Gipfel, Ziel) und – mit Geist –
