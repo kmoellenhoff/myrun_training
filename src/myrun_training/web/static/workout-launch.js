@@ -6,15 +6,17 @@ import { createCourseChooser } from './course-choice-ui.js';
 import { createGhostChooser } from './ghost-ui.js';
 import { h, clear, num, dur, km, pace, ACTIVE_STATES } from './util.js';
 
-export function workoutLaunch({ preview, loadBox, ready, getUser, allowExisting = null }) {
+export function workoutLaunch({ preview, loadBox = null, ready = null, getUser, allowExisting = null, wizard = false, onStateChange = null }) {
   let selection = null, chart = null, previewResult = null, preparedLoad = null;
   let loading = false, starting = false, destroyed = false;
   let confirmBox = null, confirmedLoad = null;
   let restoredUser;
-  const course3d = createCourseChooser(getUser, () => { if (!destroyed) { ghost.refresh(); drawLoad(); } });
+  const notifyChange = () => { if (!destroyed) onStateChange?.(); };
+  const course3d = createCourseChooser(getUser, () => { if (!destroyed) { ghost.refresh(); drawLoad(); notifyChange(); } });
   const ghost = createGhostChooser(getUser, () => course3d.choice(), () => previewResult?.workout.id);
   const choices = h('div', null, course3d.box, ghost.box);
-  course3d.box.addEventListener('change', () => { ghost.refresh(); drawLoad(); });
+  course3d.box.addEventListener('change', () => { ghost.refresh(); drawLoad(); notifyChange(); });
+  ghost.box.addEventListener('change', notifyChange);
 
   function select(next) {
     selection = next;
@@ -33,6 +35,7 @@ export function workoutLaunch({ preview, loadBox, ready, getUser, allowExisting 
     clear(preview);
     drawLoad();
     drawReady();
+    notifyChange();
     if (next) showPreview(next);
   }
 
@@ -43,6 +46,7 @@ export function workoutLaunch({ preview, loadBox, ready, getUser, allowExisting 
       if (selection === next && !destroyed) {
         clear(preview).append(h('p', { class: 'banner warn' }, error.message),
           h('button', { class: 'btn small', type: 'button', onclick: () => select(next) }, 'Vorschau erneut laden'));
+        notifyChange();
       }
       return;
     }
@@ -81,9 +85,11 @@ export function workoutLaunch({ preview, loadBox, ready, getUser, allowExisting 
     previewResult = res;
     ghost.refresh();
     drawLoad();
+    notifyChange();
   }
 
   function drawLoad() {
+    if (wizard || !loadBox) return;
     clear(loadBox);
     if (!selection) return;
     const active = ACTIVE_STATES.includes(ctx.snap?.state);
@@ -136,6 +142,7 @@ export function workoutLaunch({ preview, loadBox, ready, getUser, allowExisting 
   }
 
   function drawReady() {
+    if (wizard || !ready) return;
     const snap = ctx.snap;
     clear(ready);
     confirmBox = null;
@@ -213,6 +220,30 @@ export function workoutLaunch({ preview, loadBox, ready, getUser, allowExisting 
   drawReady();
   return {
     choices, select,
+    canProceed() {
+      return Boolean(selection && previewResult && !course3d.unavailableReason());
+    },
+    unavailableReason() {
+      return course3d.unavailableReason() || (!selection ? 'Bitte zuerst ein Workout wählen.' : !previewResult ? 'Vorschau wird noch geladen …' : null);
+    },
+    summary() {
+      return previewResult ? {
+        name: previewResult.workout?.name || '',
+        duration_s: previewResult.summary?.total_est_duration_s ?? null,
+        distance_m: previewResult.summary?.total_est_distance_m ?? null,
+        course3d: course3d.choice(),
+        ghost: ghost.value(),
+      } : null;
+    },
+    async loadSelected() {
+      if (!selection || !previewResult) throw new Error('Kein Workout ausgewählt.');
+      const reason = course3d.unavailableReason();
+      if (reason) throw new Error(reason);
+      const result = await selection.load(previewResult, { course3d: course3d.choice(), ghost: ghost.value() });
+      ctx.setSnap(result.snapshot);
+      preparedLoad = result.snapshot?.load_id || null;
+      return result;
+    },
     destroy() {
       destroyed = true;
       off();

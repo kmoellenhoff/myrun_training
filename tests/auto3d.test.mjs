@@ -22,6 +22,11 @@ test('Start an der Konsole (bereit -> running) wechselt ebenfalls', () => {
   r.a.update(snap('ready')); r.a.update(snap('running'));
   assert.equal(r.jumps, 1);
 });
+test('Startseite: bereit -> running wechselt genau einmal zu 3D', () => {
+  const r = rig('start');
+  r.a.update(snap('ready')); r.a.update(snap('running')); r.a.update(snap('running'));
+  assert.equal(r.jumps, 1);
+});
 test('Einstellung aus (oder fehlend): kein Wechsel', () => {
   for (const user of [{ id: 'u', auto_3d_on_start: false }, { id: 'u' }, null]) {
     const r = rig(); r.a.update(snap('ready', { user })); r.a.update(snap('running', { user }));
@@ -41,8 +46,8 @@ test('Nach Pause/Weiter und nach Neuladen mitten im Lauf: kein Wechsel', () => {
   r2.a.update(snap('paused')); r2.a.update(snap('running'));
   assert.equal(r2.jumps, 0);
 });
-test('Nur auf Live- und Trainingsseite; schon in 3D oder auf anderer Seite: kein Wechsel, und später auch nicht nachgeholt', () => {
-  for (const route of ['3d', 'nutzer', 'editor', 'historie', 'laufband', 'karte', 'kalender', 'bibliothek']) {
+test('Nur auf Live-, Start- und Trainingsseite; schon in 3D oder auf anderer Seite: kein Wechsel, und später auch nicht nachgeholt', () => {
+  for (const route of ['3d', 'nutzer', 'editor', 'historie', 'laufband', 'einstellungen', 'karte', 'kalender', 'bibliothek']) {
     const r = rig(route); r.a.update(snap('ready')); r.a.update(snap('running'));
     r.route = 'live'; r.a.update(snap('running'));
     assert.equal(r.jumps, 0, route);

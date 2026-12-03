@@ -81,12 +81,18 @@ auch in README.md und anderen Doku-Dateien, die auf „Training“ oder „Laufb
   - Reine Startablauf- und Routing-Logik in `src/myrun_training/web/static/start-flow.js` (`START_STEPS`, `resolveRoute`, `initialStartStep`, `previousStep`, `canGoToStep`, `defaultSport`, `canContinueFromDevice`, `startTargetRoute`) umgesetzt.
   - Tests angelegt: `tests/test_sports.py` (Python) und `tests/startablauf.test.mjs` (Node, 12 Tests).
   - **Testergebnis:** `node --test tests/*.test.mjs` (87 passed), `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_sports.py tests/test_web_ui.py` (59 passed).
+- **Commit 2 (erledigt):**
+  - Neues 8-Punkte-Menü (`Start`, `Live`, `Strecke 3D`, `Historie`, `Kalender`, `Bibliothek`, `Inselkarte`, `Einstellungen`), Standardroute `#/start` (bzw. `#/live` bei aktivem Training) und Weiterleitungen (`#/training` → `#/start`, `#/nutzer` → `#/einstellungen/nutzer`, `#/laufband` → `#/einstellungen/geraete` inkl. Query- und `location.search`-Erhalt) in `src/myrun_training/web/static/app.js` und `index.html` eingebaut.
+  - Neue Seite `src/myrun_training/web/static/pages/settings.js` mit den Reitern „Nutzer“ (`pages/users.js`) und „Geräte“ (`pages/treadmill.js` samt Update) und sauberem `destroy()`-Aufräumen angelegt.
+  - `src/myrun_training/web/static/auto-3d.js` um `'start'` ergänzt; Grundgerüst `src/myrun_training/web/static/pages/start.js` angelegt.
+  - `workout-launch.js` und `course-walk-launch.js` rückwärtskompatibel um `wizard`-Modus, `onStateChange`, `canProceed()`, `unavailableReason()`, `summary()` und `loadSelected()` erweitert (Kalender und `pages/training.js` unverändert).
+  - Tests ergänzt/aktualisiert: `tests/test_startablauf.py` (neu), `tests/auto3d.test.mjs`, `tests/test_web_ui.py`.
+  - **Testergebnis:** `node --test tests/*.test.mjs` (88 passed), `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_startablauf.py tests/test_auto3d.py tests/test_web_ui.py tests/test_app_icon.py tests/test_sports.py tests/test_h12.py` (green).
 - **Offen:**
-  - Neues Menü (8 Punkte), Seite `pages/settings.js` (Nutzer + Geräte), Weiterleitungen (`#/training`, `#/nutzer`, `#/laufband`), `auto-3d.js` um `'start'` erweitern.
-  - Geführter 5-Schritte-Startablauf (`pages/start.js`) mit Wiederverwendung von `workout-launch.js`, `course-walk-launch.js`, `course-choice-ui.js`, `ghost-ui.js`, `calendar-runs.js` sowie `POST /api/training/connect` in Schritt 4 und direktem Start → `#/3d` bzw. `#/live` in Schritt 5.
-  - Stilregeln in `style.css` für Tablet/Smartphone, interne Links aktualisieren.
+  - Vollständiger 5-Schritte-Startablauf in `src/myrun_training/web/static/pages/start.js` (Nutzer, Sportart, Training, Gerät mit `POST /api/training/connect`, Start mit Bestätigung → `#/3d` bzw. `#/live`).
+  - Touch-freundliche Stilregeln in `src/myrun_training/web/static/style.css` für Startablauf und Einstellungs-Reiter (Tablet 1280×800 und Smartphone quer) sowie interne Links in `pages/live.js`, `pages/library.js`, `pages/calendar.js`.
   - Playwright-Sichtprüfung mit Simulator (`tests/startablauf_check.mjs`) und Screenshots `docs/img/startablauf_*.png`.
   - Doku (`docs/WEB_UI.md`, `docs/BEDIENUNG.md`, `docs/WEB_API.md`, Linkprüfung) und vollständiger Testlauf (`pytest` + `node --test`).
-- **Nächster konkreter Schritt:** Commit 2 – `pages/settings.js`, `app.js` (neues Menü, Weiterleitungen, Standardroute `#/start`), `auto-3d.js` (`'start'` ergänzen), Grundgerüst `pages/start.js` sowie `tests/test_startablauf.py` und Aktualisierung von `tests/test_web_ui.py`.
+- **Nächster konkreter Schritt:** Commit 3 – Ausbau von `pages/start.js` auf alle 5 Schritte, Stilregeln in `style.css`, Aktualisierung der internen Links.
 - **Abweichungen:** keine.
 

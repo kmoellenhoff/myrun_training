@@ -6,25 +6,27 @@ import { sound } from './sound.js';
 import { wake } from './wake.js';
 import { mountObserve } from './observe.js';
 import { createAuto3d } from './auto-3d.js';
+import { resolveRoute } from './start-flow.js';
 import { h, clear, num, ACTIVE_STATES } from './util.js';
 
 const ROUTES = {
+  start: () => import('./pages/start.js'),
   live: () => import('./pages/live.js'),
-  training: () => import('./pages/training.js'),
-  bibliothek: () => import('./pages/library.js'),
-  kalender: () => import('./pages/calendar.js'),
-  editor: () => import('./pages/editor.js'),
-  historie: () => import('./pages/history.js'),
-  nutzer: () => import('./pages/users.js'),
-  laufband: () => import('./pages/treadmill.js'),
   '3d': () => import('./pages/scene3d.js'),
+  historie: () => import('./pages/history.js'),
+  kalender: () => import('./pages/calendar.js'),
+  bibliothek: () => import('./pages/library.js'),
+  editor: () => import('./pages/editor.js'),
   karte: () => import('./pages/karte.js'),
+  einstellungen: () => import('./pages/settings.js'),
 };
-const NAV = [['live', 'Live'], ['training', 'Training'], ['kalender', 'Kalender'], ['bibliothek', 'Bibliothek'],
-  ['historie', 'Historie'], ['nutzer', 'Nutzer'], ['laufband', 'Laufband'], ['3d', 'Strecke 3D'], ['karte', 'Inselkarte']];
+const NAV = [
+  ['start', 'Start'], ['live', 'Live'], ['3d', 'Strecke 3D'], ['historie', 'Historie'],
+  ['kalender', 'Kalender'], ['bibliothek', 'Bibliothek'], ['karte', 'Inselkarte'], ['einstellungen', 'Einstellungen'],
+];
 
 const $ = (id) => document.getElementById(id);
-let current = null, navToken = 0;
+let current = null, navToken = 0, defaultPending = false;
 
 // ------------------------------------------------------------------ Meldungen
 let toastTimer = null;
@@ -149,15 +151,15 @@ function showStop(ok, text) {
 
 // ------------------------------------------------------------------ Router
 function parseHash() {
-  const raw = location.hash.replace(/^#\/?/, '');
-  const [path, query = ''] = raw.split('?');
-  const parts = path.split('/').filter(Boolean).map(decodeURIComponent);
-  return { route: parts[0] || 'live', args: parts.slice(1), query: new URLSearchParams(query) };
+  return resolveRoute(location.hash, { trainingActive: wasActive() });
 }
 
 async function route() {
-  const { route: name, args, query } = parseHash();
-  const loader = ROUTES[name] || ROUTES.live;
+  const resolved = parseHash();
+  const { route: name, args, query } = resolved;
+  if (resolved.redirect) history.replaceState(null, '', location.pathname + location.search + resolved.redirect);
+  if (resolved.isDefault && !ctx.snap) defaultPending = true;
+  const loader = ROUTES[name] || (wasActive() ? ROUTES.live : ROUTES.start);
   const token = ++navToken;
   if (current && current.destroy) { try { current.destroy(); } catch (e) { console.error(e); } }
   current = null;
@@ -168,7 +170,12 @@ async function route() {
   try {
     const mod = await loader();
     if (token !== navToken) return;
-    current = (await mod.mount(view, { args, query })) || null;
+    const handle = (await mod.mount(view, { args, query })) || null;
+    if (token !== navToken) {
+      if (handle && handle.destroy) { try { handle.destroy(); } catch (e) { console.error(e); } }
+      return;
+    }
+    current = handle;
   } catch (e) {
     console.error(e);
     view.append(h('div', { class: 'banner critical' }, `Seite konnte nicht geladen werden: ${e.message}`));
@@ -181,6 +188,12 @@ function start() {
   buildStop();
   mountObserve($('observe'));
   ctx.on(() => { renderLimits(); renderBanners(); wake.sync(); });
+  ctx.on((c) => {
+    if (defaultPending && c.snap) {
+      defaultPending = false;
+      if (wasActive() && resolveRoute(location.hash).isDefault) route();
+    }
+  });
   // Nutzereinstellung „Beim Trainingsstart automatisch zur 3D-Ansicht“ (reine Anzeige, Regeln in auto-3d.js)
   const auto3d = createAuto3d({ route: () => parseHash().route, go: () => { location.hash = '#/3d'; } });
   ctx.on((c) => auto3d.update(c.snap));
@@ -188,7 +201,10 @@ function start() {
   // (STOP, Alarme) nie verhindern. Registriert sich NACH renderBanners, damit der Alarmstatus aktuell ist.
   import('./klang-ui.js').then((m) => m.initKlang()).catch((e) => console.warn('Klang nicht verfügbar', e));
   document.addEventListener('visibilitychange', () => wake.onVisible());
-  window.addEventListener('hashchange', route);
+  window.addEventListener('hashchange', () => {
+    defaultPending = false;
+    route();
+  });
   api.info().then((i) => { ctx.info = i; ctx.emit(); }).catch(() => {});
   connectLive({
     onSnapshot: (s) => { ctx.setSnap(s); },
