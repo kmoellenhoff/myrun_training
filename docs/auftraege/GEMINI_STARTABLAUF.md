@@ -30,9 +30,11 @@ Geführter Ablauf beim Öffnen der App, neue **Startseite** (`#/start`), ersetzt
    ablaufen“ mit Insel-/Routenwahl, Geist) und „Sonstiges“ (Links zu Editor/Import und Kalender). Die vorhandenen
    Bausteine **wiederverwenden, nicht kopieren**: `workout-launch.js`, `course-walk-launch.js`, `course-choice-ui.js`,
    `ghost-ui.js`, `calendar-runs.js`, Logik aus `pages/training.js`.
-4. **Gerät:** Laufen: Laufband-Status (verbunden, gemerktes Gerät, Knopf „Verbinden“ wie auf der heutigen
-   Laufband-Seite) und HF-Gurt aus dem Profil. Bluetooth bleibt wie heute (Laufband ab Dienststart; HF-Gurt erst mit dem
-   Training) – **keine** neue Verbindungslogik. Rad: Platzhalter für die Rolle (die Endpunkte `/api/trainer…` aus
+4. **Gerät:** Laufen: gemerktes Laufband (Name/„gemerkt“ aus `GET /api/treadmill/known`) und HF-Gurt aus dem Profil.
+   **Neu (Entscheidung des Nutzers 03.12.2026):** Das Laufband verbindet sich erst beim Druck auf „Start“ und trennt
+   sich ca. 30 s nach Trainingsende (Server-Änderung auf `main`, nicht Teil dieses Auftrags). Der Schritt zeigt daher
+   nur „verbindet beim Start“, **kein** Knopf „Verbinden“ und keine eigene Verbindungslogik. Vor Arbeitsbeginn bzw.
+   zwischendurch `git merge origin/main`. Rad: Platzhalter für die Rolle (die Endpunkte `/api/trainer…` aus
    Abschnitt 5 liefert später Codex; bis dahin nicht aufrufen).
 5. **Start:** Training laden und starten mit den vorhandenen Bestätigungen und Abläufen (nichts davon weglassen), danach
    direkt in die **3D-Ansicht** (`#/3d`). Wo 3D auf dem Gerät nicht verfügbar ist (Regeln in `pages/scene3d.js`, z. B.

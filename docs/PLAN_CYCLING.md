@@ -27,8 +27,9 @@ und mergt.
 2. **Sportart:** Laufen (Laufband) oder Radfahren (Rolle).
 3. **Was:** Workout (Kalender „Heute geplant“ oder Bibliothek), freies Laufen/Fahren auf einer Insel („Strecke
    ablaufen/abfahren“, mit Routenwahl), Sonstiges.
-4. **Gerät:** Laufband bzw. Rolle (gemerktes Gerät oder Suche), optional HF-Gurt. Bluetooth wird wie bisher erst
-   jetzt, wenn das Training ansteht, aufgebaut.
+4. **Gerät:** Laufband bzw. Rolle (gemerktes Gerät oder Suche), optional HF-Gurt. Bluetooth verbindet sich erst beim
+   Druck auf „Start“ und trennt ca. 30 s nach Trainingsende (Entscheidung des Nutzers 03.12.2026, auch nach Absturz kein
+   automatisches Verbinden).
 5. **Start** → direkt in die 3D-Ansicht.
 
 Der Ablauf ersetzt die Seite „Training“ und ist die Startseite (`#/start`). Menü: Start, Live, Strecke 3D, Historie,

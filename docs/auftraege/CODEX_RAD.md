@@ -41,7 +41,10 @@ Schritt, Testergebnis, Abweichungen), so dass jemand ohne deinen Verlauf überne
 5. **Koordinator** (`ble/coordinator.py`): Das Laufband behält Vorrang für seine Vorgänge. Aber: Ein Radtraining muss auch
    bei **ausgeschaltetem Laufband** funktionieren (heute blockiert `priority_offline` alle Nicht-Vorrang-Geräte). Lösung
    z. B.: Während eines Radtrainings blockiert ein getrenntes Laufband die Rolle nicht; Laufband-Versuche dürfen die Rolle
-   nicht dauerhaft verdrängen. Die Rolle verbindet sich erst, wenn ein Radtraining geladen wird, und trennt danach.
+   nicht dauerhaft verdrängen. **Wie das Laufband (Entscheidung des Nutzers 03.12.2026, auf `main` umgesetzt):** Die
+   Rolle verbindet sich erst beim Druck auf „Start“ eines Radtrainings und trennt ca. `idle_disconnect_s` nach dem Ende;
+   kein automatisches Verbinden beim Dienststart. Den Ablauf des Laufbands (`web/api.py` `training_start`,
+   `web/state.py`) als Vorbild nehmen; `git merge origin/main` vor Teil R1.
 6. Tests: Protokoll-Bytes, Simulator, Verbindungsaufbau und -verlust der Rolle, Koordinator mit Laufband aus/an.
 
 ## Teil R2: Radmodus der Engine
