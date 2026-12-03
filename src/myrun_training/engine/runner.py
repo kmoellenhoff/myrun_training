@@ -518,6 +518,13 @@ class TrainingEngine:
                     junction = None             # H16a: auf dem Steg und während der Überfahrt keine Kreuzungswahl einblenden
                 if junction is not None:
                     out["next_junction"] = junction
+                rp = rt.route_progress(self._distance)
+                if rp is not None:
+                    out["route_progress"] = rp
+                if (c.get("elevation") or {}).get("mode") != "follow_incline":
+                    prof = rt.route_profile(self._distance)
+                    if prof:
+                        out["route_profile"] = prof
             except Exception:       # noqa: BLE001
                 log.exception("Wegenetz konnte nicht ausgewertet werden")
         return out

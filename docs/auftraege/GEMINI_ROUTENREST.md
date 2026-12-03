@@ -87,15 +87,17 @@ docs/ENGINE.md. Relative Links prüfen. `docs/STAND.md` **nicht** ändern.
   - Server Teil A: `RouteTracker.route_progress(distance_m)` (inkl. `route_name`, `_route_cum`, Zustände `"on"`/`"off"`/`"done"`, Abweichen, Rückkehr, Wenden, Stadion-Schleife und Archipel-Sequenzen mit mehrfach besuchten Knoten/Kanten) in `src/myrun_training/courses/network.py` + Unit-Tests in `tests/test_routenrest.py`.
   - Oberfläche 3D-Ansicht (`src/myrun_training/web/static/3d/hud.js`, `3d/hud.css`, `pages/scene3d.js`): Routenrest + Fortschrittsbalken im `course_walk`-Zweig des Intervall-Felds; `createElevationPanel` nutzt `scene.route_profile` mit gleitender `[start, end]`-Skalierung und `route_distance_m`-Marker (Fallback auf `course.elevation.profile` für Kurse ohne Netz); kompakte `.s3d-hud-bottom`-Positionierung frei von Minikarte, Kreuzungsauswahl, Werkzeugleiste, Geist und STOP.
   - Oberfläche Live-Seite (`src/myrun_training/web/static/pages/live.js`): Routenrest + Fortschrittsbalken bei `course_walk` mit benannter Route in `stepbox` und `Restdistanz`-Kachel (`on`/`done`/`off`, ohne Route unverändert `offen`).
+  - Server Teil B & Engine-Anbindung: `RouteTracker.route_profile(distance_m, back_m=1000, ahead_m=2500, max_points=200)` mit kantenstabilem Cache in `courses/network.py` + Einbindung von `scene3d.route_progress` und `scene3d.route_profile` (nicht bei `follow_incline`) im `try/except`-Block von `TrainingEngine._scene3d()` (`engine/runner.py`) + erweiterte Server-/Engine-/Node-Wrapper-Tests in `tests/test_routenrest.py`.
 - **In Arbeit / Offen:**
-  - Nächster konkreter Schritt: Server Teil B (`RouteTracker.route_profile` mit Cache in `courses/network.py`) + Engine-Anbindung (`engine/runner.py` `_scene3d()`) + erweiterte Server-Tests – Unteragent arbeitet daran.
-  - Danach: Playwright-Sichtprüfung + Screenshots (`docs/img/routenrest_*.png`), Doku (`docs/3D.md`, `docs/BEDIENUNG.md`, `docs/WEB_API.md`, `docs/ENGINE.md`), vollständige Testsuite + Abschluss-Review.
+  - Nächster konkreter Schritt: Playwright-Sichtprüfung (`tests/routenrest_check.mjs`) + Screenshots (`docs/img/routenrest_3d_desktop.png`, `docs/img/routenrest_3d_phone.png`, `docs/img/routenrest_live.png`), anschließend Doku-Commit (`docs/3D.md`, `docs/WEB_API.md`, `docs/ENGINE.md`, `docs/BEDIENUNG.md` – bereits lokal vorbereitet, warten auf Screenshots für 100 % gültige Links).
+  - Danach: vollständige Testsuite (`pytest` + `node --test`) und Abschluss-Review.
 - **Testergebnisse:**
+  - `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_routenrest.py tests/test_zweiseitig_core.py tests/test_zweiseitig_engine_api.py tests/test_course_walk.py tests/test_scene3d.py`: **116 passed**.
   - `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_hud_static.py tests/test_web_ui.py tests/test_leiste3d.py`: **71 passed**.
-  - `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_routenrest.py tests/test_zweiseitig_core.py tests/test_network3d.py`: **71 passed**.
   - `node --test tests/*.test.mjs`: **73 passed**.
 - **Abweichungen:**
   - Keine.
+
 
 
 

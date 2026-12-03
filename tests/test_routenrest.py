@@ -1,11 +1,22 @@
 # SPDX-License-Identifier: EUPL-1.2
-"""Routenrest (Teil A): Server-Unit-Tests für `RouteTracker.route_progress` (benannte Routen, Abweichen, Wenden, Archipel)."""
+"""Routenrest & Höhenprofil (Teil A + B): Server-Tests für `RouteTracker.route_progress`, `RouteTracker.route_profile`,
+Engine-Snapshots (`scene3d`) sowie Node-Wrapper und Asset-Auslieferung."""
+
+import json
+import shutil
+import subprocess
+from pathlib import Path
 
 import pytest
+from test_course_walk import load_walk
+from test_engine import USER, ERig, S, seg, workout
 
 from myrun_training.courses.archipelago import build_run
 from myrun_training.courses.catalog import get_course
+from myrun_training.courses.generate import generate_workout_course
 from myrun_training.courses.network import Network, RouteTracker, bidirectional_network
+from myrun_training.courses.scene3d import height_at
+from myrun_training.web.api import course_walk_workout
 
 
 @pytest.fixture(scope="module")
@@ -341,3 +352,314 @@ def test_sequence_route_reverse_from_second_b_to_c_returns_to_index_2():
     assert p["state"] == "on"
     assert p["done_m"] == pytest.approx(280.0, abs=0.1)
     assert p["remaining_m"] == pytest.approx(220.0, abs=0.1)
+
+
+# ================================================================== Teil B: RouteTracker.route_profile
+def _synthetic_sloped_network() -> Network:
+    """Einfacher Rundkurs mit einer 200-m-Rampe (+10 % Steigung, 0 -> 20 m) und Rückkante."""
+    raw = {
+        "nodes": [
+            {"id": "n0", "x": 0.0, "y": 0.0, "name": "Tal"},
+            {"id": "n1", "x": 200.0, "y": 0.0, "name": "Hang"},
+        ],
+        "edges": [
+            {"id": "rampe", "from": "n0", "to": "n1", "name": "Rampe", "length_m": 200.0,
+             "path": [[0.0, 0.0], [200.0, 0.0]],
+             "elevation": [[0.0, 0.0], [50.0, 5.0], [100.0, 10.0], [150.0, 15.0], [200.0, 20.0]]},
+            {"id": "abfahrt", "from": "n1", "to": "n0", "name": "Abfahrt", "length_m": 200.0,
+             "path": [[200.0, 0.0], [100.0, 50.0], [0.0, 0.0]],
+             "elevation": [[0.0, 20.0], [200.0, 0.0]]},
+        ],
+        "default_route": ["rampe", "abfahrt"],
+        "routes": [],
+    }
+    return Network(bidirectional_network(raw))
+
+
+def _synthetic_dense_network(edge_count: int = 30, edge_len: float = 50.0, pts_per_edge: int = 15) -> Network:
+    """Ring mit vielen kurzen Kanten und vielen Stützpunkten zum Prüfen des 200-Punkte-Limits."""
+    nodes = [{"id": f"n{i}", "x": float(i * edge_len), "y": 0.0, "name": f"N{i}"} for i in range(edge_count)]
+    edges = []
+    for i in range(edge_count):
+        nxt = (i + 1) % edge_count
+        elev = [[round(edge_len * k / pts_per_edge, 3), round((i % 5) + 0.2 * k, 3)] for k in range(pts_per_edge + 1)]
+        edges.append({
+            "id": f"e{i}", "from": f"n{i}", "to": f"n{nxt}", "name": f"E{i}",
+            "length_m": edge_len, "path": [[float(i * edge_len), 0.0], [float((i + 1) * edge_len), 0.0]],
+            "elevation": elev,
+        })
+    raw = {"nodes": nodes, "edges": edges, "default_route": [f"e{i}" for i in range(edge_count)], "routes": []}
+    return Network(bidirectional_network(raw))
+
+
+def test_route_profile_walked_and_ahead_window_monotonic(klaus_net):
+    tracker = RouteTracker(klaus_net, "kuestenrunde")
+
+    # Am Start: Fenster beginnt bei 0,0 m und reicht mindestens 2500 m voraus
+    p0 = tracker.route_profile(0.0, back_m=1000.0, ahead_m=2500.0)
+    assert 2 <= len(p0) <= 200
+    assert p0[0][0] == 0.0
+    assert p0[-1][0] >= 2500.0
+    assert all(p0[i][0] <= p0[i + 1][0] for i in range(len(p0) - 1))
+
+    # Mitten im Lauf: gelaufener Abschnitt (back_m) + Vorschau (ahead_m)
+    d = 1800.0
+    pts = tracker.route_profile(d, back_m=1000.0, ahead_m=2500.0)
+    cur = tracker.segment_at(d)
+    assert 2 <= len(pts) <= 200
+    assert pts[0][0] <= d <= pts[-1][0]
+    assert pts[0][0] == pytest.approx(max(0.0, cur.start_m - 1000.0), abs=0.2)
+    assert pts[-1][0] == pytest.approx(cur.end_m + 2500.0, abs=0.2)
+    assert all(pts[i][0] <= pts[i + 1][0] for i in range(len(pts) - 1))
+
+
+def test_route_profile_changes_on_junction_choice(klaus_net):
+    # Kurz vor n_gipfel_ab (~4900,1 m auf kueste_6): Vorgabe ist kueste_7, Wahl gipfel_a steigt auf 60 m
+    tracker = RouteTracker(klaus_net, "kuestenrunde")
+    d = 4800.0
+    prof_coast = tracker.route_profile(d, back_m=500.0, ahead_m=1500.0)
+    assert tracker.pending == {}
+
+    tracker.choose(d, "n_gipfel_ab", "gipfel_a")
+    prof_peak = tracker.route_profile(d, back_m=500.0, ahead_m=1500.0)
+    assert tracker.pending == {"n_gipfel_ab": "gipfel_a"}  # route_profile verbraucht pending nicht
+    assert prof_peak is not prof_coast
+    assert prof_peak != prof_coast
+
+    # Bei ~5662 m (Ende von gipfel_a) liegt die Höhe am Gipfel bei 60 m, auf der Küstenkante deutlich niedriger
+    peak_max = max(h for t, h in prof_peak if 4900.0 <= t <= 5800.0)
+    coast_at_summit_dist = height_at(prof_coast, 5662.0)
+    assert peak_max >= 59.0
+    assert peak_max - coast_at_summit_dist > 20.0
+
+
+def test_route_profile_turn_reverses_slope_synthetic_and_real(klaus_net):
+    # 1) Synthetische +10-%-Rampe: vor dem Wenden steigend, direkt danach fallend
+    syn = RouteTracker(_synthetic_sloped_network())
+    syn.turn(100.0)
+    pts = syn.route_profile(100.0, back_m=100.0, ahead_m=100.0)
+    h_before = height_at(pts, 50.0)
+    h_turn = height_at(pts, 100.0)
+    h_after = height_at(pts, 150.0)
+    assert h_turn - h_before == pytest.approx(5.0, abs=0.1)
+    assert h_after - h_turn == pytest.approx(-5.0, abs=0.1)
+
+    # 2) Echte Insel: Klaus Island auf gipfel_a (steiler Anstieg Richtung Gipfel)
+    t_klaus = RouteTracker(klaus_net, "gipfelrunde")
+    idx_ga = t_klaus._route_edges.index("gipfel_a")
+    d_mid = t_klaus._route_cum[idx_ga] + klaus_net.length("gipfel_a") * 0.5
+    t_klaus.turn(d_mid)
+    p_klaus = t_klaus.route_profile(d_mid, back_m=300.0, ahead_m=300.0)
+    slope_before = height_at(p_klaus, d_mid) - height_at(p_klaus, d_mid - 100.0)
+    slope_after = height_at(p_klaus, d_mid + 100.0) - height_at(p_klaus, d_mid)
+    assert slope_before > 1.0
+    assert slope_after < -1.0
+    assert slope_after == pytest.approx(-slope_before, abs=0.3)
+
+    # 3) Echte Insel: Vulkaninsel auf kueste_2 (stetige Steigung)
+    v_net = Network(get_course("vulkaninsel")["network"])
+    t_vulk = RouteTracker(v_net)
+    d_v = v_net.length("kueste_1") + 500.0
+    t_vulk.turn(d_v)
+    p_vulk = t_vulk.route_profile(d_v, back_m=400.0, ahead_m=400.0)
+    vb = height_at(p_vulk, d_v) - height_at(p_vulk, d_v - 150.0)
+    va = height_at(p_vulk, d_v + 150.0) - height_at(p_vulk, d_v)
+    assert vb * va < 0
+    assert va == pytest.approx(-vb, abs=0.25)
+
+
+def test_route_profile_max_points_cap():
+    tracker = RouteTracker(_synthetic_dense_network())
+    pts = tracker.route_profile(500.0, back_m=500.0, ahead_m=2500.0)
+    assert len(pts) == 200
+    assert all(pts[i][0] <= pts[i + 1][0] for i in range(len(pts) - 1))
+    assert pts[0][0] <= 500.0 <= pts[-1][0]
+
+    pts_small = tracker.route_profile(500.0, back_m=500.0, ahead_m=2500.0, max_points=50)
+    assert len(pts_small) == 50
+    assert pts_small[0] == pts[0]
+    assert pts_small[-1] == pts[-1]
+
+
+def test_route_profile_cache_hit_and_invalidation(klaus_net, monkeypatch):
+    tracker = RouteTracker(klaus_net, "kuestenrunde")
+    calls = 0
+    orig_edges_ahead = tracker.edges_ahead
+
+    def counted(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        return orig_edges_ahead(*args, **kwargs)
+
+    monkeypatch.setattr(tracker, "edges_ahead", counted)
+
+    # Auf derselben Kante (kueste_1: 0..100 m): exakter Cache-Treffer ohne Neuberechnung
+    p0 = tracker.route_profile(10.0)
+    assert calls == 1
+    p1 = tracker.route_profile(15.0)
+    p2 = tracker.route_profile(30.0)
+    assert p1 is p0
+    assert p2 is p0
+    assert calls == 1
+
+    # Kreuzungswahl (pending ändert sich) -> Neuberechnung
+    tracker.choose(30.0, "n_stadion_ab", "stadion_zufahrt")
+    p_choose = tracker.route_profile(30.0)
+    assert p_choose is not p0
+    assert calls == 2
+    assert tracker.route_profile(35.0) is p_choose
+    assert calls == 2
+
+    # Wenden -> Neuberechnung
+    tracker.turn(35.0)
+    p_turn = tracker.route_profile(35.0)
+    assert p_turn is not p_choose
+    assert calls == 3
+    assert tracker.route_profile(40.0) is p_turn
+    assert calls == 3
+
+    # Kantenwechsel auf frischem Tracker -> Neuberechnung
+    t2 = RouteTracker(klaus_net, "kuestenrunde")
+    pa = t2.route_profile(50.0)
+    pb = t2.route_profile(120.0)  # auf kueste_1b
+    assert pb is not pa
+
+
+def test_route_profile_archipelago_continuous_across_transfer():
+    course = get_course("klaus_island_archipel")
+    tracker = build_run(course, "faehre_vulkaninsel", "scenery", get_course).tracker
+    # Distanz der Übergangskante (Fähre Klaus Island -> Vulkaninsel) ermitteln
+    transfer_start = 0.0
+    transfer_len = 0.0
+    for eid in tracker._route_edges:
+        edge = tracker.net.edges[eid]
+        if edge.get("transfer"):
+            transfer_len = float(edge["length_m"])
+            break
+        transfer_start += float(edge["length_m"])
+    assert transfer_len > 0.0
+
+    mid = transfer_start + transfer_len * 0.5
+    pts = tracker.route_profile(mid, back_m=300.0, ahead_m=1500.0)
+    assert 2 <= len(pts) <= 200
+    assert pts[0][0] == 0.0
+    assert pts[-1][0] >= transfer_start + transfer_len + 1500.0 - 0.5
+    assert all(pts[i][0] <= pts[i + 1][0] for i in range(len(pts) - 1))
+
+    # Stetiger Übergang von Klaus Island -> Steg -> Überfahrt -> Vulkaninsel (kein Sprung > 2 m am Übergang)
+    h_pre = height_at(pts, transfer_start - 10.0)
+    h_ferry = height_at(pts, mid)
+    h_post = height_at(pts, transfer_start + transfer_len + 10.0)
+    assert abs(h_ferry - h_pre) < 2.0
+    assert abs(h_post - h_ferry) < 2.0
+
+
+# ================================================================== Engine-Snapshot-Tests
+@pytest.fixture
+async def er(tmp_path):
+    r = ERig(tmp_path)
+    yield r
+    await r.close()
+
+
+@pytest.mark.parametrize("route_id", ["dorfrunde", "kuestenrunde"])
+async def test_engine_snapshot_course_walk_named_route(er, route_id):
+    island = get_course("klaus_island")
+    await load_walk(er, island, route=route_id, console=False)
+    await er.engine.start()
+    await er.until(S.running)
+
+    snap = er.engine.snapshot()
+    json.dumps(snap)
+    sc = snap["scene3d"]
+    rp = sc["route_progress"]
+    assert rp["state"] == "on"
+    assert rp["route_id"] == route_id
+    assert isinstance(rp["name"], str) and rp["name"]
+    assert rp["done_m"] >= 0.0
+    assert rp["total_m"] > 0.0
+    assert rp["remaining_m"] >= 0.0
+    assert rp["done_m"] + rp["remaining_m"] == pytest.approx(rp["total_m"], abs=0.2)
+
+    prof = sc["route_profile"]
+    assert isinstance(prof, list) and 2 <= len(prof) <= 200
+    assert all(prof[i][0] <= prof[i + 1][0] for i in range(len(prof) - 1))
+    er.assert_whitelist()
+
+
+async def test_engine_snapshot_course_walk_without_route(er):
+    island = get_course("klaus_island")
+    choice = {"kind": "island_fixed", "course_id": "klaus_island"}
+    wk = course_walk_workout(island, choice)
+    er.sim.console_start_after_init = False
+    er.engine.load(wk, USER)
+    er.engine.set_course3d(island, choice, incline_source="terrain", terrain_strength_pct=100.0)
+    er.engine.set_course_walk()
+    await er.rig.tm.connect()
+    rep = await er.engine.prepare()
+    assert rep.ready
+    await er.engine.start()
+    await er.until(S.running)
+
+    snap = er.engine.snapshot()
+    json.dumps(snap)
+    sc = snap["scene3d"]
+    assert "route_progress" not in sc
+    assert isinstance(sc["route_profile"], list) and 2 <= len(sc["route_profile"]) <= 200
+    er.assert_whitelist()
+
+
+async def test_engine_snapshot_island_follow_omits_route_profile(er):
+    follow = get_course("klaus_island_follow")
+    wk = workout(seg("Lauf", dur=60, v0=8))
+    er.engine.load(wk, USER)
+    er.engine.set_course3d(follow, {"kind": "island_follow", "course_id": "klaus_island_follow", "route_id": "kuestenrunde"})
+
+    snap = er.engine.snapshot()
+    json.dumps(snap)
+    sc = snap["scene3d"]
+    assert "route_profile" not in sc
+    assert sc["route_progress"]["route_id"] == "kuestenrunde"
+    er.assert_whitelist()
+
+
+async def test_engine_snapshot_non_network_courses_omit_route_fields(er):
+    wk = workout(seg("Warm", dur=60, v0=8), seg("Haupt", dur=120, v0=10))
+    er.engine.load(wk, USER)
+
+    # Stadionkurs ohne Wegenetz
+    er.engine.set_course3d(get_course("track_400"), {"kind": "track_400"})
+    sc_track = er.engine.snapshot()["scene3d"]
+    assert "route_progress" not in sc_track
+    assert "route_profile" not in sc_track
+
+    # Generierter Workout-Kurs ohne Wegenetz
+    er.engine.set_course3d(generate_workout_course(wk, USER), {"kind": "workout_generated"})
+    sc_gen = er.engine.snapshot()["scene3d"]
+    assert "route_progress" not in sc_gen
+    assert "route_profile" not in sc_gen
+
+
+# ================================================================== Node-Wrapper & Asset-Auslieferung
+def test_routenrest_formatting_in_node():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node nicht vorhanden")
+    root = Path(__file__).resolve().parent.parent
+    res = subprocess.run([node, "--test", str(root / "tests" / "routenrest.test.mjs")],
+                         capture_output=True, text=True, timeout=120)
+    assert res.returncode == 0, res.stdout + res.stderr
+
+
+def test_route_progress_asset_served(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from myrun_training.config import Config, LimitsConfig, PathsConfig
+    from myrun_training.web.app import STATIC_DIR, create_app
+
+    cfg = Config(paths=PathsConfig(data_dir=str(tmp_path / "data")), limits=LimitsConfig())
+    with TestClient(create_app(cfg, sim=True)) as client:
+        r = client.get("/route-progress.js")
+        assert r.status_code == 200 and "javascript" in r.headers["content-type"]
+        assert r.text == (STATIC_DIR / "route-progress.js").read_text(encoding="utf-8")
+

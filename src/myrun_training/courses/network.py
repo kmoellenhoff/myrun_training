@@ -18,6 +18,7 @@ from bisect import bisect_right
 from dataclasses import dataclass
 
 from ..errors import MyRunError
+from .scene3d import height_at
 
 NEXT_JUNCTION_RANGE_M = 200.0       # nächste Kreuzung wird im Snapshot erst ab dieser Entfernung gemeldet
 STRAIGHT_LIMIT_DEG = 20.0           # bis zu dieser Abweichung gilt „geradeaus“
@@ -198,6 +199,8 @@ class RouteTracker:
         self.pending: dict[str, str] = {}               # Knoten -> gewählte Kante (für die nächste Passage)
         self.taken: list[dict] = []                     # tatsächlich verwendete Wahlen
         self.deviates = False                           # irgendwo vom Standardweg abgewichen
+        self._profile_ver: int = 0
+        self._profile_cache: tuple | None = None
 
     def default_edge(self, node_id: str, idx: int | None = None) -> str | None:
         """Vorgabe am Knoten: Kante der gewählten Route, sonst `Network.default_out` (Standardweg). `idx` ist der Index der
@@ -245,6 +248,7 @@ class RouteTracker:
         if edge_id is None:
             raise RouteChoiceError("Wegenetz endet an einem Knoten ohne weitere Kante", "conflict")
         self.segments.append(Segment(edge_id, last.end_m, last.end_m + self.net.length(edge_id)))
+        self._profile_ver += 1
 
     def advance(self, distance_m: float) -> None:
         d = max(0.0, float(distance_m))
@@ -374,6 +378,7 @@ class RouteTracker:
         self.segments.append(Segment(reverse, d, d + self.net.length(reverse) - offset, offset))
         self.pending.clear()
         self._seq_turns += 1
+        self._profile_ver += 1
         self.deviates = True
         effective = self.segment_at(d)
         return {"edge_id": effective.edge_id, "edge_offset_m": effective.edge_offset_m + d - effective.start_m, "at_m": d}
@@ -457,6 +462,76 @@ class RouteTracker:
             done = max(0.0, min(total, self._route_cum[pos] + cur_off))
             return {**base, "done_m": round(done, 1), "remaining_m": round(max(0.0, total - done), 1), "state": "on"}
         return {**base, "done_m": None, "remaining_m": None, "state": "off"}
+
+    def route_profile(self, distance_m: float, back_m: float = 1000.0, ahead_m: float = 2500.0,
+                      max_points: int = 200) -> list[list[float]]:
+        """Höhenprofil `[[distanz_m, höhe_m], ...]` in Trainingsdistanz entlang der gelaufenen Kanten
+        (`back_m` zurück) plus Vorschau (`ahead_m` voraus nach Wahl bzw. Vorgabe). Gecacht je Kante/Stand."""
+        d = max(0.0, float(distance_m))
+        back = max(0.0, float(back_m))
+        ahead = max(0.0, float(ahead_m))
+        limit_pts = max(2, int(max_points))
+        cur = self.segment_at(d)
+        cur_idx = next(i for i, s in enumerate(self.segments) if s is cur)
+        key = (cur_idx, self._profile_ver, tuple(sorted(self.pending.items())),
+               float(back_m), float(ahead_m), int(max_points))
+        if self._profile_cache is not None and self._profile_cache[0] == key:
+            return self._profile_cache[1]
+
+        win_start = max(0.0, cur.start_m - back)
+        win_end = cur.end_m + ahead
+        spans: list[tuple[str, float, float, float]] = []
+
+        for s in self.segments[:cur_idx + 1]:
+            if s.end_m <= win_start:
+                continue
+            a = max(s.start_m, win_start)
+            b = s.end_m
+            if b > a:
+                spans.append((s.edge_id, a, b, s.edge_offset_m + (a - s.start_m)))
+
+        for s in self.segments[cur_idx + 1:]:
+            if s.start_m >= win_end:
+                break
+            a = max(s.start_m, win_start)
+            b = min(s.end_m, win_end)
+            if b > a:
+                spans.append((s.edge_id, a, b, s.edge_offset_m + (a - s.start_m)))
+
+        if self.segments[-1].end_m < win_end:
+            ahead_raw = self.edges_ahead(cur.start_m, (cur.end_m - cur.start_m) + ahead)
+            known_count = len(self.segments) - cur_idx
+            for eid, start_m in ahead_raw[known_count:]:
+                if start_m >= win_end:
+                    break
+                b = min(win_end, start_m + self.net.length(eid))
+                if b > start_m:
+                    spans.append((eid, start_m, b, 0.0))
+
+        raw: list[tuple[float, float]] = []
+
+        def _add(t: float, h: float) -> None:
+            if raw and abs(t - raw[-1][0]) < 1e-6:
+                return
+            raw.append((t, h))
+
+        for eid, t_start, t_end, off_start in spans:
+            elev = self.net.edges[eid].get("elevation") or []
+            off_end = off_start + (t_end - t_start)
+            _add(t_start, height_at(elev, off_start))
+            for pt in elev:
+                x = float(pt[0])
+                if off_start + 1e-6 < x < off_end - 1e-6:
+                    _add(t_start + (x - off_start), float(pt[1]))
+            _add(t_end, height_at(elev, off_end))
+
+        if len(raw) > limit_pts:
+            last_idx = len(raw) - 1
+            raw = [raw[round(i * last_idx / (limit_pts - 1))] for i in range(limit_pts)]
+
+        pts = [[round(t, 1), round(h, 2)] for t, h in raw]
+        self._profile_cache = (key, pts)
+        return pts
 
 
 class RouteGeometry:
