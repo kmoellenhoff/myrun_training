@@ -59,6 +59,9 @@ Vorschlag für den Entwurf (begründete Abweichungen sind erlaubt, bitte im Fort
 
 ## Teil 2 (danach, auf demselben Branch): Routenrest und Höhenprofil der gewählten Route
 
+> **03.12.2026: Teil 1 ist in `main` gemergt. Teil 2 bearbeitet Gemini auf eigenem Branch:**
+> [GEMINI_ROUTENREST.md](GEMINI_ROUTENREST.md) (`gemini/routenrest`). Falls Gemini nicht fertig wird, macht Codex dort weiter.
+
 Baut auf Teil 1 auf, weil es die tatsächliche Kantenfolge braucht.
 
 - **Routenrest bei „Strecke ablaufen“:** Wurde eine benannte Route gewählt, zeigt die 3D-Ansicht (Intervallfeld in

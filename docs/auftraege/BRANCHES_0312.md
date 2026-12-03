@@ -1,15 +1,18 @@
 # Aufträge auf eigenen Branches (03.12.2026)
 
-Drei voneinander unabhängige Aufträge, jeder auf **einem eigenen Branch**. Gemergt wird erst nach Prüfung durch Claude
+Voneinander unabhängige Aufträge, jeder auf **einem eigenen Branch**. Gemergt wird erst nach Prüfung durch Claude
 (Code lesen, Tests, Simulator). Bis dahin bleibt `main` unverändert und voll funktionsfähig.
+
+**Stand 03.12.2026:** Die ersten drei Branches sind geprüft und in `main` gemergt. Neue Arbeit zweigt vom aktuellen `main` ab.
 
 | Auftrag | Branch | Werkzeug | Schwierigkeit |
 |---|---|---|---|
 | [Zweiseitige Wege (Variante B) + Routenrest/Höhenprofil](CODEX_ZWEISEITIGE_WEGE.md) | `codex/zweiseitige-wege` | Codex (ChatGPT) | komplex |
 | [3D-Bedienleiste, Anzeigen, ERG-Knopf, Minikarte](GEMINI_3D_LEISTE.md) | `gemini/3d-leiste` | Google Antigravity | einfach bis mittel |
 | [Workout-Schritte und Restdauer](GEMINI_WORKOUT_REST.md) | `gemini/workout-rest` | Google Antigravity | einfach bis mittel |
+| [Routenrest und Höhenprofil (Teil 2)](GEMINI_ROUTENREST.md) | `gemini/routenrest` | Google Antigravity (sonst Codex) | mittel |
 
-## Gemeinsame Regeln für alle drei
+## Gemeinsame Regeln für alle
 
 - Zuerst [CLAUDE.md](../../CLAUDE.md), [AGENTS.md](../../AGENTS.md) und [docs/STAND.md](../STAND.md) lesen. Sie gelten vollständig
   (Deutsch für Doku/UI/Commits, Code-Bezeichner englisch, Sicherheitsregeln, keine persönlichen Daten, Hommage-Regeln).

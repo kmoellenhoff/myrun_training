@@ -50,11 +50,12 @@ export function createJunctions(container, { onChoose, onTurnAround } = {}) {
   }
 
   function paint() {
-    turn.hidden = !canTurn;
+    // Ohne nahe Kreuzung bleibt das Feld zu; „Umkehren“ gibt es dann in der Werkzeugleiste (pages/scene3d.js)
+    turn.hidden = !canTurn || !current;
     turn.disabled = turning;
     title.hidden = buttons.hidden = !current;
     if (!current) {
-      root.hidden = !canTurn; shownKey = '';
+      root.hidden = true; shownKey = '';
       hint.textContent = error;
       hint.classList.toggle('is-error', !!error);
       return;

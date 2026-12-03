@@ -575,3 +575,9 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   - `gemini/workout-rest` @b413197: Server-Feld nur lesend, 1371 grün (31 übersprungen), Node 39/39, Playwright OK.
   - Probe-Merges: nur triviale Konflikte (live.js; hud.js-Importe, hud.css, WEB_UI.md zwischen den Gemini-Branches;
     docs/ENGINE.md mit Codex).
+- 03.12.2026: **Alle drei Branches in `main` gemergt** (`codex/zweiseitige-wege` Teil 1, `gemini/3d-leiste`,
+  `gemini/workout-rest`). Konflikte aufgelöst (live.js ERG/Umkehren, hud.js-Importe, hud.css, ENGINE.md, WEB_UI.md).
+  Nacharbeit: „Umkehren“ sitzt jetzt in der ausblendenden 3D-Werkzeugleiste (`startTurn` in `pages/scene3d.js`); die
+  Kreuzungsauswahl zeigt ihn nur bei naher Kreuzung und im Smartphone-Querformat gar nicht (sonst Überlappung mit dem
+  Geist-Feld). Tests: pytest 1446 grün (2 übersprungen), Node 65/65, Playwright `leiste3d_check`, `workout_rest_check`,
+  `bots_check` OK. Teil 2 (Routenrest, Höhenprofil) geht an Gemini: [auftraege/GEMINI_ROUTENREST.md](auftraege/GEMINI_ROUTENREST.md).

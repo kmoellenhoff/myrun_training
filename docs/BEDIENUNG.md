@@ -240,7 +240,8 @@ An jeder Kreuzung ist der Weg der gewählten Route vorausgewählt („Vorgabe“
 Kreuzung gilt wieder die Route. Auch „Weg folgt Band“ hat Kreuzungen und Routen.
 
 **Umkehren:** Die Inselwege sind in beide Richtungen begehbar. Im laufenden oder pausierten Training mit Wegenetz
-wählt **Umkehren** in der 3D-Ansicht oder auf der Live-Seite die Gegenrichtung, auch mitten auf einem Weg. Die
+wählt **Umkehren** in der 3D-Ansicht (Knopf in der unteren Leiste, bei naher Kreuzung auch in der Kreuzungsauswahl) oder
+auf der Live-Seite die Gegenrichtung, auch mitten auf einem Weg. Die
 Trainingsdistanz zählt weiter. An einer Kreuzung führt keine Abbiegevorgabe automatisch zurück auf den gerade
 verlassenen Weg; zum Wenden nutzt du den Knopf. Auf Stegen ist Wenden möglich, während einer eigentlichen Fähr- oder
 Brückenüberfahrt nicht. Zwischen zwei Wendungen liegt eine kurze Sperre. Das Wenden sendet keinen Befehl ans Laufband.

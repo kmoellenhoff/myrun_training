@@ -424,6 +424,35 @@ export function mount(view, { query } = {}) {
   }
   // ===== ERG Ende =====
 
+  // ===== Umkehren in der Werkzeugleiste (zweiseitige Wege): nur mit scene3d.can_turn, blendet mit der Leiste aus.
+  // Reine Routenwahl am Server (Endpunkt turn_around), kein Befehl ans Laufband. =====
+  let turnBtn = null, offTurn = null, turnBusy = false, turnTimer = null;
+  function startTurn(tools) {
+    turnBtn = h('button', {
+      type: 'button', class: 'btn small s3d-turn-btn', hidden: true, 'aria-label': 'Umkehren (Laufrichtung wenden)',
+      onclick: () => {
+        if (turnBusy || ctx.snap?.scene3d?.can_turn !== true) return;
+        turnBusy = true; paintTurn(ctx);
+        Promise.resolve().then(() => api.turnAround()).catch((e) => ctx.notify(e && e.message ? e.message : 'Umkehren nicht möglich', 'error'))
+          .finally(() => { if (!turnBtn) return; turnTimer = setTimeout(() => { turnBusy = false; turnTimer = null; paintTurn(ctx); }, 900); });
+      },
+    }, 'Umkehren');
+    tools.prepend(turnBtn);
+    offTurn = ctx.on(paintTurn);
+    paintTurn(ctx);
+  }
+  function paintTurn(c) {
+    if (!turnBtn) return;
+    turnBtn.hidden = c?.snap?.scene3d?.can_turn !== true;
+    turnBtn.disabled = turnBusy;
+  }
+  function stopTurn() {
+    clearTimeout(turnTimer); turnTimer = null; turnBusy = false;
+    if (offTurn) { offTurn(); offTurn = null; }
+    if (turnBtn) { turnBtn.remove(); turnBtn = null; }
+  }
+  // ===== Umkehren Ende =====
+
   // ===== Minikarte unten rechts: runde Canvas-2D-Karte über der Werkzeugleiste, Wahl per Knopf „Karte“ gemerkt =====
   let minimap = null, minimapBtn = null, offMinimap = null, offMinimapFrame = null;
   function minimapCourse(course) {
@@ -578,6 +607,7 @@ export function mount(view, { query } = {}) {
     stopArchipelago();                      // H16a
     stopIslandSwitch();                     // H11b
     stopErg();                              // ERG-Knopf
+    stopTurn();                             // Umkehren
     stopMinimap();                          // Minikarte
     stopGhostBadge();                       // H12
     stopWalkSpeed();                        // Strecke ablaufen
@@ -657,6 +687,7 @@ export function mount(view, { query } = {}) {
     startBots(box, tools);                                      // Mitläufer
     startMinimap(box, tools);                                   // Minikarte
     startErg(box, tools);                                       // ERG-Knopf
+    startTurn(tools);                                           // Umkehren (zweiseitige Wege)
     startIslandSwitch(tools);                                   // H11b (in Werkzeugleiste)
     startTreasure(box);                                         // H14
     startFullscreen(tools);                                     // Vollbild

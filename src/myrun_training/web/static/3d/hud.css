@@ -273,7 +273,7 @@
   .s3d-box .s3d-junc-options { gap: 4px; }
   .s3d-box .s3d-junc-btn { min-height: 32px; padding: 2px 5px; column-gap: 4px; border-width: 1px; border-radius: 6px; }
   .s3d-box .s3d-junc-arrow { font-size: 1.25rem; }
-  .s3d-box .s3d-junc-hint, .s3d-box .s3d-junc-tag { display: none; }
+  .s3d-box .s3d-junc-hint, .s3d-box .s3d-junc-tag, .s3d-box .s3d-junc-turn { display: none; }   /* Umkehren dann nur in der Leiste */
 }
 
 @media (orientation: landscape) and (max-height: 430px) and (min-width: 760px) {
