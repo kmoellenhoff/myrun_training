@@ -132,7 +132,7 @@ docs/GARMIN.md/STRAVA.md (Sportart), docs/SICHERHEIT.md (Regeln für die Rolle).
   Verbinden, Steigungsmodus mit Gangwechsel und passives Weiterfahren nach „ERG aus“. Das Laufband blieb
   getrennt. Radfahren ist in `/api/sports` freigeschaltet. Die Rad-Oberfläche und die Prüfung an realer Hardware
   sind Folgeaufgaben. [Bedienung und Schnittstellen](../RAD.md)
-- Prüfstand beim Push: Die Nachtests für Garmin und CLI (16 bestanden, 3 optionale übersprungen) sowie für
-  Kursgenerator, Workout-Modell und ZWO (56 bestanden) sind grün. Zwölf Node-Testdateien bestanden. Die
-  Python-Vollsuite läuft nach Korrekturen am Garmin-CLI-Bericht und der Lauf-Workout-Auflösung noch. Ihr
-  Ergebnis ist der nächste offene Prüfschritt.
+- R2 abgeschlossen: `f425a2f` ist nach dem erneuten Simulatorlauf geprüft. Die Python-Vollsuite meldet
+  1553 bestandene Tests und 31 übersprungene optionale Tests (Garmin, Geografie, ShellCheck).
+  Alle zwölf Node-Testdateien bestanden. Die Nachtests bestätigen den bestehenden Garmin-CLI-Bericht
+  und die bisherige Auflösung von Laufworkouts. Offene Folgearbeit: Rad-Oberfläche und Hardware-Abnahme.
