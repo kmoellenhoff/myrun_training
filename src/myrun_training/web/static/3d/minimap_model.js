@@ -177,6 +177,7 @@ export function extractVisitedPaths(course, snapshot) {
   if (!course || !snapshot) return [];
 
   const sc = snapshot.scene3d || null;
+  if (course.id && sc?.course_id && course.id !== sc.course_id) return [];
   const networkEdges = course.network?.edges;
 
   // Fall 1: Kurs mit Wegenetz

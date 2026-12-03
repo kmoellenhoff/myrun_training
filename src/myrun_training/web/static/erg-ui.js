@@ -45,16 +45,19 @@ export function createErgControl({
   let lastSnap = ctx.snap;
   let lastOpts = {};
   let notifying = false;
+  let disposed = false;
+  let confirmKey = '';
 
   const currentBusy = () => ownBusy || (typeof isBusy === 'function' ? Boolean(isBusy()) : false);
 
   function notifyChange() {
-    if (notifying || typeof onChange !== 'function') return;
+    if (disposed || notifying || typeof onChange !== 'function') return;
     notifying = true;
     try { onChange(); } finally { notifying = false; }
   }
 
   async function exec(fn) {
+    if (disposed) return;
     if (typeof runTask === 'function') return runTask(fn);
     if (ownBusy) return;
     ownBusy = true;
@@ -71,14 +74,17 @@ export function createErgControl({
       ctx.notify(e.message, 'error');
     } finally {
       ownBusy = false;
-      update(lastSnap || ctx.snap, lastOpts);
-      notifyChange();
+      if (!disposed) {
+        update(lastSnap || ctx.snap, lastOpts);
+        notifyChange();
+      }
     }
   }
 
   function onConfirm() {
-    if (currentBusy()) return;
+    if (disposed || currentBusy()) return;
     askErg = false;
+    confirmKey = '';
     if (typeof runTask === 'function') {
       update(lastSnap || ctx.snap, lastOpts);
       notifyChange();
@@ -88,7 +94,7 @@ export function createErgControl({
 
   function onButtonClick() {
     const s = lastSnap || ctx.snap;
-    if (!s || currentBusy()) return;
+    if (disposed || !s || currentBusy()) return;
     // ERG einschalten nur nach Bestätigung im Dialog; niemals direkt api.erg(true) rufen
     if (s.erg_enabled === false) {
       askErg = true;
@@ -97,6 +103,13 @@ export function createErgControl({
       return;
     }
     exec(() => api.erg(false));
+  }
+
+  function onKeyDown(e) {
+    if (e.key === 'Escape' && askErg) {
+      e.preventDefault();
+      cancel();
+    }
   }
 
   const button = h('button', {
@@ -112,8 +125,10 @@ export function createErgControl({
     role: 'alertdialog',
     'aria-label': 'ERG einschalten',
   });
+  confirmEl.addEventListener('keydown', onKeyDown);
 
   function update(snap, opts = {}) {
+    if (disposed) return;
     const s = snap;
     lastSnap = s;
     lastOpts = opts;
@@ -125,11 +140,12 @@ export function createErgControl({
     const waiting = opts.waiting !== undefined
       ? (ownBusy || Boolean(opts.waiting))
       : (busyNow || st === 'resuming' || st === 'starting' || st === 'pausing');
+    const controlDisabled = !(st === 'running' || st === 'paused') || waiting || !connected;
 
     button.textContent = ergOn ? `${labelPrefix}: an` : `${labelPrefix}: aus`;
     button.setAttribute('aria-pressed', String(ergOn));
     button.classList.toggle('off', !ergOn);
-    button.disabled = !(st === 'running' || st === 'paused') || waiting || !connected;
+    button.disabled = controlDisabled;
     if (hideWhenInactive) {
       button.classList.toggle('hidden', !(active && typeof s?.erg_enabled === 'boolean'));
     }
@@ -138,12 +154,20 @@ export function createErgControl({
     if (ergOn || !active) askErg = false;
     confirmEl.classList.toggle('hidden', !askErg);
     if (askErg) {
-      renderErgConfirm(confirmEl, s, {
-        busy: busyNow,
-        onConfirm,
-        onCancel: cancel,
-      });
-    } else {
+      const rp = (s && s.erg_resume) || {};
+      const kmh = rp.speed && rp.speed.kmh != null ? num(rp.speed.kmh) : '–';
+      const nextKey = `${Boolean(s && s.course_walk)}|${kmh}|${num(rp.incline_pct)}|${controlDisabled}`;
+      // DOM nur bei echtem Text- oder Statuswechsel neu aufbauen, damit Fokus und Klicks über 1-Hz-Snapshots erhalten bleiben
+      if (nextKey !== confirmKey) {
+        confirmKey = nextKey;
+        renderErgConfirm(confirmEl, s, {
+          busy: controlDisabled,
+          onConfirm,
+          onCancel: cancel,
+        });
+      }
+    } else if (confirmKey !== '') {
+      confirmKey = '';
       clear(confirmEl);
     }
     if (wasAsking && !askErg) notifyChange();
@@ -154,14 +178,19 @@ export function createErgControl({
   }
 
   function cancel() {
+    if (disposed) return;
     askErg = false;
+    confirmKey = '';
     update(lastSnap || ctx.snap, lastOpts);
     notifyChange();
   }
 
   function dispose() {
+    disposed = true;
     button.removeEventListener('click', onButtonClick);
+    confirmEl.removeEventListener('keydown', onKeyDown);
     askErg = false;
+    confirmKey = '';
     confirmEl.classList.add('hidden');
     clear(confirmEl);
   }

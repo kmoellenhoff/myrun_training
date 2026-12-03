@@ -300,13 +300,15 @@ try {
   await page.setViewportSize({ width: 1024, height: 768 });
   await delay(500);
   await page.mouse.move(400, 300);
-  await delay(200);
+  await delay(250);
   const rMapTab = await rectOf(page, '.s3d-minimap');
   const rToolsTab = await rectOf(page, '.s3d-tools');
   const rStopTab = await rectOf(page, '.stopbar');
   const rRightTab = await rectOf(page, '.s3d-hud-right');
-  assert.ok(rMapTab && !overlaps(rMapTab, rStopTab) && !overlaps(rMapTab, rRightTab) && !overlaps(rMapTab, rToolsTab),
-    `Tablet-Überlappung: ${JSON.stringify({ rMapTab, rToolsTab, rStopTab, rRightTab })}`);
+  const rJuncTab = await rectOf(page, '.s3d-junc');
+  assert.ok(rMapTab && !overlaps(rMapTab, rStopTab) && !overlaps(rMapTab, rRightTab) && !overlaps(rMapTab, rToolsTab) && !overlaps(rMapTab, rJuncTab),
+    `Tablet-Überlappung: ${JSON.stringify({ rMapTab, rToolsTab, rStopTab, rRightTab, rJuncTab })}`);
+  assert.ok(!overlaps(rToolsTab, rJuncTab), `Tablet-Leiste überdeckt Kreuzung: ${JSON.stringify({ rToolsTab, rJuncTab })}`);
   await assertStopUnobstructed(page, 'Tablet');
   await deskCtx.close();
 
@@ -328,14 +330,22 @@ try {
   attachErrorWatch(phonePage);
   await phonePage.goto(`${base}/#/3d?debug=1`);
   await phonePage.waitForFunction(() => window.__ready && window.__s3d?.courseId === 'klaus_island', null, { timeout: 60000 });
-  await delay(500);
+  // Szene antippen, damit auch bei sichtbarer Werkzeugleiste alle Abstände geprüft werden
+  await phonePage.mouse.click(422, 200);
+  await delay(600);
   const rMapPh = await rectOf(phonePage, '.s3d-minimap');
+  const rToolsPh = await rectOf(phonePage, '.s3d-tools');
   const rStopPh = await rectOf(phonePage, '.stopbar');
   const rGhostPh = await rectOf(phonePage, '.s3d-ghost-badge');
+  const rLeftPh = await rectOf(phonePage, '.s3d-hud-left');
   const rRightPh = await rectOf(phonePage, '.s3d-hud-right');
+  const rJuncPh = await rectOf(phonePage, '.s3d-junc');
   assert.ok(rMapPh && rMapPh.width <= 104, `Smartphone-Minikarte zu groß: ${JSON.stringify(rMapPh)}`);
-  assert.ok(!overlaps(rMapPh, rStopPh) && !overlaps(rMapPh, rGhostPh) && !overlaps(rMapPh, rRightPh),
-    `Smartphone-Überlappung: ${JSON.stringify({ rMapPh, rStopPh, rGhostPh, rRightPh })}`);
+  assert.ok(!overlaps(rMapPh, rStopPh) && !overlaps(rMapPh, rGhostPh) && !overlaps(rMapPh, rRightPh)
+    && !overlaps(rMapPh, rToolsPh) && !overlaps(rMapPh, rJuncPh),
+    `Smartphone-Minikarte-Überlappung: ${JSON.stringify({ rMapPh, rToolsPh, rStopPh, rGhostPh, rRightPh, rJuncPh })}`);
+  assert.ok(!overlaps(rJuncPh, rToolsPh) && !overlaps(rJuncPh, rGhostPh) && !overlaps(rJuncPh, rLeftPh) && !overlaps(rJuncPh, rRightPh),
+    `Smartphone-Kreuzungs-Überlappung: ${JSON.stringify({ rJuncPh, rToolsPh, rGhostPh, rLeftPh, rRightPh })}`);
   await assertStopUnobstructed(phonePage, 'Smartphone quer');
 
   if (imgDir) {

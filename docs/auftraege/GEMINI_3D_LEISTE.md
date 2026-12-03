@@ -72,5 +72,17 @@ docs/3D.md und docs/WEB_UI.md (Bedienleiste, Statusanzeigen, ERG-Knopf, Minikart
   - `tests/leiste3d_check.mjs`: vollständige Playwright-Sichtprüfung mit Simulator (1280×720, 1024×768, 844×390 quer) grün ohne Browser- oder CSP-Fehler.
   - Screenshots abgelegt: `docs/img/3d_leiste_desktop.png`, `docs/img/3d_leiste_ausgeblendet.png`, `docs/img/3d_leiste_erg_rueckfrage.png`, `docs/img/3d_leiste_smartphone_quer.png`.
   - Doku aktualisiert und alle relativen Links geprüft: `docs/3D.md`, `docs/WEB_UI.md`, `docs/BEDIENUNG.md` (`docs/STAND.md` unberührt).
-- **Offen:**
-  - Schritt 4: Abschließende Prüfung durch prüfenden Agenten und vollständige Testsuite (`pytest` + `node --test`).
+- **Erledigt (Schritt 4 – Unabhängige Prüfung, Nachbesserungen & Volltests):**
+  - Unabhängiger prüfender Subagent fand 1 hohen und 2 mittlere Befunde (plus 2 kleine Hinweise), alle vollständig behoben:
+    - Smartphone-Querformat (`844×390`) & schmale Tablets (`≤ 960 px`): Werkzeugleiste auf eine Zeile verdichtet (`10,5 px`, 32 px Höhe), `--tools-h` für alle Höhen aktiv, kompakte Kreuzungsauswahl mittig zwischen linkem/rechtem HUD unterhalb des Geist-Felds; überlappungsfrei gegen Leiste, Minikarte, HUD, Geist und STOP im Screenshot `docs/img/3d_leiste_smartphone_quer.png` und in verschärften Playwright-Assertions bestätigt.
+    - `web/static/erg-ui.js`: Bestätigungsdialog baut DOM nur bei Zustandsänderung neu auf (erhält Tastaturfokus und Klicks über 1-Hz-Snapshots), sperrt den Bestätigen-Knopf konsistent wie den Hauptknopf, unterstützt `Escape`-Abbruch und `disposed`-Guard.
+    - `web/static/3d/minimap_model.js`: `course_id`-Abgleich bei asynchronem Kurswechsel ergänzt (+ Unit-Test in `tests/minimap.test.mjs`).
+    - `uv.lock` gelöscht und nicht getrackt; 199/199 relative Doku-Links gültig; `docs/STAND.md`, Backend-Code und Intervall-Feld in `3d/hud.js` unberührt.
+  - **Abschließende Testergebnisse:**
+    - `node --test tests/*.test.mjs`: **52/52 grün**
+    - Vollständige `pytest`-Suite (`-q -x -p no:cacheprovider`): **1365 bestanden, 31 übersprungen (optionale Extras), 0 fehlgeschlagen**
+    - Gezielte `pytest`-Suite nach Nachbesserungen (`test_leiste3d`, `test_hud_static`, `test_web_ui`, `test_console_erg`, `test_h11b`, `test_bots_ui`, `test_auto3d`): **137/137 grün**
+    - Playwright-Sichtprüfung (`tests/leiste3d_check.mjs`): **OK** (Desktop 1280×720, Tablet 1024×768, Smartphone quer 844×390, 0 Browser-/HTTP-/CSP-Fehler)
+- **Abweichungen / Offen:**
+  - Keine inhaltlichen Abweichungen vom Auftrag; alle Punkte 1–7, Tests, Screenshots und Doku vollständig auf Branch `gemini/3d-leiste` umgesetzt.
+  - **Push-Hinweis:** `git push -u origin gemini/3d-leiste` schlug in dieser VM mit HTTP 403 (`Permission to kmoellenhoff/myrun_training.git denied`) fehl, weil das Repository nicht als Projektressource mit Schreibrechten verbunden ist. Der Branch `gemini/3d-leiste` liegt lokal vollständig committet und sauber zum Pushen bereit.

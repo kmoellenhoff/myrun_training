@@ -285,9 +285,20 @@ test('extractVisitedPaths: Kurse ohne Wegenetz (Stadion und offener Workout-Pfad
   assert.deepEqual(extractVisitedPaths(stadium, { scene3d: {} }), []);
 });
 
-test('extractVisitedPaths: null- und leere Eingaben ohne Fehler', () => {
+test('extractVisitedPaths: null- und leere Eingaben sowie abweichende course_id ohne Fehler', () => {
   assert.deepEqual(extractVisitedPaths(null, null), []);
   assert.deepEqual(extractVisitedPaths(undefined, {}), []);
   assert.deepEqual(extractVisitedPaths({}, null), []);
   assert.deepEqual(extractVisitedPaths({ network: { edges: [] } }, { scene3d: { course_progress_m: 50 } }), []);
+  const mismatchCourse = {
+    id: 'klaus_island',
+    network: { edges: [{ id: 'e1', length_m: 100, path: [[0, 0], [100, 0]] }] },
+  };
+  assert.deepEqual(
+    extractVisitedPaths(mismatchCourse, {
+      course3d: { route: { edges: ['e1'] } },
+      scene3d: { course_id: 'vulkaninsel', edge_id: 'e1', edge_offset_m: 50 },
+    }),
+    [],
+  );
 });

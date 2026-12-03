@@ -604,10 +604,10 @@ export function mount(view, { query } = {}) {
     const top = box.getBoundingClientRect().top + window.scrollY;
     const free = window.innerHeight - top - (stop ? stop.offsetHeight : 56) - 6;
     box.style.height = `${Math.max(120, Math.floor(free))}px`;
-    if (toolbarEl && window.innerHeight > 500) {
-      box.style.setProperty('--tools-h', `${Math.max(58, toolbarEl.offsetHeight + 16)}px`);
-    } else {
-      box.style.removeProperty('--tools-h');
+    if (toolbarEl) {
+      const gap = window.innerHeight <= 500 ? 8 : 16;
+      const minH = window.innerHeight <= 500 ? 40 : 58;
+      box.style.setProperty('--tools-h', `${Math.max(minH, toolbarEl.offsetHeight + gap)}px`);
     }
   }
 

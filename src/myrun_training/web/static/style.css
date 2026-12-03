@@ -279,9 +279,10 @@ body.s3d-full .s3d-box { border-radius: 0; border: 0; }
   body:has(.view3d) .limits, body:has(.view3d) .keynote { display: none; }
   body:has(.view3d) .nav { margin: 4px 0; }
   body:has(.view3d) .navlink { min-height: 40px; }
-  .s3d-tools { right: 6px; bottom: 6px; gap: 4px; padding: 3px 6px; font-size: .78rem; }
-  .s3d-tools .btn { min-height: 34px; padding: 0 8px; font-size: .78rem; }
-  .s3d-tools select { min-height: 34px; padding: 2px 6px; font-size: .78rem; }
+  .s3d-tools { right: 4px; bottom: 4px; gap: 2px; padding: 2px 4px; font-size: 10.5px; max-width: calc(100% - 8px); }
+  .s3d-tools .btn { min-height: 28px; padding: 0 4px; font-size: 10.5px; border-width: 1px; border-radius: 7px; white-space: nowrap; }
+  .s3d-tools select { min-height: 28px; padding: 1px 2px; font-size: 10.5px; max-width: 74px; border-width: 1px; border-radius: 7px; }
+  .s3d-tools .s3d-fps { white-space: nowrap; font-size: 10px; }
 }
 @media (max-height: 500px) and (orientation: landscape) {
   .s3d-msg { margin: 6px auto; padding: 8px 12px; }
