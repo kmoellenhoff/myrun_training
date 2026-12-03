@@ -65,6 +65,9 @@ Davor (immer, unabhängig von Garmin) erzeugt das Training `overview.png` und `c
   „Virtueller Lauf“) startet nach einem erfolgreichen Upload, siehe [STRAVA.md](STRAVA.md).
 - **Auto-Upload** ist standardmäßig **aus** (`garmin.upload_enabled` am Profil). Manuell: Historie → „Zu Garmin
   hochladen“ / „Erneut hochladen“, `POST /api/history/{user}/{run}/upload`, `myrun-training garmin upload`.
+- **Simulator-Läufe (vorübergehend, Entwicklung):** Läufe mit `"simulated": true` in `summary.json` werden nie
+  automatisch hochgeladen (weder Garmin noch die daran anschließende Strava-Nachbearbeitung). Der manuelle Upload
+  bleibt möglich; die Strava-Nachbearbeitung schließt sich dann wie gewohnt an.
 
 ## Bilder zur Aktivität
 

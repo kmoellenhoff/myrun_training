@@ -623,3 +623,15 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Sportart in Historie/Bibliothek/Kalender, Freischalten (`BIKE_AVAILABLE`), alte Seite „Training“ entfernen. Hinweis zum
   Prüfen am Gerät: Strava-Zuordnung nach dem Garmin-Upload berücksichtigt jetzt nur passende Aktivitätstypen
   (Run/VirtualRun bzw. Ride/VirtualRide).
+- 03.12.2026: Gemini nach Commit 5 von 7 im Limit (Stand geprüft: pytest 1613 grün, Node 108, Playwright startablauf/
+  leiste3d/workout_rest/routenrest OK). Rest aufgeteilt: Gemini Schritt 6/7 (Historie/Kalender/Schatzkarte nach Sportart,
+  `pages/training.js` entfernen, Freischalten, Playwright, Doku) auf `gemini/rad-ui`; Codex die vier Server-Anzeigefelder
+  auf `codex/rad-anzeige` ([CODEX_RAD_ANZEIGE.md](auftraege/CODEX_RAD_ANZEIGE.md)).
+- 03.12.2026: **Simulator-Schalter (vorübergehend, Entwicklung)** in Einstellungen → Geräte (Wunsch des Nutzers, ohne
+  Konfiguration, fliegt später raus): Umschalten nur im Leerlauf mit Rückfrage, Merker `<data_dir>/dev-sim` (600), Dienst
+  beendet sich über uvicorn `should_exit` mit Exit-Code 75 → systemd (`Restart=on-failure`) startet neu; per `--sim`
+  erzwungen → gesperrt. Simulator-Läufe `summary.json` `"simulated": true`, Abzeichen „simuliert“, **kein automatischer**
+  Garmin-/Strava-Upload, manuell möglich. Software-Update jetzt auch im Simulator erlaubt. Agent (Sonnet), Befund
+  „Exit 143 statt 75“ (uvicorn gibt SIGTERM nach dem Herunterfahren weiter, systemd hätte nicht neu gestartet) von Claude
+  gefunden und vom Agenten behoben; echter Prozess-Neustart geprüft. Rückbau: `web/devsim.py`, `pages/devsim_panel.js`
+  und mit „VORÜBERGEHEND (Entwicklung)“ markierte Stellen. Auf dem Pi ungeprüft (systemd-Neustart).

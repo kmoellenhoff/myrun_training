@@ -134,6 +134,8 @@ export const api = {
   systemUpdate: () => request('GET', '/api/system/update', undefined, 8000),
   systemUpdateCheck: () => request('POST', '/api/system/update/check', {}),
   systemUpdateRun: () => request('POST', '/api/system/update', { confirm: true }),
+  devSim: () => request('GET', '/api/dev/sim'),      // VORÜBERGEHEND (Entwicklung) – wird entfernt
+  devSimSet: (enabled) => request('POST', '/api/dev/sim', { enabled: !!enabled, confirm: true }),
   errorlog: () => request('GET', '/api/treadmill/errorlog', undefined, 15000),
   load: (user, workout, course3d = null, ghost = null, sport = 'run') => request('POST', '/api/training/load',
     { user, workout, ...(course3d ? { course3d } : {}), ...(ghost ? { ghost } : {}), ...sportBody(sport) }, 60000),

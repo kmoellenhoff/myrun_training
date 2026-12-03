@@ -115,6 +115,9 @@ def test_train_with_auto_upload(cfg, capsys, tmp_path, monkeypatch):
     u = store.get("anna")
     u.garmin.upload_enabled = True
     store.save(u)
-    # Das Training im Simulator ist kürzer als die Mindestdauer für automatischen Upload: Status „übersprungen“
+    # VORÜBERGEHEND (Entwicklung): Simulator-Läufe laden nie automatisch hoch (kein Upload-Status im Lauf)
     rc, o = run(cfg, capsys, *SIM, "train", "--user", "anna", "--workout", "kurz", "--yes")
-    assert rc == 0 and "Garmin-Upload:" in o and "übersprungen" in o, o
+    assert rc == 0 and "Garmin-Upload:" in o and "Garmin-Upload: -" in o, o
+    run_id = next(iter(sorted((tmp_path / "data" / "history" / "anna").iterdir()))).name
+    s = HistoryStore(tmp_path / "data").get("anna", run_id)
+    assert s["simulated"] is True and "upload" not in s

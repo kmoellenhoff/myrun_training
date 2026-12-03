@@ -891,6 +891,7 @@ async def cmd_train(args, cfg: Config) -> int:
                             hr_status=(lambda: {"connected": mon.connected, "state": mon.state})
                             if mon is not None else None,
                             on_saved=garmin.on_run_saved)
+    engine.simulated = bool(args.sim)       # VORÜBERGEHEND (Entwicklung) – wird entfernt
     flags: dict = {"started": False, "user_stop": False}
     try:
         engine.load(workout, user)
@@ -1235,12 +1236,22 @@ def cmd_serve(args, cfg: Config) -> int:
         except ConfigError as e:
             out(f"Fehler: --allow-origin: {e}")
             return RC_ARGS
-    app = create_app(cfg, sim=args.sim, time_scale=args.time_scale,
+    # VORÜBERGEHEND (Entwicklung) – wird entfernt: Merker-Datei <data_dir>/dev-sim startet im Simulator
+    from .web import devsim
+    forced_sim = bool(args.sim)
+    sim = forced_sim or devsim.marker_exists(cfg)
+    app = create_app(cfg, sim=sim, time_scale=args.time_scale,
                      sim_running=bool(getattr(args, "sim_running", False)))
-    out(f"Weboberfläche auf http://{host}:{port}/ ({'Simulator' if args.sim else 'echtes Laufband'})")
+    app.state.devsim_forced = forced_sim
+    out(f"Weboberfläche auf http://{host}:{port}/ ({'Simulator' if sim else 'echtes Laufband'})")
     out("ACHTUNG: kein Zugriffsschutz - nur im vertrauenswürdigen Heimnetz betreiben. "
         "Der Not-Stopp-Schlüssel ist die eigentliche Sicherung.")
-    uvicorn.run(app, host=host, port=port, log_level="info", timeout_graceful_shutdown=10)
+    server = uvicorn.Server(uvicorn.Config(app, host=host, port=port, log_level="info", timeout_graceful_shutdown=10))
+    app.state.uvicorn_server = server       # VORÜBERGEHEND (Entwicklung) – wird entfernt: Neustart über should_exit
+    server.run()
+    if getattr(app.state, "devsim_restart", False):     # VORÜBERGEHEND (Entwicklung) – wird entfernt
+        out("Neustart angefordert (Simulator-Schalter): Exit-Code 75, systemd startet neu")
+        return devsim.RC_RESTART
     return RC_OK
 
 
@@ -1399,6 +1410,7 @@ async def cmd_bike_ride(args, cfg: Config) -> int:
     history = HistoryStore(paths["data"], fit_options=dataclasses.asdict(cfg.fit))
     engine = BikeTrainingEngine(service, cfg.trainer, time_scale=scale, history=history,
                                 software_version=__version__)
+    engine.simulated = bool(args.sim)       # VORÜBERGEHEND (Entwicklung) – wird entfernt
     started = False
     try:
         engine.load(workout, user)

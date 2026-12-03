@@ -63,6 +63,17 @@ modellierte Geschwindigkeit `telemetry.speed_kmh`; `bike` enthält `mode`, `targ
 [RAD.md](RAD.md). Historie, Geister und Abzeichen berücksichtigen die Sportart;
 Kalender- und Schatz-Endpunkte akzeptieren `sport=run|bike`.
 
+## Simulator-Schalter (vorübergehend, Entwicklung)
+
+Wird nach der Entwicklungsphase entfernt (`web/devsim.py`).
+
+| Endpunkt | Wirkung |
+|---|---|
+| `GET /api/dev/sim` | `{"sim": bool, "forced_by_cli": bool, "switchable": bool, "reason": str\|null}` |
+| `POST /api/dev/sim` `{"enabled": bool, "confirm": true}` | ohne `confirm: true` 400; 409 bei aktivem Training, beobachtet laufendem Band oder per `--sim` erzwungenem Simulator (deutsche Begründung); gleicher Zustand → 200 `{"restarting": false}`; sonst Merker `<data_dir>/dev-sim` (Rechte 600) schreiben/löschen, 202 `{"restarting": true}` und nach ca. 0,5 s geordnetes Herunterfahren über uvicorn (`should_exit`, `serve` endet mit Exit-Code 75, systemd startet neu) |
+
+In `summary.json` steht bei Simulator-Läufen `"simulated": true` (echte Läufe: Feld fehlt).
+
 ## Fehlerformat
 
 Fehler sind immer `{"detail": "deutsche Meldung"}`: **400** Eingabe ungültig (auch ungültige IDs),
@@ -116,7 +127,7 @@ Nutzer/Workout existiert), **413** zu groß, **503** Laufband nicht erreichbar. 
 | `POST /api/calendar/{user}/{event}/import?day=YYYY-MM-DD` | Geplante FIT-Einheit als Workout speichern → **201** `{workout, warnings}`. 404 bei verschobenem/gelöschtem Termin, 409 bei bereits vorhandener Kopie, 422 ohne FIT-Datei |
 | `GET /api/calendar/{user}/{event}/preview?day=YYYY-MM-DD` | Geplante FIT-Einheit auflösen → `{workout, user, steps, summary, profile_points, limits, warnings, revision}` |
 | `POST /api/calendar/{user}/{event}/load?day=YYYY-MM-DD&revision=…` | FIT-Einheit direkt laden und Laufband vorbereiten → `{snapshot, prepare}`. Bei 409 wegen einer geänderten Einheit oder Vorschau erneut prüfen |
-| `GET /api/history/{user}` | Läufe, neueste zuerst |
+| `GET /api/history/{user}` | Läufe, neueste zuerst; je Lauf `simulated` (true bei Simulator-Läufen; vorübergehend, Entwicklung) |
 | `GET /api/history/{user}/{run}` | `summary.json` |
 | `GET /api/history/{user}/{run}/track` | gelaufene Strecke auf dem virtuellen Kurs (`course`, `start_offset_m`, `distance_m`, `points [[lat, lon], …]`, ausgedünnt); `null` ohne Kurs |
 | `GET /api/history/{user}/{run}/samples.csv` | Rohdaten |
@@ -134,8 +145,8 @@ Nutzer/Workout existiert), **413** zu groß, **503** Laufband nicht erreichbar. 
 | `GET /api/treadmill/known` | gemerkte BLE-Adresse: `{sim, config_address, remembered, address, name, learned_at}` (`config_address`: config.toml setzt eine Adresse, diese hat Vorrang; Platzhalter-Beispiel `AA:BB:CC:DD:EE:FF`) |
 | `DELETE /api/treadmill/known` | gemerkte Adresse vergessen (löscht `<data_dir>/treadmill.json`, idempotent; Origin-Prüfung wie andere schreibende Endpunkte); 409 bei aktivem Training und im Simulator; Antwort wie GET |
 | `GET /api/system/update` | Software-Update (siehe [Web-Update](INSTALLATION.md#web-update)): `{version, available, unavailable_reason (sim\|not_installed\|null), unavailable_text, request_pending, request_action, request_stuck, running, training_active, status, status_error}`. `status` ist der Inhalt von `<data_dir>/update-status.json` (nur bekannte Felder: `action`, `running`, `phase`, `result`, `message`, `error`, Zeiten, `branch`, `current_commit`, `current_subject`, `remote_commit`, `behind`, `ahead`, `commits [{sha, subject}]` (≤ 20), `commits_truncated`, `before_commit`, `after_commit`, `rolled_back`, `log` (≤ 50 Zeilen), `stale`); `null` ohne Datei, bei kaputter Datei steht der Grund in `status_error`. `request_stuck`: die Anforderung liegt seit über 90 s unbearbeitet (root-Unit reagiert nicht) |
-| `POST /api/system/update/check` | „Auf Updates prüfen“: legt die Anforderungsdatei `update-request` (`check`) an → **202** mit der Antwort von GET. 409, wenn das Web-Update nicht eingerichtet ist (Markierungsdatei `/etc/myrun_training/web-update-enabled` fehlt), im Simulator oder wenn schon eine Prüfung/ein Update läuft; Origin-Prüfung wie bei anderen schreibenden Endpunkten |
-| `POST /api/system/update` `{"confirm": true}` | „Aktualisieren“: legt `update-request` (`update`) an → **202**. Ohne `confirm: true` 400; **409** bei aktivem Training, laufendem Band, nicht eingerichtet, Simulator oder laufendem Update. Der Dienst führt nichts selbst aus: Die root-Unit `myrun-update.service` prüft erneut (Training, Fast-Forward, Gesundheit nach dem Neustart, sonst Zurückrollen). Der Dienst startet dabei neu: Clients fragen `GET /api/system/update` weiter ab, bis die Antwort wieder kommt |
+| `POST /api/system/update/check` | „Auf Updates prüfen“: legt die Anforderungsdatei `update-request` (`check`) an → **202** mit der Antwort von GET. 409, wenn das Web-Update nicht eingerichtet ist (Markierungsdatei `/etc/myrun_training/web-update-enabled` fehlt) oder wenn schon eine Prüfung/ein Update läuft; Origin-Prüfung wie bei anderen schreibenden Endpunkten |
+| `POST /api/system/update` `{"confirm": true}` | „Aktualisieren“: legt `update-request` (`update`) an → **202**. Ohne `confirm: true` 400; **409** bei aktivem Training, laufendem Band, nicht eingerichtet oder laufendem Update (im Simulator erlaubt). Der Dienst führt nichts selbst aus: Die root-Unit `myrun-update.service` prüft erneut (Training, Fast-Forward, Gesundheit nach dem Neustart, sonst Zurückrollen). Der Dienst startet dabei neu: Clients fragen `GET /api/system/update` weiter ab, bis die Antwort wieder kommt |
 | `GET /api/treadmill/errorlog` | Fehlerspeicher (`@RERRORLOG#`) |
 | `POST /api/training/load` `{user, workout, course3d?}` | Engine anlegen und vorbereiten (mit `connect_on_start = false` ohne Bandkontakt; die Verbindung folgt bei `start`) → `{snapshot, prepare}`. Optional `course3d: {kind, loop_km?}` wählt eine 3D-Strecke (siehe [3D-Strecken](#3d-strecken)); ungültig → 400 |
 | `POST /api/training/connect` `{}` oder `{"load_id": "…"}` | Schritt „Gerät“: Band für das **geladene** Training verbinden und vorbereiten (FTMS-Init, Setup, Status; dieselbe Logik wie beim Start), danach `band_ready = true` → Snapshot. Schon verbunden und vorbereitet: sofort Erfolg. Kein Training geladen oder Zustand nicht „bereit“ → 409; abweichende `load_id` → 409; Verbindungsfehler → 503, Band nicht startbereit oder STOP während des Verbindens → 409 (jeweils getrennt, Training bleibt „bereit“, nichts gestartet). Startet danach kein Training, wird nach `prestart_disconnect_s` (Standard 300 s) ohne STOP getrennt, sofern das Band steht. Mit `connect_on_start = true` ohne Trennen |

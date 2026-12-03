@@ -196,6 +196,7 @@ STATE_TEXT = {
 
 class TrainingEngine:
     sport = 'run'
+    simulated = False       # VORÜBERGEHEND (Entwicklung) – wird entfernt: Simulator-Lauf, summary.json "simulated": true
 
     def __init__(self, treadmill: MyRunTreadmill, guard: SafetyGuard,
                  clock: Callable[[], float] = time.monotonic, time_scale: float = 1.0,
@@ -2211,6 +2212,8 @@ class TrainingEngine:
         }
         if self._course_walk:
             out["course_walk"] = True       # Strecke ablaufen: Start/Stop/Tempo kamen von der Konsole
+        if self.simulated:          # VORÜBERGEHEND (Entwicklung) – wird entfernt
+            out["simulated"] = True
         ghost = self._ghost_state()
         if ghost is not None:       # H12: Endstand gegen den Geist
             out["ghost"] = {"mode": ghost["mode"], "label": ghost["label"], "final_gap_m": ghost["gap_m"],

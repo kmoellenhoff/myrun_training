@@ -24,6 +24,7 @@ from ..engine import EngineError
 from .. import sdnotify
 from .api import router, sim_router
 from .strava_api import router as strava_router
+from .devsim import router as devsim_router     # VORÜBERGEHEND (Entwicklung) – wird entfernt
 from .trainer_api import router as trainer_router, sim_router as trainer_sim_router
 from .state import TICK_S, AppState, put_drop_oldest
 
@@ -122,6 +123,7 @@ def create_app(config: Config, sim: bool = False, time_scale: float | None = Non
     app.include_router(router)
     app.include_router(strava_router)
     app.include_router(trainer_router)
+    app.include_router(devsim_router)       # VORÜBERGEHEND (Entwicklung) – wird entfernt
     if sim:
         app.include_router(sim_router)      # Test-Endpunkte nur im Simulator (sonst 404)
         app.include_router(trainer_sim_router)
