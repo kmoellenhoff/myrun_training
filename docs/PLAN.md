@@ -172,8 +172,8 @@ sonnet/medium), Prüfung durch Claude.
 
 ## 8. Ideen für später (Gedankensammlung, nicht beauftragt)
 
-Stand 03.12.2026, aus dem Gespräch über einen möglichen Internet-Betrieb. Reihenfolge-Empfehlung: Bots (in Arbeit, siehe
-[3D.md](3D.md)) → nur lesende Fremdgeräte → Indoor Cycling → Server mit Mitläufern.
+Stand 03.12.2026, aus dem Gespräch über einen möglichen Internet-Betrieb. Reihenfolge-Empfehlung: Bots (geplant, noch
+nicht beauftragt) → nur lesende Fremdgeräte → Indoor Cycling → Server mit Mitläufern.
 
 - **Fremde Laufbänder/Sensoren nur lesend** (FTMS Treadmill Data, RSC): Steigung nur als Hinweis, Kalibrierfaktor je Gerät;
   Steuerung nur nach ausdrücklicher Freigabe pro Gerät.
