@@ -16,17 +16,13 @@ trainer_connected}`) sind gemergt. Radfahren ist über API, CLI und Simulator nu
 Endpunkt, nicht selbst im Server bauen, sondern im Fortschritt notieren (Claude/Codex ergänzt). Ausnahme: `BIKE_AVAILABLE`
 auf `True` am Ende und Tests.
 
-**Nachtrag (Entscheidung des Nutzers 03.12.2026, nach Commit 5):** Die vier im Fortschritt notierten Server-Lücken baust du
-selbst, als eigene kleine Commits **nur lesend/anzeigend** (kein neuer Befehl an Rolle oder Laufband, keine Änderung an
-Grenzen, Rampen, Steuer- oder Verbindungswegen, Laufband-Snapshot und Lauf-FIT bleiben unverändert), jeweils mit Tests:
-1. `snap.bike.max_power_w` = tatsächlich geltende Leistungsgrenze (der Wert, den `BikeTrainingEngine._bounds()` liefert);
-   Schritt 5 und HUD zeigen ihn an.
-2. Schritt-Kurzinfos (`current_step`, `next_step`, `upcoming_steps`) und Workout-Profil (`profile`/`profile_points`) bei
-   Rad-Workouts zusätzlich mit `power_w_start`/`power_w_end`; bei Lauf-Workouts keine neuen Felder.
-3. Rad-Zusammenfassung (`summary.json` `totals`) und `GET /api/history/{user}` mit `avg_power_w`, `max_power_w`,
-   `avg_cadence_rpm` (nur bei Radfahrten; fehlen bei alten Läufen).
-4. `GET /api/users` liefert zusätzlich `ftp_w`, `weight_kg`, `max_power_w`.
-Danach Schritt 6 und 7 wie geplant.
+**Nachtrag (Entscheidung des Nutzers 03.12.2026, nach Commit 5):** Die Arbeit wird aufgeteilt, damit keiner ins Limit
+läuft. **Codex** baut die vier im Fortschritt notierten Server-Lücken auf eigenem Branch `codex/rad-anzeige`
+([CODEX_RAD_ANZEIGE.md](CODEX_RAD_ANZEIGE.md)). **Du** machst nur Schritt 6 und 7 und liest die neuen Felder
+**defensiv** (verwenden, wenn vorhanden, sonst wie heute zurückfallen): `snap.bike.max_power_w` (geltende Leistungsgrenze,
+Schritt 5 und HUD), `power_w_start`/`power_w_end` in `current_step`/`next_step`/`upcoming_steps` und `profile`,
+`avg_power_w`/`max_power_w`/`avg_cadence_rpm` in `GET /api/history/{user}` (Historie), `ftp_w`/`weight_kg`/`max_power_w`
+in `GET /api/users`. Den Server änderst du nicht (außer `BIKE_AVAILABLE`); Claude führt beide Branches zusammen.
 
 ## Sehr oft committen und pushen
 

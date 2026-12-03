@@ -623,3 +623,7 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Sportart in Historie/Bibliothek/Kalender, Freischalten (`BIKE_AVAILABLE`), alte Seite „Training“ entfernen. Hinweis zum
   Prüfen am Gerät: Strava-Zuordnung nach dem Garmin-Upload berücksichtigt jetzt nur passende Aktivitätstypen
   (Run/VirtualRun bzw. Ride/VirtualRide).
+- 03.12.2026: Gemini nach Commit 5 von 7 im Limit (Stand geprüft: pytest 1613 grün, Node 108, Playwright startablauf/
+  leiste3d/workout_rest/routenrest OK). Rest aufgeteilt: Gemini Schritt 6/7 (Historie/Kalender/Schatzkarte nach Sportart,
+  `pages/training.js` entfernen, Freischalten, Playwright, Doku) auf `gemini/rad-ui`; Codex die vier Server-Anzeigefelder
+  auf `codex/rad-anzeige` ([CODEX_RAD_ANZEIGE.md](auftraege/CODEX_RAD_ANZEIGE.md)).

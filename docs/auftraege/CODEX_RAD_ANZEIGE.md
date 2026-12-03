@@ -1,0 +1,45 @@
+# Auftrag für Codex: Anzeigefelder für die Rad-Oberfläche (kleiner Server-Auftrag)
+
+**Branch:** `codex/rad-anzeige` (vom aktuellen `main`). Gemeinsame Regeln: [BRANCHES_0312.md](BRANCHES_0312.md), ebenso
+[CLAUDE.md](../../CLAUDE.md), [AGENTS.md](../../AGENTS.md), [docs/STAND.md](../STAND.md), [docs/RAD.md](../RAD.md),
+[docs/PLAN_CYCLING.md](../PLAN_CYCLING.md) Abschnitt 5, [docs/ENGINE.md](../ENGINE.md), [docs/WEB_API.md](../WEB_API.md).
+
+Parallel baut Gemini auf `gemini/rad-ui` die Rad-Oberfläche fertig ([GEMINI_RAD_UI.md](GEMINI_RAD_UI.md)) und liest die
+Felder unten defensiv. **Du änderst keine Oberfläche** (`web/static/`), Gemini keinen Server. Claude führt beide zusammen.
+Umfang klein (ca. 2 Stunden).
+
+## Sehr oft committen und pushen
+
+Nach jedem Punkt committen und sofort `git push -u origin codex/rad-anzeige`. Jeder Commit lauffähig, Tests grün.
+Abschnitt „Fortschritt“ unten bei jedem Commit pflegen (erledigt, offen, nächster Schritt, Testergebnis, Abweichungen).
+
+## Sicherheit (verbindlich)
+
+Nur zusätzliche **Anzeige-/Lesefelder**. Kein neuer Befehl an Rolle oder Laufband, keine Änderung an Grenzen, Rampen,
+Steuer-, Verbindungs- oder Abbruchwegen. Laufband-Snapshot, Lauf-Summary und Lauf-FIT bleiben **unverändert** (keine neuen
+Felder bei Läufen, bestehende Tests unverändert grün). Keine persönlichen Daten.
+
+## Punkte (je ein Commit mit Tests)
+
+1. **Geltende Leistungsgrenze:** `snap.bike.max_power_w` = der Wert, den `BikeTrainingEngine._bounds()` als Leistungsgrenze
+   liefert (Minimum aus Nutzer-, globaler und Gerätegrenze); `null` ohne Nutzer.
+2. **Watt-Ziele in Schritten:** Bei Rad-Workouts enthalten `current_step`, `next_step`, `upcoming_steps` (Kurzinfo der
+   Schritte, `engine/runner.py` `_step_brief` bzw. Rad-Engine) und das Workout-Profil (`profile` im Snapshot,
+   `profile_points` in `workouts/model.py`) zusätzlich `power_w_start`/`power_w_end` (aufgelöste Watt). Bei Lauf-Workouts
+   keine neuen Felder (Test: Lauf-Snapshot unverändert).
+3. **Rad-Kennzahlen:** Rad-Zusammenfassung (`summary.json` → `totals`) mit `avg_power_w`, `max_power_w`, `avg_cadence_rpm`
+   (aus der Aufzeichnung, nur gültige Werte; `null`, wenn keine). `GET /api/history/{user}` gibt sie je Fahrt mit aus
+   (alte Läufe ohne die Felder bleiben lesbar).
+4. **Nutzerliste:** `GET /api/users` liefert je Nutzer zusätzlich `ftp_w`, `weight_kg`, `max_power_w` (wie
+   `GET /api/users/{id}`).
+
+## Tests und Doku
+
+Je Punkt pytest (Rad-Simulator wie `tests/test_bike_api_integration.py`, Laufen unverändert). Alle Tests grün:
+`uv run --extra dev python -m pytest -q -x -p no:cacheprovider` und `node --test tests/*.test.mjs`.
+Doku: docs/WEB_API.md (Felder), docs/RAD.md, docs/ENGINE.md. Relative Links prüfen. `docs/STAND.md` **nicht** ändern,
+`uv.lock` nie committen.
+
+## Fortschritt (vom Bearbeiter bei jedem Commit gepflegt)
+
+- (noch nichts)

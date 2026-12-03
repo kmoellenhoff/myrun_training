@@ -14,6 +14,7 @@ Voneinander unabhängige Aufträge, jeder auf **einem eigenen Branch**. Gemergt 
 | [Radfahren: Bluetooth Rolle + Radmodus Engine](CODEX_RAD.md) | `codex/rad` | Codex (ChatGPT) | komplex |
 | [Neuer Startablauf und Menü](GEMINI_STARTABLAUF.md) | `gemini/startablauf` | Google Antigravity | mittel |
 | [Rad-Oberfläche (S2): Startablauf Rad, Rolle, Profil, HUD, Radfigur](GEMINI_RAD_UI.md) | `gemini/rad-ui` | Google Antigravity (sonst Codex) | mittel bis komplex |
+| [Anzeigefelder für die Rad-Oberfläche (Server)](CODEX_RAD_ANZEIGE.md) | `codex/rad-anzeige` | Codex (ChatGPT) | einfach |
 
 ## Gemeinsame Regeln für alle
 
@@ -37,8 +38,9 @@ Voneinander unabhängige Aufträge, jeder auf **einem eigenen Branch**. Gemergt 
 
 ## Überschneidungen (zur Kenntnis, Claude löst sie beim Mergen)
 
-- Rad-Oberfläche: Gemini ändert nur Oberfläche (plus `BIKE_AVAILABLE` und Tests), keine Engine/Bluetooth. Fehlende
-  Server-Felder im Fortschritt notieren; Schnittstellen nach [PLAN_CYCLING.md](../PLAN_CYCLING.md) Abschnitt 5.
+- Rad-Oberfläche: Gemini (`gemini/rad-ui`) ändert nur Oberfläche (plus `BIKE_AVAILABLE` und Tests), Codex
+  (`codex/rad-anzeige`) nur Server-Anzeigefelder, keine Oberfläche. Schnittstellen nach
+  [PLAN_CYCLING.md](../PLAN_CYCLING.md) Abschnitt 5 und [CODEX_RAD_ANZEIGE.md](CODEX_RAD_ANZEIGE.md).
 
 - `web/static/3d/hud.js` / `hud.css`: `gemini/3d-leiste` ändert Transparenz und Statusanzeigen, `gemini/workout-rest` das
   Intervall-Feld. Jeweils nur den eigenen Bereich ändern.
