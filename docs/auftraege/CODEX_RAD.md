@@ -112,3 +112,7 @@ docs/GARMIN.md/STRAVA.md (Sportart), docs/SICHERHEIT.md (Regeln für die Rolle).
   Gängen und Rampenfunktion. Der Treiber liefert je Messgröße nur frische FTMS-/CP-/CSC-Werte und prüft
   bekannte Gerätefähigkeiten vor Zielbefehlen. 31 gezielte Physik-, Treiber- und Sensortests bestanden.
   Nächster Schritt: Leistungsworkouts und sportartspezifische Aufzeichnung anbinden.
+- R2.3: Das Workout-Modell und ZWO verarbeiten `bike` mit Leistungszielen in Prozent der hinterlegten FTP.
+  Leistungsworkouts benötigen vor dem Laden eine gültige FTP. Bibliothek und Kalender können Lauf und Rad
+  unterscheiden. Der Import von Rad-Workouts ist für ZWO umgesetzt. 36 gezielte Modell- und ZWO-Tests
+  bestanden. Nächster Schritt: Aufzeichnung, Rad-Engine und Lade-Endpunkte verbinden.

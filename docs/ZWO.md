@@ -1,4 +1,4 @@
-# ZWO-Import und -Export (Laufworkouts)
+# ZWO-Import und -Export (Lauf- und Radworkouts)
 
 Für `.zwo`-Dateien (Zwift-Workouts) gibt es **keine offizielle Spezifikation**. Die Abbildung beruht auf
 Community-Quellen; Abweichungen zwischen Programmen sind möglich. Zurück zu [PLAN.md](PLAN.md).
@@ -21,6 +21,13 @@ Das `pace`-Attribut wählt die Referenz: 0 = 1 Meile, 1 = 5 km, 2 = 10 km, 3 = H
 fehlt es, gilt 10 km. Die Referenz wird gespeichert, bei der Auflösung wird aber zunächst immer die
 10-km-Pace des Nutzers benutzt (`resolve(..., use_reference_keys=False)`).
 
+Für `sportType="bike"` bezeichnet `Power` einen Anteil der FTP: `0.8` entspricht
+`power_pct_start=80` (% FTP). Rampen und Intervalle werden ebenso übertragen. Die
+Auflösung in Watt setzt einen gültigen FTP-Wert im Nutzerprofil voraus; ohne diesen
+Wert wird ein Workout mit Leistungsvorgaben abgelehnt. `FreeRide` und `MaxEffort`
+bleiben `hold` ohne Leistungsziel. Radworkouts unterstützen zeitbasierte Segmente;
+Distanzsegmente werden nicht in Zeit umgerechnet.
+
 ## Abbildung Import
 
 | ZWO | Modell |
@@ -31,18 +38,18 @@ fehlt es, gilt 10 km. Die Referenz wird gespeichert, bei der Auflösung wird abe
 | `FreeRide`, `MaxEffort` | Segment `hold` (kein Sollwert, Tempo bleibt), Warnung: manuell steuern |
 | `textevent` (timeoffset, message) | Meldung (`messages`) des Segments |
 | `pace` | `reference` |
-| `sportType` | Groß/Klein egal; ungleich `run` wird abgelehnt (Option `allow_non_run`) |
+| `sportType` | Groß/Klein egal; `run` und `bike` werden importiert; andere Sportarten nur mit Option `allow_non_run` als Lauf |
 | `durationType="distance"` | nicht belegt; Duration wird als Meter gelesen, mit Warnung |
 
 Warnungen gibt es außerdem für unbekannte Elemente/Attribute (werden übersprungen), `pace`-Werte außerhalb
-0–4 (Rückfall auf 10 km) und Power außerhalb 0,3–2,0 (wird begrenzt).
+0–4 (Rückfall auf 10 km) und Power außerhalb 0,3–2,0 für Laufworkouts bzw. 0–10 für Radworkouts (wird begrenzt).
 
 Sicherheit beim Einlesen: Parser ist `defusedxml` (DTD, Entities und externe Verweise werden abgelehnt,
 schützt vor Entity-Expansion/XXE); Dateien über 1 MB werden abgelehnt.
 
 ## Abbildung Export
 
-`sportType` ist `run`, `durationType` ist `time`.
+`sportType` ist `run` oder `bike` entsprechend dem Workout, `durationType` ist `time`. Bei Radworkouts werden FTP-Prozent als Power-Anteile geschrieben und kein `pace`-Attribut ausgegeben.
 
 | Modell | ZWO |
 |---|---|
