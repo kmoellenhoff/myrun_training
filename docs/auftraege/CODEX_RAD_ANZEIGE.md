@@ -42,4 +42,8 @@ Doku: docs/WEB_API.md (Felder), docs/RAD.md, docs/ENGINE.md. Relative Links prü
 
 ## Fortschritt (vom Bearbeiter bei jedem Commit gepflegt)
 
-- (noch nichts)
+- Punkt 1 erledigt. `bike.max_power_w` zeigt die geltende Grenze aus Profil, Konfiguration und Rolle an.
+  Ohne geladenen Nutzer liefert der Rad-Snapshot `null`. Die Prüfung verwendet den bestehenden Grenzwert.
+  Fünf gezielte Tests bestanden. In der Vollsuite und dem Nachlauf ab einem Timeout im bestehenden
+  Rollentreibertest zusammen 1569 bestanden, 31 optionale übersprungen. Node: 88 bestanden.
+  Als Nächstes folgen die Wattziele in Schritten und Profil.

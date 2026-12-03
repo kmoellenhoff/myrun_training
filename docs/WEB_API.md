@@ -58,7 +58,9 @@ Laufband nicht. `GET /api/sports` meldet, ob die jeweilige Sportart freigeschalt
 
 Der Rad-Snapshot enthält `sport: "bike"`, `telemetry.power_w`, `telemetry.cadence_rpm` und die
 modellierte Geschwindigkeit `telemetry.speed_kmh`; `bike` enthält `mode`, `target_power_w`,
-`sent_power_w`, `gear`, `gears`, `grade_pct`, `ftp_w` und `trainer_connected`. Profilfelder
+`sent_power_w`, `gear`, `gears`, `grade_pct`, `ftp_w`, `trainer_connected` und `max_power_w`.
+`bike.max_power_w` zeigt die geltende Leistungsgrenze aus Profil, Konfiguration und Gerätebereich
+in Watt an. Ohne geladenen Nutzer ist der Wert `null`. Profilfelder
 `ftp_w`, `weight_kg` und `max_power_w` sind optional. Geräteverhalten, Grenzen und Physik:
 [RAD.md](RAD.md). Historie, Geister und Abzeichen berücksichtigen die Sportart;
 Kalender- und Schatz-Endpunkte akzeptieren `sport=run|bike`.

@@ -41,7 +41,7 @@ einem eigenen Auftrag.
   Rad-FIT-Datei oder beim freien Fahren
   per `PUT /api/training/bike/target_power` (`{"watts": 150}`). Das Minimum aus Nutzergrenze, globaler
   `[trainer] max_power_w` (Standard 400 W) und Gerätegrenze begrenzt das Ziel; es steigt oder fällt
-  höchstens um 10 W pro Sekunde.
+  höchstens um 10 W pro Sekunde. Die geltende Grenze steht im Snapshot unter `bike.max_power_w`.
 - **Simulation:** `PUT /api/training/bike/mode` mit `{"mode": "sim"}` setzt die Gelände-Steigung
   mit virtuellem Gang um. Es gibt 24 Gänge, Standard 12, wechselbar mit
   `POST /api/training/bike/gear` und `{"delta": 1}` oder `{"delta": -1}`. Der Faktor ist

@@ -452,9 +452,11 @@ class BikeTrainingEngine(TrainingEngine):
             a, b = step.power_w_start, step.power_w_end
             if a is not None:
                 target = a + ((b if b is not None else a) - a) * self._progress(step)
-        target = min(self._bounds()[0], target) if self.user else target
+        max_power_w = self._bounds()[0] if self.user else None
+        target = min(max_power_w, target) if max_power_w is not None else target
         out['bike'] = dict(mode=self.mode, target_power_w=target if self.mode == 'erg' else None,
                            sent_power_w=self._sent_power,
+                           max_power_w=max_power_w,
                            gear=self.gear, gears=24, grade_pct=self._terrain_raw,
                            ftp_w=getattr(self.user, 'ftp_w', None), trainer_connected=self.trainer.connected)
         return out
