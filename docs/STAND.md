@@ -581,3 +581,8 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Kreuzungsauswahl zeigt ihn nur bei naher Kreuzung und im Smartphone-Querformat gar nicht (sonst Überlappung mit dem
   Geist-Feld). Tests: pytest 1446 grün (2 übersprungen), Node 65/65, Playwright `leiste3d_check`, `workout_rest_check`,
   `bots_check` OK. Teil 2 (Routenrest, Höhenprofil) geht an Gemini: [auftraege/GEMINI_ROUTENREST.md](auftraege/GEMINI_ROUTENREST.md).
+- 03.12.2026: **`gemini/routenrest` in `main` gemergt** (Teil 2: Routenrest „Route: x von y km · noch z km“ /
+  „abseits der Route“ / „Route geschafft“ und Höhenprofil entlang der tatsächlichen Kantenfolge mit Vorschau). Gemini
+  stoppte am 5-h-Limit mit sauberem Übergabestand; Claude ergänzte Playwright-Prüfung `tests/routenrest_check.mjs`,
+  Screenshots und Smartphone-Feinschliff. pytest 1473 grün, Node 73/73. Details: [auftraege/GEMINI_ROUTENREST.md](auftraege/GEMINI_ROUTENREST.md).
+  Am Gerät noch ungeprüft (Tablet/Pi-Bildschirm): Routenrest, Höhenprofil, Leiste, Umkehren.
