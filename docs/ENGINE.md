@@ -197,6 +197,16 @@ Schritt mit Soll-Tempo/Pace, Rest, Fortschritt, Meldungen, Zeit, Distanz, Teleme
 (ca. 1/s und bei Zustandswechsel). Der `Recorder` legt jede Sekunde (Engine-Zeit, auch in Pausen) ein Sample
 an, führt Runden je Schritt (`Lap`) und eine Ereignisliste.
 
+- **`workout_remaining`** (`{"s": float|null, "m": float|null, "basis": "time"|"distance"|"mixed", "approx": bool}`):
+  rein lesend aus `self.steps`, dem aktuellen Fortschritt und den auf wirksame Grenzen gekappten Tempozielen
+  berechnet (einschließlich Wiederholungsblöcken, Rampen und `hold`). Reine Zeitschritte liefern
+  `basis: "time"` (`s`, `approx: false`), reine Distanzschritte `basis: "distance"` (`m`, `approx: false`),
+  gemischte Workouts `basis: "mixed"` (`s`, `approx: true`, solange noch ein Distanzschritt offen ist). Das Feld
+  fehlt im Leerlauf, nach Trainingsende und bei „Strecke ablaufen“ (`course_walk`).
+- **`upcoming_steps`**: bis zu 3 kommende Schritte (inkl. `repeat_index`/`repeat_count` bei Wiederholungsblöcken);
+  leer (`[]`) am letzten Schritt, ohne aktives Training und bei `course_walk`. Beide Felder dienen ausschließlich
+  der Anzeige und ändern weder Befehle ans Laufband noch die Sicherheitslogik.
+
 ### Wegenetz und Wenden
 
 `RouteTracker` verwaltet die tatsächlichen gerichteten Kantenabschnitte mit Trainingsdistanz und Einstiegsversatz.

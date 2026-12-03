@@ -48,4 +48,26 @@ docs/ENGINE.md und docs/WEB_API.md (Snapshot-Feld), docs/WEB_UI.md / docs/BEDIEN
 
 ## Fortschritt (vom Bearbeiter gepflegt)
 
-- (noch nichts)
+- **Erledigt:**
+  - **Server (`src/myrun_training/engine/runner.py`):** rein lesende Snapshot-Felder `workout_remaining` (`{"s", "m", "basis": "time"|"distance"|"mixed", "approx"}`) und `upcoming_steps` (höchstens 3 kommende Schritte, inkl. `repeat_index`/`repeat_count` bei Wiederholungsblöcken). Berechnet aus `self.steps`, aktuellem Schrittfortschritt und über `self._effective_speed(...)` auf wirksame Grenzen gekappten Plantempi (inkl. Rampen und `hold`). Im Leerlauf, nach Trainingsende und bei `course_walk` entfällt `workout_remaining` und `upcoming_steps` ist `[]`. Keine Änderung an Befehlen, Whitelist, `SafetyGuard` oder Engine-Ablauf.
+  - **Formatierung (`src/myrun_training/web/static/workout-steps.js`):** reines ES-Modul (nur `util.js`, deutsches Zahlenformat, kein DOM/Netz/API) für `formatWorkoutRemaining`, `formatStepLabel`, `formatStepAmount`, `formatStepSpeed`, `formatStepIncline`, `formatUpcomingStep` und `selectUpcomingSteps`.
+  - **3D-Ansicht (`src/myrun_training/web/static/3d/hud.js`, `hud.css`):** ausschließlich der `interval`-Abschnitt um Gesamt-Restdauer (`Gesamt noch …`) und kompakte Schrittliste (bis zu 3 nächste Schritte mit Name, Dauer/Distanz, Tempo/Pace, Steigung) erweitert; auf Smartphone quer (`max-height: 500px`) nur der nächste Schritt sichtbar. Transparenz, Statusanzeigen und Werkzeugleiste unberührt (Abgrenzung zu `gemini/3d-leiste`).
+  - **Live-Seite (`src/myrun_training/web/static/pages/live.js`, `style.css`):** `stepbox` um Schritt-Restdauer, Gesamt-Restdauer und Liste der nächsten bis zu 3 Schritte erweitert; Unterzeile der Distanz-Kachel (`R.dists`) konsistent umgestellt; bei `course_walk` ausgeblendet.
+  - **Tests & Sichtprüfung:**
+    - `tests/test_workout_rest.py`: 14 Tests (Server-Tests für reine Zeit, reine Distanz, gemischt mit `pace_pct`, Wiederholungsblöcke, mitten im Schritt, `skip`, gekapptes Tempo global & Nutzer, Rampe & `hold`, `hold` als erster Schritt + gekappte Distanz-Rampe, Pause, `course_walk`, Whitelist sowie Node-Test-Wrapper und Asset-/Verdrahtungsprüfung).
+    - `tests/workout_rest.test.mjs`: 7 Node-Tests für die gesamte Formatierungslogik.
+    - `tests/workout_rest_check.mjs`: Playwright-Sichtprüfung mit Simulator (gemischtes Workout mit Wiederholung in 3D 1280×720, 3D Smartphone quer 844×390 und Live 1280×800; reines Distanz-Workout `noch 4,3 km`; `course_walk`-Gegenprüfung; 0 Konsolen-/Seitenfehler).
+    - Screenshots (Simulator, Testdaten): `docs/img/workout_rest_3d_desktop.png`, `docs/img/workout_rest_3d_phone.png`, `docs/img/workout_rest_live.png`.
+  - **Dokumentation:** `docs/ENGINE.md`, `docs/WEB_API.md`, `docs/WEB_UI.md`, `docs/BEDIENUNG.md` aktualisiert (`docs/STAND.md` auf dem Branch unverändert).
+- **Abweichungen / Hinweise:**
+  - Bei reinen Distanz-Workouts unter 1000 m zeigt `formatWorkoutRemaining` metergenau `noch <m> m` statt `noch 0,0 km`; ab 1000 m `noch X,X km` (z. B. `noch 4,3 km`).
+  - Bei gemischten Workouts wechselt `workout_remaining.approx` auf `false`, sobald alle offenen Restschritte reine Zeitschritte sind (z. B. im abschließenden Auslaufen).
+- **Testergebnisse:**
+  - Vollständige `pytest`-Suite (`uv run --extra dev python -m pytest -q -x -p no:cacheprovider`, ohne `uv.lock`): **1370 passed, 31 skipped**; Nachtest inkl. zusätzlichem Randfalltest (`test_workout_rest.py`, `test_hud_static.py`, `test_web_ui.py`): **77 passed** (insgesamt 1371 Tests).
+  - Node-Tests (`node --test tests/*.test.mjs`): **39/39 passed**.
+  - Playwright-Sichtprüfung (`tests/workout_rest_check.mjs`): **OK**, 0 Konsolen-/Seitenfehler.
+  - Unabhängiges Abschluss-Review (Code, Sicherheit, Konfliktgrenzen zu `gemini/3d-leiste`, Doku-Links, Datenschutz): **Freigabe**.
+- **Offen:**
+  - Nichts – bereit zur Prüfung und zum Merge durch Claude.
+
+

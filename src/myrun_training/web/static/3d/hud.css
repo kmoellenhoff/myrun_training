@@ -85,6 +85,8 @@
 .s3d-hud .s3d-hud-badge[data-state="down"] { color: #ffb3a7; }
 .s3d-hud .s3d-hud-offsets { color: var(--hud-blue); }
 
+.s3d-hud .s3d-hud-interval-head { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+.s3d-hud .s3d-hud-total-rem { flex: none; color: var(--text, #f4f7fa); font-size: .82em; white-space: nowrap; }
 .s3d-hud .s3d-hud-step { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
 .s3d-hud .s3d-hud-step-name,
 .s3d-hud .s3d-hud-profile-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -97,6 +99,45 @@
   overflow: hidden;
   overflow-wrap: anywhere;
 }
+.s3d-hud .s3d-hud-upcoming {
+  list-style: none;
+  margin: 5px 0 0;
+  padding: 4px 0 0;
+  border-top: 1px solid var(--hud-border);
+  display: grid;
+  gap: 3px;
+}
+.s3d-hud .s3d-hud-upcoming-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  font-size: .78em;
+  line-height: 1.25;
+}
+.s3d-hud .s3d-hud-upcoming-name {
+  flex: 0 0 auto;
+  max-width: 45%;
+  min-width: 0;
+  color: var(--text, #f4f7fa);
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.s3d-hud .s3d-hud-upcoming-meta {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--hud-muted);
+  font-weight: 500;
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.s3d-hud .s3d-hud-next[hidden],
+.s3d-hud .s3d-hud-upcoming[hidden] { display: none; }
 .s3d-hud .s3d-hud-progress {
   display: block;
   appearance: none;
@@ -200,6 +241,7 @@
   .s3d-hud .s3d-hud-badge { padding: 2px 5px; }
   .s3d-minimap { right: 8px; bottom: var(--tools-h, 46px); width: 100px; height: 100px; }
   .s3d-erg-confirm { bottom: var(--tools-h, 46px); padding: 8px 10px; font-size: .88rem; }
+  .s3d-hud .s3d-hud-upcoming-item:nth-child(n+2) { display: none; }
 }
 
 @media (max-width: 580px) {
@@ -220,6 +262,7 @@
   .s3d-hud .s3d-hud-zone { margin-left: .35em; }
   .s3d-hud .s3d-hud-progress { margin-top: 3px; }
   .s3d-hud .s3d-hud-next { margin-top: 3px; }
+  .s3d-hud .s3d-hud-upcoming { margin-top: 3px; padding-top: 3px; }
   .s3d-box > .s3d-tools { bottom: 4px; gap: 3px; }
   .s3d-box > .s3d-tools label { display: none; }
   .s3d-box.minimap-on .s3d-hud .s3d-hud-right { right: 86px; width: min(30%, 212px); }

@@ -2284,14 +2284,81 @@ class TrainingEngine:
         return {"kmh": round(v, 2), "pace": format_pace(speed_to_pace(v))}
 
     def _step_brief(self, s: ResolvedStep) -> dict:
-        return {"index": s.index, "label": s.label, "duration_s": s.duration_s, "distance_m": s.distance_m,
-                "speed_start_kmh": s.speed_start_kmh, "speed_end_kmh": s.speed_end_kmh,
-                "incline_start_pct": s.incline_start_pct, "incline_end_pct": s.incline_end_pct}
+        out = {"index": s.index, "label": s.label, "duration_s": s.duration_s, "distance_m": s.distance_m,
+               "speed_start_kmh": s.speed_start_kmh, "speed_end_kmh": s.speed_end_kmh,
+               "incline_start_pct": s.incline_start_pct, "incline_end_pct": s.incline_end_pct}
+        if s.repeat_index is not None and s.repeat_count is not None:
+            out["repeat_index"] = s.repeat_index
+            out["repeat_count"] = s.repeat_count
+        return out
+
+    def _step_fallback_speed(self, step: ResolvedStep) -> float:
+        """Fallback-Tempo für Distanzschritte ohne eigenes oder geerbtes Plantempo (reine Anzeige)."""
+        if self.user is not None and step.reference in self.user.ref_paces_s_per_km:
+            return self.user.reference_speed_kmh(step.reference)
+        return self.guard.limits.min_speed_kmh
+
+    def _dist_step_duration(self, distance_m: float, v_start: float, v_end: float) -> float:
+        """Dauer (s) eines Distanzschritts aus dem auf wirksame Grenzen gekappten Plantempo (reine Anzeige)."""
+        if distance_m <= 0.0:
+            return 0.0
+        c0 = self._effective_speed(v_start)[1]
+        c1 = self._effective_speed(v_end)[1]
+        v_mean = (c0 + c1) / 2.0
+        return distance_m / (v_mean / 3.6)
+
+    def _workout_remaining(self) -> tuple[dict | None, float | None]:
+        """Gesamt-Restdauer des Workouts und geschätzte Restzeit (reine Anzeige, ohne Seiteneffekte)."""
+        if not self.steps or self._state not in ACTIVE or self._course_walk:
+            return None, None
+        has_time = any(x.duration_s is not None for x in self.steps)
+        has_dist = any(x.distance_m is not None for x in self.steps)
+        basis = "mixed" if (has_time and has_dist) else ("time" if has_time else "distance")
+
+        s = self._step()
+        tail = self.steps[self._step_idx + 1:]
+
+        # Restzeit (für "time", "mixed" und rückwärtskompatibles remaining_est_s)
+        s_now = self._speed_base(s)
+        if s.duration_s is not None:
+            rem_s = max(0.0, s.duration_s - self._step_elapsed)
+            prev_speed = s.speed_end_kmh if s.speed_end_kmh is not None else s_now
+        else:
+            rem_cur_m = max(0.0, s.distance_m - (self._distance - self._step_dist0))
+            if s_now is None:
+                s_now = self._step_fallback_speed(s)
+            s_end = s.speed_end_kmh if s.speed_end_kmh is not None else s_now
+            rem_s = self._dist_step_duration(rem_cur_m, s_now, s_end)
+            prev_speed = s_end
+
+        for x in tail:
+            if x.duration_s is not None:
+                rem_s += x.duration_s
+                if x.speed_end_kmh is not None:
+                    prev_speed = x.speed_end_kmh
+            else:
+                s0 = x.speed_start_kmh if x.speed_start_kmh is not None else (
+                    prev_speed if prev_speed is not None else self._step_fallback_speed(x)
+                )
+                s1 = x.speed_end_kmh if x.speed_end_kmh is not None else s0
+                rem_s += self._dist_step_duration(x.distance_m, s0, s1)
+                prev_speed = s1
+
+        est_s = round(rem_s, 1)
+        if basis == "distance":
+            rem_m = (max(0.0, s.distance_m - (self._distance - self._step_dist0))
+                     + sum(x.distance_m for x in tail))
+            return {"s": None, "m": round(rem_m, 1), "basis": "distance", "approx": False}, est_s
+        if basis == "time":
+            return {"s": est_s, "m": None, "basis": "time", "approx": False}, est_s
+        rem_has_dist = any(x.distance_m is not None for x in self.steps[self._step_idx:])
+        return {"s": est_s, "m": None, "basis": "mixed", "approx": rem_has_dist}, est_s
 
     def snapshot(self) -> dict:
         """JSON-fähiger Zustand für UI/WebSocket."""
         cur = nxt = None
-        remaining = None
+        upcoming: list[dict] = []
+        workout_remaining, remaining_est_s = self._workout_remaining()
         if self.steps and self._state in ACTIVE:
             s = self._step()
             p = self._progress(s)
@@ -2307,11 +2374,10 @@ class TrainingEngine:
                                 for i, m in enumerate(s.messages)]}
             if self._course_walk:           # offenes Workout: keine Platzhalter-Restdistanz, kein Folgeschritt
                 cur.update(distance_m=None, remaining_m=None, remaining_s=None, open=True)
-            elif self._step_idx + 1 < len(self.steps):
-                nxt = self._step_brief(self.steps[self._step_idx + 1])
-            remaining = (s.duration_s - self._step_elapsed if s.duration_s is not None
-                         else s.est_duration_s * (1.0 - p))
-            remaining = max(0.0, remaining) + sum(x.est_duration_s for x in self.steps[self._step_idx + 1:])
+            else:
+                upcoming = [self._step_brief(x) for x in self.steps[self._step_idx + 1 : self._step_idx + 4]]
+                if upcoming:
+                    nxt = dict(upcoming[0])
         out = {
             "state": self._state.value, "state_text": STATE_TEXT[self._state],
             "user": ({"id": self.user.id, "name": self.user.name, "avatar": self.user.avatar,
@@ -2320,9 +2386,9 @@ class TrainingEngine:
             "workout": {"id": self.workout.id, "name": self.workout.name} if self.workout else None,
             "step_index": (self._step_idx + 1) if (self.steps and self._state in ACTIVE) else 0,
             "step_count": len(self.steps),
-            "current_step": cur, "next_step": nxt,
+            "current_step": cur, "next_step": nxt, "upcoming_steps": upcoming,
             "elapsed_s": round(self._elapsed, 1),
-            "remaining_est_s": None if remaining is None else round(remaining, 1),
+            "remaining_est_s": remaining_est_s,
             "distance_m": round(self._distance, 1),
             "telemetry": self.tm.telemetry.to_dict(),
             "hr": self._hr_info(),
@@ -2342,8 +2408,8 @@ class TrainingEngine:
             "course_walk": self._cw_info(),
             "can_finish": self._can_finish(),     # „Training beenden“ (alle Modi; auch bei verlorener Verbindung)
         }
-        if self._course_walk:               # Strecke ablaufen: kein Workout-Ende, keine Restzeit
-            out["remaining_est_s"] = None
+        if workout_remaining is not None:
+            out["workout_remaining"] = workout_remaining
         ghost = self._ghost_state()
         if ghost is not None:
             out["ghost"] = ghost
