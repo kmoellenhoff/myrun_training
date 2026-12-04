@@ -59,17 +59,25 @@ def test_start_flow_bike_branch_wiring() -> None:
 
 def test_bike_controls_hud_live_wiring() -> None:
     ctl = (STATIC / "bike-controls-ui.js").read_text(encoding="utf-8")
-    for token in ("api.bikeMode", "api.bikeGear", "api.bikeTargetPower", "gearDeltaFromKey", "keydown",
-                  "canUseIntensity", "formatIntensity", "FREE_SECTION_HINT"):
+    for token in ("api.bikeMode", "FREE_SECTION_HINT"):
         assert token in ctl, token
+    for token in ("api.bikeGear", "api.bikeTargetPower", "keydown", "bike-step"):      # Gang/Leistung/Tasten: nur noch im großen +/−
+        assert token not in ctl, token
+    pm_ui = (STATIC / "plus-minus-ui.js").read_text(encoding="utf-8")
+    for token in ("keydown", "e.repeat", "api[req.call]", "busy"):
+        assert token in pm_ui, token
+    pm_model = (STATIC / "plus-minus-model.js").read_text(encoding="utf-8")
+    for token in ("bikeGear", "adjust", "setWalkSpeed", "PageUp", "PageDown", "repeat"):
+        assert token in pm_model, token
+    assert "Arrow" not in pm_model      # Pfeiltasten gehören der Kreuzungswahl
     scene = (STATIC / "pages" / "scene3d.js").read_text(encoding="utf-8")
-    assert "createBikeControls" in scene and "api.bike" not in scene
+    assert "createBikeControls" in scene and "createPlusMinus" in scene and "api.bike" not in scene
     hud = (STATIC / "3d" / "hud.js").read_text(encoding="utf-8")
     for token in ("Leistung", "Trittfrequenz", "Rolle verbunden", "target_power_w", "trainer_connected",
                   "formatOffsetPct", "FREE_SECTION_HINT", "effectiveBikeMode"):
         assert token in hud, token
     live = (STATIC / "pages" / "live.js").read_text(encoding="utf-8")
-    for token in ("createBikeControls", "bikeRunChart", "Freies Fahren", "formatTargetWithOffset", "isFreeSection"):
+    for token in ("createBikeControls", "createPlusMinus", "bikeRunChart", "Freies Fahren", "formatTargetWithOffset", "isFreeSection"):
         assert token in live, token
     erg = (STATIC / "erg-ui.js").read_text(encoding="utf-8")
     assert "Rad sicher in der Rolle eingespannt, Umfeld frei" in erg
@@ -94,7 +102,7 @@ def test_bike_defensive_fields_and_pages_wiring() -> None:
     hud = (STATIC / "3d" / "hud.js").read_text(encoding="utf-8")
     assert "b.max_power_w" in hud and "power_w_start" in hud and "Freies Fahren" in hud
     ctl = (STATIC / "bike-controls-ui.js").read_text(encoding="utf-8")
-    assert "effectiveBikeMaxPower" in ctl
+    assert "effectiveBikeMaxPower" not in ctl      # Zielleistung ±5 % rechnet und begrenzt der Server (bike/gear)
     live = (STATIC / "pages" / "live.js").read_text(encoding="utf-8")
     assert "bikeProfileFromSnapshot" in live and "powerProfileChart" in live and "effectiveBikeMaxPower" in live
     hist = (STATIC / "pages" / "history.js").read_text(encoding="utf-8")
@@ -154,13 +162,13 @@ def test_bike_header_limits_wiring() -> None:
 
 def test_bike_phone_landscape_toolbar_and_layout_wiring() -> None:
     ctl = (STATIC / "bike-controls-ui.js").read_text(encoding="utf-8")
-    assert "bike-step-large" in ctl and "bike-step-small" in ctl
+    assert "bike-step-large" not in ctl and "bike-step-small" not in ctl      # ±W-Knöpfe sind durch das große +/− ersetzt
     scene = (STATIC / "pages" / "scene3d.js").read_text(encoding="utf-8")
     for token in ("isCompactBikeToolbar", "s3d-more", "s3d-more-panel", "s3d-bike", "s3d-bike-compact", "Mehr"):
         assert token in scene, token
     hud_css = (STATIC / "3d" / "hud.css").read_text(encoding="utf-8")
     assert ".s3d-box.s3d-bike" in hud_css and ".s3d-box > .s3d-tools > label" in hud_css
     style_css = (STATIC / "style.css").read_text(encoding="utf-8")
-    for token in (".s3d-more-panel", ".bike-step-small", ".s3d-tools:has(.bike-ctrl:not([hidden])) > label", "body:has(.view3d .s3d-bike)"):
+    for token in (".s3d-more-panel", ".s3d-tools:has(.bike-ctrl:not([hidden])) > label", "body:has(.view3d)", ".pm-btn", ".s3d-box.pm-col .s3d-minimap"):
         assert token in style_css, token
 

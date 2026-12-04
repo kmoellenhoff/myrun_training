@@ -286,10 +286,10 @@ body.s3d-full .s3d-box { border-radius: 0; border: 0; }
   body:has(.view3d) .limits, body:has(.view3d) .keynote { display: none; }
   body:has(.view3d) .nav { margin: 4px 0; }
   body:has(.view3d) .navlink { min-height: 40px; }
-  body:has(.view3d .s3d-bike) .top { padding-top: 4px; padding-bottom: 4px; }
-  body:has(.view3d .s3d-bike) .chip { min-height: 36px; }
-  body:has(.view3d .s3d-bike) .nav { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; margin: 2px 0; }
-  body:has(.view3d .s3d-bike) .navlink { min-height: 34px; min-width: 0; font-size: clamp(.6rem, 1.25vw, .8rem); padding: 0 2px; text-align: center; }
+  body:has(.view3d) .top { padding-top: 4px; padding-bottom: 4px; }
+  body:has(.view3d) .chip { min-height: 36px; }
+  body:has(.view3d) .nav { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; margin: 2px 0; }
+  body:has(.view3d) .navlink { min-height: 34px; min-width: 0; font-size: clamp(.6rem, 1.25vw, .8rem); padding: 0 2px; text-align: center; }
   .s3d-tools { right: 4px; bottom: 4px; gap: 2px; padding: 2px 4px; font-size: 10.5px; max-width: calc(100% - 8px); }
   .s3d-box.s3d-bike-compact .s3d-tools { flex-wrap: nowrap; }
   .s3d-tools .btn { min-height: 28px; padding: 0 4px; font-size: 10.5px; border-width: 1px; border-radius: 7px; white-space: nowrap; }
@@ -421,7 +421,6 @@ button.start-step.done:focus-visible { outline: 2px solid var(--accent); outline
 .bike-ctrl-group { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .bike-ctrl .btn { min-height: 44px; min-width: 44px; }
 .bike-ctrl.compact .btn { min-height: 38px; min-width: 38px; padding: 4px 10px; font-size: 13px; }
-.bike-ctrl .num { min-width: 4.5em; text-align: center; font-weight: 600; }
 .bike-ctrl-state { font-size: 12px; }
 .s3d-tools .bike-ctrl-state, .s3d-tools .bike-ctrl-hint { display: none; }
 .bike-ctrl-hint { font-size: 12px; }
@@ -440,7 +439,49 @@ button.start-step.done:focus-visible { outline: 2px solid var(--accent); outline
   .s3d-tools .bike-ctrl.compact { gap: 4px 6px; }
   .s3d-tools .bike-ctrl-group { gap: 3px; }
   .s3d-tools .bike-ctrl.compact .btn { min-height: 28px; min-width: 28px; padding: 0 5px; font-size: 10.5px; }
-  .s3d-tools .bike-ctrl.compact .bike-step-small { display: none; }
-  .s3d-tools .bike-ctrl .num { min-width: auto; font-size: 10.5px; }
 }
 
+
+/* Großes +/− (Laufen und Rad): halbtransparente Flächen, Beschriftung klein unter dem Symbol, Wert dazwischen.
+   Live: Reihe (− Wert +) unter den großen Ziffern; Strecke 3D: Spalte am rechten Rand (+ oben, Wert, − unten), Größe und Lage setzt scene3d.js. */
+.pm { --pm-size: 88px; display: flex; align-items: center; justify-content: center; gap: 10px; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+.pm[hidden] { display: none; }
+.pm-btn { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; width: var(--pm-size); height: var(--pm-size); min-height: 0; padding: 0;
+  border: 2px solid rgba(255, 255, 255, .5); border-radius: calc(var(--pm-size) * .25); background: rgba(11, 16, 24, .35); color: #fff; font: inherit; cursor: pointer;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, .35); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px);
+  text-shadow: 0 2px 3px rgba(0, 0, 0, .9), 0 0 8px rgba(0, 0, 0, .65); -webkit-tap-highlight-color: transparent; transition: transform .06s ease, background-color .06s ease, border-color .06s ease; }
+.pm-sym { font-size: calc(var(--pm-size) * .58); font-weight: 900; line-height: .85; }
+.pm-cap { margin-top: 3px; font-size: max(11px, calc(var(--pm-size) * .17)); font-weight: 700; line-height: 1; }
+.pm-btn:hover { border-color: #fff; }
+.pm-btn:active { transform: scale(.93); background: rgba(76, 194, 255, .6); border-color: #fff; }
+.pm-btn:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.pm-btn[aria-disabled="true"] { opacity: .45; cursor: default; }
+.pm-val { min-width: 0; padding: 4px 8px; border-radius: 10px; background: rgba(11, 16, 24, .35); color: #fff; font-weight: 700; font-size: 14px; line-height: 1.15; text-align: center;
+  text-wrap: balance; text-shadow: 0 1px 3px rgba(0, 0, 0, .9); }
+.pm-live { grid-column: 1 / -1; margin: 2px 0; }
+.pm-live .pm-val { flex: 1 1 0; max-width: 18em; font-size: clamp(1rem, 3.2vw, 1.35rem); background: transparent; text-shadow: none; color: var(--text); }
+.pm-live .pm-btn { background: rgba(11, 16, 24, .35); box-shadow: 0 0 0 1px var(--line), 0 2px 10px rgba(0, 0, 0, .35); }
+.pm-live .pm-minus { order: 0; }
+.pm-live .pm-val { order: 1; }
+.pm-live .pm-plus { order: 2; }
+@media (max-width: 599px) { .pm-live { --pm-size: 72px; } }
+.s3d-box > .pm-s3d { position: absolute; right: 12px; z-index: 4; width: var(--pm-size); flex-direction: column; gap: 8px; }
+.pm-s3d .pm-plus { order: 0; }
+.pm-s3d .pm-val { order: 1; width: 100%; height: 44px; padding: 2px 3px; font-size: 12.5px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.pm-s3d .pm-minus { order: 2; }
+/* Smartphone quer: Reihe (− Wert +) in der Lücke zwischen den HUD-Kacheln, Größe und Lage setzt scene3d.js */
+.s3d-box > .pm-s3d[data-layout="row"] { width: auto; flex-direction: row; gap: 6px; }
+.pm-s3d[data-layout="row"] .pm-minus { order: 0; }
+.pm-s3d[data-layout="row"] .pm-val { order: 1; flex: 1 1 0; width: auto; height: auto; min-width: 0; padding: 2px; font-size: 11px; background: rgba(11, 16, 24, .35); }
+.pm-s3d[data-layout="row"] .pm-plus { order: 2; }
+.pm-val-short { display: none; }
+.pm[data-vshort="1"] .pm-val-long { display: none; }
+.pm[data-vshort="1"] .pm-val-short { display: inline; }
+/* Spalte rechts: Minikarte und Tempo-Tafel („Strecke ablaufen“) rücken links neben die Spalte */
+.s3d-box.pm-col .s3d-minimap { right: calc(var(--pm-w, 0px) + 24px); }
+.s3d-box.pm-col .s3d-walk-panel { right: calc(var(--pm-w, 0px) + 24px); }
+@media (min-width: 1101px) { .s3d-box.pm-col.walk-open .s3d-minimap { right: calc(var(--pm-w, 0px) + 252px); } }
+@media (max-width: 1260px) {
+  .s3d-box.pm-col.minimap-on .s3d-junc { left: 8px; transform: none; width: min(560px, calc(100% - var(--pm-w, 0px) - 220px)); }
+}
+@media (prefers-reduced-motion: reduce) { .pm-btn { transition: none; } }

@@ -8,7 +8,9 @@ import { detectDevice } from '../3d/device.js';
 import { createHud } from '../3d/hud.js';
 import { createJunctions } from '../3d/junctions.js';      // H11
 import { createIslandSwitch } from '../island-mode.js';      // H11b
-import { createBikeControls } from '../bike-controls-ui.js';      // Rad: ERG/Steigung, Gang, Ziel-Watt
+import { createBikeControls } from '../bike-controls-ui.js';      // Rad: Umschalter ERG/Steigung
+import { createPlusMinus } from '../plus-minus-ui.js';      // großes +/− (Tempo ±5 %, Gang, Intensität, Zielleistung)
+import { plusMinusPlace } from '../plus-minus-model.js';
 import { isCompactBikeToolbar } from '../bike-ui-model.js';
 import { createErgControl } from '../erg-ui.js';      // ERG-Knopf mit Sicherheits-Rückfrage
 import { createWalkSpeed } from '../walk-speed-ui.js';      // Strecke ablaufen: Tempo per App
@@ -409,7 +411,7 @@ export function mount(view, { query } = {}) {
   // ===== Rad-Bedienung in der Werkzeugleiste (nur bei sport === 'bike'; blendet mit der Leiste ein/aus) =====
   let bikeUi = null, offBike = null;
   function startBikeControls(tools) {
-    bikeUi = createBikeControls({ compact: true, enableKeyboard: true, onInteract: () => revealToolbar({ alsoStatus: true }) });
+    bikeUi = createBikeControls({ compact: true, onInteract: () => revealToolbar({ alsoStatus: true }) });
     tools.prepend(bikeUi.el);
     let lastKey = '';
     offBike = ctx.on((c) => {
@@ -424,6 +426,50 @@ export function mount(view, { query } = {}) {
   function stopBikeControls() {
     if (offBike) { offBike(); offBike = null; }
     if (bikeUi) { bikeUi.dispose(); bikeUi.el.remove(); bikeUi = null; }
+  }
+
+  // ===== Großes +/−: Spalte am rechten Rand (+ oben, Wert, − unten), senkrecht mittig im freien Streifen zwischen den HUD-Kacheln
+  // rechts oben und der Werkzeugleiste; nur sichtbar, wenn es wirkt (Training läuft, ERG an, Verbindung). Reine Bedienfläche. =====
+  let pmUi = null, offPm = null, pmKey = '';
+  function startPlusMinus(host) {
+    pmUi = createPlusMinus({ variant: 's3d', onInteract: () => revealToolbar({ alsoStatus: true }) });
+    host.append(pmUi.el);
+    offPm = ctx.on((c) => { if (!pmUi) return; pmUi.update(c.snap); layoutPlusMinus(); });
+    pmUi.update(ctx.snap);
+    layoutPlusMinus();
+  }
+  function layoutPlusMinus() {
+    if (!box || !pmUi) return;
+    const on = !pmUi.el.hidden;
+    box.classList.toggle('pm-on', on);
+    if (!on) { pmKey = ''; box.classList.remove('pm-col'); box.style.removeProperty('--pm-w'); return; }
+    const br = box.getBoundingClientRect();
+    const rel = (sel) => {
+      const el = box.querySelector(sel);
+      if (!el || !el.offsetParent) return null;
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) return null;
+      return { left: r.left - br.left, top: r.top - br.top, right: r.right - br.left, bottom: r.bottom - br.top };
+    };
+    const lay = plusMinusPlace({ box: { w: br.width, h: br.height }, hudLeft: rel('.s3d-hud-left'), hudRight: rel('.s3d-hud-right'),
+      tools: rel('.s3d-tools'), ghost: rel('.s3d-ghost-badge') });
+    const key = `${lay.layout}|${lay.size}|${lay.top}|${lay.left}|${lay.width}`;
+    if (key === pmKey) return;
+    pmKey = key;
+    const el = pmUi.el;
+    el.dataset.layout = lay.layout;
+    el.dataset.vshort = lay.layout === 'row' && lay.valueW < 84 ? '1' : '';
+    el.style.setProperty('--pm-size', `${lay.size}px`);
+    el.style.top = `${lay.top}px`;
+    if (lay.layout === 'row') { el.style.left = `${lay.left}px`; el.style.width = `${lay.width}px`; el.style.right = 'auto'; }
+    else { el.style.left = ''; el.style.width = ''; el.style.right = ''; }
+    box.classList.toggle('pm-col', lay.layout === 'column');
+    box.style.setProperty('--pm-w', `${lay.layout === 'column' ? lay.size : 0}px`);
+  }
+  function stopPlusMinus() {
+    if (offPm) { offPm(); offPm = null; }
+    if (pmUi) { pmUi.dispose(); pmUi = null; }
+    if (box) box.classList.remove('pm-on');
   }
 
   // ===== ERG-Knopf in der Werkzeugleiste: Aus sofort, Ein nur nach Sicherheits-Rückfrage (gemeinsamer Baustein erg-ui.js) =====
@@ -635,6 +681,7 @@ export function mount(view, { query } = {}) {
     stopIslandSwitch();                     // H11b
     stopErg();                              // ERG-Knopf
     stopBikeControls();                     // Rad-Bedienung
+    stopPlusMinus();                        // großes +/−
     stopTurn();                             // Umkehren
     stopMinimap();                          // Minikarte
     stopGhostBadge();                       // H12
@@ -669,6 +716,7 @@ export function mount(view, { query } = {}) {
       const minH = window.innerHeight <= 500 ? 40 : 58;
       box.style.setProperty('--tools-h', `${Math.max(minH, toolbarEl.offsetHeight + gap)}px`);
     }
+    layoutPlusMinus();
   }
 
   function decide() {
@@ -726,6 +774,7 @@ export function mount(view, { query } = {}) {
     startMinimap(box, tools);                                   // Minikarte
     startErg(box, tools);                                       // ERG-Knopf
     startBikeControls(tools);                                   // Rad-Bedienung
+    startPlusMinus(box);                                        // großes +/−
     startTurn(tools);                                           // Umkehren (zweiseitige Wege)
     startIslandSwitch(tools);                                   // H11b (in Werkzeugleiste)
     startTreasure(box);                                         // H14

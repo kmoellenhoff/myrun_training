@@ -49,11 +49,13 @@ def test_speed_step_is_half_kmh_everywhere():
     assert cli.SPEED_STEP_KMH == 0.5
     cli_src = (SRC / "cli.py").read_text(encoding="utf-8")
     assert "0.1 if" not in cli_src and "(SPEED_STEP_KMH if" in cli_src
+    # Oberfläche: großes +/− (Tempo ±5 %) statt der Tasten „Tempo −/+0,5“
     live = (STATIC / "pages" / "live.js").read_text(encoding="utf-8")
-    assert "const SPEED_STEP_KMH = 0.5" in live
-    assert "speed_delta_kmh: -SPEED_STEP_KMH" in live and "speed_delta_kmh: SPEED_STEP_KMH" in live
-    assert "speed_delta_kmh: -0.2" not in live and "speed_delta_kmh: 0.2" not in live
-    assert "−${num(SPEED_STEP_KMH, 1)}" in live      # Beschriftung „Tempo −0,5“
+    assert "createPlusMinus" in live and "SPEED_STEP_KMH" not in live and "speed_delta_kmh" not in live
+    pm = (STATIC / "plus-minus-model.js").read_text(encoding="utf-8")
+    assert "speed_delta_pct: d * PM_STEP_PCT" in pm and "delta_pct: d * PM_STEP_PCT" in pm
+    walk = (STATIC / "walk-speed-ui.js").read_text(encoding="utf-8")
+    assert "delta_kmh" not in walk and "−0,5" not in walk and "+0,5" not in walk
 
 
 async def test_plus_half_step_is_capped_under_global_limit(er_cap):
