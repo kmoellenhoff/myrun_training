@@ -59,15 +59,17 @@ def test_start_flow_bike_branch_wiring() -> None:
 
 def test_bike_controls_hud_live_wiring() -> None:
     ctl = (STATIC / "bike-controls-ui.js").read_text(encoding="utf-8")
-    for token in ("api.bikeMode", "api.bikeGear", "api.bikeTargetPower", "gearDeltaFromKey", "keydown"):
+    for token in ("api.bikeMode", "api.bikeGear", "api.bikeTargetPower", "gearDeltaFromKey", "keydown",
+                  "canUseIntensity", "formatIntensity", "FREE_SECTION_HINT"):
         assert token in ctl, token
     scene = (STATIC / "pages" / "scene3d.js").read_text(encoding="utf-8")
     assert "createBikeControls" in scene and "api.bike" not in scene
     hud = (STATIC / "3d" / "hud.js").read_text(encoding="utf-8")
-    for token in ("Leistung", "Trittfrequenz", "Rolle verbunden", "target_power_w", "trainer_connected"):
+    for token in ("Leistung", "Trittfrequenz", "Rolle verbunden", "target_power_w", "trainer_connected",
+                  "formatOffsetPct", "FREE_SECTION_HINT", "effectiveBikeMode"):
         assert token in hud, token
     live = (STATIC / "pages" / "live.js").read_text(encoding="utf-8")
-    for token in ("createBikeControls", "bikeRunChart", "Freies Fahren"):
+    for token in ("createBikeControls", "bikeRunChart", "Freies Fahren", "formatTargetWithOffset", "isFreeSection"):
         assert token in live, token
     erg = (STATIC / "erg-ui.js").read_text(encoding="utf-8")
     assert "Rad sicher in der Rolle eingespannt, Umfeld frei" in erg

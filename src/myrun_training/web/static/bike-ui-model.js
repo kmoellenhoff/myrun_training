@@ -154,13 +154,38 @@ export function canAdjustFreeTargetPower(snap) {
   return (
     isBikeSnap(snap) &&
     snap.erg_enabled !== false &&
-    snap.bike?.mode !== 'sim' &&
+    effectiveBikeMode(snap) !== 'sim' &&
     Boolean(snap.course_walk)
   );
 }
 
+export const FREE_SECTION_HINT = 'Freier Abschnitt – Widerstand nach Strecke';
+export const BIKE_INTENSITY_MAX_STEPS = 10;
+export const BIKE_INTENSITY_STEP_PCT = 5;
+
 /**
- * Prüft, ob die virtuelle Gangschaltung aktiv ist (Radtraining im Steigungsmodus mit aktivem ERG).
+ * Wirksamer Modus der Rolle: im FreeRide-Abschnitt eines ERG-Workouts „sim“, sonst der gewählte Modus.
+ * @param {object | null | undefined} snap
+ * @returns {'erg' | 'sim'}
+ */
+export function effectiveBikeMode(snap) {
+  const b = snap?.bike;
+  const eff = b?.effective_mode;
+  if (eff === 'sim' || eff === 'erg') return eff;
+  return b?.mode === 'sim' ? 'sim' : 'erg';
+}
+
+/**
+ * Läuft gerade ein freier Abschnitt (Steigung nach Strecke, obwohl ERG gewählt ist)?
+ * @param {object | null | undefined} snap
+ * @returns {boolean}
+ */
+export function isFreeSection(snap) {
+  return isBikeSnap(snap) && snap.bike?.free_section === true;
+}
+
+/**
+ * Prüft, ob die virtuelle Gangschaltung aktiv ist (Radtraining im wirksamen Steigungsmodus mit aktivem ERG).
  * @param {object | null | undefined} snap
  * @returns {boolean}
  */
@@ -168,8 +193,64 @@ export function canUseBikeGear(snap) {
   return (
     isBikeSnap(snap) &&
     snap.erg_enabled !== false &&
-    snap.bike?.mode === 'sim'
+    effectiveBikeMode(snap) === 'sim'
   );
+}
+
+/**
+ * Schalten ändert die Intensität (±5 %): wirksames ERG in einem Workout (nicht beim freien Fahren;
+ * dort ändern die Tasten die Zielleistung wie die ±W-Knöpfe).
+ * @param {object | null | undefined} snap
+ * @returns {boolean}
+ */
+export function canUseIntensity(snap) {
+  return (
+    isBikeSnap(snap) &&
+    snap.erg_enabled !== false &&
+    !snap.course_walk &&
+    effectiveBikeMode(snap) === 'erg'
+  );
+}
+
+/**
+ * Darf Schalten (Gang oder Intensität oder ±5 % Zielleistung) ausgelöst werden?
+ * @param {object | null | undefined} snap
+ * @returns {boolean}
+ */
+export function canShift(snap) {
+  return canUseBikeGear(snap) || canUseIntensity(snap) || canAdjustFreeTargetPower(snap);
+}
+
+/**
+ * Formatiert den Intensitäts-Offset, z. B. „+10 %“, „−5 %“, „±0 %“.
+ * @param {number | null | undefined} pct
+ * @returns {string}
+ */
+export function formatOffsetPct(pct) {
+  if (!Number.isFinite(pct)) return '±0 %';
+  const r = Math.round(pct);
+  if (r === 0) return '±0 %';
+  return `${r > 0 ? '+' : '−'}${Math.abs(r)} %`;
+}
+
+/**
+ * Anzeige der Intensität, z. B. „Intensität +10 %“.
+ * @param {number | null | undefined} pct
+ * @returns {string}
+ */
+export function formatIntensity(pct) {
+  return `Intensität ${formatOffsetPct(pct)}`;
+}
+
+/**
+ * Sollleistung für HUD/Live, bei Offset ≠ 0 mit Zusatz „(+10 %)“.
+ * @param {number | null | undefined} watts
+ * @param {number | null | undefined} offsetPct
+ * @returns {string}
+ */
+export function formatTargetWithOffset(watts, offsetPct) {
+  const base = `Soll ${formatPower(watts)}`;
+  return Number.isFinite(offsetPct) && Math.round(offsetPct) !== 0 ? `${base} (${formatOffsetPct(offsetPct)})` : base;
 }
 
 /**

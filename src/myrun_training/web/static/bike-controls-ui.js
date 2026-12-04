@@ -5,7 +5,7 @@ import { ctx } from './ctx.js';
 import { h, clear } from './util.js';
 import {
   BIKE_POWER_STEP_SMALL, BIKE_POWER_STEP_LARGE, BIKE_POWER_MAX, isBikeSnap, formatPower, formatGear, formatGrade,
-  formatBikeMode, stepTargetPower, gearDeltaFromKey, canAdjustFreeTargetPower, canUseBikeGear, effectiveBikeMaxPower,
+  formatBikeMode, canUseIntensity, canShift, formatIntensity, isFreeSection, FREE_SECTION_HINT, stepTargetPower, gearDeltaFromKey, canAdjustFreeTargetPower, canUseBikeGear, effectiveBikeMaxPower,
 } from './bike-ui-model.js';
 
 const isTyping = (el) => Boolean(el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)));
@@ -65,12 +65,20 @@ export function createBikeControls({ compact = false, enableKeyboard = false, on
         btn('ERG', 'ERG-Modus (feste Zielleistung)', () => setMode('erg'), { cls: sim ? '' : 'primary', disabled: off || !sim }),
         btn('Steigung', 'Steigungsmodus (Gelände, Gangschaltung)', () => setMode('sim'), { cls: sim ? 'primary' : '', disabled: off || sim }),
         h('span', { class: 'bike-ctrl-state muted', role: 'status' }, formatBikeMode(b.mode))));
+    if (isFreeSection(snap)) root.append(h('span', { class: 'bike-ctrl-hint muted', role: 'status' }, FREE_SECTION_HINT));
     if (canUseBikeGear(snap)) {
       gearVal = h('span', { class: 'num bike-gear-val' }, `${formatGear(b.gear, b.gears)} · ${formatGrade(b.grade_pct)}`);
       root.append(h('div', { class: 'bike-ctrl-group bike-gear', role: 'group', 'aria-label': 'Gang' },
         btn('Gang −', 'Gang herunterschalten', () => gear(-1), { disabled: off }),
         gearVal,
         btn('Gang +', 'Gang hochschalten', () => gear(1), { disabled: off })));
+    }
+    if (canUseIntensity(snap)) {
+      gearVal = h('span', { class: 'num bike-gear-val bike-intensity-val' }, formatIntensity(b.erg_offset_pct));
+      root.append(h('div', { class: 'bike-ctrl-group bike-gear bike-intensity', role: 'group', 'aria-label': 'Intensität' },
+        btn('−', 'Intensität um 5 Prozent senken (restliches Workout)', () => gear(-1), { disabled: off }),
+        gearVal,
+        btn('+', 'Intensität um 5 Prozent erhöhen (restliches Workout)', () => gear(1), { disabled: off })));
     }
     if (canAdjustFreeTargetPower(snap)) {
       powerVal = h('span', { class: 'num bike-power-val' }, formatPower(b.target_power_w));
@@ -85,21 +93,21 @@ export function createBikeControls({ compact = false, enableKeyboard = false, on
 
   function updateValues() {
     const b = snap?.bike || {};
-    if (gearVal) gearVal.textContent = `${formatGear(b.gear, b.gears)} · ${formatGrade(b.grade_pct)}`;
+    if (gearVal) gearVal.textContent = canUseIntensity(snap) ? formatIntensity(b.erg_offset_pct) : `${formatGear(b.gear, b.gears)} · ${formatGrade(b.grade_pct)}`;
     if (powerVal) powerVal.textContent = formatPower(b.target_power_w);
   }
 
   function onKey(e) {
     if (disposed || e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
     const delta = gearDeltaFromKey(e.key);
-    if (!delta || !canUseBikeGear(snap) || busy || ctx.link !== 'up') return;
+    if (!delta || !canShift(snap) || busy || ctx.link !== 'up') return;
     if (snap.state !== 'running' && snap.state !== 'paused') return;
     e.preventDefault();
     gear(delta);
   }
   if (enableKeyboard) window.addEventListener('keydown', onKey);
 
-  const keyOf = (s) => (isBikeSnap(s) ? [s.state, s.erg_enabled, s.course_walk ? 1 : 0, s.bike?.mode, canUseBikeGear(s) ? 1 : 0, canAdjustFreeTargetPower(s) ? 1 : 0].join('~') : '');
+  const keyOf = (s) => (isBikeSnap(s) ? [s.state, s.erg_enabled, s.course_walk ? 1 : 0, s.bike?.mode, canUseBikeGear(s) ? 1 : 0, canUseIntensity(s) ? 1 : 0, isFreeSection(s) ? 1 : 0, canAdjustFreeTargetPower(s) ? 1 : 0].join('~') : '');
   let lastKey = null;
   paint();
   return {

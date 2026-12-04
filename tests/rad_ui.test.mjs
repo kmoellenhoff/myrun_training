@@ -16,6 +16,14 @@ import {
   formatPowerTarget,
   stepTargetPower,
   gearDeltaFromKey,
+  effectiveBikeMode,
+  isFreeSection,
+  canUseIntensity,
+  canShift,
+  formatOffsetPct,
+  formatIntensity,
+  formatTargetWithOffset,
+  FREE_SECTION_HINT,
   canAdjustFreeTargetPower,
   canUseBikeGear,
   sportLabel,
@@ -475,3 +483,33 @@ test('isCompactBikeToolbar erkennt nur Smartphone-Querformat im Radtraining', ()
   assert.equal(isCompactBikeToolbar({ width: 844, height: 390 }), false);
 });
 
+
+test('wirksamer Modus, freier Abschnitt und Schalt-Zuordnung', () => {
+  const snap = (bike, extra = {}) => ({ sport: 'bike', state: 'running', erg_enabled: true, bike, ...extra });
+  assert.equal(effectiveBikeMode(snap({ mode: 'erg', effective_mode: 'sim' })), 'sim');
+  assert.equal(effectiveBikeMode(snap({ mode: 'sim' })), 'sim');
+  assert.equal(effectiveBikeMode(snap({ mode: 'erg' })), 'erg');
+  const free = snap({ mode: 'erg', effective_mode: 'sim', free_section: true });
+  assert.equal(isFreeSection(free), true);
+  assert.equal(canUseBikeGear(free), true);
+  assert.equal(canUseIntensity(free), false);
+  assert.match(FREE_SECTION_HINT, /Freier Abschnitt/);
+  const erg = snap({ mode: 'erg', effective_mode: 'erg', free_section: false });
+  assert.equal(canUseIntensity(erg), true);
+  assert.equal(canUseBikeGear(erg), false);
+  assert.equal(canShift(erg), true);
+  const freeErg = snap({ mode: 'erg', effective_mode: 'erg' }, { course_walk: true });
+  assert.equal(canUseIntensity(freeErg), false);
+  assert.equal(canShift(freeErg), true);
+  assert.equal(canShift(snap({ mode: 'erg', effective_mode: 'erg' }, { erg_enabled: false })), false);
+});
+
+test('formatOffsetPct, formatIntensity und formatTargetWithOffset', () => {
+  assert.equal(formatOffsetPct(10), '+10 %');
+  assert.equal(formatOffsetPct(-5), '−5 %');
+  assert.equal(formatOffsetPct(0), '±0 %');
+  assert.equal(formatOffsetPct(undefined), '±0 %');
+  assert.equal(formatIntensity(15), 'Intensität +15 %');
+  assert.equal(formatTargetWithOffset(220, 10), 'Soll 220 W (+10 %)');
+  assert.equal(formatTargetWithOffset(200, 0), 'Soll 200 W');
+});

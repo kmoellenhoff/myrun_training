@@ -414,7 +414,7 @@ export function mount(view, { query } = {}) {
     let lastKey = '';
     offBike = ctx.on((c) => {
       const b = c.snap && c.snap.sport === 'bike' ? c.snap.bike : null;
-      const key = b ? `${b.mode}|${b.gear}` : '';
+      const key = b ? `${b.mode}|${b.effective_mode}|${b.gear}|${b.erg_offset_pct}` : '';
       if (lastKey && key !== lastKey) revealToolbar();
       lastKey = key;
       if (bikeUi) bikeUi.update(c.snap);

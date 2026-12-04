@@ -6,6 +6,7 @@ import { profileChart, powerProfileChart, bikeRunChart, legend } from '../chart.
 import { createBikeControls } from '../bike-controls-ui.js';      // Rad: ERG/Steigung, Gang, Ziel-Watt
 import {
   isBikeSnap, formatPower, formatCadence, formatGear, formatGrade, bikeProfileFromSnapshot, effectiveBikeMaxPower,
+  effectiveBikeMode, isFreeSection, FREE_SECTION_HINT, formatTargetWithOffset,
 } from '../bike-ui-model.js';
 import { createWalkSpeed } from '../walk-speed-ui.js';      // Strecke ablaufen: Tempo per App
 import { createErgControl } from '../erg-ui.js';      // gemeinsamer ERG-Schalter mit Sicherheits-Rückfrage
@@ -347,9 +348,9 @@ export function mount(view) {
       const shownW = wTarget != null && maxP != null ? Math.min(wTarget, maxP) : wTarget;
       const maxSuffix = maxP != null ? ` · Rolle: bis ${formatPower(maxP)}` : '';
       R.speed.textContent = connected && tel.power_w != null ? formatPower(tel.power_w, { unit: false }) : '–';
-      R.speeds.textContent = b.mode === 'sim'
-        ? `Steigungsmodus · ${formatGear(b.gear, b.gears)} · ${formatGrade(b.grade_pct)}${maxSuffix}`
-        : (shownW != null ? `Soll ${formatPower(shownW)}${maxSuffix}` + (s.erg_enabled === false ? ' laut Plan' : '') : (active ? `Soll: halten${maxSuffix}` : ''));
+      R.speeds.textContent = effectiveBikeMode(s) === 'sim'
+        ? (isFreeSection(s) ? `${FREE_SECTION_HINT} · ` : 'Steigungsmodus · ') + `${formatGear(b.gear, b.gears)} · ${formatGrade(b.grade_pct)}${maxSuffix}`
+        : (shownW != null ? `${formatTargetWithOffset(shownW, b.erg_offset_pct)}${maxSuffix}` + (s.erg_enabled === false ? ' laut Plan' : '') : (active ? `Soll: halten${maxSuffix}` : ''));
       R.pace.textContent = connected && tel.cadence_rpm != null ? formatCadence(tel.cadence_rpm, { unit: false }) : '–';
       R.paces.textContent = '';
       R.incline.textContent = connected ? num(firstDefined(tel.speed_kmh, tel.speed_meas_kmh)) : '–';

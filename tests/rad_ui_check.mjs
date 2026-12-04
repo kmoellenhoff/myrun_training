@@ -481,6 +481,16 @@ try {
   await wakeTools(page);
   await saveShot(page, 'rad_3d_erg.png');
 
+  // Workout im ERG: Schalten = Intensität ±5 % (kein Gang)
+  await waitSnapshot((s) => s.bike?.mode === 'erg' && s.bike?.effective_mode === 'erg' && s.bike?.erg_offset_pct === 0, 'bike ERG Intensität 0');
+  await wakeTools(page);
+  assert.ok((await page.locator('.s3d-tools .bike-ctrl .bike-intensity-val').textContent()).includes('Intensität ±0 %'), 'Intensität ±0 % angezeigt');
+  await page.locator('.s3d-tools .bike-ctrl .bike-intensity button', { hasText: '+' }).click();
+  await waitSnapshot((s) => s.bike?.erg_offset_pct === 5 && s.bike?.gear === 12, 'bike Intensität +5 %');
+  await page.waitForFunction(() => (document.querySelector('.bike-intensity-val')?.textContent || '').includes('Intensität +5 %'), null, { timeout: 10000 });
+  await page.keyboard.press('Minus');
+  await waitSnapshot((s) => s.bike?.erg_offset_pct === 0, 'bike Intensität 0 via Minus');
+
   // ERG -> Steigung, Gang + (Button), Gang − (Tastatur „-“)
   await wakeTools(page);
   await page.locator('.s3d-tools .bike-ctrl button', { hasText: 'Steigung' }).click();

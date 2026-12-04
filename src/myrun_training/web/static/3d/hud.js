@@ -13,7 +13,7 @@ import {
   interpolateAltitude,
   resolveElevationData,
 } from '../route-progress.js';
-import { formatPower, formatCadence, formatGear, formatGrade, isBikeSnap } from '../bike-ui-model.js';
+import { formatPower, formatCadence, formatGear, formatGrade, isBikeSnap, effectiveBikeMode, isFreeSection, FREE_SECTION_HINT, formatOffsetPct } from '../bike-ui-model.js';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const firstNumber = (...values) => values.find(Number.isFinite);
@@ -210,7 +210,7 @@ export function createHud(container, { onStop, showStop = false } = {}) {
       speed.value.textContent = formatPower(live, { unit: false });
       paceMetric.value.textContent = formatCadence(bandUnavailable ? undefined : firstNumber(t.cadence_rpm), { unit: false });
       incline.value.textContent = num(bandUnavailable ? undefined : firstNumber(t.speed_kmh, t.speed_meas_kmh));
-      const simMode = b.mode === 'sim';
+      const simMode = effectiveBikeMode(s) === 'sim';
       gearMetric.node.hidden = !simMode;
       if (simMode) gearMetric.value.textContent = `${formatGear(b.gear, b.gears)} · ${formatGrade(b.grade_pct)}`;
     } else {
@@ -236,12 +236,16 @@ export function createHud(container, { onStop, showStop = false } = {}) {
     const target = current?.target_speed?.kmh;
     const speedLimit = s.limits?.max_speed_kmh;
     if (isBike) {
-      const wTarget = b.mode !== 'sim' ? firstNumber(b.target_power_w, current?.power_w_start) : undefined;
+      const wTarget = effectiveBikeMode(s) !== 'sim' ? firstNumber(b.target_power_w, current?.power_w_start) : undefined;
       const maxP = Number.isFinite(b.max_power_w) && b.max_power_w >= 0 ? b.max_power_w : null;
       if (Number.isFinite(wTarget)) {
         const shownW = maxP != null ? Math.min(wTarget, maxP) : wTarget;
         speedTarget.hidden = false;
-        speedTarget.textContent = `Soll ${formatPower(shownW)}${maxP != null ? ` · Rolle: bis ${formatPower(maxP)}` : ''}${s.erg_enabled === false ? ' laut Plan' : ''}`;
+        const off = Number.isFinite(b.erg_offset_pct) && Math.round(b.erg_offset_pct) !== 0 ? ` (${formatOffsetPct(b.erg_offset_pct)})` : '';
+        speedTarget.textContent = `Soll ${formatPower(shownW)}${off}${maxP != null ? ` · Rolle: bis ${formatPower(maxP)}` : ''}${s.erg_enabled === false ? ' laut Plan' : ''}`;
+      } else if (isFreeSection(s)) {
+        speedTarget.hidden = false;
+        speedTarget.textContent = FREE_SECTION_HINT;
       } else if (maxP != null) {
         speedTarget.hidden = false;
         speedTarget.textContent = `Rolle: bis ${formatPower(maxP)}`;
