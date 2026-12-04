@@ -1,8 +1,9 @@
 // Sichtprüfung für die Rad-Oberfläche mit Simulator und Chromium (Playwright).
 // Prüft: Profilfelder (FTP, Gewicht), Einstellungen -> Rolle (Suchen, Merken, Verbinden, Messwerte),
 // FTP-Hinweis & Freies Fahren ohne FTP, Startablauf Rad (% FTP + Rollensuche), 3D mit Rad-HUD & Radfigur,
-// ERG <-> Steigung, Gang +/− (Button & Tastatur), ERG aus/an mit Rad-Rückfrage, Live-Seite, Historie, Inselkarte,
-// Freies Fahren mit Ziel-Watt +/− im Smartphone-Querformat sowie unveränderten Lauf-Kurzdurchlauf.
+// ERG <-> Steigung, großes +/− (Fläche & Tasten, gehaltene Taste = ein Schritt) für Intensität, Gang und Zielleistung,
+// ERG aus/an mit Rad-Rückfrage, Live-Seite, Historie, Inselkarte, Überdeckungsfreiheit des +/− (Desktop, Tablet,
+// Smartphone quer) sowie unveränderten Lauf-Kurzdurchlauf.
 // Startet nur einen lokalen Simulator mit temporären synthetischen Testdaten (keine persönlichen Daten).
 // Aufruf: PLAYWRIGHT_CORE=... node tests/rad_ui_check.mjs [Zielverzeichnis-für-Screenshots]   (Umgebung: MYRUN_CLI, CHROMIUM)
 import assert from 'node:assert/strict';
@@ -208,6 +209,44 @@ async function assertPhoneBikeLayout(p, label, { withGhost = false, withJunc = f
     assertNoOverlap(label, '.s3d-ghost-badge', ghostBox, '.s3d-minimap', mapBox);
     assertNoOverlap(label, '.s3d-ghost-badge', ghostBox, '.s3d-tools', rTools);
   }
+  await assertPlusMinusClear(p, label);      // großes +/−: mind. 64 px, keine Überdeckung
+}
+
+// Das große +/−: Flächen mindestens 64 px, keine Überdeckung von HUD-Kacheln, Kreuzungswahl, Minikarte, Werkzeugleiste, Geist-Feld, STOP-Leiste.
+async function assertPlusMinusClear(p, label, { minSize = 64 } = {}) {
+  const pm = await rectOf(p, '.s3d-box .pm');
+  const plus = await rectOf(p, '.s3d-box .pm-plus');
+  const minus = await rectOf(p, '.s3d-box .pm-minus');
+  assert.ok(pm && plus && minus, `${label}: +/− nicht sichtbar`);
+  assert.ok(plus.width >= minSize - 0.5 && plus.height >= minSize - 0.5 && minus.width >= minSize - 0.5 && minus.height >= minSize - 0.5,
+    `${label}: Flächen kleiner als ${minSize} px (${plus.width}×${plus.height}, ${minus.width}×${minus.height})`);
+  const box = await rectOf(p, '.s3d-box');
+  for (const r of [plus, minus]) {
+    assert.ok(r.left >= box.left - 0.5 && r.right <= box.right + 0.5 && r.top >= box.top - 0.5 && r.bottom <= box.bottom + 0.5, `${label}: +/− ragt aus der 3D-Ansicht`);
+  }
+  const val = await rectOf(p, '.s3d-box .pm-val');
+  for (const sel of ['.s3d-hud-left', '.s3d-hud-right', '.s3d-hud-bottom', '.s3d-junc', '.s3d-minimap', '.s3d-tools', '.s3d-ghost-badge', '.stopbar']) {
+    const other = await rectOf(p, sel);
+    for (const [name, r] of [['.pm-plus', plus], ['.pm-minus', minus], ['.pm-val', val]]) {
+      if (other && r) assertNoOverlap(label, name, r, sel, other);
+    }
+  }
+  const tiles = await p.evaluate(() => Array.from(document.querySelectorAll('.s3d-hud .s3d-hud-panel, .s3d-hud .s3d-hud-badge')).filter((el) => {
+    const st = getComputedStyle(el);
+    return !el.closest('[hidden]') && st.display !== 'none' && st.visibility !== 'hidden' && Number(st.opacity) > 0.05 && el.getBoundingClientRect().width > 0;
+  }).map((el) => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; }));
+  assert.ok(tiles.length > 0, `${label}: keine HUD-Kacheln gefunden`);
+  for (const t of tiles) for (const [name, r] of [['.pm-plus', plus], ['.pm-minus', minus], ['.pm-val', val]]) assertNoOverlap(label, name, r, 'HUD-Kachel', t);
+  await assertStopUnobstructed(p, label);
+}
+
+// Wartet, bis das +/− wieder bereit ist (laufende Anfrage beendet); Drücke währenddessen werden absichtlich verworfen.
+const pmIdle = (p) => p.waitForFunction(() => document.querySelector('.pm') && !document.querySelector('.pm.is-busy'), null, { timeout: 10000 });
+
+// Taste gedrückt halten (Playwright sendet dann keydown mit repeat=true): genau ein Schritt.
+async function holdKey(p, key, times = 4) {
+  for (let i = 0; i < times; i++) await p.keyboard.down(key);
+  await p.keyboard.up(key);
 }
 
 async function saveShot(page, filename) {
@@ -481,29 +520,54 @@ try {
   await wakeTools(page);
   await saveShot(page, 'rad_3d_erg.png');
 
-  // Workout im ERG: Schalten = Intensität ±5 % (kein Gang)
+  // Workout im ERG: großes +/− = Intensität ±5 % (kein Gang); Kennzahlen, Beschriftung, Überdeckungsfreiheit
   await waitSnapshot((s) => s.bike?.mode === 'erg' && s.bike?.effective_mode === 'erg' && s.bike?.erg_offset_pct === 0, 'bike ERG Intensität 0');
-  await wakeTools(page);
-  assert.ok((await page.locator('.s3d-tools .bike-ctrl .bike-intensity-val').textContent()).includes('Intensität ±0 %'), 'Intensität ±0 % angezeigt');
-  await page.locator('.s3d-tools .bike-ctrl .bike-intensity button', { hasText: '+' }).click();
+  await page.waitForSelector('.s3d-box .pm:not([hidden])', { timeout: 10000 });
+  assert.equal(await page.locator('.s3d-tools .bike-ctrl .bike-intensity').count(), 0, 'alte Intensitäts-Knöpfe müssen entfernt sein');
+  assert.equal(await page.locator('.s3d-tools .bike-ctrl .bike-power').count(), 0, 'alte ±W-Knöpfe müssen entfernt sein');
+  assert.equal(await page.locator('.s3d-tools .bike-ctrl .bike-gear').count(), 0, 'alte Gang-Knöpfe müssen entfernt sein');
+  assert.ok((await page.locator('.s3d-box .pm-val').innerText()).includes('Intensität ±0 %'), 'Intensität ±0 % angezeigt');
+  assert.equal(await page.locator('.s3d-box .pm-plus .pm-cap').innerText(), '5 %');
+  assert.equal(await page.locator('.s3d-box .pm-minus .pm-cap').innerText(), '5 %');
+  assert.equal(await page.locator('.s3d-box .pm-plus').getAttribute('aria-label'), 'Intensität um 5 Prozent erhöhen');
+  assert.equal(await page.locator('.s3d-box .pm-minus').getAttribute('aria-label'), 'Intensität um 5 Prozent senken');
+  await assertPlusMinusClear(page, 'tablet-rad-3d-pm-erg');
+  await pmIdle(page);
+  await page.locator('.s3d-box .pm-plus').click();
   await waitSnapshot((s) => s.bike?.erg_offset_pct === 5 && s.bike?.gear === 12, 'bike Intensität +5 %');
-  await page.waitForFunction(() => (document.querySelector('.bike-intensity-val')?.textContent || '').includes('Intensität +5 %'), null, { timeout: 10000 });
+  await page.waitForFunction(() => (document.querySelector('.s3d-box .pm-val')?.textContent || '').includes('Intensität +5 %'), null, { timeout: 10000 });
+  await pmIdle(page);
   await page.keyboard.press('Minus');
   await waitSnapshot((s) => s.bike?.erg_offset_pct === 0, 'bike Intensität 0 via Minus');
+  // Taste PageUp wirkt einmal; gehaltene Taste (Wiederholung) ebenfalls nur einmal
+  await pmIdle(page);
+  await page.keyboard.press('PageUp');
+  await waitSnapshot((s) => s.bike?.erg_offset_pct === 5, 'bike Intensität +5 % via PageUp');
+  await pmIdle(page);
+  await holdKey(page, 'PageDown', 5);
+  await waitSnapshot((s) => s.bike?.erg_offset_pct === 0, 'bike Intensität 0 via gehaltenem PageDown');
+  await delay(900);
+  assert.equal((await api('/api/training')).bike.erg_offset_pct, 0, 'gehaltene Taste darf nur einen Schritt auslösen');
+  // Pfeiltasten gehören der Kreuzungswahl und dürfen nichts verstellen
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowDown');
+  await delay(500);
+  assert.equal((await api('/api/training')).bike.erg_offset_pct, 0, 'Pfeiltasten dürfen nicht verstellen');
 
-  // ERG -> Steigung, Gang + (Button), Gang − (Tastatur „-“)
+  // ERG -> Steigung, Gang + (Fläche), Gang − (Tastatur „-“)
   await wakeTools(page);
   await page.locator('.s3d-tools .bike-ctrl button', { hasText: 'Steigung' }).click();
   await waitSnapshot((s) => s.bike?.mode === 'sim' && s.bike?.gear === 12, 'bike sim gear 12');
   await page.waitForSelector('[data-metric="gear"]:not([hidden])', { timeout: 10000 });
-  await wakeTools(page);
-  await page.locator('.s3d-tools .bike-ctrl button', { hasText: 'Gang +' }).click();
+  await page.waitForFunction(() => (document.querySelector('.s3d-box .pm-plus .pm-cap')?.textContent || '') === 'Gang', null, { timeout: 10000 });
+  assert.equal(await page.locator('.s3d-box .pm-plus').getAttribute('aria-label'), 'Gang hoch');
+  assert.equal(await page.locator('.s3d-box .pm-minus').getAttribute('aria-label'), 'Gang runter');
+  await assertPlusMinusClear(page, 'tablet-rad-3d-pm-gear');
+  await pmIdle(page);
+  await page.locator('.s3d-box .pm-plus').click();
   await waitSnapshot((s) => s.bike?.gear === 13, 'bike gear 13');
-  await page.waitForFunction(() => {
-    const v = document.querySelector('.bike-gear-val')?.textContent || '';
-    const btn = document.querySelector('.s3d-tools .bike-ctrl .bike-gear button');
-    return v.includes('13/24') && btn && !btn.disabled;
-  }, null, { timeout: 10000 });
+  await page.waitForFunction(() => (document.querySelector('.s3d-box .pm-val')?.textContent || '').includes('Gang 13/24'), null, { timeout: 10000 });
+  await pmIdle(page);
   await page.keyboard.press('Minus');
   await waitSnapshot((s) => s.bike?.gear === 12, 'bike gear 12 via Minus');
   await api('/api/sim/trainer/console', { power_w: 180, cadence_rpm: 90 });
@@ -517,6 +581,14 @@ try {
   await wakeTools(page);
   await assertBikeLimitsHeader(page, 'tablet-rad-3d-sim');
   await saveShot(page, 'rad_3d_sim.png');
+  // Tablet (1024×768): Flächen etwas kleiner, aber ohne Überdeckung
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await delay(900);
+  await wakeTools(page);
+  await assertPlusMinusClear(page, 'tablet-1024x768-rad-3d-pm');
+  await saveShot(page, 'rad_3d_tablet.png');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await delay(900);
 
   // Zurück auf ERG + ERG aus/an mit Rückfrage
   await wakeTools(page);
@@ -525,6 +597,7 @@ try {
   await wakeTools(page);
   await page.locator('.s3d-tools .s3d-erg-btn').click();
   await page.waitForFunction(() => document.querySelector('.s3d-tools .s3d-erg-btn')?.textContent === 'ERG: aus', null, { timeout: 10000 });
+  await page.waitForSelector('.s3d-box .pm', { state: 'hidden', timeout: 10000 });      // ERG aus: nichts zu verstellen, +/− ausgeblendet
   await wakeTools(page);
   await page.locator('.s3d-tools .s3d-erg-btn').click();
   await page.waitForSelector('.s3d-erg-confirm:not(.hidden)', { timeout: 10000 });
@@ -541,6 +614,21 @@ try {
   await assertBikeLimitsHeader(page, 'tablet-rad-live');
   assert.ok(await page.locator('.bike-ctrl').isVisible(), 'Live-Seite muss Rad-Bedienung zeigen');
   assert.equal(await page.locator('.controls button:has-text("Tempo −0,5"):visible').count(), 0, 'Laufband-Tempotasten müssen im Radtraining ausgeblendet sein');
+  assert.equal(await page.locator('.bike-ctrl button:has-text("Gang")').count(), 0, 'alte Gang-Knöpfe müssen auch in Live entfernt sein');
+  await page.waitForSelector('.pm-live:not([hidden])', { timeout: 10000 });
+  const livePm = await rectOf(page, '.pm-live .pm-plus');
+  const liveVals = await rectOf(page, '.values');
+  assert.ok(livePm && livePm.width >= 80 && livePm.height >= 80, `Live: +/− mindestens 80 px am Desktop (${JSON.stringify(livePm)})`);
+  assert.ok(livePm.top >= liveVals.top && livePm.top < liveVals.bottom, 'Live: +/− direkt bei den großen Ziffern');
+  assert.equal(await page.locator('.pm-live .pm-plus').getAttribute('aria-label'), 'Intensität um 5 Prozent erhöhen');
+  await pmIdle(page);
+  await page.locator('.pm-live .pm-plus').click();
+  await waitSnapshot((s) => s.bike?.erg_offset_pct === 5, 'live bike Intensität +5 %');
+  await page.waitForFunction(() => (document.querySelector('.pm-live .pm-val')?.textContent || '').includes('Intensität +5 %'), null, { timeout: 10000 });
+  await pmIdle(page);
+  await page.keyboard.press('PageDown');
+  await waitSnapshot((s) => s.bike?.erg_offset_pct === 0, 'live bike Intensität 0 via PageDown');
+  assert.equal(await page.locator('.pm').count(), 1, 'Live: genau ein +/− (nicht doppelt)');
   await checkNoHorizontalOverflow(page, 'tablet-rad-live');
   await saveShot(page, 'rad_live.png');
 
@@ -612,29 +700,37 @@ try {
 
   await api('/api/sim/trainer/console', { power_w: 160, cadence_rpm: 82 });
   await phone.waitForSelector('.s3d-junc:not([hidden])', { timeout: 15000 });
-  // Freies Fahren startet im Steigungsmodus; ±W gibt es nur in ERG.
+  // Freies Fahren startet im Steigungsmodus: großes +/− = Gang; in ERG = Zielleistung ±5 %.
   await waitSnapshot((s) => s.bike?.mode === 'sim' && s.bike?.target_power_w == null, 'phone free ride startet in Steigung');
   await wakeTools(phone);
   await phone.waitForSelector('.s3d-tools:not(.is-hidden) .bike-ctrl .bike-mode', { timeout: 5000 });
-  assert.equal(await phone.locator('.s3d-tools .bike-ctrl .bike-power').count(), 0, '±W nur in ERG');
+  await phone.waitForFunction(() => (document.querySelector('.s3d-box .pm-plus .pm-cap')?.textContent || '') === 'Gang', null, { timeout: 10000 });
+  await assertPlusMinusClear(phone, 'phone-rad-844x390-pm-gear');
+  const gear0 = (await api('/api/training')).bike.gear;
+  await pmIdle(phone);
+  await phone.locator('.s3d-box .pm-plus').tap();
+  await waitSnapshot((s) => s.bike?.gear === gear0 + 1, 'phone Gang + (Fläche)');
+  await pmIdle(phone);
+  await phone.locator('.s3d-box .pm-minus').tap();
+  await waitSnapshot((s) => s.bike?.gear === gear0, 'phone Gang − (Fläche)');
   await phone.locator('.s3d-tools .bike-ctrl .bike-mode button', { hasText: 'ERG' }).click();
   // Wechsel nach ERG übernimmt die gemessene Leistung (160 W, auf 5 W gerundet)
   await waitSnapshot((s) => s.bike?.mode === 'erg' && s.bike?.target_power_w === 160, 'phone ERG-Startziel = gemessene Leistung');
   await wakeTools(phone);
-  await phone.waitForSelector('.s3d-tools:not(.is-hidden) .bike-ctrl .bike-power', { timeout: 5000 });
-  assert.equal(await phone.locator('.s3d-tools .bike-ctrl .bike-step-small:visible').count(), 0, '±5 W darf im Smartphone-Querformat ausgeblendet sein');
+  await phone.waitForFunction(() => (document.querySelector('.s3d-box .pm-plus')?.getAttribute('aria-label') || '') === 'Zielleistung um 5 Prozent erhöhen', null, { timeout: 10000 });
+  assert.equal(await phone.locator('.s3d-tools .bike-ctrl .bike-power').count(), 0, 'alte ±W-Knöpfe müssen entfernt sein');
+  assert.match(await phone.locator('.s3d-box .pm-val').innerText(), /160/);
+  await assertPlusMinusClear(phone, 'phone-rad-844x390-pm-power');
 
   const basePowerW = (await api('/api/training')).bike?.target_power_w ?? 0;
-  await phone.locator('.s3d-tools .bike-ctrl button', { hasText: '+10' }).click();
-  await waitSnapshot((s) => s.bike?.target_power_w === basePowerW + 10, 'phone target power +10');
-  await phone.waitForFunction((want) => {
-    const v = document.querySelector('.bike-power-val')?.textContent || '';
-    const btn = document.querySelector('.s3d-tools .bike-ctrl .bike-power button');
-    return v.includes(`${want} W`) && btn && !btn.disabled;
-  }, basePowerW + 10, { timeout: 10000 });
-  await wakeTools(phone);
-  await phone.locator('.s3d-tools .bike-ctrl button', { hasText: '−10' }).click();
-  await waitSnapshot((s) => s.bike?.target_power_w === basePowerW, 'phone target power -10');
+  await pmIdle(phone);
+  await phone.locator('.s3d-box .pm-plus').tap();
+  const raised = await waitSnapshot((s) => (s.bike?.target_power_w ?? 0) > basePowerW, 'phone Zielleistung + (5 %)');
+  assert.ok(raised.bike.target_power_w >= Math.round(basePowerW * 1.05) - 2 && raised.bike.target_power_w <= basePowerW * 1.05 + 2, `Zielleistung ≈ +5 % (${basePowerW} → ${raised.bike.target_power_w})`);
+  await phone.waitForFunction((want) => (document.querySelector('.s3d-box .pm-val')?.textContent || '').includes(`${want} W`), raised.bike.target_power_w, { timeout: 10000 });
+  await pmIdle(phone);
+  await phone.locator('.s3d-box .pm-minus').tap();
+  await waitSnapshot((s) => s.bike?.target_power_w === basePowerW, 'phone Zielleistung − (5 %)');
 
   // „Mehr“-Menü prüfen (Kamera, Qualität, Mitläufer, Klang, Sprüche, 3D aus)
   await wakeTools(phone);
@@ -712,7 +808,21 @@ try {
   await wakeTools(phone);
   await assertPhoneBikeLayout(phone, 'phone-rad-844x390-sim-ghost', { withGhost: true, withJunc: true });
 
+  // Live auf dem Smartphone hochkant (390×844): +/− ohne Scrollen neben den großen Ziffern, über der STOP-Leiste
+  await phone.setViewportSize({ width: 390, height: 844 });
   await phone.goto(`${base}/#/live`);
+  await phone.waitForSelector('.pm-live:not([hidden])', { timeout: 15000 });
+  await delay(500);
+  const pmP = await rectOf(phone, '.pm-live .pm-plus');
+  const pmM = await rectOf(phone, '.pm-live .pm-minus');
+  const stopP = await rectOf(phone, '.stopbar');
+  assert.ok(pmP && pmM && pmP.width >= 64 && pmP.height >= 64 && pmM.width >= 64 && pmM.height >= 64, `Live 390×844: Flächen mind. 64 px (${JSON.stringify([pmP, pmM])})`);
+  assert.ok(pmP.bottom <= stopP.top && pmM.bottom <= stopP.top, 'Live 390×844: +/− ohne Scrollen über der STOP-Leiste sichtbar');
+  assertNoOverlap('phone-live-390x844', '.pm-plus', pmP, '.pm-minus', pmM);
+  await checkNoHorizontalOverflow(phone, 'phone-live-390x844');
+  await assertStopUnobstructed(phone, 'phone-live-390x844');
+  await saveShot(phone, 'rad_phone_live.png');
+  await phone.setViewportSize({ width: 844, height: 390 });
   await stopAndFinish('bike');
   await ctxPhone.close();
 

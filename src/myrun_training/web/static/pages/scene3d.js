@@ -465,6 +465,7 @@ export function mount(view, { query } = {}) {
     else { el.style.left = ''; el.style.width = ''; el.style.right = ''; }
     box.classList.toggle('pm-col', lay.layout === 'column');
     box.style.setProperty('--pm-w', `${lay.layout === 'column' ? lay.size : 0}px`);
+    box.style.setProperty('--pm-top', `${lay.top}px`);
   }
   function stopPlusMinus() {
     if (offPm) { offPm(); offPm = null; }

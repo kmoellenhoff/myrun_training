@@ -477,10 +477,9 @@ button.start-step.done:focus-visible { outline: 2px solid var(--accent); outline
 .pm-val-short { display: none; }
 .pm[data-vshort="1"] .pm-val-long { display: none; }
 .pm[data-vshort="1"] .pm-val-short { display: inline; }
-/* Spalte rechts: Minikarte und Tempo-Tafel („Strecke ablaufen“) rücken links neben die Spalte */
-.s3d-box.pm-col .s3d-minimap { right: calc(var(--pm-w, 0px) + 24px); }
-.s3d-box.pm-col .s3d-walk-panel { right: calc(var(--pm-w, 0px) + 24px); }
-@media (min-width: 1101px) { .s3d-box.pm-col.walk-open .s3d-minimap { right: calc(var(--pm-w, 0px) + 252px); } }
+/* Spalte rechts: Minikarte rückt links neben die Spalte, die Tempo-Tafel („Strecke ablaufen“) steht links neben der Spalte über der Minikarte */
+.s3d-box.pm-col .s3d-minimap, .s3d-box.pm-col.walk-open .s3d-minimap { right: calc(var(--pm-w, 0px) + 24px); }
+.s3d-box.pm-col .s3d-walk-panel { right: calc(var(--pm-w, 0px) + 24px); top: var(--pm-top, 200px); bottom: auto; width: 200px; }
 @media (max-width: 1260px) {
   .s3d-box.pm-col.minimap-on .s3d-junc { left: 8px; transform: none; width: min(560px, calc(100% - var(--pm-w, 0px) - 220px)); }
 }
