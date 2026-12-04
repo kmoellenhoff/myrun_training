@@ -60,12 +60,12 @@ ausdrücklich erneut. Die Rad-Engine ist über API, CLI, Web-Oberfläche und Sim
   Steigungsrampe bei 0 % (0,5 %/s), Steigung → ERG startet die Leistungsrampe bei der gemessenen Leistung (10 W/s).
   Die Oberfläche zeigt „Freier Abschnitt – Widerstand nach Strecke“ mit Gang und Steigung.
 - **Schalten im ERG = Intensität (Entscheidung 04.12.2026):** Im wirksamen ERG-Modus eines Workouts mit Wattzielen
-  verstellt `POST /api/training/bike/gear` (Knöpfe, Tasten +/−/Bild↑/Bild↓) nicht den Gang, sondern die **Intensität** in
+  verstellt `POST /api/training/bike/gear` (großes + / −, Tasten +/=/−/Bild↑/Bild↓) nicht den Gang, sondern die **Intensität** in
   Schritten von 5 % (−50 % bis +50 %, `bike.erg_offset_pct`). Die Sollleistung wird mit dem Faktor `1 + 0,05 × Schritte`
   multipliziert, für den aktuellen und alle restlichen Schritte, bis man wieder schaltet; bei einem neuen Workout 0.
   Danach gelten Gerätebereich und die 10-W/s-Rampe. Im Steigungsmodus (auch im freien Abschnitt) bleibt es der Gang;
   Gang und Intensität sind getrennte Zustände. Beim freien Fahren in ERG ändert Schalten die Zielleistung um 5 %
-  (auf 5 W gerundet, mindestens 5 W), wie die ±W-Knöpfe. Neue Befehle an die Rolle gibt es nicht.
+  (auf 5 W gerundet, mindestens 5 W). Die früheren Knöpfe −10/−5/+5/+10 W entfallen. Neue Befehle an die Rolle gibt es nicht.
 - **ERG aus:** `PUT /api/training/erg` mit `{"enabled": false}` deaktiviert Steuerbefehle. Eine
   bestehende Steuersitzung wird durch Trennen und passives Wiederverbinden aufgegeben; danach werden
   nur Messwerte gelesen. Zum Einschalten ist `{"enabled": true, "confirm": true}` erforderlich.
@@ -115,15 +115,22 @@ Rampen und Gerätebefehle liegen weiterhin vollständig beim Server.
   immer erhalten. Das HUD zeigt groß **Leistung (W)** (mit Plan-Soll und wirksamer Grenze), **Trittfrequenz (U/min)**,
   virtuelle **Geschwindigkeit (km/h)** und im Steigungsmodus **Gang · Steigung** (im ERG mit Workout „Soll … W (+10 %)“, wenn die Intensität ≠ 0 ist). Die prozedurale Radfahrerfigur
   (`3d/cyclist.js`) tritt im Takt der Trittfrequenz ([3D.md](3D.md#radfahrerfigur-und-rad-ansicht)). Über die
-  Bedienleiste (`bike-controls-ui.js`) lässt sich zwischen **ERG** und **Steigung** umschalten, der virtuelle
-  **Gang − / +** (im ERG mit Workout **Intensität −/+** in 5-%-Schritten; auch per Tastatur `+`/`-` oder Bild↑/Bild↓; die Pfeiltasten bleiben der Kreuzungswahl vorbehalten)
-  wechseln und beim freien Fahren im ERG-Modus die Ziel-Leistung direkt in Watt verstellen (**−10 / −5 / +5 / +10 W**
-  auf Desktop/Tablet und in **Live**). Im **Smartphone-Querformat** (`844×390`, `740×360`) bleibt die 3D-Werkzeugleiste
-  kompakt einzeilig: Ziel-Watt-Schritte nutzen **−10 / +10 W**, seltenere Bedienelemente (**Kamera**, **Qualität**,
+  Bedienleiste (`bike-controls-ui.js`) lässt sich zwischen **ERG** und **Steigung** umschalten. Gang, Intensität und Zielleistung
+  stellt das **große halbtransparente + / −** ein (`plus-minus-ui.js`, Logik in `plus-minus-model.js`, dieselbe Komponente wie beim Laufen;
+  siehe [BEDIENUNG.md](BEDIENUNG.md#großes--und--laufen-und-rad)): im Steigungsmodus (auch im FreeRide-Abschnitt) **Gang ±1**
+  (Beschriftung „Gang“, Anzeige „Gang 13/24 · +3,5 %“), im ERG mit Workout **Intensität ±5 %** („Intensität +10 %“), beim freien Fahren
+  in ERG die **Zielleistung ±5 %** („160 W“). Es ist nur sichtbar, solange es wirkt (Training läuft, ERG an, Verbindung). Tasten:
+  `+`, `=`, Bild↑ / `-`, Bild↓ (auch Bluetooth-Präsenter oder Schalthebel-Brücken, die Bild↑/Bild↓ senden); die Pfeiltasten bleiben der
+  Kreuzungswahl vorbehalten, eine gehaltene Taste löst nur **einen** Schritt aus (Wiederholung wird ignoriert), und während einer laufenden
+  Anfrage werden weitere Drücke verworfen. In **Strecke 3D** sitzt es als Spalte am rechten Rand (+ oben, Anzeige, − unten; die Minikarte
+  rückt links daneben), in **Live** als Reihe unter den großen Ziffern. Im **Smartphone-Querformat** (`844×390`, `740×360`) bleibt die
+  3D-Werkzeugleiste kompakt einzeilig, das +/− steht dort als Reihe (Flächen 64 px) in der Lücke zwischen den HUD-Kacheln unter dem
+  Geist-Feld; seltenere Bedienelemente (**Kamera**, **Qualität**,
   **Mitläufer**, **Klang**, **Sprüche**, FPS-Status und **3D aus**) wandern ins Menü **Mehr**, und die kompakte
   Kreuzungswahl lässt HUD-Kacheln, Geist-Feld, Minikarte und STOP-Leiste frei. **ERG: aus** beendet Steuerbefehle
   sofort; beim Wiedereinschalten folgt die Sicherheits-Rückfrage. Screenshots: [3D ERG](img/rad_3d_erg.png) ·
-  [3D Steigung](img/rad_3d_sim.png) · [Live](img/rad_live.png) · [Smartphone quer 3D](img/rad_phone_3d.png).
+  [3D Steigung](img/rad_3d_sim.png) · [3D Tablet](img/rad_3d_tablet.png) · [Live](img/rad_live.png) ·
+  [Live Smartphone hochkant](img/rad_phone_live.png) · [Smartphone quer 3D](img/rad_phone_3d.png).
 - **Bibliothek, Kalender, Historie und Inselkarte:** **Bibliothek** (`#/bibliothek`) filtert nach Sportart
   (`Alle` / `Laufen` / `Rad`) und erlaubt beim ZWO-/FIT-/JSON-Import die Sportartwahl; **Kalender**
   (`#/kalender`) schaltet zwischen Laufen und Radfahren (samt Profil-FTP) um; **Historie** (`#/historie`)

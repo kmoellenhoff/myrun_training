@@ -20,8 +20,10 @@ setzen. Falls auf dem Pi noch der Simulator aktiv ist, vorher zurückstellen:
       → verbindet und stoppt (Dauer notieren, bis zu ~20 s). Dienst neu starten während das Band läuft (`sudo systemctl
       restart myrun-training`): App verbindet NICHT von selbst – Band über Konsole/Schlüssel anhalten.
 - [ ] Not-Stopp-Schlüssel ziehen während eines App-Trainings: Band steht, App zeigt den Zustand verständlich, lauter Alarm.
-- [ ] Im Workout: Taste „Tempo +“ / „Tempo −“ ändert das Tempo um 5 % (z. B. 10 → 10,5 km/h, gilt auch im Folgeschritt); Tempo an der Konsole ändern bleibt ein km/h-Versatz für die restlichen Schritte („Konsole: Tempo … → Versatz +x km/h“).
-- [ ] Tempo über der Nutzergrenze anfordern (Taste „Tempo +“ bzw. Workout mit hohem Tempo): Band bleibt an der Grenze.
+- [ ] Im Workout: das große **+** / **−** (Live und Strecke 3D) ändert das Tempo um 5 % (z. B. 10 → 10,5 km/h, gilt auch im Folgeschritt); Anzeige „Tempo +5 % · 10,5 km/h“. Tempo an der Konsole ändern bleibt ein km/h-Versatz für die restlichen Schritte („Konsole: Tempo … → Versatz +x km/h“).
+- [ ] Tastatur am echten Band: `+`, `=`, Bild↑ und `-`, Bild↓ wirken je Druck genau **einmal**; Taste gedrückt halten (oder Präsenter/Schalthebel mit hängender Taste) ändert das Tempo nur um **einen** Schritt, Pfeiltasten ändern nichts, Tippen in Eingabefeldern auch nicht.
+- [ ] „Strecke ablaufen“: das große + / − ändert das aktuelle Tempo um ±5 % (z. B. 10 → 10,5 km/h); die Fläche ist bei Pause, ERG aus oder stehendem Band ausgeblendet.
+- [ ] Tempo über der Nutzergrenze anfordern (großes + bzw. Workout mit hohem Tempo): Band bleibt an der Grenze.
 - [ ] Steigung ändern bei stehendem Band: wird nicht gesendet (erst bei laufendem Band).
 - [ ] Steigungsbefehle bei **an der Konsole gestartetem** Band (Training in der App, Start an der Konsole).
 - [ ] Ohne aktives App-Training nur ruhige Hinweise (kein lauter Alarm), auch bei laufendem Band.
@@ -74,12 +76,12 @@ setzen. Falls auf dem Pi noch der Simulator aktiv ist, vorher zurückstellen:
 - [ ] Profil: FTP, Gewicht eintragen (keine Leistungsgrenze; die App respektiert nur den von der Rolle gemeldeten Bereich).
 - [ ] Einstellungen → Geräte → Rolle: suchen, merken; Messwerte (Watt, Trittfrequenz) erscheinen beim Treten.
 - [ ] Startablauf Radfahren → Freies Fahren → Gerät: „Rolle bereit“ → Start → 3D mit Radfigur; das freie Fahren startet im Steigungsmodus (Widerstand ändert sich mit der Steigung der Strecke).
-- [ ] ERG: Ziel-Watt −/+ spürbar, Widerstand steigt sanft (höchstens 10 W/s), der von der Rolle gemeldete Gerätebereich wird respektiert. ERG aus, STOP und Aufhören zu treten wirken wie beschrieben.
-- [ ] Steigungsmodus: Widerstand folgt dem Gelände, Gang −/+ (auch Tasten +/−) erleichtert/erschwert spürbar.
+- [ ] ERG (freies Fahren): das große + / − ändert die Zielleistung um ±5 %, spürbar, Widerstand steigt sanft (höchstens 10 W/s), der von der Rolle gemeldete Gerätebereich wird respektiert. ERG aus, STOP und Aufhören zu treten wirken wie beschrieben.
+- [ ] Steigungsmodus: Widerstand folgt dem Gelände, das große + / − (Gang hoch/runter, auch Tasten +/−/Bild↑/Bild↓) erschwert/erleichtert spürbar; gehaltene Taste schaltet nur einen Gang.
 - [ ] ERG aus: Rolle frei (kein Widerstand von der App), ERG an nur nach Rückfrage.
 - [ ] Workout in % FTP (z. B. ZWO-Import): Zielwerte stimmen, Schrittwechsel sanft.
 - [ ] Workout mit FreeRide-Abschnitt: Beim Wechsel in den freien Abschnitt geht die Rolle sanft in den Steigungsmodus (Hinweis „Freier Abschnitt – Widerstand nach Strecke“) und danach sanft zurück in ERG (Leistung steigt ab der aktuellen Leistung, höchstens 10 W/s).
-- [ ] Schalten im ERG (Knöpfe, Tasten +/−): Anzeige „Intensität ±x %“, Wattziel ändert sich in 5-%-Schritten (höchstens 10 W/s Rampe) und gilt für den Rest des Workouts; im Steigungsmodus ändert Schalten weiter den Gang.
+- [ ] Schalten im ERG (großes + / −, Tasten +/−): Anzeige „Intensität ±x %“, Wattziel ändert sich in 5-%-Schritten (höchstens 10 W/s Rampe) und gilt für den Rest des Workouts; im Steigungsmodus ändert Schalten weiter den Gang.
 - [ ] STOP und Training beenden; Fahrt in der Historie (Ø-Leistung, Trittfrequenz); Garmin/Strava als Radfahrt.
 - [ ] Laufband bleibt während des Radtrainings unberührt (Konsole frei, keine Verbindung).
 

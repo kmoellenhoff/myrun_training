@@ -57,8 +57,8 @@ nachgeholt. Reine Anzeige, die STOP-Leiste bleibt. Test: `tests/auto3d.test.mjs`
 Startablauf (`#/start`, Schritt 3 **Training**): Wahl **„Freies Training“** („Strecke ablaufen“, `course-walk-launch.js`, nutzt `course-choice-ui.js` mit
 `courseWalk` und der Geist-Auswahl). Schritt 4 (**Gerät**) lädt das Training und verbindet das Laufband (`POST /api/training/connect`); Schritt 5 (**Start**) zeigt Häkchen „Das Band ist frei …“ und Knopf **„START“** (`api.start`, danach direkt `#/3d` bzw. `#/live`; Start bleibt auch auf der Live-Seite möglich; die Konsole ignoriert die Starttaste im Fernsteuer-Modus), in der Pause **„Weiter“** (`api.resume`, kein
 Wiederherstellen des Tempos) und „Training beenden“. Live-Seite (Abschnitt „Strecke ablaufen“ in `pages/live.js`): Hinweis „Strecke
-ablaufen: mit „Start“ das Band starten. Tempo per App oder Konsole, Steigung aus dem Gelände.“, Tempo-Tasten „Tempo −0,5/+0,5“ und Schnellwahl 10/12/15 km/h mit Pace (`walk-speed-ui.js`, `api.setWalkSpeed`;
-in der 3D-Ansicht als einklappbare Spalte am rechten Rand über der Werkzeugleiste (Knopf „Tempo“; verdeckt weder Kreuzungsauswahl noch HUD noch die Mitte des Wegs; Block „Strecke ablaufen“ von `pages/scene3d.js`); über der wirksamen Grenze deaktiviert mit Hinweis), kein Überspringen, „Pause (STOP)“, statt der Restdistanz „offen“ (auch in der 3D-Einblendung), in der Pause „Training beenden“ mit Rückfrage
+ablaufen: mit „Start“ das Band starten. Tempo per App oder Konsole, Steigung aus dem Gelände.“, Tempo ±5 % über das große + / − (`plus-minus-ui.js`, `api.setWalkSpeed({delta_pct})`, siehe unten) und Schnellwahl 10/12/15 km/h mit Pace (`walk-speed-ui.js`, `api.setWalkSpeed`;
+in der 3D-Ansicht als einklappbare Tafel (Knopf „Tempo“; sie steht links neben der +/−-Spalte über der Minikarte, verdeckt weder Kreuzungsauswahl noch HUD noch die Mitte des Wegs; Block „Strecke ablaufen“ von `pages/scene3d.js`); über der wirksamen Grenze deaktiviert mit Hinweis), kein Überspringen, „Pause (STOP)“, statt der Restdistanz „offen“ (auch in der 3D-Einblendung), in der Pause „Training beenden“ mit Rückfrage
 (`api.finish`). Bilder: `img/strecke_ablaufen_*.png`. Details: [BEDIENUNG.md](BEDIENUNG.md), [ENGINE.md](ENGINE.md).
 Pace (min/km) steht neben Tempo und Ø-Tempo in Live-Seite, 3D-Einblendung (Pace-Kachel), Historie, Einstellungen → Geräte, Beobachten und Übersicht.
 Screenshots: `img/strecke_ablaufen_tempo*.png`.
@@ -164,7 +164,7 @@ und **„Live“** (`#/live`).
    ohne WebGL 2 oder Smartphone hochkant, Regeln wie in `pages/scene3d.js`).
 
 Während des Trainings erfolgt die Bedienung auf **Strecke 3D** (`#/3d`) oder **Live** (`#/live`) (beim Radfahren über
-`bike-controls-ui.js`: ERG ↔ Steigung, Gang −/+ bzw. Tastatur, Ziel-Watt im freien Fahren und gemeinsamer ERG-Schalter).
+`bike-controls-ui.js`: ERG ↔ Steigung und gemeinsamer ERG-Schalter; Gang, Intensität und Zielleistung über das große + / −, siehe unten).
 „Fortsetzen“ kann beim Laufband bis ca. 20 s dauern – der Knopf ist dann gesperrt und zeigt „Band läuft an …“. Nach dem
 Ende erscheint ein Link zum Training in der Historie (die FIT-Datei ist dann erzeugt; bei aktivem Auto-Upload zeigt die
 Seite den Upload-Status).
@@ -216,8 +216,18 @@ den jeweiligen Termin direkt im Wochenkalender. [Kalender einrichten](BEDIENUNG.
   des Telefons kann es trotzdem verhindern; Alternative: Bildschirm-Timeout am Telefon verlängern. Auf iOS < 10
   nutzt NoSleep einen Seiten-Neuladetrick, der hier nicht unterstützt wird. Die Bibliothek ist unverändert
   eingebunden (nur ansehen, nicht nachladen).
-- **Live-Bedienung**: Tempo ±0,5 und Steigung ±0,5 sind ein **Versatz bis zum Trainingsende** (Anzeige „Versatz
-  Tempo +0,4 km/h · Steigung +1,0 % (bis Trainingsende)“, Knopf „Versatz zurücksetzen“). Der Schalter
+- **Großes + / − (Laufen und Rad, Entscheidung 04.12.2026)**: `plus-minus-ui.js` (Komponente, Tasten, Verwerfen schneller Drücke) mit der
+  reinen Logik in `plus-minus-model.js` (Lage aus dem Snapshot, Beschriftung, Wert, Endpunkt, Anordnung; Node-Tests `tests/plus_minus.test.mjs`)
+  ersetzt alle Knöpfe mit ±-Angaben für Tempo, Leistung und Gang. Es sendet nur bestehende Endpunkte: Laufen im Workout
+  `POST /api/training/adjust {speed_delta_pct: ±5}`, „Strecke ablaufen“ `POST /api/training/set_speed {delta_pct: ±5}`, Rad
+  `POST /api/training/bike/gear {delta: ±1}` (der Server entscheidet: Gang, Intensität ±5 % oder Zielleistung ±5 %). Sichtbar nur bei laufendem
+  Training mit ERG und Verbindung (beim Laufen zusätzlich laufendes Band und Soll-Tempo), sonst ausgeblendet. Live: Reihe (− Wert +) direkt unter den
+  großen Ziffern (`.pm-live`); Strecke 3D: Spalte am rechten Rand, senkrecht mittig zwischen HUD-Kacheln und Werkzeugleiste (`.pm-s3d`, Lage
+  per `plusMinusPlace` aus den gemessenen Rechtecken; Minikarte und Tempo-Tafel weichen aus), auf dem Smartphone quer eine Reihe in der HUD-Lücke.
+  Tasten `+`/`=`/Bild↑ und `-`/Bild↓, keine Pfeiltasten, keine Wiederholung (`event.repeat`), nichts in Eingabefeldern. Prüfungen:
+  `tests/rad_ui_check.mjs` (Rad) und `tests/plusminus_check.mjs` (Laufen), jeweils mit Überdeckungsprüfung.
+- **Live-Bedienung**: Das Tempo stellt das große + / − (±5 %) als **Versatz bis zum Trainingsende** ein; Steigung ±0,5 ist ebenfalls ein Versatz (Anzeige „Versatz
+  Tempo +5,0 % · Steigung +1,0 % (bis Trainingsende)“, Knopf „Versatz zurücksetzen“). Der Schalter
   **ERG-Modus: an/aus** schaltet das Senden von Tempo/Steigung ab (Abzeichen „ERG aus“); beim Einschalten erscheint
   zuerst „Tempo wird auf X km/h gesetzt …“ mit Bestätigung. Änderungen an der Konsole erscheinen als Hinweis
   „Konsole: Tempo … → Versatz … bis Trainingsende“. Die Historie zeigt Höhenmeter (↑/↓) sowie Versatz- und
