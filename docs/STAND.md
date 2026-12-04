@@ -670,3 +670,8 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Workout, freies Fahren in ERG ±5 % Ziel. Snapshot `bike.effective_mode`, `free_section`, `erg_offset_pct`.
   pytest 1658, Node 114, alle Playwright-Prüfungen OK, Links OK. FreeRide-Abschnitt nur per pytest geprüft (nicht im
   Browser). Wartet auf OK des Nutzers für `main`.
+- 04.12.2026: **Entscheidung des Nutzers: gleiche +/−-Bedienung für Laufen und Rad.** Laufen: Tempo-Versatz im Workout
+  in Prozent (±5 % je Druck, −50…+50 %, auch Konsolenänderungen als %), freier Lauf ±5 % aufs aktuelle Tempo.
+  Oberfläche: alle Knöpfe mit ±-Angaben (Gang, Intensität, ±W, Tempo ±0,5) durch ein großes, halbtransparentes
+  + und − ersetzen (Tasten +/−/Bild↑/Bild↓ bei beiden Sportarten). Branch `claude/plus-minus` (auf `claude/erg-schaltung`):
+  Schritt 1 Server (Agent, in Arbeit), Schritt 2 Oberfläche (danach).
