@@ -677,3 +677,9 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Schritt 1 Server (Agent, in Arbeit), Schritt 2 Oberfläche (danach).
   Korrektur des Nutzers: Änderungen an der Laufband-Konsole bleiben ein km/h-Versatz für die restlichen Schritte (keine
   Umrechnung in %); nur die App-/Tasten-Schritte wirken in Prozent. Soll = Plan × (1 + %) + km/h-Versatz.
+- 04.12.2026: `claude/plus-minus` Schritt 1 (Server) geprüft: Laufen mit zwei Tempo-Versätzen (App/Tasten in %, Konsole in
+  km/h), freier Lauf `delta_pct`, CLI +/− = 5 %; Korrektur fa8d253 (Prozent nur bei Kappung zurückrechnen). Schritt 2
+  (Oberfläche: großes + / −, Beschriftung „5 %“ bzw. „Gang“, Tastenwiederholung ignoriert) beauftragt (Agent).
+  Zwift-Schalttasten: Recherche auf `codex/rad-anzeige` (docs/ZWIFT_SCHALTTASTEN.md, 4cd6dc4) gesichtet; Empfehlung an
+  den Nutzer: kein eigener Decoder (Regel), stattdessen externe Tastatur-Brücke (BikeControl bzw. ESP32 „RideToWoosh“)
+  auf Bild↑/Bild↓. Antwort des Nutzers offen (Ride V1/V2, Dokument übernehmen?).
