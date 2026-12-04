@@ -12,12 +12,18 @@ Start: `myrun-training serve --host 0.0.0.0 --port 8080` (Simulator: `--sim`), d
 
 ## Seiten
 
-Das Menü umfasst acht Einträge: **Start**, **Live**, **Strecke 3D**, **Historie**, **Kalender**, **Bibliothek**,
-**Inselkarte** und **Einstellungen** (mit den Reitern **Nutzer** und **Geräte**).
+Im Menü stehen **Training** und **Historie**. **Live** und **Strecke 3D** erscheinen, sobald ein Training geladen ist oder läuft. Unter **⋮ Mehr** liegen **Bibliothek**, **Kalender**, **Inselkarte** und **Einstellungen**. Während eines aktiven Trainings stehen nur **Live**, **Strecke 3D** und **⋮ Mehr** direkt in der Leiste. Die übrigen Seiten bleiben über **Mehr** erreichbar. Eine dort ausgewählte Seite wird am Knopf markiert. Das Menü lässt sich mit der Tastatur bedienen und schließt bei Auswahl, Escape oder einem Klick daneben.
+
+Auch auf dem Smartphone bleibt die Menüleiste einzeilig. Die STOP-Leiste bleibt auf jeder Seite sichtbar und bedienbar.
+
+![Navigation am Desktop](img/navigation_desktop.png)
+![Navigation am Smartphone](img/navigation_smartphone.png)
+
+[Rückweg am Desktop](img/navigation_rueckweg_desktop.png) · [Rückweg am Smartphone](img/navigation_rueckweg_smartphone.png)
 
 | Seite | Inhalt |
 |---|---|
-| **Start** (`#/start`) | Standardseite ohne Hash (außer ein Training läuft bereits, dann `#/live`). Geführter 5-Schritte-Startablauf (Nutzer → Sportart → Training → Gerät → Start, siehe [Ablauf eines Trainings](#ablauf-eines-trainings)); bei aktivem Training stattdessen „Training läuft“ mit Knöpfen „Zur 3D-Ansicht“ (`#/3d`) und „Live“ (`#/live`) |
+| **Training** (`#/start`) | Standardseite ohne Hash (außer ein Training läuft bereits, dann `#/live`). Geführter 5-Schritte-Startablauf (Nutzer → Sportart → Training → Gerät → Start, siehe [Ablauf eines Trainings](#ablauf-eines-trainings)); bei aktivem Training stattdessen „Training läuft“ mit Knöpfen „Zur 3D-Ansicht“ (`#/3d`) und „Live“ (`#/live`) |
 | **Live** (`#/live`) | „Heute geplant“ vor dem Laden oder nach dem Ende eines Trainings; beim Laufen Tempo (km/h), Pace, Steigung, Restzeit im Intervall, Gesamt-Restdauer und nächste 2–3 Schritte, Distanz, Herzfrequenz, Profil mit Positionsmarke, Geist-Abstand, Pause/Fortsetzen, Überspringen, Tempo ±0,5, Steigung ±0,5 (Versatz), ERG-Schalter und Hinweise; beim Radfahren zusätzlich Leistung (W), Trittfrequenz (U/min), virtuelle Geschwindigkeit, Gang · Steigung und Rad-Bedienleiste (`bike-controls-ui.js`: ERG ↔ Steigung, Gang −/+, Ziel-Watt im freien Fahren) |
 | **Strecke 3D** (`#/3d`) | Reine Anzeige ([3D.md](3D.md#h1--grundgerüst)): eigene Figur, Bots und Geist erscheinen je nach Sportart als Läufer oder Radfahrer (`3d/cyclist.js`, [3D.md](3D.md#radfahrerfigur-und-rad-ansicht)). Die STOP-Leiste bleibt sichtbar. Die Intervall-Kachel zeigt aktuellen Schritt, Gesamt-Restdauer und nächste Schritte (auf Smartphone quer kompakt); beim Radfahren stehen im HUD Leistung, Trittfrequenz, virtuelle Geschwindigkeit und Gang · Steigung, dazu in `.s3d-tools` die Rad-Bedienleiste. **Kreuzungen (H11):** Auf Klaus Island erscheint rund 200 m vor einer Kreuzung unten mittig eine Auswahl (Antippen oder Pfeiltasten ← ↑ →, [3D.md](3D.md#h11--wegenetz)). **H11b:** Vorab gewählte Route („Vorgabe“) und „Insel-Modus“ in der Werkzeugleiste ([3D.md](3D.md#h11b--route-vorab-wählen-wegenetz-bei-weg-folgt-band-insel-steuert-steigung)). **H12:** Durchscheinende Geistfigur mit Schild und Abstandsanzeige ([3D.md](3D.md#h12--geister-tempomacher)). **Bedienleiste und Minikarte:** halbtransparente HUD-Kacheln, nach 5 s ausblendende Werkzeugleiste, dynamische Statusanzeigen und runde Minikarte unten rechts ([3D.md](3D.md#bedienleiste-statusanzeigen-erg-knopf-und-minikarte)) |
 | **Historie** (`#/historie`) | Läufe und Radfahrten je Nutzer (Sportart-Filter & -Badge, Garmin-/Strava-Upload-Status), Details mit Diagramm (beim Laufen Tempo Ist/Soll & Steigung; beim Radfahren Leistung, Trittfrequenz & Geschwindigkeit sowie `Ø Leistung`, `Max. Leistung`, `Ø Trittfrequenz` ohne Lauf-Pace), Runden, Alarme, **FIT-Download**, CSV-Download, Löschen; bei 3D-Kurs die gelaufene bzw. gefahrene Strecke auf der Inselskizze |
@@ -32,8 +38,7 @@ Training `#/live`). Alte Links leiten automatisch weiter (Query- und Suchparamet
 (das frühere `pages/training.js` wurde entfernt und vollständig durch `pages/start.js` ersetzt),
 `#/nutzer` → `#/einstellungen/nutzer`, `#/laufband` → `#/einstellungen/geraete`.
 
-Bedienung am Telefon: Menü-Knopf oben rechts. Bedienflächen sind mindestens 48 px hoch; Hoch- und
-Querformat werden unterstützt, es gibt keine horizontale Scrollleiste.
+Die Menüflächen sind mindestens 48 px hoch. In der 3D-Ansicht im Smartphone-Querformat ist die Leiste kompakter. Die Navigation bleibt ohne horizontale Scrollleiste erreichbar.
 
 ## App-Symbol
 
@@ -123,11 +128,17 @@ Gesamt-Restdauer und Schrittvorschau ausgeblendet. Beide Ansichten nutzen die ge
 
 ## Ablauf eines Trainings
 
-Die Startseite **Start** (`#/start`, `pages/start.js`) führt in fünf Schritten mit großen Touch-Karten zum Trainingsstart.
+Die Seite **Training** (`#/start`, `pages/start.js`) führt in fünf Schritten mit großen Touch-Karten zum Trainingsstart.
 Oben zeigt die Schrittanzeige `1 Nutzer · 2 Sportart · 3 Training · 4 Gerät · 5 Start`; über „Zurück“ oder einen früheren
 Eintrag in der Leiste lässt sich jeder vorige Schritt wieder öffnen, wobei die getroffene Wahl erhalten bleibt. Läuft
 bereits ein Training, zeigt `#/start` stattdessen die Karte **„Training läuft“** mit den Knöpfen **„Zur 3D-Ansicht“** (`#/3d`)
 und **„Live“** (`#/live`).
+
+Der Startablauf merkt sich pro Browser-Tab den zuletzt offenen Schritt und die Auswahl von Nutzer, Sportart und Trainingsart. Dazu gehören Workout oder freies Training, Insel, Route, Modus, Geist und Startoptionen aus Schritt 3. Ohne gespeicherten Stand gelten die üblichen Vorgaben, darunter Laufen als Sportart und bei nur einem Nutzer dessen automatische Auswahl. Ist der Sitzungsspeicher nicht verfügbar, funktioniert der Ablauf ohne diese Wiederherstellung. Es wird nur die Nutzer-ID als personenbezogene Angabe gespeichert.
+
+Links aus dem Ablauf in die Einstellungen bieten dort **„← Zurück zum Training“**. Die Rückkehr öffnet den gemerkten Schritt mit seiner Auswahl. Ist eine Auswahl inzwischen ungültig, etwa weil ein Nutzer oder Workout gelöscht wurde oder eine Sportart nicht mehr verfügbar ist, erscheint ein Hinweis und der Ablauf fällt auf den ersten betroffenen Schritt zurück. **„Neu beginnen“** setzt den Ablauf auf Schritt 1 zurück. Nach einem erkannten Trainingsende oder Abbruch verfällt der gemerkte Stand. Lädt ein anderes Fenster oder Gerät ein anderes Training, wird dessen aktueller Snapshot übernommen.
+
+Die Wiederherstellung füllt nur die Auswahl vor und lädt, verbindet oder startet nichts selbst. Beim bewussten Betreten von Schritt 4 wird wie bisher geladen und verbunden. Bei Rückkehr zu Schritt 4 oder 5 kann ein bereits bereites Training mit gleicher `load_id` wiederverwendet werden. Ist die Bereitschaft abgelaufen, braucht es eine ausdrückliche Aktion. Das Sicherheits-Häkchen in Schritt 5 wird nie gespeichert und muss erneut gesetzt werden.
 
 1. **Nutzer:** Auswahl aus den angelegten Profilen (zuletzt gewählter Nutzer wird unter `myrun.user` gemerkt). Gibt es
    nur einen Nutzer, wird er automatisch übernommen und Schritt 1 übersprungen; ohne Nutzer führt ein Link direkt zu
@@ -257,6 +268,9 @@ den jeweiligen Termin direkt im Wochenkalender. [Kalender einrichten](BEDIENUNG.
 
 - `tests/test_web_ui.py`, `tests/test_rad_ui.py`: Dateien werden ausgeliefert, keine externen URLs, kein `innerHTML`, STOP ohne Dialog, Verdrahtung und Startablauf.
 - `tests/rad_ui.test.mjs`, `tests/cyclist.test.mjs`: reine UI-, Rad-Steuer-, Diagramm- und Radfahrerfigur-Logik (Node).
+- Die Node-Tests prüfen Ablaufdaten und Menüzustände. Die Browserprüfung deckt die Menüeinträge, die Tastaturbedienung
+  und den STOP-Knopf am Desktop sowie am Smartphone hoch und quer ab.
+  [Ablaufdaten](../tests/start-flow-resume.test.mjs) · [Menüzustände](../tests/navigation-menu.test.mjs) · [Menü im Browser](../tests/navigation_check.mjs)
 - Ende-zu-Ende mit Playwright gegen `serve --sim` (Laufen: `tests/startablauf_check.mjs`, `tests/leiste3d_check.mjs`, `tests/workout_rest_check.mjs`, `tests/routenrest_check.mjs`; Radfahren komplett: `tests/rad_ui_check.mjs`); die Screenshots stammen aus diesen Abläufen.
 - Der Kalenderablauf wurde im Browser mit nachgebildeter Intervals.icu-API geprüft, vom Tagesvorschlag auf
   **Live** über die FIT-Vorschau bis zum direkten Laden, START und STOP im Simulator.
