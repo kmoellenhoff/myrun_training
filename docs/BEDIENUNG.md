@@ -162,7 +162,7 @@ merkst und prüfst du deine FTMS-Rolle. Im Radtraining zeigt die **Kopfzeile** s
 Rollengrenze (`Rolle: bis … W` bzw. den Steigungsbereich, falls vorhanden; `SIMULATOR` bleibt unverändert). Während der
 Fahrt (in **Live** und **Strecke 3D**) schaltest du (beim freien Fahren startet die Rolle im Steigungsmodus, mit
 Workout in ERG) zwischen **ERG** (feste Zielleistung in Watt) und **Steigung**
-(Geländesteigung + **Gang − / +** bzw. Tasten +/− oder Bild↑/Bild↓; Pfeiltasten wählen an Kreuzungen die Richtung) um;
+(Geländesteigung + **Gang − / +** bzw. Tasten +/− oder Bild↑/Bild↓; Pfeiltasten wählen an Kreuzungen die Richtung) um. Im ERG eines Workouts zeigt dieselbe Gruppe **Intensität** („Intensität +10 %“): − / + (und dieselben Tasten) ändern das Wattziel für den Rest des Workouts in 5-%-Schritten (−50 % bis +50 %). Freie Abschnitte (ZWO FreeRide) laufen automatisch im Steigungsmodus („Freier Abschnitt – Widerstand nach Strecke“) und danach wieder in ERG;
 im freien Fahren stellst du im ERG-Modus das Ziel auf Desktop/Tablet sowie in **Live** in +5/+10 bzw. −5/−10 W ein. Im
 **Smartphone-Querformat** bleibt die 3D-Werkzeugleiste einzeilig (`−10 / +10 W`; seltenere Optionen wie Kamera,
 Qualität, Mitläufer, Klang, Sprüche und „3D aus“ liegen im Menü **Mehr**), und die Kreuzungswahl bleibt frei von

@@ -52,6 +52,20 @@ ausdrücklich erneut. Die Rad-Engine ist über API, CLI, Web-Oberfläche und Sim
   `POST /api/training/bike/gear` und `{"delta": 1}` oder `{"delta": -1}`. Der Faktor ist
   `2 ** ((gang - 12) / 12)`. Die gesendete Steigung wird durch Konfiguration (Standard −10 bis
   +15 %), ggf. Nutzer- und Gerätegrenzen begrenzt und ändert sich höchstens um 0,5 Prozentpunkte/s.
+- **Freie Abschnitte in Workouts (Entscheidung 04.12.2026):** Hat ein Rad-Workout Wattziele, ein Schritt aber keins
+  (z. B. ZWO `<FreeRide>`, im Import `speed_mode: hold`), läuft die Rolle in diesem Abschnitt automatisch im
+  Steigungsmodus (Geländesteigung × Gang wie beim freien Fahren) und danach automatisch wieder in ERG. `bike.mode`
+  bleibt die Nutzerwahl; `bike.effective_mode` (`erg`/`sim`) ist der wirksame Modus, `bike.free_section` zeigt den
+  freien Abschnitt, `bike.target_power_w` ist dort `null`. Übergänge sind sanft: ERG → Steigung startet die
+  Steigungsrampe bei 0 % (0,5 %/s), Steigung → ERG startet die Leistungsrampe bei der gemessenen Leistung (10 W/s).
+  Die Oberfläche zeigt „Freier Abschnitt – Widerstand nach Strecke“ mit Gang und Steigung.
+- **Schalten im ERG = Intensität (Entscheidung 04.12.2026):** Im wirksamen ERG-Modus eines Workouts mit Wattzielen
+  verstellt `POST /api/training/bike/gear` (Knöpfe, Tasten +/−/Bild↑/Bild↓) nicht den Gang, sondern die **Intensität** in
+  Schritten von 5 % (−50 % bis +50 %, `bike.erg_offset_pct`). Die Sollleistung wird mit dem Faktor `1 + 0,05 × Schritte`
+  multipliziert, für den aktuellen und alle restlichen Schritte, bis man wieder schaltet; bei einem neuen Workout 0.
+  Danach gelten Gerätebereich und die 10-W/s-Rampe. Im Steigungsmodus (auch im freien Abschnitt) bleibt es der Gang;
+  Gang und Intensität sind getrennte Zustände. Beim freien Fahren in ERG ändert Schalten die Zielleistung um 5 %
+  (auf 5 W gerundet, mindestens 5 W), wie die ±W-Knöpfe. Neue Befehle an die Rolle gibt es nicht.
 - **ERG aus:** `PUT /api/training/erg` mit `{"enabled": false}` deaktiviert Steuerbefehle. Eine
   bestehende Steuersitzung wird durch Trennen und passives Wiederverbinden aufgegeben; danach werden
   nur Messwerte gelesen. Zum Einschalten ist `{"enabled": true, "confirm": true}` erforderlich.
@@ -99,10 +113,10 @@ Rampen und Gerätebefehle liegen weiterhin vollständig beim Server.
   vorhanden) sowie optional den Steigungsbereich, falls im Snapshot geliefert; fehlen beide Angaben, erscheint kein
   Laufbandhinweis. Im Leerlauf und beim Laufen bleibt die Kopfzeile unverändert; die `SIMULATOR`-Kennzeichnung bleibt
   immer erhalten. Das HUD zeigt groß **Leistung (W)** (mit Plan-Soll und wirksamer Grenze), **Trittfrequenz (U/min)**,
-  virtuelle **Geschwindigkeit (km/h)** und im Steigungsmodus **Gang · Steigung**. Die prozedurale Radfahrerfigur
+  virtuelle **Geschwindigkeit (km/h)** und im Steigungsmodus **Gang · Steigung** (im ERG mit Workout „Soll … W (+10 %)“, wenn die Intensität ≠ 0 ist). Die prozedurale Radfahrerfigur
   (`3d/cyclist.js`) tritt im Takt der Trittfrequenz ([3D.md](3D.md#radfahrerfigur-und-rad-ansicht)). Über die
   Bedienleiste (`bike-controls-ui.js`) lässt sich zwischen **ERG** und **Steigung** umschalten, der virtuelle
-  **Gang − / +** (auch per Tastatur `+`/`-` oder Bild↑/Bild↓; die Pfeiltasten bleiben der Kreuzungswahl vorbehalten)
+  **Gang − / +** (im ERG mit Workout **Intensität −/+** in 5-%-Schritten; auch per Tastatur `+`/`-` oder Bild↑/Bild↓; die Pfeiltasten bleiben der Kreuzungswahl vorbehalten)
   wechseln und beim freien Fahren im ERG-Modus die Ziel-Leistung direkt in Watt verstellen (**−10 / −5 / +5 / +10 W**
   auf Desktop/Tablet und in **Live**). Im **Smartphone-Querformat** (`844×390`, `740×360`) bleibt die 3D-Werkzeugleiste
   kompakt einzeilig: Ziel-Watt-Schritte nutzen **−10 / +10 W**, seltenere Bedienelemente (**Kamera**, **Qualität**,

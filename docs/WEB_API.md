@@ -58,7 +58,10 @@ Laufband nicht. `GET /api/sports` meldet, ob die jeweilige Sportart freigeschalt
 
 Der Rad-Snapshot enthält `sport: "bike"`, `telemetry.power_w`, `telemetry.cadence_rpm` und die
 modellierte Geschwindigkeit `telemetry.speed_kmh`; `bike` enthält `mode`, `target_power_w`,
-`sent_power_w`, `gear`, `gears`, `grade_pct`, `ftp_w`, `trainer_connected` und `max_power_w`.
+`sent_power_w`, `gear`, `gears`, `grade_pct`, `ftp_w`, `trainer_connected` und `max_power_w` sowie
+`effective_mode` (`erg`/`sim`; `mode` bleibt die Nutzerwahl), `free_section` (bool: Abschnitt ohne Wattziel in einem
+Workout mit Wattzielen, läuft im Steigungsmodus; dort ist `target_power_w` `null`) und `erg_offset_pct` (ganze Zahl,
+−50…+50, Intensität in 5-%-Schritten; `target_power_w` enthält den Faktor). Die Zusammenfassung enthält `erg_offset_pct_final`.
 `bike.max_power_w` zeigt den von der Rolle gemeldeten Leistungsbereich (Maximum, Watt); es gibt keine Nutzer-/Konfig-Leistungsgrenze mehr.
 Ist der Bereich unbekannt (oder keine Rolle verbunden), ist der Wert `null`. Profilfelder
 `ftp_w` und `weight_kg` sind optional; ein mitgesendetes `max_power_w` wird ignoriert (kein Fehler). Geräteverhalten, Grenzen und Physik:
@@ -159,7 +162,7 @@ Nutzer/Workout existiert), **413** zu groß, **503** Laufband nicht erreichbar. 
 | `POST /api/training/adjust` `{speed_delta_kmh?, incline_delta_pct?}` oder `{"reset": "speed"\|"incline"\|"all"}` | Handversatz ± (je Befehl höchstens ±5), gilt **bis zum Trainingsende** (auch über Schrittwechsel); `reset` setzt ihn zurück. Bei ERG aus → 409 |
 | `PUT /api/training/bike/mode` `{"mode": "erg"|"sim"}` | Rollenmodus für geladenes Radtraining setzen → Snapshot. Standard nach dem Laden: `sim` beim freien Fahren, `erg` mit Workout. Beim Wechsel `sim`→`erg` ohne Ziel: Startziel = gemessene Leistung (5 W gerundet), sonst 100 W |
 | `PUT /api/training/bike/target_power` `{"watts": n}` | Freie Zielleistung begrenzen und setzen; nicht bei leistungsgeführtem Workout → Snapshot |
-| `POST /api/training/bike/gear` `{"delta": -1|1}` | Virtuellen Gang um eins ändern (1–24) → Snapshot |
+| `POST /api/training/bike/gear` `{"delta": -1|1}` | Im Steigungsmodus (auch im freien Abschnitt): virtuellen Gang um eins ändern (1–24). Im ERG mit Workout-Wattzielen: Intensität um 5 % (`bike.erg_offset_pct`, −50…+50). Beim freien Fahren in ERG: Zielleistung um 5 %. → Snapshot |
 | `POST /api/training/erg` `{"enabled": false}` bzw. `{"enabled": true, "confirm": true}` | ERG-Modus aus (keine Tempo-/Steigungsbefehle mehr) / an (Plan + Versatz wird sofort gesendet; ohne `confirm` → 400). Bei Radtraining bedeutet aus passive Messung nach Trennen und Wiederverbinden; an erfordert Bestätigung. Snapshot: `erg_enabled`, bei aus `erg_resume` (Sollwerte, die beim Einschalten gesendet würden), `manual_offsets` |
 | `POST /api/training/stop` | Nutzer-STOP: sendet STOP, ein aktives Training geht in **Pause** (nicht ins Ende; Ausnahme: STOP während des Anlaufs `starting` bricht ab); ohne Training nur STOP |
 | `POST /api/training/finish` `{"confirm": true}` | „Training beenden“ (alle Modi): nur im Zustand `paused` bei stehendem Band (Snapshot `can_finish`), sonst 409; ohne `confirm` 400. Speichert den Lauf (`aborted` im Workout, `finished` bei „Strecke ablaufen“) |

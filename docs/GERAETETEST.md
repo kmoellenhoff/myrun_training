@@ -77,6 +77,8 @@ setzen. Falls auf dem Pi noch der Simulator aktiv ist, vorher zurückstellen:
 - [ ] Steigungsmodus: Widerstand folgt dem Gelände, Gang −/+ (auch Tasten +/−) erleichtert/erschwert spürbar.
 - [ ] ERG aus: Rolle frei (kein Widerstand von der App), ERG an nur nach Rückfrage.
 - [ ] Workout in % FTP (z. B. ZWO-Import): Zielwerte stimmen, Schrittwechsel sanft.
+- [ ] Workout mit FreeRide-Abschnitt: Beim Wechsel in den freien Abschnitt geht die Rolle sanft in den Steigungsmodus (Hinweis „Freier Abschnitt – Widerstand nach Strecke“) und danach sanft zurück in ERG (Leistung steigt ab der aktuellen Leistung, höchstens 10 W/s).
+- [ ] Schalten im ERG (Knöpfe, Tasten +/−): Anzeige „Intensität ±x %“, Wattziel ändert sich in 5-%-Schritten (höchstens 10 W/s Rampe) und gilt für den Rest des Workouts; im Steigungsmodus ändert Schalten weiter den Gang.
 - [ ] STOP und Training beenden; Fahrt in der Historie (Ø-Leistung, Trittfrequenz); Garmin/Strava als Radfahrt.
 - [ ] Laufband bleibt während des Radtrainings unberührt (Konsole frei, keine Verbindung).
 
