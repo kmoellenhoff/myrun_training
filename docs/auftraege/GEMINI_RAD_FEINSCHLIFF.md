@@ -71,4 +71,9 @@ Jeder Commit lauffähig, Tests grün. Abschnitt „Fortschritt“ unten bei jede
   - [RAD.md](../RAD.md#bedienung-in-der-oberfläche) & [BEDIENUNG.md](../BEDIENUNG.md#radtraining-rolle-übersicht): Kopfzeile im Radtraining (`Rolle: bis … W` / Steigungsbereich) sowie kompaktes Smartphone-Querformat (einzeilige Werkzeugleiste mit `−10/+10 W`, Menü **Mehr**, überdeckungsfreie Kreuzungswahl) dokumentiert; `docs/STAND.md` bleibt unverändert.
   - Link- und Ankerprüfung über [RAD.md](../RAD.md), [BEDIENUNG.md](../BEDIENUNG.md) und diese Auftragsdatei: `64` Verweise geprüft, `0` defekt.
   - Unabhängige Branch-Review über `research`-Subagent (`29b94eae9405f5f7ce8f3c013117f441`): **OK** (keine funktionalen oder Sicherheits-Befunde; Leerzeile am Dateiende hier bereinigt).
-  - **Nächster Schritt:** abschließender Komplett-Testlauf (`node --test` + vollständiges `pytest`) & finales Fortschritts-Update (Commit 4b).
+- **Commit 4b (Abschluss-Verifikation):**
+  - `node --test tests/*.test.mjs`: `112 pass / 0 fail`.
+  - Vollständiges `uv run --extra dev python -m pytest -q -x -p no:cacheprovider`: `1606 passed, 33 skipped`.
+  - Alle 6 Playwright-Prüfungen im Simulator: `tests/rad_ui_check.mjs docs/img`, `tests/startablauf_check.mjs`, `tests/leiste3d_check.mjs`, `tests/workout_rest_check.mjs`, `tests/routenrest_check.mjs`, `tests/devsim_check.mjs` jeweils `OK`.
+  - Link- und Ankerprüfung (`68` Verweise, `0` defekt); Invarianten bestätigt (`docs/STAND.md` unverändert, `uv.lock` unversioniert, keine Python-Änderung unter `src/`).
+  - **Status:** Auftrag vollständig umgesetzt, bereit zur Prüfung und zum Merge durch Claude.
