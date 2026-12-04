@@ -3,7 +3,7 @@
 Voneinander unabhängige Aufträge, jeder auf **einem eigenen Branch**. Gemergt wird erst nach Prüfung durch Claude
 (Code lesen, Tests, Simulator). Bis dahin bleibt `main` unverändert und voll funktionsfähig.
 
-**Stand 04.12.2026:** Alle bisherigen Branches sind geprüft und in `main` gemergt, zuletzt `codex/rad-anzeige` und `gemini/rad-ui` (Radfahren in der App). Neu: `gemini/rad-feinschliff`. Neue Arbeit zweigt vom aktuellen `main` ab.
+**Stand 04.12.2026 (abends):** Alle bisherigen Branches sind geprüft und in `main` gemergt, zuletzt `gemini/rad-feinschliff` (über `claude/plus-minus`). Neu: `codex/navigation`. Neue Arbeit zweigt vom aktuellen `main` ab.
 
 | Auftrag | Branch | Werkzeug | Schwierigkeit |
 |---|---|---|---|
@@ -16,6 +16,7 @@ Voneinander unabhängige Aufträge, jeder auf **einem eigenen Branch**. Gemergt 
 | [Rad-Oberfläche (S2): Startablauf Rad, Rolle, Profil, HUD, Radfigur](GEMINI_RAD_UI.md) | `gemini/rad-ui` | Google Antigravity (sonst Codex) | mittel bis komplex |
 | [Anzeigefelder für die Rad-Oberfläche (Server)](CODEX_RAD_ANZEIGE.md) | `codex/rad-anzeige` | Codex (ChatGPT) | einfach |
 | [Rad-Feinschliff: Startleistung, Kopfzeile, Smartphone quer](GEMINI_RAD_FEINSCHLIFF.md) | `gemini/rad-feinschliff` | Google Antigravity (sonst Codex) | einfach bis mittel |
+| [Startablauf behält seinen Stand, schlankeres Menü](CODEX_NAVIGATION.md) | `codex/navigation` | Codex (ChatGPT) | mittel |
 
 ## Gemeinsame Regeln für alle
 

@@ -703,3 +703,6 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Merk-Datei `trainer-sim.json`; ohne gemerktes Gerät wird automatisch die simulierte Rolle verwendet (Startablauf
   Schritt 4 verbindet ohne Suchen). Die gemerkte echte Rolle (`trainer.json`) bleibt beim Umschalten unberührt.
   pytest 1672, Node 127, alle 7 Playwright-Prüfungen OK.
+- 04.12.2026: Auftrag [CODEX_NAVIGATION.md](auftraege/CODEX_NAVIGATION.md) (`codex/navigation`): Startablauf merkt sich
+  seinen Stand (Rückweg aus den Einstellungen, „Neu beginnen“), Menü: Training · Live/3D (nur mit Training) · Historie ·
+  „⋮ Mehr“ (Bibliothek, Kalender, Inselkarte, Einstellungen); während des Trainings nur Live/3D + Mehr.
