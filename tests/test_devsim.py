@@ -38,7 +38,8 @@ def killed(c):
 
 
 def test_get_status(client):
-    assert client.get("/api/dev/sim").json() == {"sim": True, "forced_by_cli": False, "switchable": True, "reason": None}
+    assert client.get("/api/dev/sim").json() == {"sim": True, "forced_by_cli": False, "switchable": True, "reason": None,
+                                                  "warning": None}
 
 
 def test_post_requires_confirm_and_bool(client):
@@ -88,7 +89,8 @@ def test_forced_by_cli(client):
     assert killed(client) == []
 
 
-def test_busy_training_blocks_switch(client):
+def test_sim_training_does_not_block_switching_off(client):
+    # Entscheidung des Nutzers 04.12.2026: Simulator abschalten geht immer; der Neustart beendet das Sim-Training.
     assert client.post("/api/users", json=USER).status_code == 201
     assert client.post("/api/workouts", json=wk("lang", dur=600)).status_code in (201, 409)
     assert client.post("/api/training/load", json={"user": "anna", "workout": "lang"}).status_code == 200
@@ -96,17 +98,33 @@ def test_busy_training_blocks_switch(client):
     wait(lambda: client.get("/api/training").json()["state"] in ("running", "warmup", "countdown", "starting"),
          what="aktiv")
     d = client.get("/api/dev/sim").json()
-    assert d["switchable"] is False and "Training" in d["reason"]
+    assert d["switchable"] is True and d["reason"] is None and "Simulator-Training" in d["warning"]
     r = post(client, enabled=False, confirm=True)
-    assert r.status_code == 409 and "Training" in r.json()["detail"]
-    assert not (client.data / "dev-sim").exists() and killed(client) == []
+    assert r.status_code == 202 and r.json() == {"restarting": True, "sim": False}
+    assert not (client.data / "dev-sim").exists() and killed(client) == [1]
     client.post("/api/stop")
 
 
-def test_observed_band_blocks_switch(client):
-    client.app_state.band_observed_running = lambda: "Das Band läuft (nur beobachtet)"
-    assert client.get("/api/dev/sim").json()["switchable"] is False
-    assert post(client, enabled=False, confirm=True).status_code == 409
+def test_real_hardware_training_blocks_switch(client):
+    st = client.app_state
+    st.sim = False                       # wie echtes Laufband/echte Rolle
+    st.engine_busy = lambda: True
+    d = client.get("/api/dev/sim").json()
+    assert d["switchable"] is False and "echter Hardware" in d["reason"]
+    r = post(client, enabled=True, confirm=True)
+    assert r.status_code == 409 and "echter Hardware" in r.json()["detail"]
+    assert not (client.data / "dev-sim").exists() and killed(client) == []
+
+
+def test_observed_or_unknown_band_only_warns(client):
+    st = client.app_state
+    st.sim = False
+    st.engine_busy = lambda: False
+    st.band_observed_running = lambda: "Der Zustand des Bandes ist unbekannt: Band physisch prüfen, ggf. STOP"
+    d = client.get("/api/dev/sim").json()
+    assert d["switchable"] is True and d["reason"] is None and "unbekannt" in d["warning"]
+    r = post(client, enabled=True, confirm=True)
+    assert r.status_code == 202 and (client.data / "dev-sim").exists() and killed(client) == [1]
 
 
 def test_cmd_serve_marker_starts_simulator(tmp_path, monkeypatch):

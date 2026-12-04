@@ -42,7 +42,7 @@ const errors = [];
 try {
   for (let i = 0; i < 100; i++) { if (await fetch(base + '/api/info').then((r) => r.ok, () => false)) break; await delay(100); }
   const st = await api('/api/dev/sim');
-  assert.deepEqual(st.j, { sim: true, forced_by_cli: false, switchable: true, reason: null }, 'Start mit Merker muss Simulator sein');
+  assert.deepEqual(st.j, { sim: true, forced_by_cli: false, switchable: true, reason: null, warning: null }, 'Start mit Merker muss Simulator sein');
 
   browser = await chromium.launch({ executablePath: exe, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'de-DE' });
@@ -85,7 +85,7 @@ try {
   await page.unroute('**/api/dev/sim');
   await page.unroute('**/api/info');
 
-  // 4) 409 während eines Trainings
+  // 4) Simulator-Training sperrt das Abschalten nicht (Hinweis statt Sperre; Entscheidung des Nutzers 04.12.2026)
   await api('/api/users', { id: 'laeufer-a', name: 'Testläufer A', ref_paces: { '10k': '5:00' } });
   await api('/api/workouts', { format: 'myrun_training.workout', version: 1, id: 'devsim-demo', name: 'Devsim', description: '', author: '', tags: [], source: 'editor',
     blocks: [{ type: 'segment', label: 'A', duration_s: 300, speed_mode: 'absolute', speed_kmh_start: 3, speed_kmh_end: 3, incline_pct_start: 0, incline_pct_end: 0, reference: '10k', messages: [] }] });
@@ -95,10 +95,10 @@ try {
   assert.ok(sr.ok, JSON.stringify(sr));
   await page.reload();
   await page.waitForSelector('#devsim-toggle', { timeout: 15000 });
-  assert.ok(await page.locator('#devsim-toggle').isDisabled(), 'während des Trainings gesperrt');
-  assert.match(await page.locator('#devsim-reason').textContent(), /Training/);
-  const r409 = await api('/api/dev/sim', { enabled: false, confirm: true });
-  assert.equal(r409.status, 409);
+  assert.ok(!(await page.locator('#devsim-toggle').isDisabled()), 'Simulator-Training: Abschalten bleibt möglich');
+  await page.waitForSelector('#devsim-warning', { timeout: 5000 });
+  assert.match(await page.locator('#devsim-warning').textContent(), /Simulator-Training wird beendet/);
+  assert.equal(await page.locator('#devsim-reason').count(), 0);
   await api('/api/stop', {});
   await fs.stat(path.join(dataDir, 'dev-sim'));
   assert.deepEqual(errors, [], JSON.stringify(errors));

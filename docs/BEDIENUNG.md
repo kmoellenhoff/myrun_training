@@ -541,7 +541,10 @@ echtem Laufband um – ohne Konfiguration, immer sichtbar. Das Umschalten geschi
 (Entwicklung) endet der Dienst nur und muss von Hand gestartet werden. Nach dem Neustart verbindet sich der Dienst
 nicht von selbst mit dem Laufband.
 
-- Nur im Leerlauf: bei aktivem Training oder beobachtet laufendem Band ist der Knopf gesperrt (mit Begründung).
+- Gesperrt nur während eines Trainings mit **echter Hardware** (Entscheidung des Nutzers 04.12.2026). Den Simulator
+  abschalten geht immer; ein laufendes Simulator-Training beendet der Neustart (STOP, der Lauf wird gespeichert).
+  Läuft das Band nur beobachtet oder ist sein Zustand unbekannt, erscheint ein Hinweis (auch in der Rückfrage), aber
+  keine Sperre – Band dann vorher physisch prüfen.
 - Ist der Simulator per `--sim` erzwungen (systemd-Override), kann nicht auf das echte Laufband gewechselt werden.
 - Läufe im Simulator tragen in `summary.json` `"simulated": true`, in der Historie das Abzeichen „simuliert“ und
   werden **nicht automatisch** hochgeladen (Garmin/Strava); der manuelle Upload bleibt möglich.
