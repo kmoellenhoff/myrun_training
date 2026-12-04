@@ -692,3 +692,7 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
 - 04.12.2026: **Nach OK des Nutzers in `main` zusammengeführt:** `claude/plus-minus` (enthält `claude/ohne-leistungsgrenze`,
   `gemini/rad-feinschliff`, `claude/erg-schaltung`). Stand wie oben geprüft (pytest 1669, Node 127, 7 Playwright-Prüfungen).
   Nächste Schritte: Gerätetest am echten Band und an der Rolle (docs/GERAETETEST.md, Abschnitte B, D, E, F).
+- 04.12.2026: **Fehler nach Update behoben** (`claude/cache-fix`, nach OK in `main`): Browser mischten nach dem Update alte
+  und neue JS-Module („does not provide an export named powerProfileChart“), weil statische Dateien ohne Cache-Control
+  heuristisch zwischengespeichert wurden. Jetzt `Cache-Control: no-cache` (ETag, meist 304). Bereits gespeicherte alte
+  Dateien einmal über „Websitedaten löschen“ entfernen. pytest 1670 grün.
