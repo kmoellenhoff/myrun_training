@@ -519,3 +519,18 @@ def test_photo_settings_api_and_legacy_put(client):
     for bad in ({'max_count': 2}, {'max_count': True}, {'enabled': 1}, None):
         assert client.put(url, json={**USER, 'photos': bad}).status_code == 400
     assert client.get(url).json()['photos'] == photos
+
+
+def test_adjust_speed_delta_pct_validation_and_effect(client):
+    start_running(client, workout=wk("lang", dur=3000, v=2.0))
+    sim = client.app_state.sim_device
+    wait(lambda: abs(sim.speed_set - 2.0) < 1e-6, what="Tempo 2,0")
+    for bad in ("schnell", 25, -20.5, True):
+        assert client.post("/api/training/adjust", json={"speed_delta_pct": bad}).status_code == 400
+    assert client.post("/api/training/adjust", json={}).status_code == 400
+    r = client.post("/api/training/adjust", json={"speed_delta_pct": 5})
+    assert r.status_code == 200
+    mo = r.json()["manual_offsets"]
+    assert mo["speed_pct"] == 5.0 and mo["speed_kmh"] == 0.0
+    wait(lambda: abs(sim.speed_set - 2.1) < 1e-6, what="Tempo 2,1")
+    client.post("/api/stop")

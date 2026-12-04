@@ -20,6 +20,7 @@ setzen. Falls auf dem Pi noch der Simulator aktiv ist, vorher zurückstellen:
       → verbindet und stoppt (Dauer notieren, bis zu ~20 s). Dienst neu starten während das Band läuft (`sudo systemctl
       restart myrun-training`): App verbindet NICHT von selbst – Band über Konsole/Schlüssel anhalten.
 - [ ] Not-Stopp-Schlüssel ziehen während eines App-Trainings: Band steht, App zeigt den Zustand verständlich, lauter Alarm.
+- [ ] Im Workout: Taste „Tempo +“ / „Tempo −“ ändert das Tempo um 5 % (z. B. 10 → 10,5 km/h, gilt auch im Folgeschritt); Tempo an der Konsole ändern bleibt ein km/h-Versatz für die restlichen Schritte („Konsole: Tempo … → Versatz +x km/h“).
 - [ ] Tempo über der Nutzergrenze anfordern (Taste „Tempo +“ bzw. Workout mit hohem Tempo): Band bleibt an der Grenze.
 - [ ] Steigung ändern bei stehendem Band: wird nicht gesendet (erst bei laufendem Band).
 - [ ] Steigungsbefehle bei **an der Konsole gestartetem** Band (Training in der App, Start an der Konsole).

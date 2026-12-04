@@ -53,15 +53,20 @@ wird nur im Zustand `running` angerechnet; `summary.json` weist `elapsed_s` (Tra
 - **Steigung:** wird erst gesendet, wenn das Band läuft (Zustand `QSRunning*`, Ist-Tempo > 0,2 km/h);
   lehnt die Laufband-Schicht ab (`InclineNotAllowed`), versucht es der nächste Tick erneut. Beim Ende setzt
   `treadmill.stop()` die Steigung zuerst auf 0.
-- **Handversatz** (`adjust_speed` ±0,5 km/h (UI und CLI), `adjust_incline` ±0,5 %, Quelle App/CLI/Konsole): ein
-  **globaler Versatz bis zum Trainingsende**. Er bleibt über Schrittwechsel und `skip` erhalten; Soll = Plan
-  (durch die Grenzen gekappt) + Versatz, das Ergebnis läuft durch Guard und Grenzen (Mindesttempo 0,8 km/h,
-  Steigung ≥ 0, Nutzer-, globale Grenze). Wird begrenzt, passt sich der Versatz an die Grenze an (kein
-  „Aufziehen“). `reset_offsets("speed"|"incline"|"all")` setzt ihn zurück und sendet den Plan-Sollwert. Jede
+- **Handversatz** (`adjust_speed_pct` ±5 % (UI und CLI, wie beim Rad), `adjust_speed` ±km/h additiv (API
+  `speed_delta_kmh`), `adjust_incline` ±0,5 % additiv, Quelle App/CLI/Konsole): ein **globaler Versatz bis zum
+  Trainingsende**. Er bleibt über Schrittwechsel und `skip` erhalten. **Zwei getrennte Tempo-Versätze:** `_off_speed_pct`
+  (−50 … +50 %, nur durch die %-Schritte) und `_off_speed` (km/h, durch den km/h-Weg und die Konsole). Soll =
+  Plan (durch die Grenzen gekappt) × (1 + Prozent/100) + km/h-Versatz, z. B. +5 % → 10 → 10,5 und im Folgeschritt
+  16 → 16,8. Das Ergebnis läuft durch Guard und Grenzen (Mindesttempo 0,8 km/h, Steigung ≥ 0, Nutzer-, globale
+  Grenze). Wird begrenzt, wird der gerade verstellte Versatz (bei %-Schritt der Prozentwert, bei km/h-Schritt der
+  km/h-Wert) aus dem tatsächlich gesendeten Wert zurückgerechnet (kein „Aufziehen“). Schritte ohne
+  Soll-Tempo (halten ohne Basis) lehnen das Verstellen ab. Nach Pause/Fortsetzen und ERG an wird Plan × Faktor
+  gesendet. Snapshot `manual_offsets`: `speed_pct` (1 Nachkommastelle), `speed_kmh` (km/h-Versatz), `incline_pct`. `reset_offsets("speed"|"incline"|"all")` setzt ihn zurück und sendet den Plan-Sollwert. Jede
   Änderung steht mit Quelle als Ereignis `offset` in der Historie. Bei ERG aus sind `adjust_*` gesperrt.
 - **Konsole des Laufbands** (Rückmeldung 29.11.2026): Meldet das Gerät einen neuen Sollwert (Machine Status 0x2ADA
-  `05`/`06` oder Treadmill Data 0x2ACD), der **nicht von uns stammt**, wird er zum Versatz: neuer Versatz =
-  gemeldeter Sollwert − aktuelles (gekapptes) Plan-Soll, ab dann bis zum Trainingsende. Die Erkennung sitzt in
+  `05`/`06` oder Treadmill Data 0x2ACD), der **nicht von uns stammt**, wird er zum Versatz: neuer km/h-Versatz =
+  gemeldeter Sollwert − gekapptes Plan-Soll × Faktor (der %-Versatz bleibt; Ist = Konsolenwert), ab dann bis zum Trainingsende. Die Erkennung sitzt in
   `MyRunTreadmill._note_reported` (Ereignis `console_setpoint`); die Engine wertet es nur im Zustand `running`
   mit ERG an aus. Eigene Befehle sind ausgeschlossen: (1) während eines eigenen Tempo-/Steigungs-/START-/STOP-
   Befehls und `1,5 s` danach (Quittung, mit time_scale verkürzt) gilt jede Meldung nur als Basis; (2) es zählt nur
@@ -154,7 +159,9 @@ es nie von selbst (`_tick` überspringt Schrittende, `skip` und `adjust_speed` s
 Workouts, weil Historie, FIT, Geist und Aufzeichnung unverändert laufen und nur Start/Stop/Tempo-Logik abweicht.
 
 - **Tempo per App (`set_walk_speed`, `POST /api/training/set_speed`):** `{"speed_kmh": 10|12|15}` (Schnellwahl) oder
-  `{"delta_kmh": 0.5|-0.5}` (gegen `telemetry.speed_set_kmh`, sonst zuletzt gesendet). Nur in diesem Modus, nur Zustand
+  `{"delta_kmh": 0.5|-0.5}` oder `{"delta_pct": 5|-5}` (|x| ≤ 20; gegen `telemetry.speed_set_kmh`, sonst zuletzt
+  gesendet; Prozent: neues Tempo = aktuelles × (1 ± x/100), auf 0,1 km/h kaufmännisch gerundet, mindestens 0,1 km/h
+  Änderung in die gewünschte Richtung, z. B. 10 → 10,5 und 3,0 → 3,2; genau eines der drei Felder). Nur in diesem Modus, nur Zustand
   `running`, Band läuft, ERG an, sonst `EngineError` (HTTP 409) und kein Befehl; andere Werte 400/409. Gesendet wird ausschließlich
   `tm.set_speed` (0x02, SafetyGuard): über der wirksamen Grenze (Nutzer, global) wird gekappt mit Hinweis. Kein START,
   keine neue Befehlsart, kein Versatz; Konsolen-Tempo wird weiter übernommen (letzter Wert gilt), die Kappung im Tick bleibt.

@@ -48,6 +48,7 @@ from .stability import StabilityTest, summary_text, write_results
 from .workouts.library import WorkoutLibrary, default_examples_dir
 from .workouts.model import resolve, summary
 
+SPEED_PCT_STEP = 5.0         # Schrittweite der Tempo-Tasten im Training (Prozent, einheitlich mit dem Rad)
 SPEED_STEP_KMH = 0.5        # Schrittweite der Tempo-Tasten (manuell und im Training), einheitlich mit der Weboberfläche
 
 RC_OK, RC_DECLINED, RC_ARGS, RC_INTERNAL, RC_START, RC_FAULT, RC_STOP, RC_INT = 0, 1, 2, 3, 4, 5, 6, 130
@@ -716,7 +717,7 @@ TRAIN_HELP = """\
 Eingaben (Zeile + Enter):
   p        Pause (STOP) / Fortsetzen
   n        nächster Schritt
-  + / -    Tempo +0,5 / -0,5 km/h (Versatz bis zum Trainingsende)
+  + / -    Tempo +5 / -5 % (Versatz bis zum Trainingsende)
   u / d    Steigung +0,5 / -0,5 % (Versatz bis zum Trainingsende)
   r        Versatz zurücksetzen (Tempo und Steigung)
   e        ERG-Modus aus / an (aus: keine Tempo-/Steigungsbefehle, Steuerung über die Konsole; an mit Bestätigung „ja“)
@@ -743,8 +744,9 @@ def _train_line(snap: dict) -> str:
                   f"Steigung {fmt(t['incline_set_pct'], 1, '%')}"]
     parts.append(f"Distanz {fmt(snap['distance_m'], 0, 'm')}")
     mo = snap.get("manual_offsets") or {}
-    if mo.get("speed_kmh") or mo.get("incline_pct"):
-        parts.append(f"Versatz {de(mo.get('speed_kmh') or 0.0, 2)} km/h / {de(mo.get('incline_pct') or 0.0, 1)} %")
+    if mo.get("speed_pct") or mo.get("speed_kmh") or mo.get("incline_pct"):
+        parts.append(f"Versatz Tempo {de(mo.get('speed_pct') or 0.0, 1)} % / {de(mo.get('speed_kmh') or 0.0, 2)} km/h, "
+                     f"Steigung {de(mo.get('incline_pct') or 0.0, 1)} %")
     if snap.get("erg_enabled") is False:
         parts.append("ERG AUS (e = an)")
     if st == "listen_only":
@@ -796,8 +798,8 @@ async def _train_command(engine: TrainingEngine, cmd: str) -> None:
     elif c == "n":
         await engine.skip()
     elif c in ("+", "-"):
-        off = await engine.adjust_speed(SPEED_STEP_KMH if c == "+" else -SPEED_STEP_KMH, "CLI")
-        out(f"Tempo-Versatz {de(off, 2)} km/h (bis Trainingsende)")
+        off = await engine.adjust_speed_pct(SPEED_PCT_STEP if c == "+" else -SPEED_PCT_STEP, "CLI")
+        out(f"Tempo-Versatz {'+' if off > 0 else ''}{de(off, 1)} % (bis Trainingsende)")
     elif c in ("u", "d"):
         off = await engine.adjust_incline(0.5 if c == "u" else -0.5, "CLI")
         out(f"Steigungs-Versatz {de(off, 1)} % (bis Trainingsende)")

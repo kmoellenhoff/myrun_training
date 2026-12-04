@@ -159,7 +159,7 @@ Nutzer/Workout existiert), **413** zu groß, **503** Laufband nicht erreichbar. 
 | `POST /api/training/start` `{"confirm": true, "load_id": "…"}` | START (mit `connect_on_start = false`: verbindet vorher, Fehler 503/409 ohne START); ohne `confirm: true` → 400. Die `load_id` aus dem Snapshot ist für Kalendereinheiten Pflicht und wird, falls angegeben, auch bei Workouts aus der Bibliothek geprüft. Bei fehlender oder abweichender Pflicht-ID → 409 |
 | `POST /api/training/pause`, `/resume`, `/skip` | Bedienung |
 | `POST /api/training/take_control` `{"confirm": true}` | „Steuerung übernehmen“ aus dem Zustand `listen_only` (nur beobachten); ohne `confirm: true` → 400, in anderen Zuständen oder bei stehendem Band bzw. ohne frischen Status → 409. Antwort: Snapshot |
-| `POST /api/training/adjust` `{speed_delta_kmh?, incline_delta_pct?}` oder `{"reset": "speed"\|"incline"\|"all"}` | Handversatz ± (je Befehl höchstens ±5), gilt **bis zum Trainingsende** (auch über Schrittwechsel); `reset` setzt ihn zurück. Bei ERG aus → 409 |
+| `POST /api/training/adjust` `{speed_delta_pct?, speed_delta_kmh?, incline_delta_pct?}` oder `{"reset": "speed"\|"incline"\|"all"}` | Handversatz ± (je Befehl `speed_delta_pct` höchstens ±20, `speed_delta_kmh`/`incline_delta_pct` höchstens ±5; `speed_delta_pct` wirkt als **Prozent-Faktor** auf das Plantempo (Gesamtversatz ±50 %), `speed_delta_kmh` bleibt ein additiver km/h-Versatz; Snapshot `manual_offsets.speed_pct` und `speed_kmh`), gilt **bis zum Trainingsende** (auch über Schrittwechsel); `reset` setzt ihn zurück. Bei ERG aus → 409 |
 | `PUT /api/training/bike/mode` `{"mode": "erg"|"sim"}` | Rollenmodus für geladenes Radtraining setzen → Snapshot. Standard nach dem Laden: `sim` beim freien Fahren, `erg` mit Workout. Beim Wechsel `sim`→`erg` ohne Ziel: Startziel = gemessene Leistung (5 W gerundet), sonst 100 W |
 | `PUT /api/training/bike/target_power` `{"watts": n}` | Freie Zielleistung begrenzen und setzen; nicht bei leistungsgeführtem Workout → Snapshot |
 | `POST /api/training/bike/gear` `{"delta": -1|1}` | Im Steigungsmodus (auch im freien Abschnitt): virtuellen Gang um eins ändern (1–24). Im ERG mit Workout-Wattzielen: Intensität um 5 % (`bike.erg_offset_pct`, −50…+50). Beim freien Fahren in ERG: Zielleistung um 5 %. → Snapshot |
@@ -249,7 +249,7 @@ curl "$B/api/workouts?user=anna"
 curl -X POST $B/api/training/load  -H "$J" -d '{"user":"anna","workout":"einlaufen-20min"}'
 curl -X POST $B/api/training/start -H "$J" -d '{"confirm": true}'
 curl $B/api/training
-curl -X POST $B/api/training/adjust -H "$J" -d '{"speed_delta_kmh": 0.2}'
+curl -X POST $B/api/training/adjust -H "$J" -d '{"speed_delta_pct": 5}'
 curl -X POST $B/api/training/adjust -H "$J" -d '{"reset": "all"}'
 curl -X POST $B/api/training/erg -H "$J" -d '{"enabled": false}'
 curl -X POST $B/api/stop

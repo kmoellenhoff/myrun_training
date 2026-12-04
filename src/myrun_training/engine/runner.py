@@ -21,6 +21,7 @@ import math
 import time
 from collections.abc import Callable
 from dataclasses import asdict
+from decimal import ROUND_HALF_UP, Decimal
 from datetime import datetime, timezone
 from enum import Enum
 from typing import TYPE_CHECKING
@@ -70,6 +71,7 @@ COURSE_WALK_STOP_TICKS = 3      # Ticks mit Ist-Tempo <= Schwelle (bei Zustand Q
 COURSE_WALK_GRACE_TICKS = 10    # nach unserem STOP: so viele Ticks darf das Band weiterlaufen, bevor die Pause endet
 COURSE_WALK_CAP_TOL_KMH = 0.05  # Konsolen-Tempo über Grenze + Toleranz: Kappung (Anzeige des Geräts hat 0,1 km/h)
 COURSE_WALK_CAP_RETRY_S = 3.0   # Engine-Zeit zwischen zwei Kappungsbefehlen
+SPEED_PCT_MAX = 50.0            # Grenze des prozentualen Tempo-Versatzes (±)
 COURSE_WALK_STEP_KMH = 0.5      # Tempo-Tasten in Strecke ablaufen (±)
 COURSE_WALK_QUICK_KMH = (10.0, 12.0, 15.0)      # Schnellwahl in Strecke ablaufen (10 = 6:00, 12 = 5:00, 15 = 4:00 min/km)
 
@@ -263,7 +265,8 @@ class TrainingEngine:
         self._dist_base = 0.0
         self._dist_integral = 0.0
         self._dev_prev: float | None = None
-        self._off_speed = 0.0               # Handversatz bis zum Trainingsende (nicht je Schritt)
+        self._off_speed = 0.0               # Handversatz Tempo in km/h (additiv; Konsole, km/h-Weg) bis zum Trainingsende
+        self._off_speed_pct = 0.0           # Handversatz Tempo in Prozent (Faktor 1+pct/100; +/--Tasten), -50 ... +50
         self._off_incline = 0.0
         self._hold_base: float | None = None
         self._erg = True                    # ERG an: die Engine sendet Tempo/Steigung; aus: nur Konsole, Aufzeichnung läuft
@@ -1112,12 +1115,13 @@ class TrainingEngine:
         return step.speed_start_kmh + (step.speed_end_kmh - step.speed_start_kmh) * p
 
     def _target_speed(self, base: float) -> float:
-        """Soll-Tempo inkl. Handversatz. Der Versatz bezieht sich auf das durch die Grenzen gekappte
-        Plantempo (sonst wirkte z. B. unter einer niedrigen Tempogrenze ein Versatz von -0,2 nicht). Ohne Versatz
-        wird das ungekappte Plantempo gesendet, damit die Laufband-Schicht die Begrenzung meldet."""
-        if not self._off_speed:
+        """Soll-Tempo inkl. Handversatz: min(Plan, Grenze) x (1 + Prozent/100) + km/h-Versatz. Der Versatz bezieht sich
+        auf das durch die Grenzen gekappte Plantempo. Ohne Versatz wird das ungekappte Plantempo gesendet, damit die
+        Laufband-Schicht die Begrenzung meldet."""
+        if not self._off_speed and not self._off_speed_pct:
             return round(base, 2)
-        return round(min(base, self.guard.limits.max_speed_kmh) + self._off_speed, 2)
+        return round(min(base, self.guard.limits.max_speed_kmh) * (1.0 + self._off_speed_pct / 100.0)
+                     + self._off_speed, 2)
 
     # ------------------------------------------------------------------ Gelände als Steigungsquelle (H11b)
     @staticmethod
@@ -1583,11 +1587,22 @@ class TrainingEngine:
         self._push_snapshot()
 
     def _offset_text(self) -> str:
-        return (f"Versatz Tempo {_sg(self._off_speed, 2)} km/h, "
+        return (f"Versatz Tempo {_sg(self._off_speed_pct, 1)} % {_sg(self._off_speed, 2)} km/h, "
                 f"Steigung {_sg(self._off_incline, 1)} %")
 
     async def adjust_speed(self, delta_kmh: float, source: str = "App") -> float:
-        """Handversatz Tempo (gilt bis zum Trainingsende, auch über Schrittwechsel). Liefert den neuen Versatz (km/h)."""
+        """Handversatz Tempo in km/h (additiv, gilt bis zum Trainingsende, auch über Schrittwechsel). Liefert den
+        neuen km/h-Versatz."""
+        await self._adjust_speed(float(delta_kmh), None, source)
+        return self._off_speed
+
+    async def adjust_speed_pct(self, delta_pct: float, source: str = "App") -> float:
+        """Handversatz Tempo in Prozent (typisch ±5; Gesamtversatz ±50 %), wirkt als Faktor auf das Plantempo, gilt bis
+        zum Trainingsende, auch über Schrittwechsel. Liefert den neuen Prozentversatz."""
+        await self._adjust_speed(None, float(delta_pct), source)
+        return self._off_speed_pct
+
+    async def _adjust_speed(self, delta_kmh: float | None, delta_pct: float | None, source: str) -> None:
         if self._course_walk:
             raise EngineError("Strecke ablaufen: Das Tempo wird mit set_walk_speed oder an der Konsole eingestellt")
         self._require_state("Tempo ändern", S.running)
@@ -1598,32 +1613,48 @@ class TrainingEngine:
             base = self._speed_base(self._step())
             if base is None:
                 raise EngineError("Aktuelles Soll-Tempo unbekannt - Tempo kann nicht verstellt werden")
+            capped = min(base, self.guard.limits.max_speed_kmh)
+            new_pct, new_kmh = self._off_speed_pct, self._off_speed
+            if delta_pct is not None:
+                if capped <= 0:
+                    raise EngineError("Plan-Tempo ist 0 - Tempo kann nicht prozentual verstellt werden")
+                new_pct = max(-SPEED_PCT_MAX, min(SPEED_PCT_MAX, new_pct + delta_pct))
+            else:
+                new_kmh = self._off_speed + delta_kmh
+            want = round(capped * (1.0 + new_pct / 100.0) + new_kmh, 2)
             try:
-                capped = min(base, self.guard.limits.max_speed_kmh)
-                g = await self.tm.set_speed(round(capped + self._off_speed + float(delta_kmh), 2))
+                g = await self.tm.set_speed(want)
             except (LimitViolation, CommandNotAllowed, CommandRejected, NotConnected, TimeoutError) as e:
                 if isinstance(e, NotConnected):
                     self._on_not_connected()
                 raise EngineError(f"Tempo nicht geändert: {e}") from e
-            self._off_speed = round(g.value - min(base, self.guard.limits.max_speed_kmh), 2)
+            if abs(g.value - want) > 1e-9:      # gekappt/gerundet: verstellten Versatz aus dem gesendeten Wert zurückrechnen
+                if delta_pct is not None:
+                    new_pct = max(-SPEED_PCT_MAX, min(SPEED_PCT_MAX, ((g.value - new_kmh) / capped - 1.0) * 100.0))
+                else:
+                    new_kmh = g.value - capped * (1.0 + new_pct / 100.0)
+            self._off_speed_pct = round(new_pct, 4)
+            self._off_speed = round(new_kmh, 2)
             self._last_sent_speed = g.value
             self._last_speed_cmd_t = self._clock()
             self._speed_sent_for_step = True
             self._offset_event(f"Tempo manuell {de(g.value, 2)} km/h - {self._offset_text()}", source)
             if g.clamped:
                 self._hint(g.reason or "Tempo begrenzt")
-            return self._off_speed
 
     async def set_walk_speed(self, speed_kmh: float | None = None, delta_kmh: float | None = None,
-                             source: str = "App") -> float:
+                             source: str = "App", delta_pct: float | None = None) -> float:
         """Strecke ablaufen: Tempo über die App. Entweder `speed_kmh` aus der Schnellwahl (10, 12, 15) oder `delta_kmh`
-        = ±0,5 gegen das aktuelle Soll am Band (Konsole und App gleichberechtigt, der letzte Wert gilt). Gesendet wird
+        = ±0,5 gegen das aktuelle Soll am Band oder `delta_pct` (z. B. ±5 %, mindestens 0,1 km/h Änderung, auf 0,1 km/h gerundet) (Konsole und App gleichberechtigt, der letzte Wert gilt). Gesendet wird
         nur 0x02 über `tm.set_speed` (SafetyGuard: Grenzen kappen mit Hinweis), nur im Zustand
         running, bei laufendem Band und ERG an. Liefert das gesendete Tempo (km/h)."""
         if not self._course_walk:
             raise EngineError("Tempo per App gibt es nur im Modus Strecke ablaufen")
-        if (speed_kmh is None) == (delta_kmh is None):
-            raise EngineError("Entweder Schnellwahl-Tempo oder Schritt ±0,5 km/h angeben")
+        if sum(x is not None for x in (speed_kmh, delta_kmh, delta_pct)) != 1:
+            raise EngineError("Entweder Schnellwahl-Tempo, Schritt ±0,5 km/h oder Schritt in Prozent angeben")
+        if delta_pct is not None and (not math.isfinite(float(delta_pct)) or float(delta_pct) == 0.0
+                                      or abs(float(delta_pct)) > 20.0):
+            raise EngineError("Tempo-Schritt in Prozent: Betrag größer 0 und höchstens 20 %")
         if speed_kmh is not None and not any(abs(float(speed_kmh) - q) < 1e-9 for q in COURSE_WALK_QUICK_KMH):
             raise EngineError("Tempo nur aus der Schnellwahl (10, 12, 15 km/h) oder in Schritten von 0,5 km/h")
         if delta_kmh is not None and not any(abs(float(delta_kmh) - d) < 1e-9
@@ -1644,7 +1675,17 @@ class TrainingEngine:
                     cur = self._last_sent_speed
                 if cur is None:
                     raise EngineError("Aktuelles Soll-Tempo unbekannt - Tempo kann nicht verstellt werden")
-                target = round(float(cur) + float(delta_kmh), 2)
+                if delta_kmh is not None:
+                    target = round(float(cur) + float(delta_kmh), 2)
+                else:
+                    cur = float(cur)
+                    up = float(delta_pct) > 0
+                    target = float(Decimal(repr(round(cur * (1.0 + float(delta_pct) / 100.0), 6)))
+                                   .quantize(Decimal("0.1"), rounding=ROUND_HALF_UP))
+                    if up and target < round(cur + 0.1, 2) - 1e-9:
+                        target = round(cur + 0.1, 1)
+                    elif not up and target > round(cur - 0.1, 2) + 1e-9:
+                        target = round(cur - 0.1, 1)
             try:
                 g = await self.tm.set_speed(round(target, 2))
             except (LimitViolation, CommandNotAllowed, CommandRejected, NotConnected, TimeoutError) as e:
@@ -1689,8 +1730,9 @@ class TrainingEngine:
             raise EngineError("Zurücksetzen: speed, incline oder all erwartet")
         self._require_state("Versatz zurücksetzen", *ACTIVE)
         async with self._cmd_lock:
-            if which in ("speed", "all") and self._off_speed:
+            if which in ("speed", "all") and (self._off_speed or self._off_speed_pct):
                 self._off_speed = 0.0
+                self._off_speed_pct = 0.0
                 self._speed_sent_for_step = False
                 self._force_speed = True
             if which in ("incline", "all") and self._off_incline:
@@ -1758,7 +1800,8 @@ class TrainingEngine:
                 return
             cap_base = min(base, lim.max_speed_kmh)
             over = v > lim.max_speed_kmh + 1e-9
-            self._off_speed = round(min(v, lim.max_speed_kmh) - cap_base, 2)
+            # km/h-Versatz so, dass das Konsolen-Tempo exakt das Soll ist (auch bei aktivem %-Versatz)
+            self._off_speed = round(min(v, lim.max_speed_kmh) - cap_base * (1.0 + self._off_speed_pct / 100.0), 2)
             self._last_sent_speed = v
             self._last_speed_cmd_t = self._clock()
             self._speed_sent_for_step = True
@@ -2442,7 +2485,8 @@ class TrainingEngine:
             "alarms": [self._presented_alarm(a) for a in self.alarms],
             "hints": list(self.hints),
             "profile": [list(p) for p in profile_points(self.steps, sport=self.sport)] if self.steps else [],
-            "manual_offsets": {"speed_kmh": self._off_speed, "incline_pct": self._off_incline},
+            "manual_offsets": {"speed_kmh": self._off_speed, "speed_pct": round(self._off_speed_pct, 1),
+                               "incline_pct": self._off_incline},
             "erg_enabled": self._erg,
             "erg_resume": None if self._erg else self.erg_preview(),
             **self._island_state(),

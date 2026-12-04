@@ -126,7 +126,7 @@ async def test_ramp_with_many_commands_creates_no_false_offset(er):
     assert er.engine.state == S.finished
     assert len(ctl(er.sim)) > 6                                    # viele eigene Befehle
     assert "console_setpoint" not in er.rig.kinds()
-    assert er.engine.snapshot()["manual_offsets"] == {"speed_kmh": 0.0, "incline_pct": 0.0}
+    assert er.engine.snapshot()["manual_offsets"] == {"speed_kmh": 0.0, "speed_pct": 0.0, "incline_pct": 0.0}
 
 
 async def test_console_over_limit_is_capped_with_notice(er_cap):

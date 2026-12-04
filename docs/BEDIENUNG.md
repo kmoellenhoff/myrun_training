@@ -184,7 +184,7 @@ stehen auch in der **3D-Ansicht** (auf dem Smartphone im Querformat kompakt nur 
 |---|---|
 | **Pause** | Das Band **wird gestoppt** (STOP). Zeit und Plan stehen still. |
 | **Fortsetzen** | Wartet, bis das Band ganz steht, **startet es neu** (Anlauf mit ca. 1,2 km/h) und setzt Tempo und Steigung des aktuellen Schritts wieder. Das kann bis ca. 20 Sekunden dauern; der Knopf zeigt „Band läuft an …“. |
-| **Tempo −0,5 / +0,5** | Tempo-**Versatz bis zum Trainingsende** (bleibt in allen folgenden Schritten; Soll = Plan + Versatz, gekappt an der Grenze) |
+| **Tempo −0,5 / +0,5** | Tempo-**Versatz in Prozent bis zum Trainingsende** (±5 % je Druck, wie beim Rad; bleibt in allen folgenden Schritten; Soll = Plan × Faktor, gekappt an der Grenze, insgesamt ±50 %) |
 | **Steigung −0,5 / +0,5** | Steigungs-Versatz bis zum Trainingsende |
 | **Versatz zurücksetzen** | Tempo- und Steigungsversatz auf 0, der Plan-Sollwert wird gesendet |
 | **ERG-Modus an/aus** | Aus: die Software sendet kein Tempo/keine Steigung mehr, du steuerst am Laufband; der Plan läuft weiter und das Training wird aufgezeichnet. Wieder an: nach Rückfrage („Tempo wird auf X km/h gesetzt“) wird Plan + Versatz gesendet. |
@@ -339,7 +339,7 @@ Starttaste. Der Start an der Konsole bleibt nur als Rückfall, falls ein Gerät 
    Steigung nach dem Gelände (nur bei laufendem Band, mit den üblichen Grenzen). Liegt das Tempo (Konsole) über der wirksamen
    Grenze (Nutzer, global), setzt die App es auf die Grenze zurück und weist darauf hin.
    **Tempo in der App** (Live-Seite und kompakt in der 3D-Ansicht, nur bei laufendem Band, Zustand „läuft“ und ERG an):
-   „Tempo −0,5“ / „Tempo +0,5“ ändern das Soll am Band um 0,5 km/h, die Schnellwahl setzt **10 km/h · 6:00 min/km**,
+   „Tempo −0,5“ / „Tempo +0,5“ ändern das Soll am Band um 0,5 km/h (bzw. ±5 % des aktuellen Tempos, mindestens 0,1 km/h), die Schnellwahl setzt **10 km/h · 6:00 min/km**,
    **12 km/h · 5:00 min/km** oder **15 km/h · 4:00 min/km**. Alles läuft über die Sicherheitsprüfung: Über der wirksamen
    Grenze (Nutzer, global) sind die Knöpfe deaktiviert („Grenze <Wert> km/h“); der
    Server kappt zusätzlich auf die Grenze. Konsole und App sind gleichberechtigt, der letzte Wert gilt.

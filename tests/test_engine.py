@@ -241,9 +241,9 @@ async def test_adjust_speed_and_incline_persist_over_step_change_and_limits(er):
     off = await er.engine.adjust_speed(0.1)
     assert off == pytest.approx(0.2) and er.sim.speed_set == pytest.approx(5.2)
     assert await er.engine.adjust_incline(0.5) == pytest.approx(0.5) and er.sim.incline_set == 1.5
-    assert er.engine.snapshot()["manual_offsets"] == {"speed_kmh": 0.2, "incline_pct": 0.5}
+    assert er.engine.snapshot()["manual_offsets"] == {"speed_kmh": 0.2, "speed_pct": 0.0, "incline_pct": 0.5}
     await er.engine.skip()                       # Versatz bleibt über den Schrittwechsel (auch bei skip)
-    assert er.engine.snapshot()["manual_offsets"] == {"speed_kmh": 0.2, "incline_pct": 0.5}
+    assert er.engine.snapshot()["manual_offsets"] == {"speed_kmh": 0.2, "speed_pct": 0.0, "incline_pct": 0.5}
     await wait_until(lambda: abs(er.sim.speed_set - 6.2) < 1e-9 and er.sim.incline_set == 0.5, what="Plan + Versatz Schritt 2")
     await er.engine.skip()                       # hold: Plantempo 6 + Versatz, nicht doppelt
     await er.until_step(3)
@@ -251,10 +251,10 @@ async def test_adjust_speed_and_incline_persist_over_step_change_and_limits(er):
     assert abs(er.sim.speed_set - 6.2) < 1e-9
     # Zurücksetzen (getrennt und gemeinsam) sendet den Plan-Sollwert
     await er.engine.reset_offsets("speed")
-    assert er.engine.snapshot()["manual_offsets"] == {"speed_kmh": 0.0, "incline_pct": 0.5}
+    assert er.engine.snapshot()["manual_offsets"] == {"speed_kmh": 0.0, "speed_pct": 0.0, "incline_pct": 0.5}
     await wait_until(lambda: abs(er.sim.speed_set - 6.0) < 1e-9, what="Plantempo nach Reset")
     await er.engine.reset_offsets("all")
-    assert er.engine.snapshot()["manual_offsets"] == {"speed_kmh": 0.0, "incline_pct": 0.0}
+    assert er.engine.snapshot()["manual_offsets"] == {"speed_kmh": 0.0, "speed_pct": 0.0, "incline_pct": 0.0}
     await wait_until(lambda: er.sim.incline_set == 0.0, what="Plansteigung nach Reset")
     # Begrenzung: Steigung bleibt <= 12 % (globale Grenze), Tempo <= 20 km/h
     await er.engine.adjust_incline(40)
@@ -498,3 +498,84 @@ async def test_status_stale_idle_is_quiet_but_loud_when_active(er):
     eng._alarm("status_stale", "x", "critical")
     a = [x for x in eng.snapshot()["alarms"] if x["kind"] == "status_stale" and x["active"]][0]
     assert a["level"] == "critical" and a["message"] == "x"
+
+
+# --------------------------------------------------------------------------- Tempo-Versatz in Prozent (04.12.2026)
+async def test_adjust_speed_pct_is_factor_over_steps_limit_reset_and_resume(er):
+    await er.go(workout(seg("a", dur=60, v0=10), seg("b", dur=60, v0=16), seg("c", dur=60, mode="hold")))
+    await er.until_step(1)
+    await wait_until(lambda: abs(er.sim.speed_set - 10.0) < 1e-9, what="Tempo 10")
+    assert await er.engine.adjust_speed_pct(5) == pytest.approx(5.0)
+    assert er.sim.speed_set == pytest.approx(10.5)
+    snap = er.engine.snapshot()["manual_offsets"]
+    assert snap == {"speed_kmh": 0.0, "speed_pct": 5.0, "incline_pct": 0.0}
+    ev = [e["message"] for e in er.engine.recorder.events if e["kind"] == "offset"]
+    assert any("Versatz Tempo +5,0 %" in m for m in ev)
+    await er.engine.skip()
+    await wait_until(lambda: abs(er.sim.speed_set - 16.8) < 1e-9, what="Folgeschritt 16 x 1,05")
+    # Pause und Fortsetzen: Plan x Faktor
+    await er.engine.pause()
+    await er.until(S.paused)
+    await er.engine.resume()
+    await er.until(S.running)
+    await wait_until(lambda: abs(er.sim.speed_set - 16.8) < 1e-9, what="nach Resume")
+    # Grenze +-50 %
+    for _ in range(12):
+        await er.engine.adjust_speed_pct(5)
+    assert er.sim.speed_set == pytest.approx(20.0)       # +50 % wären 24; globale Grenze 20 kappt
+    assert er.engine.snapshot()["manual_offsets"]["speed_pct"] == pytest.approx(25.0)   # aus gesendetem Wert zurückgerechnet
+    for _ in range(25):
+        await er.engine.adjust_speed_pct(-5)
+    assert er.engine.snapshot()["manual_offsets"]["speed_pct"] == -50.0
+    assert er.sim.speed_set == pytest.approx(8.0)
+    await er.engine.reset_offsets("speed")
+    assert er.engine.snapshot()["manual_offsets"]["speed_pct"] == 0.0
+    await wait_until(lambda: abs(er.sim.speed_set - 16.0) < 1e-9, what="Plantempo nach Reset")
+    er.assert_whitelist()
+
+
+async def test_adjust_speed_pct_capped_by_limit_recomputes_pct(er_cap):
+    await er_cap.go(workout(seg("a", dur=60, v0=2.5)))
+    await er_cap.until_step(1)
+    await wait_until(lambda: abs(er_cap.sim.speed_set - 2.5) < 1e-9, what="Tempo 2,5")
+    for _ in range(6):
+        await er_cap.engine.adjust_speed_pct(5)
+    assert er_cap.sim.speed_set == 3.0 and max(er_cap.speeds()) == 3.0
+    mo = er_cap.engine.snapshot()["manual_offsets"]
+    assert mo["speed_pct"] == pytest.approx(20.0) and mo["speed_kmh"] == 0.0           # nicht weiter gewachsen
+    assert await er_cap.engine.adjust_speed_pct(-5) == pytest.approx(15.0)
+
+
+async def test_pct_and_kmh_offsets_combine_console_stays_kmh_and_reset_clears_both(er):
+    await er.go(workout(seg("a", dur=60, v0=10), seg("b", dur=60, v0=16)))
+    await er.until_step(1)
+    await wait_until(lambda: abs(er.sim.speed_set - 10.0) < 1e-9, what="Tempo 10")
+    await er.engine.adjust_speed_pct(10)                         # 11,0
+    await er.engine.adjust_speed(0.5)                            # 11,5 (km/h additiv, kein Umrechnen)
+    mo = er.engine.snapshot()["manual_offsets"]
+    assert mo["speed_pct"] == 10.0 and mo["speed_kmh"] == 0.5 and er.sim.speed_set == pytest.approx(11.5)
+    await asyncio.sleep(0.5)
+    er.sim.console_set_speed(12.0)                               # Konsole: Ist = Konsolenwert, Versatz in km/h
+    await wait_until(lambda: er.engine.snapshot()["manual_offsets"]["speed_kmh"] == pytest.approx(1.0), what="km/h-Versatz")
+    assert er.engine.snapshot()["manual_offsets"]["speed_pct"] == 10.0
+    assert er.engine.snapshot()["current_step"]["target_speed"]["kmh"] == pytest.approx(12.0)
+    await er.engine.skip()                                       # Folgeschritt: Plan x Faktor + km/h
+    await wait_until(lambda: abs(er.sim.speed_set - 18.6) < 1e-9, what="16 x 1,1 + 1,0")
+    await er.engine.reset_offsets("speed")
+    mo = er.engine.snapshot()["manual_offsets"]
+    assert mo["speed_pct"] == 0.0 and mo["speed_kmh"] == 0.0
+    await wait_until(lambda: abs(er.sim.speed_set - 16.0) < 1e-9, what="Plan")
+
+
+async def test_adjust_speed_pct_refused_without_target_speed(er):
+    await er.go(workout(seg("a", dur=60, mode="hold")))
+    await er.until_step(1)
+    with pytest.raises(EngineError, match="Soll-Tempo"):
+        await er.engine.adjust_speed_pct(5)
+
+
+async def test_old_summary_without_speed_pct_stays_readable(er):
+    await er.go(workout(seg("a", dur=3, v0=5)))
+    await er.until(S.finished, timeout=20)
+    sm = er.history_summary()
+    assert sm["outcome"] == "finished" and "manual_offsets" not in sm      # Versatz wird nicht in der Summary gespeichert

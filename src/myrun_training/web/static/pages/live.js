@@ -330,7 +330,7 @@ export function mount(view) {
     const tgt = cur && cur.target_speed ? { kmh: cur.target_speed.kmh == null || !lim ? cur.target_speed.kmh : Math.min(cur.target_speed.kmh, lim.max_speed_kmh) } : null;
     if (tgt) tgt.pace = tgt.kmh > 0 ? pace(tgt.kmh) : null;
     const mo = (s && s.manual_offsets) || {};
-    R.speeds.textContent = tgt && tgt.kmh != null ? `Soll ${num(tgt.kmh)} km/h` + (mo.speed_kmh ? ` (Versatz ${sg(mo.speed_kmh)})` : '') + (s.erg_enabled === false ? ' laut Plan' : '') : (active ? 'Soll: halten' : '');
+    R.speeds.textContent = tgt && tgt.kmh != null ? `Soll ${num(tgt.kmh)} km/h` + (mo.speed_pct || mo.speed_kmh ? ` (Versatz ${[mo.speed_pct ? `${sg(mo.speed_pct)} %` : '', mo.speed_kmh ? `${sg(mo.speed_kmh)} km/h` : ''].filter(Boolean).join(' · ')})` : '') + (s.erg_enabled === false ? ' laut Plan' : '') : (active ? 'Soll: halten' : '');
     R.pace.textContent = pace(shown);
     R.paces.textContent = tgt && tgt.pace ? `Soll ${tgt.pace}` : '';
     const incl = tel.incline_meas_pct != null ? tel.incline_meas_pct : tel.incline_set_pct;
@@ -492,9 +492,9 @@ export function mount(view) {
     paintNewBadges(s || {}, ended);       // H14
 
     // Versatz und ERG
-    const offs = !bike && (mo.speed_kmh || mo.incline_pct);
+    const offs = !bike && (mo.speed_pct || mo.speed_kmh || mo.incline_pct);
     R.offsetline.classList.toggle('hidden', !(active && offs));
-    R.offsetline.textContent = offs ? `Versatz Tempo ${sg(mo.speed_kmh || 0)} km/h · Steigung ${sg(mo.incline_pct || 0)} % (bis Trainingsende)` : '';
+    R.offsetline.textContent = offs ? `Versatz ${[mo.speed_pct ? `Tempo ${sg(mo.speed_pct)} %` : '', mo.speed_kmh ? `Tempo ${sg(mo.speed_kmh)} km/h` : '', mo.incline_pct ? `Steigung ${sg(mo.incline_pct)} %` : ''].filter(Boolean).join(' · ')} (bis Trainingsende)` : '';
     const ergOn = !s || s.erg_enabled !== false;
 
     // Bedienung
