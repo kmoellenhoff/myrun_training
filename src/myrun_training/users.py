@@ -119,7 +119,6 @@ class UserProfile:
     auto_3d_on_start: bool = False   # Beim Trainingsstart automatisch zur 3D-Ansicht wechseln (reine Anzeige, Standard aus)
     ftp_w: float | None = None
     weight_kg: float | None = None
-    max_power_w: float | None = None
 
     def validate(self) -> None:
         if not isinstance(self.id, str) or not SLUG_RE.match(self.id):
@@ -141,7 +140,7 @@ class UserProfile:
             raise UserError("Höchsttempo muss zwischen 1 und 25 km/h liegen")
         if self.max_incline_pct is not None and not 0 <= _num(self.max_incline_pct, "Höchststeigung") <= 15:
             raise UserError("Höchststeigung muss zwischen 0 und 15 % liegen")
-        for key, low, high in (("ftp_w", 1, 2000), ("weight_kg", 20, 300), ("max_power_w", 1, 2000)):
+        for key, low, high in (("ftp_w", 1, 2000), ("weight_kg", 20, 300)):
             value = getattr(self, key)
             if value is not None and not low <= _num(value, key) <= high:
                 raise UserError(f"{key} muss zwischen {low} und {high} liegen")
@@ -190,7 +189,7 @@ class UserProfile:
             "max_speed_kmh": self.max_speed_kmh, "max_incline_pct": self.max_incline_pct,
             "hr_max": self.hr_max, "avatar": self.avatar, "auto_3d_on_start": self.auto_3d_on_start,
             "bots": self.bots,
-            "ftp_w": self.ftp_w, "weight_kg": self.weight_kg, "max_power_w": self.max_power_w,
+            "ftp_w": self.ftp_w, "weight_kg": self.weight_kg,
             "garmin": {"upload_enabled": self.garmin.upload_enabled, "device": self.garmin.device,
                        "serial_number": self.garmin.serial_number, "upload_images": self.garmin.upload_images},
             "strava": {"post_enabled": self.strava.post_enabled},
@@ -217,7 +216,7 @@ class UserProfile:
         p = cls(id=d.get("id", ""), name=d.get("name", ""),
                 ref_paces_s_per_km=dict(d.get("ref_paces_s_per_km") or {}),
                 max_speed_kmh=d.get("max_speed_kmh"), max_incline_pct=d.get("max_incline_pct"),
-                ftp_w=d.get("ftp_w"), weight_kg=d.get("weight_kg"), max_power_w=d.get("max_power_w"),
+                ftp_w=d.get("ftp_w"), weight_kg=d.get("weight_kg"),
                 hr_max=d.get("hr_max"), avatar=d.get("avatar", DEFAULT_AVATAR),
                 bots=d.get("bots", "off"),                              # fehlend (ältere Profile) = aus
                 auto_3d_on_start=d.get("auto_3d_on_start", False),      # fehlend (ältere Profile) = aus

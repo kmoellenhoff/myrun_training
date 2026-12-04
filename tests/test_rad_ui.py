@@ -39,7 +39,7 @@ def test_settings_trainer_panel_and_bike_profile_fields_wired():
     for token in ("api.trainer", "api.trainerScan", "api.trainerSaveKnown", "api.trainerForgetKnown", "api.trainerConnect", "api.trainerDisconnect"):
         assert token in panel, token
     users = (STATIC / "pages" / "users.js").read_text(encoding="utf-8")
-    for token in ("user-ftp-w", "user-weight-kg", "user-max-power-w", "ftp_w:", "weight_kg:", "max_power_w:"):
+    for token in ("user-ftp-w", "user-weight-kg", "ftp_w:", "weight_kg:"):
         assert token in users, token
 
 

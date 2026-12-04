@@ -59,7 +59,6 @@ class LimitsConfig:
 
 @dataclass
 class TrainerConfig:
-    max_power_w: float = 400.0
     min_grade_pct: float = -10.0
     max_grade_pct: float = 15.0
     bike_weight_kg: float = 9.0
@@ -240,7 +239,6 @@ def validate(cfg: Config) -> None:
     need(0 <= lim.min_incline_pct <= lim.max_incline_pct,
          "[limits] min_incline_pct muss zwischen 0 und max_incline_pct liegen")
     trainer = cfg.trainer
-    need(0 < trainer.max_power_w <= 2000, "[trainer] max_power_w muss > 0 und höchstens 2000 sein")
     need(-30 <= trainer.min_grade_pct <= 0, "[trainer] min_grade_pct muss zwischen -30 und 0 liegen")
     need(0 <= trainer.max_grade_pct <= 30, "[trainer] max_grade_pct muss zwischen 0 und 30 liegen")
     need(1 <= trainer.bike_weight_kg <= 100, "[trainer] bike_weight_kg muss zwischen 1 und 100 liegen")

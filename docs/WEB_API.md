@@ -59,9 +59,9 @@ Laufband nicht. `GET /api/sports` meldet, ob die jeweilige Sportart freigeschalt
 Der Rad-Snapshot enthält `sport: "bike"`, `telemetry.power_w`, `telemetry.cadence_rpm` und die
 modellierte Geschwindigkeit `telemetry.speed_kmh`; `bike` enthält `mode`, `target_power_w`,
 `sent_power_w`, `gear`, `gears`, `grade_pct`, `ftp_w`, `trainer_connected` und `max_power_w`.
-`bike.max_power_w` zeigt die geltende Leistungsgrenze aus Profil, Konfiguration und Gerätebereich
-in Watt an. Ohne geladenen Nutzer ist der Wert `null`. Profilfelder
-`ftp_w`, `weight_kg` und `max_power_w` sind optional. Geräteverhalten, Grenzen und Physik:
+`bike.max_power_w` zeigt den von der Rolle gemeldeten Leistungsbereich (Maximum, Watt); es gibt keine Nutzer-/Konfig-Leistungsgrenze mehr.
+Ist der Bereich unbekannt (oder keine Rolle verbunden), ist der Wert `null`. Profilfelder
+`ftp_w` und `weight_kg` sind optional; ein mitgesendetes `max_power_w` wird ignoriert (kein Fehler). Geräteverhalten, Grenzen und Physik:
 [RAD.md](RAD.md). Historie, Geister und Abzeichen berücksichtigen die Sportart;
 Kalender- und Schatz-Endpunkte akzeptieren `sport=run|bike`.
 
@@ -90,7 +90,7 @@ Nutzer/Workout existiert), **413** zu groß, **503** Laufband nicht erreichbar. 
 | `GET /api/sports` | Sportarten mit Gerät und `available` |
 | `GET /api/info` | Version, `sim`, wirksame Grenzen (`speed_limit_source`), Sicherheitshinweis |
 | `GET /api/sports` | Verfügbare Sportarten für den Startablauf: `[{"id": "run", "name": "Laufen", "device": "treadmill", "available": true}, {"id": "bike", "name": "Radfahren", "device": "trainer", "available": false}]` (`BIKE_AVAILABLE` in `src/myrun_training/sports.py`) |
-| `GET /api/users` | Nutzerliste. Pro Profil auch `ftp_w`, `weight_kg` und `max_power_w` wie in der Einzelansicht, jeweils `null` ohne Angabe. |
+| `GET /api/users` | Nutzerliste. Pro Profil auch `ftp_w` und `weight_kg` wie in der Einzelansicht, jeweils `null` ohne Angabe. |
 | `POST /api/users` | Profil anlegen (201; 409 wenn vorhanden) |
 | `GET /api/courses`, `GET /api/courses/{id}`, `GET /api/courses/{id}.gpx` | virtuelle Kurse: Kurzinfo, mit Punkten, GPX 1.1 (404 bei unbekannter Kennung). Profilschlüssel `virtual_course {enabled, course, start_offset_m}` in `/api/users` (PUT/POST, 400 bei ungültigen Werten) |
 | `GET /api/users/{id}/garmin` | Garmin-Status: `linked` („hinterlegt“), `needs_relogin`, `login_at`, `upload_enabled`, `upload_images`, `device`, `device_name`, `serial_number`, `effective_serial`, `mfa_pending`, `packages` (nie Token, nie E-Mail) |
@@ -157,7 +157,7 @@ Nutzer/Workout existiert), **413** zu groß, **503** Laufband nicht erreichbar. 
 | `POST /api/training/pause`, `/resume`, `/skip` | Bedienung |
 | `POST /api/training/take_control` `{"confirm": true}` | „Steuerung übernehmen“ aus dem Zustand `listen_only` (nur beobachten); ohne `confirm: true` → 400, in anderen Zuständen oder bei stehendem Band bzw. ohne frischen Status → 409. Antwort: Snapshot |
 | `POST /api/training/adjust` `{speed_delta_kmh?, incline_delta_pct?}` oder `{"reset": "speed"\|"incline"\|"all"}` | Handversatz ± (je Befehl höchstens ±5), gilt **bis zum Trainingsende** (auch über Schrittwechsel); `reset` setzt ihn zurück. Bei ERG aus → 409 |
-| `PUT /api/training/bike/mode` `{"mode": "erg"|"sim"}` | Rollenmodus für geladenes Radtraining setzen → Snapshot |
+| `PUT /api/training/bike/mode` `{"mode": "erg"|"sim"}` | Rollenmodus für geladenes Radtraining setzen → Snapshot. Standard nach dem Laden: `sim` beim freien Fahren, `erg` mit Workout. Beim Wechsel `sim`→`erg` ohne Ziel: Startziel = gemessene Leistung (5 W gerundet), sonst 100 W |
 | `PUT /api/training/bike/target_power` `{"watts": n}` | Freie Zielleistung begrenzen und setzen; nicht bei leistungsgeführtem Workout → Snapshot |
 | `POST /api/training/bike/gear` `{"delta": -1|1}` | Virtuellen Gang um eins ändern (1–24) → Snapshot |
 | `POST /api/training/erg` `{"enabled": false}` bzw. `{"enabled": true, "confirm": true}` | ERG-Modus aus (keine Tempo-/Steigungsbefehle mehr) / an (Plan + Versatz wird sofort gesendet; ohne `confirm` → 400). Bei Radtraining bedeutet aus passive Messung nach Trennen und Wiederverbinden; an erfordert Bestätigung. Snapshot: `erg_enabled`, bei aus `erg_resume` (Sollwerte, die beim Einschalten gesendet würden), `manual_offsets` |

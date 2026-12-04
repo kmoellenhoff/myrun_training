@@ -49,7 +49,7 @@ def make_trainer(*, sensor_only=False, timeout=.03):
         c = Client(cb, sensor_only=sensor_only)
         clients.append(c)
         return c
-    return Trainer('test', max_power_w=300, min_grade_pct=-10, max_grade_pct=15,
+    return Trainer('test', min_grade_pct=-10, max_grade_pct=15,
                    ack_timeout_s=timeout, client_factory=factory), clients
 
 
@@ -60,15 +60,17 @@ async def test_passive_connect_and_control_limits():
     client = clients[-1]
     assert client.writes == []
     with pytest.raises(CommandNotAllowed):
-        await trainer.set_target_power(100, max_power_w=200)
+        await trainer.set_target_power(100)
     assert client.writes == []
     trainer.set_control_enabled(True)
     with pytest.raises(LimitViolation):
-        await trainer.set_target_power(201, max_power_w=200)
+        await trainer.set_target_power(-1)
+    with pytest.raises(LimitViolation):
+        await trainer.set_target_power(32768)
     with pytest.raises(LimitViolation):
         await trainer.set_simulation(16, min_grade_pct=-10, max_grade_pct=20)
     assert client.writes == []
-    await trainer.set_target_power(150, max_power_w=200)
+    await trainer.set_target_power(150)
     assert client.writes == [b'\x00', b'\x05' + struct.pack('<h', 150)]
     trainer.set_control_enabled(False)
     with pytest.raises(CommandNotAllowed):
@@ -159,7 +161,7 @@ async def test_disable_while_waiting_prevents_stale_ack_reuse():
 async def test_simulator_driver_integration():
     from myrun_training.ble.sim_trainer import SimulatedTrainerDevice, sim_trainer_client_factory
     sim = SimulatedTrainerDevice()
-    trainer = Trainer(sim.address, max_power_w=300, min_grade_pct=-10, max_grade_pct=15,
+    trainer = Trainer(sim.address, min_grade_pct=-10, max_grade_pct=15,
                       client_factory=sim_trainer_client_factory(sim))
     await trainer.connect()
     assert not sim.ftms_writes
@@ -167,7 +169,7 @@ async def test_simulator_driver_integration():
     assert trainer.telemetry.power_w == 150
     assert trainer.power_sample.power_w == 150
     trainer.set_control_enabled(True)
-    await trainer.set_target_power(200, max_power_w=250)
+    await trainer.set_target_power(200)
     assert sim.target_power_w == 200
     await trainer.disconnect()
     await sim.close()
@@ -181,7 +183,7 @@ async def test_measurements_independent_freshness_and_sensor_fallback():
         c = Client(cb)
         clients.append(c)
         return c
-    trainer = Trainer('test', max_power_w=300, min_grade_pct=-10, max_grade_pct=15,
+    trainer = Trainer('test', min_grade_pct=-10, max_grade_pct=15,
                       client_factory=factory, clock=lambda: now[0])
     await trainer.connect()
     client = clients[-1]
@@ -213,7 +215,7 @@ async def test_declared_unsupported_modes_never_write():
     trainer.set_control_enabled(True)
     trainer.feature = P.FitnessMachineFeature(0, 0)
     with pytest.raises(CommandNotAllowed):
-        await trainer.set_target_power(100, max_power_w=200)
+        await trainer.set_target_power(100)
     with pytest.raises(CommandNotAllowed):
         await trainer.set_simulation(1, min_grade_pct=-10, max_grade_pct=15)
     assert clients[-1].writes == []
@@ -254,3 +256,16 @@ async def test_encoded_simulation_grade_obeys_fractional_limits_before_control()
     await trainer.set_simulation(2.34, min_grade_pct=-10, max_grade_pct=2.346)
     assert clients[-1].writes[-1][0] == 0x11
     await trainer.disconnect()
+
+
+@pytest.mark.asyncio
+async def test_target_power_above_400_without_range_and_device_range_cap():
+    trainer, clients = make_trainer()
+    await trainer.connect()
+    trainer.set_control_enabled(True)
+    await trainer.set_target_power(650)
+    assert clients[-1].writes[-1] == b'\x05' + struct.pack('<h', 650)
+    trainer.power_range = P.SupportedRange(0, 500, 1)
+    with pytest.raises(LimitViolation):
+        await trainer.set_target_power(501)
+    await trainer.set_target_power(500)

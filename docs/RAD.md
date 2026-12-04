@@ -36,12 +36,18 @@ Nach Verbindungsverlust geht die Engine auf `connection_lost`; `POST /api/traini
 ausdrücklich erneut. Die Rad-Engine ist über API, CLI, Web-Oberfläche und Simulator nutzbar
 (`sports.BIKE_AVAILABLE = True` in `GET /api/sports`).
 
-- **ERG** ist der Standard: Zielleistung aus dem Workout in Prozent der FTP, aus absoluten Wattzielen einer
-  Rad-FIT-Datei oder beim freien Fahren
-  per `PUT /api/training/bike/target_power` (`{"watts": 150}`). Das Minimum aus Nutzergrenze, globaler
-  `[trainer] max_power_w` (Standard 400 W) und Gerätegrenze begrenzt das Ziel; es steigt oder fällt
-  höchstens um 10 W pro Sekunde. Die geltende Grenze steht im Snapshot unter `bike.max_power_w`.
-- **Simulation:** `PUT /api/training/bike/mode` mit `{"mode": "sim"}` setzt die Gelände-Steigung
+- **Standardmodus nach Trainingsart (Entscheidung 04.12.2026):** Mit Workout (% FTP oder absolute Watt, ZWO/FIT)
+  startet die Rolle in **ERG**; **freies Fahren** startet im **Steigungsmodus** (Widerstand folgt der Strecke).
+  Der Snapshot zeigt `bike.mode` schon im Zustand „bereit“.
+- **ERG:** Zielleistung aus dem Workout in Prozent der FTP, aus absoluten Wattzielen einer
+  Rad-FIT-Datei oder beim freien Fahren (nach Umschalten auf ERG)
+  per `PUT /api/training/bike/target_power` (`{"watts": 150}`). Es gibt
+  keine Nutzer- oder globale Leistungsgrenze (entfallen am 04.12.2026); begrenzt wird nur auf den von der Rolle
+  gemeldeten Leistungsbereich (FTMS 0x2AD8), sonst nur auf ≥ 0. Das Ziel steigt oder fällt
+  höchstens um 10 W pro Sekunde. Der Gerätebereich steht im Snapshot unter `bike.max_power_w` (`null`, wenn unbekannt).
+- Wechselt man beim freien Fahren von Steigung nach ERG und es gibt noch kein Ziel (0 W), ist das Startziel die
+  gemessene Leistung (auf 5 W gerundet), ohne Messwert 100 W; es gilt die 10-W/s-Rampe.
+- **Simulation (Standard beim freien Fahren):** `PUT /api/training/bike/mode` mit `{"mode": "sim"}` setzt die Gelände-Steigung
   mit virtuellem Gang um. Es gibt 24 Gänge, Standard 12, wechselbar mit
   `POST /api/training/bike/gear` und `{"delta": 1}` oder `{"delta": -1}`. Der Faktor ist
   `2 ** ((gang - 12) / 12)`. Die gesendete Steigung wird durch Konfiguration (Standard −10 bis
@@ -55,7 +61,7 @@ Geländesteigung mit Fahrer- und Radmasse, Luft- und Rollwiderstand sowie Trägh
 vom Gerät gemeldeten Tempo. Ohne Profilgewicht werden 75 kg angenommen; Radgewicht Standard 9 kg.
 Details und Grenzen des Modells stehen in [ENGINE.md](ENGINE.md#radphysik).
 
-Das Profil kann `ftp_w`, `weight_kg` und `max_power_w` enthalten. Radaufzeichnungen enthalten Leistung
+Das Profil kann `ftp_w` und `weight_kg` enthalten (ein altes Feld `max_power_w` wird still ignoriert und beim nächsten Speichern entfernt; ebenso `[trainer] max_power_w` in der Konfiguration, mit Warnung). Radaufzeichnungen enthalten Leistung
 und Trittfrequenz, soweit vorhanden. Die Historie zeigt je Radfahrt mittlere und höchste Leistung sowie
 mittlere Trittfrequenz aus den gültigen Messwerten während der Fahrt. Historie, Geister und Abzeichen
 berücksichtigen die Sportart;
@@ -67,9 +73,7 @@ Alle Radfunktionen der Weboberfläche nutzen ausschließlich die bestehenden Ser
 Rampen und Gerätebefehle liegen weiterhin vollständig beim Server.
 
 - **Nutzerprofil (`#/einstellungen/nutzer`):** Der Abschnitt „Radfahren (Rolle)“ pflegt **FTP (W)** für
-  Workouts in `% FTP`, **Gewicht (kg)** für die virtuelle Geschwindigkeit (Standard 75 kg) und
-  **Leistungsgrenze (W)** für den ERG-Modus (wirksam ist immer das Minimum aus Nutzer-, globaler und
-  Gerätegrenze). [Profilfelder im Screenshot](img/rad_profil.png)
+  Workouts in `% FTP`, **Gewicht (kg)** für die virtuelle Geschwindigkeit (Standard 75 kg). [Profilfelder im Screenshot](img/rad_profil.png)
 - **Rolle einrichten (`#/einstellungen/geraete`):** Die Karte „Rolle (Indoor Cycling)“ (`pages/trainer_panel.js`)
   bietet **Rolle suchen**, **Merken**, **Verbinden**, **Trennen** und **Vergessen**, zeigt Live-Messwerte
   (Leistung, Trittfrequenz, Geschwindigkeit) sowie die von der Rolle gemeldeten Leistungs- und
@@ -88,7 +92,7 @@ Rampen und Gerätebefehle liegen weiterhin vollständig beim Server.
      -Trittfrequenz über `GET /api/trainer` und gibt **„Weiter zum Start“** erst bei verbundener bereiter
      Rolle frei ([Screenshot](img/rad_start_rolle.png)).
   4. **Start (Schritt 5):** Zusammenfassung mit Modus (`ERG`/`Steigung`), Zielleistung, FTP und
-     Leistungsgrenze sowie Sicherheits-Häkchen „Rad sicher in der Rolle eingespannt, Umfeld frei.“ vor **START**
+     Gerätebereich der Rolle („Rolle: bis … W“, falls bekannt) sowie Sicherheits-Häkchen „Rad sicher in der Rolle eingespannt, Umfeld frei.“ vor **START**
      ([Screenshot](img/rad_start_start.png)).
 - **3D- und Live-Ansicht (`#/3d`, `#/live`):** Das HUD zeigt groß **Leistung (W)** (mit Plan-Soll und
   wirksamer Grenze), **Trittfrequenz (U/min)**, virtuelle **Geschwindigkeit (km/h)** und im Steigungsmodus
@@ -131,7 +135,7 @@ myrun-training trainer status --address ADRESSE_AUS_SCAN
 myrun-training trainer monitor --address ADRESSE_AUS_SCAN --seconds 10
 myrun-training --sim trainer scan
 myrun-training --sim trainer monitor --seconds 10
-myrun-training users add demo-rad "Simulatorprofil" --pace-10k 6:00 --ftp-w 220 --weight-kg 75 --max-power-w 200
+myrun-training users add demo-rad "Simulatorprofil" --pace-10k 6:00 --ftp-w 220 --weight-kg 75
 myrun-training --sim trainer ride --user demo-rad --free --mode erg --watts 120 --seconds 20 --yes
 myrun-training --sim serve --port 8765
 ```

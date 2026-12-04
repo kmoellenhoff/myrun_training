@@ -70,10 +70,10 @@ setzen. Falls auf dem Pi noch der Simulator aktiv ist, vorher zurückstellen:
 
 ## F. Radfahren (Rolle, nach Merge der Rad-Oberfläche)
 
-- [ ] Profil: FTP, Gewicht, Leistungsgrenze eintragen (vorsichtige Leistungsgrenze für die ersten Fahrten).
+- [ ] Profil: FTP, Gewicht eintragen (keine Leistungsgrenze; die App respektiert nur den von der Rolle gemeldeten Bereich).
 - [ ] Einstellungen → Geräte → Rolle: suchen, merken; Messwerte (Watt, Trittfrequenz) erscheinen beim Treten.
-- [ ] Startablauf Radfahren → Freies Fahren → Gerät: „Rolle bereit“ → Start → 3D mit Radfigur.
-- [ ] ERG: Ziel-Watt −/+ spürbar, Widerstand steigt sanft (höchstens 10 W/s), nie über der Leistungsgrenze.
+- [ ] Startablauf Radfahren → Freies Fahren → Gerät: „Rolle bereit“ → Start → 3D mit Radfigur; das freie Fahren startet im Steigungsmodus (Widerstand ändert sich mit der Steigung der Strecke).
+- [ ] ERG: Ziel-Watt −/+ spürbar, Widerstand steigt sanft (höchstens 10 W/s), der von der Rolle gemeldete Gerätebereich wird respektiert. ERG aus, STOP und Aufhören zu treten wirken wie beschrieben.
 - [ ] Steigungsmodus: Widerstand folgt dem Gelände, Gang −/+ (auch Tasten +/−) erleichtert/erschwert spürbar.
 - [ ] ERG aus: Rolle frei (kein Widerstand von der App), ERG an nur nach Rückfrage.
 - [ ] Workout in % FTP (z. B. ZWO-Import): Zielwerte stimmen, Schrittwechsel sanft.

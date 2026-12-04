@@ -1,5 +1,5 @@
 // Bedienung für das Radtraining (3D-Leiste und Live-Seite): Modus ERG ↔ Steigung, Gang −/+ (Steigungsmodus), Ziel-Watt −/+
-// (freies Fahren im ERG-Modus). Nur Aufrufe der Server-API; die Rolle steuert allein der Server (Leistungsgrenzen dort).
+// (freies Fahren im ERG-Modus). Nur Aufrufe der Server-API; die Rolle steuert allein der Server (Gerätebereich dort).
 import { api } from './api.js';
 import { ctx } from './ctx.js';
 import { h, clear } from './util.js';

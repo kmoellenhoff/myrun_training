@@ -16,13 +16,14 @@ async def test_bike_sim_control_off_and_disconnect(tmp_path):
     engine = BikeTrainingEngine(service, TrainerConfig(), tick_s=0.1)
     workout = Workout(id='bike', name='Bike', sport='bike', blocks=[
         Segment(duration_s=120, speed_mode='power_pct', power_pct_start=100)])
-    engine.load(workout, UserProfile(id='test', name='Test', ftp_w=200, max_power_w=100))
+    engine.load(workout, UserProfile(id='test', name='Test', ftp_w=200))
     await engine.prepare(defer_band=True)
     assert service.trainer is None
     await engine.start()
     await asyncio.sleep(.25)
     writes = service.sim_device.ftms_writes
     assert writes[0][0] == 0 and writes[1][0] == 7
+    # Rampe 10 W/s: der erste Sollwert liegt weit unter dem Ziel (200 W), kein Sprung.
     assert all(int.from_bytes(x[1:], 'little', signed=True) <= 100 for x in writes if x[0] == 5)
     assert engine.snapshot()['sport'] == 'bike'
     await engine.set_erg(False)
@@ -199,3 +200,52 @@ def test_run_engine_rejects_bike_before_touching_device_or_guard():
     treadmill.assert_not_called()
     assert treadmill.mock_calls == []
     assert guard.mock_calls == []
+
+
+def _free_workout():
+    return Workout(id='free', name='Frei', sport='bike', blocks=[Segment(duration_s=600, speed_mode='hold')])
+
+
+def test_default_mode_free_is_sim_workout_is_erg(tmp_path):
+    service = TrainerService(tmp_path, sim=True)
+    engine = BikeTrainingEngine(service, TrainerConfig())
+    user = UserProfile(id='test', name='Test', ftp_w=200)
+    engine.load(_free_workout(), user)
+    assert engine.mode == 'sim' and engine.snapshot()['bike']['mode'] == 'sim'
+    engine.load(Workout(id='w', name='W', sport='bike', blocks=[
+        Segment(duration_s=120, speed_mode='power_pct', power_pct_start=100)]), user)
+    assert engine.mode == 'erg' and engine.snapshot()['bike']['mode'] == 'erg'
+
+@pytest.mark.asyncio
+async def test_free_ride_switch_to_erg_takes_measured_power_or_100(tmp_path):
+    service = TrainerService(tmp_path, sim=True)
+    engine = BikeTrainingEngine(service, TrainerConfig())
+    engine.load(_free_workout(), UserProfile(id='test', name='Test'))
+    await engine.set_bike_mode('erg')            # kein Messwert (Rolle nicht verbunden)
+    assert engine.target_power_w == 100
+    await engine.set_bike_mode('sim')
+    engine.target_power_w = 0.0
+    engine._measurements = lambda: (143.0, 80.0)
+    await engine.set_bike_mode('erg')
+    assert engine.target_power_w == 145
+    await engine.set_bike_mode('sim')
+    await engine.set_bike_mode('erg')            # Ziel bleibt bestehen
+    assert engine.target_power_w == 145
+
+
+@pytest.mark.asyncio
+async def test_erg_ramp_10w_per_s_and_no_cap(tmp_path):
+    service = TrainerService(tmp_path, sim=True)
+    service.store.save('SIM-BIKE-00-01', 'Rolle SIM')
+    engine = BikeTrainingEngine(service, TrainerConfig(), tick_s=0.1, time_scale=60.0)
+    engine.load(Workout(id='bike', name='Bike', sport='bike', blocks=[
+        Segment(duration_s=120, speed_mode='power_pct', power_pct_start=250)]),
+        UserProfile(id='test', name='Test', ftp_w=200))        # 500 W > 400 W: nicht gekappt
+    await engine.prepare(defer_band=True)
+    await engine.start()
+    await asyncio.sleep(1.5)
+    watts = [int.from_bytes(x[1:], 'little', signed=True) for x in service.sim_device.ftms_writes if x[0] == 5]
+    assert watts and watts[0] <= 70 and max(watts) > 400    # über 400 W: keine globale Grenze
+    assert all(b - a <= 61 for a, b in zip(watts, watts[1:]))   # Rampe 10 W/s (x60 Zeitraffer, 0,1 s Takt)
+    await engine.close()
+    await service.close()

@@ -92,4 +92,5 @@ Neue Felder sind optional; ohne sie verhält sich alles wie heute (Laufen).
 - **Snapshot im Radtraining (Codex):** `telemetry.power_w`, `telemetry.cadence_rpm`, `telemetry.speed_kmh`
   (aus dem Physikmodell, treibt Figur und Strecke), `bike = {"mode", "target_power_w", "gear", "gears", "grade_pct",
   "ftp_w", "trainer_connected"}`; Steigungsfelder für die Anzeige wie heute (`terrain_incline_pct`).
-- **Profil (Codex):** `ftp_w`, `weight_kg`, `max_power_w` (Nutzergrenze), Rad-Gewicht als Konfiguration (Standard 9 kg).
+- **Entscheidung 04.12.2026:** keine Leistungsgrenze (weder Nutzer noch global), nur der von der Rolle gemeldete Gerätebereich; `max_power_w` im Profil und `[trainer] max_power_w` entfallen.
+- **Profil (Codex):** `ftp_w`, `weight_kg`, Rad-Gewicht als Konfiguration (Standard 9 kg).

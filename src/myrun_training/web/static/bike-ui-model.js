@@ -75,6 +75,16 @@ export function formatBikeMode(mode) {
 }
 
 /**
+ * Modus für die Zusammenfassung: bei freiem Fahren im Steigungsmodus „Steigung (nach Strecke)“.
+ * @param {string | null | undefined} mode
+ * @param {boolean} [free]
+ * @returns {string}
+ */
+export function formatBikeModeSummary(mode, free = false) {
+  return mode === 'sim' && free ? 'Steigung (nach Strecke)' : formatBikeMode(mode);
+}
+
+/**
  * Formatiert das Leistungsziel eines Workout-Schritts (konstant, Rampe oder „halten“), optional mit % FTP.
  * @param {{ power_w_start?: number | null, power_w_end?: number | null } | null | undefined} step
  * @param {number | null} [ftpW]
@@ -333,7 +343,7 @@ export function bikeProfileFromSnapshot(profile) {
 }
 
 /**
- * Liefert die geltende Leistungsgrenze aus `snap.bike.max_power_w`, sofern vorhanden.
+ * Liefert den von der Rolle gemeldeten Leistungsbereich (Maximum) aus `snap.bike.max_power_w`, sofern bekannt (sonst null).
  * @param {object | null | undefined} snap
  * @returns {number | null}
  */

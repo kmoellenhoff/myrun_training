@@ -192,7 +192,7 @@ async def users_list(request: Request):
     return [{"id": u.id, "name": u.name, "avatar": u.avatar,
              "ref_paces": {k: format_pace(v) for k, v in u.ref_paces_s_per_km.items()},
              "max_speed_kmh": u.max_speed_kmh, "max_incline_pct": u.max_incline_pct,
-             "ftp_w": u.ftp_w, "weight_kg": u.weight_kg, "max_power_w": u.max_power_w,
+             "ftp_w": u.ftp_w, "weight_kg": u.weight_kg,
              "hr_sensor": {"paired": bool(u.hr_sensor.address), "name": u.hr_sensor.name}}
             for u in S(request).users.list()]
 
