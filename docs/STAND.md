@@ -655,3 +655,7 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
 - 04.12.2026: **Entscheidung des Nutzers: Widerstand nach Trainingsart.** Freies Fahren startet im Steigungsmodus
   (Widerstand nach Strecke), Workouts in ERG (nach Workout). Wird mit auf `claude/ohne-leistungsgrenze` umgesetzt;
   Punkt 1 („Zielleistung zu Beginn“) im Folgeauftrag entfällt.
+- 04.12.2026: `claude/ohne-leistungsgrenze` (71062ab) geprüft: Leistungsgrenze entfernt (Profil, Konfiguration, CLI,
+  Oberfläche; alte Profile/Konfigurationen laden weiter), freies Fahren startet in `sim`, Workouts in `erg`, Wechsel
+  nach ERG übernimmt gemessene Leistung (sonst 100 W). pytest 1649 grün, Node 110, alle Playwright-Prüfungen OK,
+  Links OK. Wartet auf OK des Nutzers für `main`.
