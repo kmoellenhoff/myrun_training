@@ -396,3 +396,14 @@ export function bikeHeaderLimits(snap) {
 export function formatBikeHeaderLimits(snap) {
   return bikeHeaderLimits(snap).text;
 }
+
+/**
+ * Prüft, ob im Radtraining das kompakte Smartphone-Querformat-Layout für die 3D-Leiste aktiv ist.
+ * @param {{ sport?: string | null, width?: number, height?: number }} [view]
+ * @returns {boolean}
+ */
+export function isCompactBikeToolbar({ sport = null, width = 0, height = 0 } = {}) {
+  if (sport !== 'bike') return false;
+  return Number.isFinite(width) && Number.isFinite(height) && width > height && height > 0 && height <= 500;
+}
+

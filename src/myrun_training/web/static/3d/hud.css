@@ -271,7 +271,7 @@
   .s3d-hud .s3d-hud-next { margin-top: 3px; }
   .s3d-hud .s3d-hud-upcoming { margin-top: 3px; padding-top: 3px; }
   .s3d-box > .s3d-tools { bottom: 4px; gap: 3px; }
-  .s3d-box > .s3d-tools label { display: none; }
+  .s3d-box > .s3d-tools > label { display: none; }
   .s3d-box.minimap-on .s3d-hud .s3d-hud-right { right: 86px; width: min(30%, 212px); }
   .s3d-minimap { right: 6px; bottom: var(--tools-h, 42px); width: 72px; height: 72px; }
   /* Kompakte Kreuzungsauswahl im Smartphone-Querformat: frei von Geist, HUD, Minikarte und Leiste */
@@ -290,3 +290,77 @@
 /* Rad: bis zu vier Kennzahlen (Trittfrequenz, Tempo, Gang · Steigung, Puls) */
 .s3d-hud .s3d-hud-vitals:has([data-metric="gear"]:not([hidden])) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .s3d-hud [data-metric="speed"][data-sport="bike"] .s3d-hud-value { color: #6be37a; }
+
+/* Radtraining im Smartphone-Querformat (844×390 und 740×360): Kacheln, Kreuzungswahl, Geist, Minikarte und Leiste frei */
+@media (orientation: landscape) and (max-height: 430px) {
+  .s3d-box.s3d-bike .s3d-hud .s3d-hud-left { width: min(29.5%, 214px); }
+  .s3d-box.s3d-bike .s3d-hud .s3d-hud-vitals {
+    min-width: 0;
+    width: 100%;
+    overflow: hidden;
+    grid-template-columns: 1.25fr 1fr 0.9fr;
+  }
+  .s3d-box.s3d-bike .s3d-hud .s3d-hud-vitals:has([data-metric="gear"]:not([hidden])) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .s3d-box.s3d-bike .s3d-hud .s3d-hud-vitals > .s3d-hud-panel {
+    min-width: 0;
+    overflow: hidden;
+    padding: 3px 4px;
+  }
+  .s3d-box.s3d-bike .s3d-hud .s3d-hud-vitals .s3d-hud-label {
+    font-size: .68em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .s3d-box.s3d-bike .s3d-hud [data-metric="speed"] { padding: 3px 5px; }
+  .s3d-box.s3d-bike .s3d-hud [data-metric="speed"] .s3d-hud-value { font-size: 1.45rem; }
+  .s3d-box.s3d-bike .s3d-hud .s3d-hud-right { width: min(26%, 192px); }
+  .s3d-box.s3d-bike.minimap-on .s3d-hud .s3d-hud-right { right: 84px; width: min(26%, 192px); }
+  .s3d-box.s3d-bike .s3d-hud .s3d-hud-totals,
+  .s3d-box.s3d-bike .s3d-hud .s3d-hud-interval { min-width: 0; overflow: hidden; }
+  .s3d-box.s3d-bike.minimap-on .s3d-ghost-badge {
+    left: calc(50% - 34px);
+    max-width: min(24%, 190px);
+    padding: 2px 7px;
+    font-size: .72rem;
+  }
+  .s3d-box.s3d-bike .s3d-junc {
+    bottom: var(--tools-h, 40px);
+    padding: 3px 5px;
+    font-size: 10px;
+    border-radius: 8px;
+  }
+  .s3d-box.s3d-bike .s3d-junc-title {
+    margin-bottom: 2px;
+    font-size: .92em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .s3d-box.s3d-bike .s3d-junc-options { gap: 3px; }
+  .s3d-box.s3d-bike .s3d-junc-btn { min-height: 28px; padding: 2px 4px; column-gap: 3px; }
+  .s3d-box.s3d-bike .s3d-junc-arrow { font-size: 1.05rem; }
+  .s3d-box.s3d-bike .s3d-junc-name,
+  .s3d-box.s3d-bike .s3d-junc-len {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 430px) and (min-width: 680px) {
+  .s3d-box.s3d-bike.minimap-on:not(.walk-open) .s3d-junc {
+    left: 226px;
+    right: 282px;
+    width: auto;
+    transform: none;
+  }
+  .s3d-box.s3d-bike:not(.minimap-on) .s3d-junc {
+    left: 226px;
+    right: 204px;
+    width: auto;
+    transform: none;
+  }
+}

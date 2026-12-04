@@ -27,6 +27,7 @@ import {
   effectiveBikeMaxPower,
   bikeHeaderLimits,
   formatBikeHeaderLimits,
+  isCompactBikeToolbar,
 } from '../src/myrun_training/web/static/bike-ui-model.js';
 import {
   formatStepPower,
@@ -461,3 +462,16 @@ test('bikeHeaderLimits und formatBikeHeaderLimits liefern nur Rollenwerte und ig
     null,
   );
 });
+
+test('isCompactBikeToolbar erkennt nur Smartphone-Querformat im Radtraining', () => {
+  assert.equal(isCompactBikeToolbar({ sport: 'bike', width: 844, height: 390 }), true);
+  assert.equal(isCompactBikeToolbar({ sport: 'bike', width: 740, height: 360 }), true);
+  assert.equal(isCompactBikeToolbar({ sport: 'bike', width: 1024, height: 768 }), false);
+  assert.equal(isCompactBikeToolbar({ sport: 'bike', width: 1280, height: 720 }), false);
+  assert.equal(isCompactBikeToolbar({ sport: 'bike', width: 1280, height: 800 }), false);
+  assert.equal(isCompactBikeToolbar({ sport: 'bike', width: 390, height: 844 }), false);
+  assert.equal(isCompactBikeToolbar({ sport: 'run', width: 844, height: 390 }), false);
+  assert.equal(isCompactBikeToolbar({ sport: 'run', width: 740, height: 360 }), false);
+  assert.equal(isCompactBikeToolbar({ width: 844, height: 390 }), false);
+});
+
