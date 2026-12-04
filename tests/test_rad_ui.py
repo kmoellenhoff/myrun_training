@@ -140,3 +140,25 @@ def test_review_fixes_wired_cleanly() -> None:
     cwl = (STATIC / "course-walk-launch.js").read_text(encoding="utf-8")
     assert "courseWalk: true, getSport" in cwl
 
+
+def test_bike_header_limits_wiring() -> None:
+    app = (STATIC / "app.js").read_text(encoding="utf-8")
+    assert "isBikeSnap" in app and "bikeHeaderLimits" in app and "./bike-ui-model.js" in app
+    assert "Rolle: " in app
+    model = (STATIC / "bike-ui-model.js").read_text(encoding="utf-8")
+    assert "export function bikeHeaderLimits(" in model
+    assert "export function formatBikeHeaderLimits(" in model
+
+
+def test_bike_phone_landscape_toolbar_and_layout_wiring() -> None:
+    ctl = (STATIC / "bike-controls-ui.js").read_text(encoding="utf-8")
+    assert "bike-step-large" in ctl and "bike-step-small" in ctl
+    scene = (STATIC / "pages" / "scene3d.js").read_text(encoding="utf-8")
+    for token in ("isCompactBikeToolbar", "s3d-more", "s3d-more-panel", "s3d-bike", "s3d-bike-compact", "Mehr"):
+        assert token in scene, token
+    hud_css = (STATIC / "3d" / "hud.css").read_text(encoding="utf-8")
+    assert ".s3d-box.s3d-bike" in hud_css and ".s3d-box > .s3d-tools > label" in hud_css
+    style_css = (STATIC / "style.css").read_text(encoding="utf-8")
+    for token in (".s3d-more-panel", ".bike-step-small", ".s3d-tools:has(.bike-ctrl:not([hidden])) > label", "body:has(.view3d .s3d-bike)"):
+        assert token in style_css, token
+

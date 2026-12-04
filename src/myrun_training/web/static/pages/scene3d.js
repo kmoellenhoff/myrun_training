@@ -9,6 +9,7 @@ import { createHud } from '../3d/hud.js';
 import { createJunctions } from '../3d/junctions.js';      // H11
 import { createIslandSwitch } from '../island-mode.js';      // H11b
 import { createBikeControls } from '../bike-controls-ui.js';      // Rad: ERG/Steigung, Gang, Ziel-Watt
+import { isCompactBikeToolbar } from '../bike-ui-model.js';
 import { createErgControl } from '../erg-ui.js';      // ERG-Knopf mit Sicherheits-Rückfrage
 import { createWalkSpeed } from '../walk-speed-ui.js';      // Strecke ablaufen: Tempo per App
 import { createGhostBadge } from '../3d/ghost.js';      // H12
@@ -35,6 +36,7 @@ export function mount(view, { query } = {}) {
   let engine = null, stateKey = '', destroyed = false, fitTimer = null, unsubQ = null;
   let box = null, label = null;
   let hud = null, unsubHud = null, paintHud = null, sceneVersion = 0;
+  let offLayout = null, syncLayout = null, lastLayoutKey = null;
   const R = { root: h('div', { class: 's3d', role: 'region', 'aria-label': 'Strecke 3D' }) };
   view.classList.add('view3d');
   view.append(R.root);
@@ -538,7 +540,7 @@ export function mount(view, { query } = {}) {
     if (alsoStatus && hud && typeof hud.revealStatus === 'function') hud.revealStatus();
   }
   function clampOpenPanel(host, details) {
-    if (!details || !details.open || !host) return;
+    if (!details || !details.open || !host || details.closest('.s3d-more-panel')) return;
     const panel = details.querySelector('.banter-panel');
     if (!panel) return;
     panel.style.left = ''; panel.style.right = '';
@@ -625,6 +627,9 @@ export function mount(view, { query } = {}) {
     // ===== Fotos Anfang =====
     stopPhotos();
     // ===== Fotos Ende =====
+    if (offLayout) { offLayout(); offLayout = null; }
+    syncLayout = null; lastLayoutKey = null;
+    window.removeEventListener('resize', fit);
     stopToolbarAutoHide();                  // Ausblendbare Werkzeugleiste
     stopArchipelago();                      // H16a
     stopIslandSwitch();                     // H11b
@@ -654,6 +659,7 @@ export function mount(view, { query } = {}) {
 
   function fit() {
     if (!box) return;
+    syncLayout?.();
     const stop = document.querySelector('.stopbar');
     const top = box.getBoundingClientRect().top + window.scrollY;
     const free = window.innerHeight - top - (stop ? stop.offsetHeight : 56) - 6;
@@ -690,8 +696,16 @@ export function mount(view, { query } = {}) {
     const select = h('select', { id: 's3d-quality', 'aria-label': 'Qualität' },
       ['auto', ...THREE_.QUALITIES].map((q) => h('option', { value: q, selected: q === preference }, QUALITY_LABEL[q])));
     const cameraBtn = h('button', { type: 'button', class: 'btn small', 'aria-label': 'Kameraansicht wechseln' }, 'Kamera: Verfolger');    // H5/H6
-    const tools = h('div', { class: 's3d-tools' }, qualityStatus, cameraBtn, h('label', { for: 's3d-quality' }, 'Qualität'), select,
-      dev.kind === 'phone' ? h('button', { type: 'button', class: 'btn small', onclick: () => { store(KEY_PHONE, null); refresh(true); } }, '3D aus') : null);
+    const qualityLabel = h('label', { for: 's3d-quality' }, 'Qualität');
+    const phoneOffBtn = dev.kind === 'phone' ? h('button', { type: 'button', class: 'btn small', onclick: () => { store(KEY_PHONE, null); refresh(true); } }, '3D aus') : null;
+    const qualityRow = h('div', { class: 's3d-more-row' });
+    const morePanel = h('div', { class: 'banter-panel s3d-more-panel' });
+    const moreDetails = h('details', { class: 'banter-menu s3d-more up', hidden: true },
+      h('summary', { class: 'btn small', 'aria-label': 'Weitere Optionen' }, 'Mehr'), morePanel);
+    moreDetails.addEventListener('toggle', () => {
+      if (!moreDetails.open) for (const d of morePanel.querySelectorAll('details[open]')) d.open = false;
+    });
+    const tools = h('div', { class: 's3d-tools' }, qualityStatus, cameraBtn, qualityLabel, select, phoneOffBtn, moreDetails);
     box = h('div', { class: 's3d-box' }, canvas, tools);
     clear(R.root);
     const styles = h('link', { rel: 'stylesheet', href: new URL('../3d/hud.css', import.meta.url) });
@@ -729,6 +743,42 @@ export function mount(view, { query } = {}) {
     unsubHud = ctx.on(paintHud);
     paintHud();
     startToolbarAutoHide(box, tools);                           // Ausblendung der Werkzeugleiste
+    const resetNestedPanels = () => {
+      for (const d of [botsUi?.el, klangUi?.el, bubbleMenu?.el].filter(Boolean)) {
+        d.open = false;
+        const p = d.querySelector('.banter-panel');
+        if (p) { p.style.left = ''; p.style.right = ''; }
+      }
+    };
+    const syncToolbarLayout = () => {
+      if (!box || !tools) return;
+      const sport = ctx.snap?.sport ?? null;
+      const isBike = sport === 'bike';
+      const compact = isCompactBikeToolbar({ sport, width: window.innerWidth, height: window.innerHeight });
+      const key = `${isBike ? '1' : '0'}:${compact ? '1' : '0'}`;
+      if (key === lastLayoutKey) return;
+      lastLayoutKey = key;
+      box.classList.toggle('s3d-bike', isBike);
+      box.classList.toggle('s3d-bike-compact', compact);
+      if (compact) {
+        resetNestedPanels();
+        moreDetails.hidden = false;
+        qualityRow.replaceChildren(qualityLabel, select);
+        morePanel.replaceChildren(...[cameraBtn, qualityRow, botsUi?.el, klangUi?.el, bubbleMenu?.el, qualityStatus, phoneOffBtn].filter(Boolean));
+      } else {
+        moreDetails.open = false;
+        resetNestedPanels();
+        moreDetails.hidden = true;
+        const midAnchor = walkToggle && walkToggle.parentElement === tools ? walkToggle : moreDetails;
+        for (const el of [botsUi?.el, klangUi?.el, bubbleMenu?.el].filter(Boolean)) tools.insertBefore(el, midAnchor);
+        for (const el of [qualityStatus, cameraBtn, qualityLabel, select, phoneOffBtn].filter(Boolean)) tools.insertBefore(el, moreDetails);
+        qualityRow.remove();
+      }
+      fit();
+    };
+    syncLayout = syncToolbarLayout;
+    offLayout = ctx.on(() => syncToolbarLayout());
+    syncToolbarLayout();
     const paint = () => {
       if (!label || !engine) return;
       label.textContent = `${engine.fps || '–'} FPS · ${QUALITY_LABEL[engine.quality]}`;
@@ -745,6 +795,7 @@ export function mount(view, { query } = {}) {
       paint();
       if (engine && engine.qualityReduced) revealToolbar();
     });
+    window.addEventListener('resize', fit);
     fitTimer = setInterval(() => { fit(); paint(); }, 500);
     paint();
   }

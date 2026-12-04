@@ -75,11 +75,11 @@ export function createBikeControls({ compact = false, enableKeyboard = false, on
     if (canAdjustFreeTargetPower(snap)) {
       powerVal = h('span', { class: 'num bike-power-val' }, formatPower(b.target_power_w));
       root.append(h('div', { class: 'bike-ctrl-group bike-power', role: 'group', 'aria-label': 'Zielleistung' },
-        btn(`−${BIKE_POWER_STEP_LARGE}`, `Zielleistung um ${BIKE_POWER_STEP_LARGE} Watt senken`, () => power(-BIKE_POWER_STEP_LARGE), { disabled: off }),
-        btn(`−${BIKE_POWER_STEP_SMALL}`, `Zielleistung um ${BIKE_POWER_STEP_SMALL} Watt senken`, () => power(-BIKE_POWER_STEP_SMALL), { disabled: off }),
+        btn(`−${BIKE_POWER_STEP_LARGE}`, `Zielleistung um ${BIKE_POWER_STEP_LARGE} Watt senken`, () => power(-BIKE_POWER_STEP_LARGE), { cls: 'bike-step-large', disabled: off }),
+        btn(`−${BIKE_POWER_STEP_SMALL}`, `Zielleistung um ${BIKE_POWER_STEP_SMALL} Watt senken`, () => power(-BIKE_POWER_STEP_SMALL), { cls: 'bike-step-small', disabled: off }),
         powerVal,
-        btn(`+${BIKE_POWER_STEP_SMALL}`, `Zielleistung um ${BIKE_POWER_STEP_SMALL} Watt erhöhen`, () => power(BIKE_POWER_STEP_SMALL), { disabled: off }),
-        btn(`+${BIKE_POWER_STEP_LARGE}`, `Zielleistung um ${BIKE_POWER_STEP_LARGE} Watt erhöhen`, () => power(BIKE_POWER_STEP_LARGE), { disabled: off })));
+        btn(`+${BIKE_POWER_STEP_SMALL}`, `Zielleistung um ${BIKE_POWER_STEP_SMALL} Watt erhöhen`, () => power(BIKE_POWER_STEP_SMALL), { cls: 'bike-step-small', disabled: off }),
+        btn(`+${BIKE_POWER_STEP_LARGE}`, `Zielleistung um ${BIKE_POWER_STEP_LARGE} Watt erhöhen`, () => power(BIKE_POWER_STEP_LARGE), { cls: 'bike-step-large', disabled: off })));
     }
   }
 

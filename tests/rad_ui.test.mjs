@@ -25,6 +25,9 @@ import {
   bikeProfilePoints,
   bikeProfileFromSnapshot,
   effectiveBikeMaxPower,
+  bikeHeaderLimits,
+  formatBikeHeaderLimits,
+  isCompactBikeToolbar,
 } from '../src/myrun_training/web/static/bike-ui-model.js';
 import {
   formatStepPower,
@@ -399,5 +402,76 @@ test('bikeProfileFromSnapshot und effectiveBikeMaxPower werten Serverfelder defe
   }, { bike: true });
   assert.equal(bikeHold.incline, '');
   assert.equal(bikeHold.meta, '10:00 · halten');
+});
+
+test('bikeHeaderLimits und formatBikeHeaderLimits liefern nur Rollenwerte und ignorieren Laufband-limits', () => {
+  assert.deepEqual(bikeHeaderLimits(null), { maxPowerText: null, gradeText: null, text: null });
+  assert.deepEqual(bikeHeaderLimits(undefined), { maxPowerText: null, gradeText: null, text: null });
+  assert.deepEqual(bikeHeaderLimits({}), { maxPowerText: null, gradeText: null, text: null });
+  assert.equal(formatBikeHeaderLimits({ sport: 'run', limits: { max_speed_kmh: 20, min_incline_pct: 0, max_incline_pct: 12 } }), null);
+
+  assert.equal(
+    formatBikeHeaderLimits({
+      sport: 'bike',
+      limits: { max_speed_kmh: 20, min_incline_pct: 0, max_incline_pct: 12 },
+      bike: { max_power_w: 400 },
+    }),
+    'Rolle: bis 400 W',
+  );
+  assert.equal(
+    formatBikeHeaderLimits({
+      sport: 'bike',
+      bike: { max_power_w: 1800, min_grade_pct: -10, max_grade_pct: 15 },
+    }),
+    'Rolle: bis 1800 W · Steigung -10 bis 15 %',
+  );
+  assert.equal(
+    formatBikeHeaderLimits({
+      sport: 'bike',
+      bike: { max_power_w: 350, inclination_range: { minimum: -10.5, maximum: 20 } },
+    }),
+    'Rolle: bis 350 W · Steigung -10,5 bis 20 %',
+  );
+  assert.equal(
+    formatBikeHeaderLimits({
+      sport: 'bike',
+      bike: { max_power_w: null, min_incline_pct: -8, max_incline_pct: 16 },
+    }),
+    'Rolle: Steigung -8 bis 16 %',
+  );
+  assert.equal(
+    formatBikeHeaderLimits({
+      sport: 'bike',
+      limits: { min_incline_pct: 0, max_incline_pct: 12 },
+      bike: { max_power_w: null },
+    }),
+    null,
+  );
+  assert.equal(
+    formatBikeHeaderLimits({
+      sport: 'bike',
+      bike: { max_power_w: 0, min_grade_pct: 10, max_grade_pct: 5 },
+    }),
+    null,
+  );
+  assert.equal(
+    formatBikeHeaderLimits({
+      sport: 'bike',
+      bike: { max_power_w: -50, min_grade_pct: Number.NaN, max_grade_pct: 12 },
+    }),
+    null,
+  );
+});
+
+test('isCompactBikeToolbar erkennt nur Smartphone-Querformat im Radtraining', () => {
+  assert.equal(isCompactBikeToolbar({ sport: 'bike', width: 844, height: 390 }), true);
+  assert.equal(isCompactBikeToolbar({ sport: 'bike', width: 740, height: 360 }), true);
+  assert.equal(isCompactBikeToolbar({ sport: 'bike', width: 1024, height: 768 }), false);
+  assert.equal(isCompactBikeToolbar({ sport: 'bike', width: 1280, height: 720 }), false);
+  assert.equal(isCompactBikeToolbar({ sport: 'bike', width: 1280, height: 800 }), false);
+  assert.equal(isCompactBikeToolbar({ sport: 'bike', width: 390, height: 844 }), false);
+  assert.equal(isCompactBikeToolbar({ sport: 'run', width: 844, height: 390 }), false);
+  assert.equal(isCompactBikeToolbar({ sport: 'run', width: 740, height: 360 }), false);
+  assert.equal(isCompactBikeToolbar({ width: 844, height: 390 }), false);
 });
 

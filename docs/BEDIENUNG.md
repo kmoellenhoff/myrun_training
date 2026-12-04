@@ -158,11 +158,17 @@ wenn es läuft** und sicher dein Tempo erreicht hat.
 
 Für das Radtraining trägst du unter **Einstellungen → Nutzer** im Bereich „Radfahren (Rolle)“ optional **FTP (W)**
 und **Gewicht (kg)** ein (eine Leistungsgrenze gibt es nicht; es gilt nur der von der Rolle gemeldete Bereich); unter **Einstellungen → Geräte** („Rolle (Indoor Cycling)“) suchst,
-merkst und prüfst du deine FTMS-Rolle. Während der Fahrt (in **Live** und **Strecke 3D**) schaltest du (beim freien Fahren startet die Rolle im Steigungsmodus, mit Workout in ERG) zwischen
-**ERG** (feste Zielleistung in Watt) und **Steigung** (Geländesteigung + **Gang − / +** bzw. Tasten +/− oder Bild↑/Bild↓; Pfeiltasten wählen an Kreuzungen die Richtung) um;
-im freien Fahren stellst du im ERG-Modus das Ziel in +5/+10 bzw. −5/−10 W direkt ein. **Bibliothek**,
-**Kalender**, **Historie** (mit Leistungs-/Trittfrequenzwerten ohne Lauf-Pace) und **Inselkarte** lassen sich nach
-Laufen und Radfahren filtern. Alle Details und Screenshots stehen in [RAD.md](RAD.md#bedienung-in-der-oberfläche).
+merkst und prüfst du deine FTMS-Rolle. Im Radtraining zeigt die **Kopfzeile** statt der Laufband-Grenzen die
+Rollengrenze (`Rolle: bis … W` bzw. den Steigungsbereich, falls vorhanden; `SIMULATOR` bleibt unverändert). Während der
+Fahrt (in **Live** und **Strecke 3D**) schaltest du (beim freien Fahren startet die Rolle im Steigungsmodus, mit
+Workout in ERG) zwischen **ERG** (feste Zielleistung in Watt) und **Steigung**
+(Geländesteigung + **Gang − / +** bzw. Tasten +/− oder Bild↑/Bild↓; Pfeiltasten wählen an Kreuzungen die Richtung) um;
+im freien Fahren stellst du im ERG-Modus das Ziel auf Desktop/Tablet sowie in **Live** in +5/+10 bzw. −5/−10 W ein. Im
+**Smartphone-Querformat** bleibt die 3D-Werkzeugleiste einzeilig (`−10 / +10 W`; seltenere Optionen wie Kamera,
+Qualität, Mitläufer, Klang, Sprüche und „3D aus“ liegen im Menü **Mehr**), und die Kreuzungswahl bleibt frei von
+HUD-Kacheln, Geist-Feld, Minikarte und STOP-Leiste. **Bibliothek**, **Kalender**, **Historie** (mit
+Leistungs-/Trittfrequenzwerten ohne Lauf-Pace) und **Inselkarte** lassen sich nach Laufen und Radfahren filtern. Alle
+Details und Screenshots stehen in [RAD.md](RAD.md#bedienung-in-der-oberfläche).
 
 ## 6. Live-Ansicht
 

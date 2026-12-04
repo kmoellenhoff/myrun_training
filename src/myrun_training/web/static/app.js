@@ -7,6 +7,7 @@ import { wake } from './wake.js';
 import { mountObserve } from './observe.js';
 import { createAuto3d } from './auto-3d.js';
 import { resolveRoute } from './start-flow.js';
+import { isBikeSnap, bikeHeaderLimits } from './bike-ui-model.js';
 import { h, clear, num, ACTIVE_STATES } from './util.js';
 
 const ROUTES = {
@@ -56,8 +57,20 @@ function buildHeader() {
 
 function renderLimits() {
   const box = $('limits');
-  const lim = ctx.limits();
   clear(box);
+  if (isBikeSnap(ctx.snap)) {
+    const { maxPowerText, gradeText } = bikeHeaderLimits(ctx.snap);
+    if (maxPowerText || gradeText) {
+      const span = h('span', { class: 'bike-limits' }, 'Rolle: ');
+      if (maxPowerText) span.append(h('strong', null, maxPowerText));
+      if (maxPowerText && gradeText) span.append(' · ');
+      if (gradeText) span.append(gradeText);
+      box.append(span);
+    }
+    if (ctx.info && ctx.info.sim) box.append(h('span', { class: 'simtag' }, 'SIMULATOR'));
+    return;
+  }
+  const lim = ctx.limits();
   if (!lim) { box.append(h('span', { class: 'muted' }, 'Grenzen werden geladen …')); return; }
   const src = { global: 'global', user: 'Nutzer' }[lim.speed_limit_source] || lim.speed_limit_source;
   box.append(h('span', { title: `Quelle der Tempogrenze: ${src}` }, 'Grenzen: Tempo max. ', h('strong', null, `${num(lim.max_speed_kmh)} km/h`),

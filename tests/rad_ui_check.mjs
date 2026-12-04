@@ -106,6 +106,110 @@ async function checkNoHorizontalOverflow(page, label) {
   );
 }
 
+function overlaps(a, b) {
+  if (!a || !b) return false;
+  return a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1;
+}
+
+async function rectOf(p, selector) {
+  return p.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    if (!el) return null;
+    const st = getComputedStyle(el);
+    if (st.display === 'none' || st.visibility === 'hidden' || Number(st.opacity) === 0) return null;
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0) return null;
+    return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+  }, selector);
+}
+
+function assertNoOverlap(label, nameA, a, nameB, b) {
+  assert.ok(
+    !overlaps(a, b),
+    `${label}: Überlappung zwischen ${nameA} (${JSON.stringify(a)}) und ${nameB} (${JSON.stringify(b)})`,
+  );
+}
+
+async function assertStopUnobstructed(p, label) {
+  const ok = await p.evaluate(() => {
+    const btn = document.getElementById('stop');
+    if (!btn) return false;
+    const r = btn.getBoundingClientRect();
+    if (r.width < 40 || r.height < 30) return false;
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return hit === btn || btn.contains(hit);
+  });
+  assert.ok(ok, `STOP-Knopf verdeckt oder nicht sichtbar (${label})`);
+}
+
+async function assertBikeLimitsHeader(p, label) {
+  await p.waitForFunction(() => {
+    const el = document.getElementById('limits');
+    if (!el) return false;
+    const t = el.textContent || '';
+    return !t.includes('Tempo max.') && !t.includes('Grenzen:') && t.includes('SIMULATOR');
+  }, null, { timeout: 10000 });
+  const text = await p.locator('#limits').innerText();
+  assert.doesNotMatch(text, /Tempo max\.|Grenzen:/, `${label}: Rad-Kopfzeile darf keine Laufband-Grenzen zeigen (${text})`);
+  assert.match(text, /SIMULATOR/, `${label}: SIMULATOR-Kennzeichnung fehlt (${text})`);
+  const snap = await api('/api/training');
+  if (Number.isFinite(snap?.bike?.max_power_w) && snap.bike.max_power_w > 0) {
+    assert.match(text, new RegExp(`Rolle:\\s*bis\\s+${Math.round(snap.bike.max_power_w)}\\s+W`), `${label}: Rollen-Grenze fehlt (${text})`);
+  }
+}
+
+async function assertRunLimitsHeader(p, label) {
+  await p.waitForFunction(() => {
+    const t = document.getElementById('limits')?.textContent || '';
+    return t.includes('Grenzen: Tempo max.') && t.includes('SIMULATOR');
+  }, null, { timeout: 10000 });
+  const text = await p.locator('#limits').innerText();
+  assert.doesNotMatch(text, /Rolle:/, `${label}: Lauf-Kopfzeile darf keine Rollen-Grenzen zeigen (${text})`);
+}
+
+async function assertPhoneBikeLayout(p, label, { withGhost = false, withJunc = false } = {}) {
+  await checkNoHorizontalOverflow(p, label);
+  await assertStopUnobstructed(p, label);
+  const rTools = await rectOf(p, '.s3d-tools');
+  assert.ok(rTools && rTools.height <= 42, `${label}: Werkzeugleiste sollte einzeilig sein (height=${rTools?.height})`);
+  const leftBox = await rectOf(p, '.s3d-hud-left');
+  const rightBox = await rectOf(p, '.s3d-hud-right');
+  const mapBox = await rectOf(p, '.s3d-minimap');
+  const stopBox = await rectOf(p, '.stopbar');
+  const juncBox = await rectOf(p, '.s3d-junc');
+  const ghostBox = await rectOf(p, '.s3d-ghost-badge');
+  assert.ok(leftBox && rightBox && stopBox, `${label}: Grundelemente fehlen`);
+  if (withJunc) assert.ok(juncBox, `${label}: Kreuzungsauswahl (.s3d-junc) nicht sichtbar`);
+  if (withGhost) assert.ok(ghostBox, `${label}: Geist-Feld (.s3d-ghost-badge) nicht sichtbar`);
+
+  for (const metricSel of ['[data-metric="speed"]', '[data-metric="pace"]', '[data-metric="incline"]', '[data-metric="gear"]', '[data-metric="hr"]']) {
+    const tile = await rectOf(p, `.s3d-hud-left ${metricSel}`);
+    if (!tile) continue;
+    assert.ok(tile.right <= leftBox.right + 1.5, `${label}: Kachel ${metricSel} ragt aus .s3d-hud-left heraus (${tile.right} > ${leftBox.right})`);
+    if (juncBox) assertNoOverlap(label, metricSel, tile, '.s3d-junc', juncBox);
+    assertNoOverlap(label, metricSel, tile, '.s3d-tools', rTools);
+    assertNoOverlap(label, metricSel, tile, '.stopbar', stopBox);
+  }
+  assertNoOverlap(label, '.s3d-hud-left', leftBox, '.s3d-junc', juncBox);
+  assertNoOverlap(label, '.s3d-hud-right', rightBox, '.s3d-junc', juncBox);
+  assertNoOverlap(label, '.s3d-tools', rTools, '.s3d-junc', juncBox);
+  assertNoOverlap(label, '.s3d-minimap', mapBox, '.s3d-junc', juncBox);
+  assertNoOverlap(label, '.stopbar', stopBox, '.s3d-junc', juncBox);
+  assertNoOverlap(label, '.s3d-hud-left', leftBox, '.s3d-tools', rTools);
+  assertNoOverlap(label, '.s3d-hud-right', rightBox, '.s3d-tools', rTools);
+  assertNoOverlap(label, '.s3d-minimap', mapBox, '.s3d-tools', rTools);
+  assertNoOverlap(label, '.stopbar', stopBox, '.s3d-tools', rTools);
+  assertNoOverlap(label, '.s3d-hud-right', rightBox, '.s3d-minimap', mapBox);
+  assertNoOverlap(label, '.stopbar', stopBox, '.s3d-minimap', mapBox);
+  if (ghostBox) {
+    assertNoOverlap(label, '.s3d-ghost-badge', ghostBox, '.s3d-hud-left', leftBox);
+    assertNoOverlap(label, '.s3d-ghost-badge', ghostBox, '.s3d-hud-right', rightBox);
+    assertNoOverlap(label, '.s3d-ghost-badge', ghostBox, '.s3d-junc', juncBox);
+    assertNoOverlap(label, '.s3d-ghost-badge', ghostBox, '.s3d-minimap', mapBox);
+    assertNoOverlap(label, '.s3d-ghost-badge', ghostBox, '.s3d-tools', rTools);
+  }
+}
+
 async function saveShot(page, filename) {
   if (!shotDir) return;
   const closeToast = page.locator('#toast:not(.hidden) .x');
@@ -202,6 +306,7 @@ try {
   // ==================================================================
   await page.goto(`${base}/#/einstellungen/nutzer`);
   await page.waitForSelector('button:has-text("Neuer Nutzer")', { timeout: 15000 });
+  await assertRunLimitsHeader(page, 'tablet-idle-limits');
   await page.locator('button', { hasText: 'Neuer Nutzer' }).click();
   await page.waitForSelector('#user-ftp-w', { timeout: 10000 });
 
@@ -333,6 +438,7 @@ try {
   assert.ok(await page.locator('#start-go-btn').isDisabled());
   await page.locator('#start-confirm').check();
   assert.ok(await page.locator('#start-go-btn').isEnabled());
+  await assertBikeLimitsHeader(page, 'tablet-rad-step5');
   await checkNoHorizontalOverflow(page, 'tablet-rad-step5');
   await page.locator('#start-go-btn').scrollIntoViewIfNeeded();
   await saveShot(page, 'rad_start_start.png');
@@ -343,6 +449,7 @@ try {
   await page.waitForFunction(() => window.__ready === true && Boolean(document.querySelector('.s3d-hud')), null, { timeout: 60000 });
   const runningBike = await waitSnapshot((s) => s.state === 'running' && s.sport === 'bike', 'bike running');
   assert.equal(runningBike.sport, 'bike');
+  await assertBikeLimitsHeader(page, 'tablet-rad-3d');
 
   await api('/api/sim/trainer/console', { power_w: 180, cadence_rpm: 90 });
   await page.mouse.move(400, 300);
@@ -363,11 +470,13 @@ try {
       && band.includes('Rolle verbunden');
   }, null, { timeout: 15000 });
 
-  // Laufband-Elemente ausgeblendet, Rad-Bedienung sichtbar
+  // Laufband-Elemente ausgeblendet, Rad-Bedienung sichtbar, Desktop-Leiste ohne „Mehr“-Menü
   assert.equal(await page.locator('#s3d-walk-toggle:visible').count(), 0, 'Laufband-Tempotafel muss im Radtraining versteckt sein');
   assert.equal(await page.locator('.s3d-island:visible').count(), 0, 'Laufband-Insel-Modus muss im Radtraining versteckt sein');
   await wakeTools(page);
   assert.ok(await page.locator('.s3d-tools .bike-ctrl').isVisible(), 'Rad-Bedienleiste muss in 3D sichtbar sein');
+  assert.equal(await page.locator('.s3d-tools .s3d-more:visible').count(), 0, 'Auf Desktop/Tablet darf das Smartphone-Menü Mehr nicht sichtbar sein');
+  assert.ok(await page.locator('.s3d-tools button', { hasText: 'Kamera' }).isVisible(), 'Kamera-Knopf muss auf Desktop/Tablet direkt in der Leiste liegen');
   await delay(500);
   await wakeTools(page);
   await saveShot(page, 'rad_3d_erg.png');
@@ -396,6 +505,7 @@ try {
   await wakeTools(page);
   await delay(300);
   await wakeTools(page);
+  await assertBikeLimitsHeader(page, 'tablet-rad-3d-sim');
   await saveShot(page, 'rad_3d_sim.png');
 
   // Zurück auf ERG + ERG aus/an mit Rückfrage
@@ -418,6 +528,7 @@ try {
   await page.goto(`${base}/#/live`);
   await page.waitForSelector('.navlink[data-route="live"].active', { timeout: 15000 });
   await page.waitForFunction(() => document.querySelector('.values')?.textContent?.includes('Leistung W'), null, { timeout: 10000 });
+  await assertBikeLimitsHeader(page, 'tablet-rad-live');
   assert.ok(await page.locator('.bike-ctrl').isVisible(), 'Live-Seite muss Rad-Bedienung zeigen');
   assert.equal(await page.locator('.controls button:has-text("Tempo −0,5"):visible').count(), 0, 'Laufband-Tempotasten müssen im Radtraining ausgeblendet sein');
   await checkNoHorizontalOverflow(page, 'tablet-rad-live');
@@ -451,7 +562,7 @@ try {
   await ctxTablet.close();
 
   // ==================================================================
-  // 5) Smartphone quer (844×390): Freies Fahren + Ziel-Watt +10/−5 + 3D
+  // 5) Smartphone quer (844×390 und 740×360): einzeilige Leiste, „Mehr“, ohne Überdeckung
   // ==================================================================
   const ctxPhone = await browser.newContext({
     viewport: { width: 844, height: 390 },
@@ -490,6 +601,7 @@ try {
   await waitSnapshot((s) => s.state === 'running' && s.sport === 'bike' && Boolean(s.course_walk), 'phone bike free ride');
 
   await api('/api/sim/trainer/console', { power_w: 160, cadence_rpm: 82 });
+  await phone.waitForSelector('.s3d-junc:not([hidden])', { timeout: 15000 });
   // Freies Fahren startet im Steigungsmodus; ±W gibt es nur in ERG.
   await waitSnapshot((s) => s.bike?.mode === 'sim' && s.bike?.target_power_w == null, 'phone free ride startet in Steigung');
   await wakeTools(phone);
@@ -500,20 +612,97 @@ try {
   await waitSnapshot((s) => s.bike?.mode === 'erg' && s.bike?.target_power_w === 160, 'phone ERG-Startziel = gemessene Leistung');
   await wakeTools(phone);
   await phone.waitForSelector('.s3d-tools:not(.is-hidden) .bike-ctrl .bike-power', { timeout: 5000 });
+  assert.equal(await phone.locator('.s3d-tools .bike-ctrl .bike-step-small:visible').count(), 0, '±5 W darf im Smartphone-Querformat ausgeblendet sein');
+
+  const basePowerW = (await api('/api/training')).bike?.target_power_w ?? 0;
   await phone.locator('.s3d-tools .bike-ctrl button', { hasText: '+10' }).click();
-  await waitSnapshot((s) => s.bike?.target_power_w === 170, 'phone target power +10');
-  await phone.waitForFunction(() => {
+  await waitSnapshot((s) => s.bike?.target_power_w === basePowerW + 10, 'phone target power +10');
+  await phone.waitForFunction((want) => {
     const v = document.querySelector('.bike-power-val')?.textContent || '';
     const btn = document.querySelector('.s3d-tools .bike-ctrl .bike-power button');
-    return v.includes('170 W') && btn && !btn.disabled;
-  }, null, { timeout: 10000 });
+    return v.includes(`${want} W`) && btn && !btn.disabled;
+  }, basePowerW + 10, { timeout: 10000 });
   await wakeTools(phone);
-  await phone.locator('.s3d-tools .bike-ctrl button', { hasText: '−5' }).click();
-  await waitSnapshot((s) => s.bike?.target_power_w === 165, 'phone target power -5');
-  await checkNoHorizontalOverflow(phone, 'phone-rad-3d');
+  await phone.locator('.s3d-tools .bike-ctrl button', { hasText: '−10' }).click();
+  await waitSnapshot((s) => s.bike?.target_power_w === basePowerW, 'phone target power -10');
+
+  // „Mehr“-Menü prüfen (Kamera, Qualität, Mitläufer, Klang, Sprüche, 3D aus)
   await wakeTools(phone);
+  assert.equal(await phone.locator('.s3d-tools .s3d-more > summary:visible').count(), 1, 'Menü „Mehr“ muss im Rad-Smartphone-Querformat sichtbar sein');
+  await phone.locator('.s3d-tools .s3d-more > summary').click();
+  await phone.waitForSelector('.s3d-tools .s3d-more[open] .s3d-more-panel', { timeout: 5000 });
+  assert.ok(await phone.locator('.s3d-more-panel button', { hasText: 'Kamera' }).isVisible(), 'Kamera im Mehr-Menü');
+  assert.ok(await phone.locator('.s3d-more-panel #s3d-quality').isVisible(), 'Qualität im Mehr-Menü');
+  assert.ok(await phone.locator('.s3d-more-panel button', { hasText: '3D aus' }).isVisible(), '3D aus im Mehr-Menü');
+  assert.ok(await phone.locator('.s3d-more-panel summary', { hasText: 'Mitläufer' }).isVisible(), 'Mitläufer im Mehr-Menü');
+  assert.ok(await phone.locator('.s3d-more-panel summary', { hasText: 'Klang' }).isVisible(), 'Klang im Mehr-Menü');
+  assert.ok(await phone.locator('.s3d-more-panel summary', { hasText: 'Sprüche' }).isVisible(), 'Sprüche im Mehr-Menü');
+  assertNoOverlap('phone-rad-more-panel', '.s3d-more-panel', await rectOf(phone, '.s3d-more-panel'), '.stopbar', await rectOf(phone, '.stopbar'));
+  await phone.locator('.s3d-tools .s3d-more > summary').click();
+  await phone.waitForFunction(() => !document.querySelector('.s3d-tools .s3d-more')?.open, null, { timeout: 5000 });
+
+  await wakeTools(phone);
+  await assertPhoneBikeLayout(phone, 'phone-rad-844x390-erg', { withJunc: true });
   await saveShot(phone, 'rad_phone_3d.png');
 
+  // Steigungsmodus bei 844×390 prüfen
+  await wakeTools(phone);
+  await phone.locator('.s3d-tools .bike-ctrl button', { hasText: 'Steigung' }).click();
+  await waitSnapshot((s) => s.bike?.mode === 'sim', 'phone bike sim');
+  await phone.waitForSelector('[data-metric="gear"]:not([hidden])', { timeout: 10000 });
+  await wakeTools(phone);
+  await assertPhoneBikeLayout(phone, 'phone-rad-844x390-sim');
+
+  // Kleineres Smartphone quer (740×360): Steigung und ERG prüfen
+  await phone.setViewportSize({ width: 740, height: 360 });
+  await delay(650);
+  await wakeTools(phone);
+  await assertPhoneBikeLayout(phone, 'phone-rad-740x360-sim');
+  await phone.locator('.s3d-tools .bike-ctrl button', { hasText: 'ERG' }).click();
+  await waitSnapshot((s) => s.bike?.mode === 'erg', 'phone bike erg 740x360');
+  await wakeTools(phone);
+  await assertPhoneBikeLayout(phone, 'phone-rad-740x360-erg');
+
+  await phone.goto(`${base}/#/live`);
+  await stopAndFinish('bike');
+
+  // Geist + Kreuzungswahl gemeinsam auf 740×360 und 844×390 prüfen
+  await api('/api/training/load_course', {
+    user: 'rad-tester',
+    sport: 'bike',
+    course3d: { kind: 'island_terrain', route_id: 'kuestenrunde', strength: 1 },
+    ghost: { mode: 'pace', pace_s_per_km: 180 },
+  });
+  await api('/api/training/connect', {});
+  await api('/api/training/start', { confirm: true });
+  await waitSnapshot((s) => s.state === 'running' && s.sport === 'bike' && Boolean(s.ghost), 'phone bike ghost ride');
+  await phone.goto(`${base}/#/3d`);
+  await phone.waitForFunction(() => window.__ready === true && Boolean(document.querySelector('.s3d-hud')), null, { timeout: 60000 });
+  await api('/api/sim/trainer/console', { power_w: 120, cadence_rpm: 82 });
+  await phone.waitForSelector('.s3d-junc:not([hidden])', { timeout: 15000 });
+  await phone.waitForSelector('.s3d-ghost-badge:not(.hidden)', { timeout: 15000 });
+  // Freies Fahren startet in Steigung; für die ERG-Prüfung umschalten
+  await waitSnapshot((s) => s.bike?.mode === 'sim', 'phone ghost ride startet in Steigung');
+  await wakeTools(phone);
+  await phone.locator('.s3d-tools .bike-ctrl .bike-mode button', { hasText: 'ERG' }).click();
+  await waitSnapshot((s) => s.bike?.mode === 'erg', 'phone ghost ride erg');
+  await wakeTools(phone);
+  await assertPhoneBikeLayout(phone, 'phone-rad-740x360-erg-ghost', { withGhost: true, withJunc: true });
+  if (process.env.RAD_PHONE_740_SHOT) {
+    await phone.screenshot({ path: path.resolve(process.env.RAD_PHONE_740_SHOT), fullPage: false });
+  }
+  await phone.locator('.s3d-tools .bike-ctrl button', { hasText: 'Steigung' }).click();
+  await waitSnapshot((s) => s.bike?.mode === 'sim', 'phone bike ghost sim 740x360');
+  await phone.waitForSelector('[data-metric="gear"]:not([hidden])', { timeout: 10000 });
+  await wakeTools(phone);
+  await assertPhoneBikeLayout(phone, 'phone-rad-740x360-sim-ghost', { withGhost: true, withJunc: true });
+
+  await phone.setViewportSize({ width: 844, height: 390 });
+  await delay(650);
+  await wakeTools(phone);
+  await assertPhoneBikeLayout(phone, 'phone-rad-844x390-sim-ghost', { withGhost: true, withJunc: true });
+
+  await phone.goto(`${base}/#/live`);
   await stopAndFinish('bike');
   await ctxPhone.close();
 
@@ -543,19 +732,22 @@ try {
   await runPage.waitForFunction(() => document.querySelector('.start-ready-banner')?.textContent?.includes('Laufband bereit') && !document.getElementById('start-to-confirm')?.disabled, null, { timeout: 20000 });
   await runPage.locator('#start-to-confirm').click();
   await runPage.waitForSelector('[data-step="5"]', { timeout: 10000 });
+  await assertRunLimitsHeader(runPage, 'tablet-run-step5');
   assert.match(await runPage.locator('[data-step="5"]').innerText(), /Not-Stopp-Schlüssel/);
   await runPage.locator('#start-confirm').check();
   await runPage.locator('#start-go-btn').click();
   await runPage.waitForFunction(() => location.hash === '#/3d', null, { timeout: 20000 });
   await runPage.waitForFunction(() => window.__ready === true && Boolean(document.querySelector('.s3d-hud')), null, { timeout: 60000 });
   await runPage.waitForFunction(() => document.querySelector('.s3d-hud-link-band')?.textContent?.includes('Band verbunden'), null, { timeout: 15000 });
+  await assertRunLimitsHeader(runPage, 'tablet-run-3d');
   assert.equal(await runPage.locator('.s3d-tools .bike-ctrl:visible').count(), 0, 'Im Laufen darf keine Rad-Bedienleiste sichtbar sein');
+  assert.equal(await runPage.locator('.s3d-tools .s3d-more:visible').count(), 0, 'Im Laufen darf kein Mehr-Menü sichtbar sein');
   await waitSnapshot((s) => s.state === 'running' && s.sport === 'run', 'run running');
   await stopAndFinish('run');
   await ctxRun.close();
 
   assert.deepEqual(errors, [], `Konsolen-/Seitenfehler aufgetreten: ${JSON.stringify(errors)}`);
-  console.log('OK: Rad-UI Sichtprüfung (Profil, Rolle, FTP-Hinweis, Startablauf, 3D-HUD/Figur, ERG/Steigung, Live, Historie, Karte, Smartphone, Laufen) bestanden');
+  console.log('OK: Rad-UI Sichtprüfung (Kopfzeile, Profil, Rolle, FTP-Hinweis, Startablauf, 3D-HUD/Figur, ERG/Steigung, Live, Historie, Karte, Smartphone 844×390 & 740×360 ohne Überdeckung, Laufen) bestanden');
 } catch (e) {
   console.error(logs);
   throw e;

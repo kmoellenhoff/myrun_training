@@ -94,15 +94,22 @@ Rampen und Gerätebefehle liegen weiterhin vollständig beim Server.
   4. **Start (Schritt 5):** Zusammenfassung mit Modus (`ERG`/`Steigung`), Zielleistung, FTP und
      Gerätebereich der Rolle („Rolle: bis … W“, falls bekannt) sowie Sicherheits-Häkchen „Rad sicher in der Rolle eingespannt, Umfeld frei.“ vor **START**
      ([Screenshot](img/rad_start_start.png)).
-- **3D- und Live-Ansicht (`#/3d`, `#/live`):** Das HUD zeigt groß **Leistung (W)** (mit Plan-Soll und
-  wirksamer Grenze), **Trittfrequenz (U/min)**, virtuelle **Geschwindigkeit (km/h)** und im Steigungsmodus
-  **Gang · Steigung**. Die prozedurale Radfahrerfigur (`3d/cyclist.js`) tritt im Takt der Trittfrequenz
-  ([3D.md](3D.md#radfahrerfigur-und-rad-ansicht)). Über die Bedienleiste (`bike-controls-ui.js`) lässt sich
-  zwischen **ERG** und **Steigung** umschalten, der virtuelle **Gang − / +** (auch per Tastatur `+`/`-` oder
-  Bild↑/Bild↓; die Pfeiltasten bleiben der Kreuzungswahl vorbehalten) wechseln und beim freien Fahren im ERG-Modus die Ziel-Leistung mit **−10 / −5 /
-  +5 / +10 W** verstellen. **ERG: aus** beendet Steuerbefehle sofort; beim Wiedereinschalten folgt die
-  Sicherheits-Rückfrage. Screenshots: [3D ERG](img/rad_3d_erg.png) · [3D Steigung](img/rad_3d_sim.png) ·
-  [Live](img/rad_live.png) · [Smartphone quer 3D](img/rad_phone_3d.png).
+- **3D- und Live-Ansicht (`#/3d`, `#/live`):** Im Radtraining zeigt die **Kopfzeile** (`renderLimits()` in `app.js`)
+  statt der Laufband-Grenzen die geltende Rollengrenze **„Rolle: bis … W“** (aus `snap.bike.max_power_w`, sofern
+  vorhanden) sowie optional den Steigungsbereich, falls im Snapshot geliefert; fehlen beide Angaben, erscheint kein
+  Laufbandhinweis. Im Leerlauf und beim Laufen bleibt die Kopfzeile unverändert; die `SIMULATOR`-Kennzeichnung bleibt
+  immer erhalten. Das HUD zeigt groß **Leistung (W)** (mit Plan-Soll und wirksamer Grenze), **Trittfrequenz (U/min)**,
+  virtuelle **Geschwindigkeit (km/h)** und im Steigungsmodus **Gang · Steigung**. Die prozedurale Radfahrerfigur
+  (`3d/cyclist.js`) tritt im Takt der Trittfrequenz ([3D.md](3D.md#radfahrerfigur-und-rad-ansicht)). Über die
+  Bedienleiste (`bike-controls-ui.js`) lässt sich zwischen **ERG** und **Steigung** umschalten, der virtuelle
+  **Gang − / +** (auch per Tastatur `+`/`-` oder Bild↑/Bild↓; die Pfeiltasten bleiben der Kreuzungswahl vorbehalten)
+  wechseln und beim freien Fahren im ERG-Modus die Ziel-Leistung direkt in Watt verstellen (**−10 / −5 / +5 / +10 W**
+  auf Desktop/Tablet und in **Live**). Im **Smartphone-Querformat** (`844×390`, `740×360`) bleibt die 3D-Werkzeugleiste
+  kompakt einzeilig: Ziel-Watt-Schritte nutzen **−10 / +10 W**, seltenere Bedienelemente (**Kamera**, **Qualität**,
+  **Mitläufer**, **Klang**, **Sprüche**, FPS-Status und **3D aus**) wandern ins Menü **Mehr**, und die kompakte
+  Kreuzungswahl lässt HUD-Kacheln, Geist-Feld, Minikarte und STOP-Leiste frei. **ERG: aus** beendet Steuerbefehle
+  sofort; beim Wiedereinschalten folgt die Sicherheits-Rückfrage. Screenshots: [3D ERG](img/rad_3d_erg.png) ·
+  [3D Steigung](img/rad_3d_sim.png) · [Live](img/rad_live.png) · [Smartphone quer 3D](img/rad_phone_3d.png).
 - **Bibliothek, Kalender, Historie und Inselkarte:** **Bibliothek** (`#/bibliothek`) filtert nach Sportart
   (`Alle` / `Laufen` / `Rad`) und erlaubt beim ZWO-/FIT-/JSON-Import die Sportartwahl; **Kalender**
   (`#/kalender`) schaltet zwischen Laufen und Radfahren (samt Profil-FTP) um; **Historie** (`#/historie`)
