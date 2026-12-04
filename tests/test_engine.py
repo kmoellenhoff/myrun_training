@@ -534,6 +534,18 @@ async def test_adjust_speed_pct_is_factor_over_steps_limit_reset_and_resume(er):
     er.assert_whitelist()
 
 
+async def test_adjust_speed_pct_rounding_keeps_exact_steps(er):
+    # Reine Rundung des gesendeten Tempos darf den Prozentversatz nicht verschieben: + und − führen exakt auf 0 zurück.
+    await er.go(workout(seg("a", dur=60, v0=9.3)))
+    await er.until_step(1)
+    await wait_until(lambda: abs(er.sim.speed_set - 9.3) < 1e-9, what="Tempo 9,3")
+    assert await er.engine.adjust_speed_pct(5) == 5.0
+    assert await er.engine.adjust_speed_pct(5) == 10.0
+    assert await er.engine.adjust_speed_pct(-5) == 5.0
+    assert await er.engine.adjust_speed_pct(-5) == 0.0
+    assert er.sim.speed_set == pytest.approx(9.3)
+
+
 async def test_adjust_speed_pct_capped_by_limit_recomputes_pct(er_cap):
     await er_cap.go(workout(seg("a", dur=60, v0=2.5)))
     await er_cap.until_step(1)

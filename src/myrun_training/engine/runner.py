@@ -1628,11 +1628,13 @@ class TrainingEngine:
                 if isinstance(e, NotConnected):
                     self._on_not_connected()
                 raise EngineError(f"Tempo nicht geändert: {e}") from e
-            if abs(g.value - want) > 1e-9:      # gekappt/gerundet: verstellten Versatz aus dem gesendeten Wert zurückrechnen
-                if delta_pct is not None:
+            # Verstellten Versatz aus dem gesendeten Wert zurückrechnen: km/h immer (wie bisher), Prozent nur bei
+            # Kappung an einer Grenze – reine Rundung soll +5 % nicht zu +4,99 % machen (sonst führt +/− nicht auf 0).
+            if delta_pct is not None:
+                if g.clamped and abs(g.value - want) > 1e-9:
                     new_pct = max(-SPEED_PCT_MAX, min(SPEED_PCT_MAX, ((g.value - new_kmh) / capped - 1.0) * 100.0))
-                else:
-                    new_kmh = g.value - capped * (1.0 + new_pct / 100.0)
+            else:
+                new_kmh = g.value - capped * (1.0 + new_pct / 100.0)
             self._off_speed_pct = round(new_pct, 4)
             self._off_speed = round(new_kmh, 2)
             self._last_sent_speed = g.value
