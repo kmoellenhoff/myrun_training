@@ -3,7 +3,7 @@
 Diese Datei ist die Übergabe für jeden, der weiterarbeitet (Claude, Codex oder Mensch). Nach jedem
 Arbeitsschritt aktualisieren und mit committen.
 
-**Stand: 03.12.2026**
+**Stand: 04.12.2026**
 
 ## Überblick
 
@@ -648,3 +648,7 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
 - 04.12.2026: Folgeauftrag [GEMINI_RAD_FEINSCHLIFF.md](auftraege/GEMINI_RAD_FEINSCHLIFF.md) (`gemini/rad-feinschliff`):
   Startleistung beim freien Fahren (Standard 50 % FTP bzw. 100 W, begrenzt), Kopfzeile mit Leistungsgrenze im
   Radtraining, Smartphone quer im Radtraining entzerren.
+- 04.12.2026: **Entscheidung des Nutzers: keine Leistungsgrenze für die Rolle** (weder im Profil noch global). Begrenzt
+  wird nur noch auf den von der Rolle gemeldeten Leistungsbereich; Rampe 10 W/s und Steigungsgrenzen bleiben.
+  CLAUDE.md (Regel „Smarttrainer“) und der Folgeauftrag („Zielleistung zu Beginn“, Kopfzeile „Rolle: bis … W“)
+  angepasst. Code-Umsetzung auf Branch `claude/ohne-leistungsgrenze` (in Arbeit, Merge nach OK des Nutzers).
