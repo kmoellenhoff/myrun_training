@@ -118,6 +118,11 @@ def create_app(config: Config, sim: bool = False, time_scale: float | None = Non
         if path.startswith("/api/") and ("/garmin" in path or "/strava" in path or path.endswith(("/upload", "/fit"))
                                          or path.endswith((".fit", ".png"))):
             resp.headers["Cache-Control"] = "no-store"
+        elif not path.startswith("/api/") and "cache-control" not in resp.headers:
+            # Oberfläche (HTML/JS/CSS/Bilder): immer beim Pi nachfragen (ETag → meist 304). Ohne diese Angabe hielten
+            # Browser JS-Module nach einem Update heuristisch weiter für frisch – alte und neue Module gemischt
+            # („does not provide an export named …“).
+            resp.headers["Cache-Control"] = "no-cache"
         return resp
 
     app.include_router(router)
