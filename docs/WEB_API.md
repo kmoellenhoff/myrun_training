@@ -58,10 +58,13 @@ Laufband nicht. `GET /api/sports` meldet, ob die jeweilige Sportart freigeschalt
 
 Der Rad-Snapshot enthält `sport: "bike"`, `telemetry.power_w`, `telemetry.cadence_rpm` und die
 modellierte Geschwindigkeit `telemetry.speed_kmh`; `bike` enthält `mode`, `target_power_w`,
-`sent_power_w`, `gear`, `gears`, `grade_pct`, `ftp_w`, `trainer_connected` und `max_power_w`.
-`bike.max_power_w` zeigt die geltende Leistungsgrenze aus Profil, Konfiguration und Gerätebereich
-in Watt an. Ohne geladenen Nutzer ist der Wert `null`. Profilfelder
-`ftp_w`, `weight_kg` und `max_power_w` sind optional. Geräteverhalten, Grenzen und Physik:
+`sent_power_w`, `gear`, `gears`, `grade_pct`, `ftp_w`, `trainer_connected` und `max_power_w` sowie
+`effective_mode` (`erg`/`sim`; `mode` bleibt die Nutzerwahl), `free_section` (bool: Abschnitt ohne Wattziel in einem
+Workout mit Wattzielen, läuft im Steigungsmodus; dort ist `target_power_w` `null`) und `erg_offset_pct` (ganze Zahl,
+−50…+50, Intensität in 5-%-Schritten; `target_power_w` enthält den Faktor). Die Zusammenfassung enthält `erg_offset_pct_final`.
+`bike.max_power_w` zeigt den von der Rolle gemeldeten Leistungsbereich (Maximum, Watt); es gibt keine Nutzer-/Konfig-Leistungsgrenze mehr.
+Ist der Bereich unbekannt (oder keine Rolle verbunden), ist der Wert `null`. Profilfelder
+`ftp_w` und `weight_kg` sind optional; ein mitgesendetes `max_power_w` wird ignoriert (kein Fehler). Geräteverhalten, Grenzen und Physik:
 [RAD.md](RAD.md). Historie, Geister und Abzeichen berücksichtigen die Sportart;
 Kalender- und Schatz-Endpunkte akzeptieren `sport=run|bike`.
 
@@ -90,7 +93,7 @@ Nutzer/Workout existiert), **413** zu groß, **503** Laufband nicht erreichbar. 
 | `GET /api/sports` | Sportarten mit Gerät und `available` |
 | `GET /api/info` | Version, `sim`, wirksame Grenzen (`speed_limit_source`), Sicherheitshinweis |
 | `GET /api/sports` | Verfügbare Sportarten für den Startablauf: `[{"id": "run", "name": "Laufen", "device": "treadmill", "available": true}, {"id": "bike", "name": "Radfahren", "device": "trainer", "available": false}]` (`BIKE_AVAILABLE` in `src/myrun_training/sports.py`) |
-| `GET /api/users` | Nutzerliste. Pro Profil auch `ftp_w`, `weight_kg` und `max_power_w` wie in der Einzelansicht, jeweils `null` ohne Angabe. |
+| `GET /api/users` | Nutzerliste. Pro Profil auch `ftp_w` und `weight_kg` wie in der Einzelansicht, jeweils `null` ohne Angabe. |
 | `POST /api/users` | Profil anlegen (201; 409 wenn vorhanden) |
 | `GET /api/courses`, `GET /api/courses/{id}`, `GET /api/courses/{id}.gpx` | virtuelle Kurse: Kurzinfo, mit Punkten, GPX 1.1 (404 bei unbekannter Kennung). Profilschlüssel `virtual_course {enabled, course, start_offset_m}` in `/api/users` (PUT/POST, 400 bei ungültigen Werten) |
 | `GET /api/users/{id}/garmin` | Garmin-Status: `linked` („hinterlegt“), `needs_relogin`, `login_at`, `upload_enabled`, `upload_images`, `device`, `device_name`, `serial_number`, `effective_serial`, `mfa_pending`, `packages` (nie Token, nie E-Mail) |
@@ -156,10 +159,10 @@ Nutzer/Workout existiert), **413** zu groß, **503** Laufband nicht erreichbar. 
 | `POST /api/training/start` `{"confirm": true, "load_id": "…"}` | START (mit `connect_on_start = false`: verbindet vorher, Fehler 503/409 ohne START); ohne `confirm: true` → 400. Die `load_id` aus dem Snapshot ist für Kalendereinheiten Pflicht und wird, falls angegeben, auch bei Workouts aus der Bibliothek geprüft. Bei fehlender oder abweichender Pflicht-ID → 409 |
 | `POST /api/training/pause`, `/resume`, `/skip` | Bedienung |
 | `POST /api/training/take_control` `{"confirm": true}` | „Steuerung übernehmen“ aus dem Zustand `listen_only` (nur beobachten); ohne `confirm: true` → 400, in anderen Zuständen oder bei stehendem Band bzw. ohne frischen Status → 409. Antwort: Snapshot |
-| `POST /api/training/adjust` `{speed_delta_kmh?, incline_delta_pct?}` oder `{"reset": "speed"\|"incline"\|"all"}` | Handversatz ± (je Befehl höchstens ±5), gilt **bis zum Trainingsende** (auch über Schrittwechsel); `reset` setzt ihn zurück. Bei ERG aus → 409 |
-| `PUT /api/training/bike/mode` `{"mode": "erg"|"sim"}` | Rollenmodus für geladenes Radtraining setzen → Snapshot |
+| `POST /api/training/adjust` `{speed_delta_pct?, speed_delta_kmh?, incline_delta_pct?}` oder `{"reset": "speed"\|"incline"\|"all"}` | Handversatz ± (je Befehl `speed_delta_pct` höchstens ±20, `speed_delta_kmh`/`incline_delta_pct` höchstens ±5; `speed_delta_pct` wirkt als **Prozent-Faktor** auf das Plantempo (Gesamtversatz ±50 %), `speed_delta_kmh` bleibt ein additiver km/h-Versatz; Snapshot `manual_offsets.speed_pct` und `speed_kmh`), gilt **bis zum Trainingsende** (auch über Schrittwechsel); `reset` setzt ihn zurück. Bei ERG aus → 409 |
+| `PUT /api/training/bike/mode` `{"mode": "erg"|"sim"}` | Rollenmodus für geladenes Radtraining setzen → Snapshot. Standard nach dem Laden: `sim` beim freien Fahren, `erg` mit Workout. Beim Wechsel `sim`→`erg` ohne Ziel: Startziel = gemessene Leistung (5 W gerundet), sonst 100 W |
 | `PUT /api/training/bike/target_power` `{"watts": n}` | Freie Zielleistung begrenzen und setzen; nicht bei leistungsgeführtem Workout → Snapshot |
-| `POST /api/training/bike/gear` `{"delta": -1|1}` | Virtuellen Gang um eins ändern (1–24) → Snapshot |
+| `POST /api/training/bike/gear` `{"delta": -1|1}` | Im Steigungsmodus (auch im freien Abschnitt): virtuellen Gang um eins ändern (1–24). Im ERG mit Workout-Wattzielen: Intensität um 5 % (`bike.erg_offset_pct`, −50…+50). Beim freien Fahren in ERG: Zielleistung um 5 %. → Snapshot |
 | `POST /api/training/erg` `{"enabled": false}` bzw. `{"enabled": true, "confirm": true}` | ERG-Modus aus (keine Tempo-/Steigungsbefehle mehr) / an (Plan + Versatz wird sofort gesendet; ohne `confirm` → 400). Bei Radtraining bedeutet aus passive Messung nach Trennen und Wiederverbinden; an erfordert Bestätigung. Snapshot: `erg_enabled`, bei aus `erg_resume` (Sollwerte, die beim Einschalten gesendet würden), `manual_offsets` |
 | `POST /api/training/stop` | Nutzer-STOP: sendet STOP, ein aktives Training geht in **Pause** (nicht ins Ende; Ausnahme: STOP während des Anlaufs `starting` bricht ab); ohne Training nur STOP |
 | `POST /api/training/finish` `{"confirm": true}` | „Training beenden“ (alle Modi): nur im Zustand `paused` bei stehendem Band (Snapshot `can_finish`), sonst 409; ohne `confirm` 400. Speichert den Lauf (`aborted` im Workout, `finished` bei „Strecke ablaufen“) |
@@ -246,7 +249,7 @@ curl "$B/api/workouts?user=anna"
 curl -X POST $B/api/training/load  -H "$J" -d '{"user":"anna","workout":"einlaufen-20min"}'
 curl -X POST $B/api/training/start -H "$J" -d '{"confirm": true}'
 curl $B/api/training
-curl -X POST $B/api/training/adjust -H "$J" -d '{"speed_delta_kmh": 0.2}'
+curl -X POST $B/api/training/adjust -H "$J" -d '{"speed_delta_pct": 5}'
 curl -X POST $B/api/training/adjust -H "$J" -d '{"reset": "all"}'
 curl -X POST $B/api/training/erg -H "$J" -d '{"enabled": false}'
 curl -X POST $B/api/stop

@@ -75,6 +75,16 @@ export function formatBikeMode(mode) {
 }
 
 /**
+ * Modus für die Zusammenfassung: bei freiem Fahren im Steigungsmodus „Steigung (nach Strecke)“.
+ * @param {string | null | undefined} mode
+ * @param {boolean} [free]
+ * @returns {string}
+ */
+export function formatBikeModeSummary(mode, free = false) {
+  return mode === 'sim' && free ? 'Steigung (nach Strecke)' : formatBikeMode(mode);
+}
+
+/**
  * Formatiert das Leistungsziel eines Workout-Schritts (konstant, Rampe oder „halten“), optional mit % FTP.
  * @param {{ power_w_start?: number | null, power_w_end?: number | null } | null | undefined} step
  * @param {number | null} [ftpW]
@@ -144,13 +154,38 @@ export function canAdjustFreeTargetPower(snap) {
   return (
     isBikeSnap(snap) &&
     snap.erg_enabled !== false &&
-    snap.bike?.mode !== 'sim' &&
+    effectiveBikeMode(snap) !== 'sim' &&
     Boolean(snap.course_walk)
   );
 }
 
+export const FREE_SECTION_HINT = 'Freier Abschnitt – Widerstand nach Strecke';
+export const BIKE_INTENSITY_MAX_STEPS = 10;
+export const BIKE_INTENSITY_STEP_PCT = 5;
+
 /**
- * Prüft, ob die virtuelle Gangschaltung aktiv ist (Radtraining im Steigungsmodus mit aktivem ERG).
+ * Wirksamer Modus der Rolle: im FreeRide-Abschnitt eines ERG-Workouts „sim“, sonst der gewählte Modus.
+ * @param {object | null | undefined} snap
+ * @returns {'erg' | 'sim'}
+ */
+export function effectiveBikeMode(snap) {
+  const b = snap?.bike;
+  const eff = b?.effective_mode;
+  if (eff === 'sim' || eff === 'erg') return eff;
+  return b?.mode === 'sim' ? 'sim' : 'erg';
+}
+
+/**
+ * Läuft gerade ein freier Abschnitt (Steigung nach Strecke, obwohl ERG gewählt ist)?
+ * @param {object | null | undefined} snap
+ * @returns {boolean}
+ */
+export function isFreeSection(snap) {
+  return isBikeSnap(snap) && snap.bike?.free_section === true;
+}
+
+/**
+ * Prüft, ob die virtuelle Gangschaltung aktiv ist (Radtraining im wirksamen Steigungsmodus mit aktivem ERG).
  * @param {object | null | undefined} snap
  * @returns {boolean}
  */
@@ -158,8 +193,64 @@ export function canUseBikeGear(snap) {
   return (
     isBikeSnap(snap) &&
     snap.erg_enabled !== false &&
-    snap.bike?.mode === 'sim'
+    effectiveBikeMode(snap) === 'sim'
   );
+}
+
+/**
+ * Schalten ändert die Intensität (±5 %): wirksames ERG in einem Workout (nicht beim freien Fahren;
+ * dort ändern die Tasten die Zielleistung wie die ±W-Knöpfe).
+ * @param {object | null | undefined} snap
+ * @returns {boolean}
+ */
+export function canUseIntensity(snap) {
+  return (
+    isBikeSnap(snap) &&
+    snap.erg_enabled !== false &&
+    !snap.course_walk &&
+    effectiveBikeMode(snap) === 'erg'
+  );
+}
+
+/**
+ * Darf Schalten (Gang oder Intensität oder ±5 % Zielleistung) ausgelöst werden?
+ * @param {object | null | undefined} snap
+ * @returns {boolean}
+ */
+export function canShift(snap) {
+  return canUseBikeGear(snap) || canUseIntensity(snap) || canAdjustFreeTargetPower(snap);
+}
+
+/**
+ * Formatiert den Intensitäts-Offset, z. B. „+10 %“, „−5 %“, „±0 %“.
+ * @param {number | null | undefined} pct
+ * @returns {string}
+ */
+export function formatOffsetPct(pct) {
+  if (!Number.isFinite(pct)) return '±0 %';
+  const r = Math.round(pct);
+  if (r === 0) return '±0 %';
+  return `${r > 0 ? '+' : '−'}${Math.abs(r)} %`;
+}
+
+/**
+ * Anzeige der Intensität, z. B. „Intensität +10 %“.
+ * @param {number | null | undefined} pct
+ * @returns {string}
+ */
+export function formatIntensity(pct) {
+  return `Intensität ${formatOffsetPct(pct)}`;
+}
+
+/**
+ * Sollleistung für HUD/Live, bei Offset ≠ 0 mit Zusatz „(+10 %)“.
+ * @param {number | null | undefined} watts
+ * @param {number | null | undefined} offsetPct
+ * @returns {string}
+ */
+export function formatTargetWithOffset(watts, offsetPct) {
+  const base = `Soll ${formatPower(watts)}`;
+  return Number.isFinite(offsetPct) && Math.round(offsetPct) !== 0 ? `${base} (${formatOffsetPct(offsetPct)})` : base;
 }
 
 /**
@@ -333,7 +424,7 @@ export function bikeProfileFromSnapshot(profile) {
 }
 
 /**
- * Liefert die geltende Leistungsgrenze aus `snap.bike.max_power_w`, sofern vorhanden.
+ * Liefert den von der Rolle gemeldeten Leistungsbereich (Maximum) aus `snap.bike.max_power_w`, sofern bekannt (sonst null).
  * @param {object | null | undefined} snap
  * @returns {number | null}
  */
@@ -341,5 +432,69 @@ export function effectiveBikeMaxPower(snap) {
   if (!isBikeSnap(snap)) return null;
   const maxP = snap.bike?.max_power_w;
   return Number.isFinite(maxP) && maxP >= 0 ? maxP : null;
+}
+
+function formatBoundPct(v) {
+  const rounded = Math.round(v * 10) / 10;
+  const normalized = Object.is(rounded, -0) || rounded === 0 ? 0 : rounded;
+  return Number.isInteger(normalized) ? String(normalized) : normalized.toFixed(1).replace('.', ',');
+}
+
+function extractBikeGradeBounds(bike) {
+  if (!bike || typeof bike !== 'object') return null;
+  if (Number.isFinite(bike.min_grade_pct) && Number.isFinite(bike.max_grade_pct)) {
+    return [bike.min_grade_pct, bike.max_grade_pct];
+  }
+  if (Number.isFinite(bike.min_incline_pct) && Number.isFinite(bike.max_incline_pct)) {
+    return [bike.min_incline_pct, bike.max_incline_pct];
+  }
+  if (Number.isFinite(bike.inclination_range?.minimum) && Number.isFinite(bike.inclination_range?.maximum)) {
+    return [bike.inclination_range.minimum, bike.inclination_range.maximum];
+  }
+  if (Number.isFinite(bike.grade_range?.minimum) && Number.isFinite(bike.grade_range?.maximum)) {
+    return [bike.grade_range.minimum, bike.grade_range.maximum];
+  }
+  return null;
+}
+
+/**
+ * Formatiert die Rollen-Grenzen für die Kopfzeile ausschließlich aus `snap.bike` (nie aus Laufband-`limits`).
+ * @param {object | null | undefined} snap
+ * @returns {{ maxPowerText: string | null, gradeText: string | null, text: string | null }}
+ */
+export function bikeHeaderLimits(snap) {
+  if (!isBikeSnap(snap) || !snap.bike || typeof snap.bike !== 'object') {
+    return { maxPowerText: null, gradeText: null, text: null };
+  }
+  const b = snap.bike;
+  const maxPowerText = Number.isFinite(b.max_power_w) && b.max_power_w > 0
+    ? `bis ${Math.round(b.max_power_w)} W`
+    : null;
+  const bounds = extractBikeGradeBounds(b);
+  const gradeText = bounds && bounds[0] <= bounds[1]
+    ? `Steigung ${formatBoundPct(bounds[0])} bis ${formatBoundPct(bounds[1])} %`
+    : null;
+  const parts = [maxPowerText, gradeText].filter(Boolean);
+  const text = parts.length ? `Rolle: ${parts.join(' · ')}` : null;
+  return { maxPowerText, gradeText, text };
+}
+
+/**
+ * Liefert den kombinierten Kopfzeilentext für das Radtraining oder null, wenn keine Rollen-Grenzen bekannt sind.
+ * @param {object | null | undefined} snap
+ * @returns {string | null}
+ */
+export function formatBikeHeaderLimits(snap) {
+  return bikeHeaderLimits(snap).text;
+}
+
+/**
+ * Prüft, ob im Radtraining das kompakte Smartphone-Querformat-Layout für die 3D-Leiste aktiv ist.
+ * @param {{ sport?: string | null, width?: number, height?: number }} [view]
+ * @returns {boolean}
+ */
+export function isCompactBikeToolbar({ sport = null, width = 0, height = 0 } = {}) {
+  if (sport !== 'bike') return false;
+  return Number.isFinite(width) && Number.isFinite(height) && width > height && height > 0 && height <= 500;
 }
 

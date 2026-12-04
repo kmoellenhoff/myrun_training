@@ -91,7 +91,7 @@ export function workoutLaunch({ preview, loadBox = null, ready = null, getUser, 
     notifyChange();
   }
 
-  // Rad: Watt-/%-FTP-Vorschau, keine Tempo-/Steigungsangaben; Leistungsgrenze erzwingt der Server.
+  // Rad: Watt-/%-FTP-Vorschau, keine Tempo-/Steigungsangaben; der Server begrenzt nur auf den Gerätebereich der Rolle.
   function showBikePreview(res) {
     const ftp = getFtp();
     const steps = res.steps || [];

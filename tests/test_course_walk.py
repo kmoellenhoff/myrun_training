@@ -701,7 +701,8 @@ def test_web_set_speed_endpoint(client):
     assert client.post("/api/sim/console_belt", json={"action": "start", "speed_kmh": 2.0,
                                                       "works_after_init": True}).status_code == 200
     wait(lambda: training(client)["state"] == "running", what="running")
-    for bad in ({}, {"speed_kmh": 10, "delta_kmh": 0.5}, {"speed_kmh": "x"}, {"speed_kmh": 11}, {"delta_kmh": 2}):
+    for bad in ({}, {"speed_kmh": 10, "delta_kmh": 0.5}, {"speed_kmh": "x"}, {"speed_kmh": 11}, {"delta_kmh": 2},
+                {"delta_pct": 25}, {"delta_pct": "x"}, {"delta_pct": 5, "speed_kmh": 10}):
         assert client.post("/api/training/set_speed", json=bad).status_code in (400, 409), bad
     assert not [w for w in dev.ftms_writes if w[0] == P.OP_SET_SPEED]
     r = client.post("/api/training/set_speed", json={"speed_kmh": 10})
@@ -709,3 +710,36 @@ def test_web_set_speed_endpoint(client):
     assert dev.speed_set == pytest.approx(3.0)                    # globale Grenze 3,0
     assert [P.decode_speed_payload(w) for w in dev.ftms_writes if w[0] == P.OP_SET_SPEED] == [3.0]
     assert P.start_payload() not in dev.ftms_writes
+
+
+# --------------------------------------------------------------------------- Tempo in Prozent (04.12.2026)
+async def test_app_speed_pct_steps_on_current_speed(er, island):
+    await load_walk(er, island)
+    await console_run(er, 6.0)
+    await asyncio.sleep(0.3)
+    er.sim.console_set_speed(10.0)
+    await asyncio.sleep(0.3)
+    eng = er.engine
+    assert await eng.set_walk_speed(delta_pct=5) == pytest.approx(10.5)
+    assert await eng.set_walk_speed(delta_pct=-5) == pytest.approx(10.0)   # 10,5 * 0,95 = 9,975 -> 10,0
+    er.sim.console_set_speed(3.0)
+    await asyncio.sleep(0.3)
+    assert await eng.set_walk_speed(delta_pct=5) == pytest.approx(3.2)         # 3,15 -> kaufmännisch 3,2
+    er.sim.console_set_speed(1.0)
+    await asyncio.sleep(0.3)
+    assert await eng.set_walk_speed(delta_pct=5) == pytest.approx(1.1)         # 1,05 -> mindestens +0,1
+    er.sim.console_set_speed(1.2)
+    await asyncio.sleep(0.3)
+    assert await eng.set_walk_speed(delta_pct=-5) == pytest.approx(1.1)        # 1,14 -> 1,1 (mindestens -0,1)
+    assert await eng.set_walk_speed(delta_pct=-5) == pytest.approx(1.0)
+    assert eng.snapshot()["manual_offsets"]["speed_pct"] == 0.0
+    er.assert_whitelist()
+
+
+async def test_app_speed_pct_validation(er, island):
+    await load_walk(er, island)
+    await console_run(er, 6.0)
+    await asyncio.sleep(0.3)
+    for kw in ({"delta_pct": 0}, {"delta_pct": 25}, {"delta_pct": 5, "delta_kmh": 0.5}, {"delta_pct": float("nan")}):
+        with pytest.raises(EngineError):
+            await er.engine.set_walk_speed(**kw)

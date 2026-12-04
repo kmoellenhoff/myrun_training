@@ -31,33 +31,38 @@ def test_defaults():
     assert cfg.web.port == 8080 and cfg.simulator.time_scale == 1.0
     assert cfg.workouts_path == cfg.data_path / "workouts"
     assert "~" not in str(cfg.data_path)
-    assert cfg.trainer == C.TrainerConfig(400, -10, 15, 9)
+    assert cfg.trainer == C.TrainerConfig(-10, 15, 9)
 
 
 def test_trainer_configuration(tmp_path):
-    cfg = C.load_config(write(tmp_path, "[trainer]\nmax_power_w = 250\nmin_grade_pct = -5\n"
+    cfg = C.load_config(write(tmp_path, "[trainer]\nmin_grade_pct = -5\n"
                                         "max_grade_pct = 8\nbike_weight_kg = 11\n"))
-    assert cfg.trainer == C.TrainerConfig(250, -5, 8, 11)
+    assert cfg.trainer == C.TrainerConfig(-5, 8, 11)
+
+
+def test_old_config_with_max_power_w_still_loads(tmp_path):
+    cfg = C.load_config(write(tmp_path, "[trainer]\nmax_power_w = 250\nmin_grade_pct = -5\n"))
+    assert cfg.trainer.min_grade_pct == -5
+    assert not hasattr(cfg.trainer, "max_power_w")
 
 
 @pytest.mark.asyncio
 async def test_trainer_service_uses_configured_limits(tmp_path):
     from myrun_training.web.trainer_state import TrainerService
 
-    cfg = C.Config(trainer=C.TrainerConfig(250, -5, 8, 11))
+    cfg = C.Config(trainer=C.TrainerConfig(-5, 8, 11))
     service = TrainerService(tmp_path, sim=True, config=cfg)
     row = (await service.scan(.01))[0]
     service.store.save(row["address"], row["name"])
     try:
         await service.connect()
         assert service.config.bike_weight_kg == 11
-        assert (service.trainer.max_power_w, service.trainer.min_grade_pct, service.trainer.max_grade_pct) == (250, -5, 8)
+        assert (service.trainer.min_grade_pct, service.trainer.max_grade_pct) == (-5, 8)
     finally:
         await service.close()
 
 
-@pytest.mark.parametrize("setting", ["max_power_w = 0", "max_power_w = nan", "max_power_w = true",
-                                      "min_grade_pct = -31", "min_grade_pct = 1", "max_grade_pct = 31",
+@pytest.mark.parametrize("setting", ["min_grade_pct = -31", "min_grade_pct = 1", "max_grade_pct = 31",
                                       "max_grade_pct = -1", "bike_weight_kg = 0"])
 def test_invalid_trainer_configuration(tmp_path, setting):
     with pytest.raises(ConfigError):

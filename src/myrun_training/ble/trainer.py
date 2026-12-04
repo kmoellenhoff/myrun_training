@@ -62,12 +62,11 @@ def _finite(value):
 
 
 class Trainer:
-    def __init__(self, address, name="", *, max_power_w, min_grade_pct, max_grade_pct,
+    def __init__(self, address, name="", *, min_grade_pct, max_grade_pct,
                  client_factory=None, coordinator=None, ack_timeout_s=3.0, clock=time.monotonic):
         self.address, self.name = address, name
-        self.max_power_w = _finite(max_power_w)
         self.min_grade_pct, self.max_grade_pct = _finite(min_grade_pct), _finite(max_grade_pct)
-        if self.max_power_w < 0 or self.min_grade_pct > self.max_grade_pct:
+        if self.min_grade_pct > self.max_grade_pct:
             raise LimitViolation("Ungültige Rollengrenzen")
         self._clock = clock
         self._readings = {"ftms": {}, "power": {}, "csc": {}}
@@ -323,9 +322,11 @@ class Trainer:
         if not self._has_control:
             await self.request_control()
 
-    async def set_target_power(self, watts, *, max_power_w):
-        watts, cap = _finite(watts), _finite(max_power_w)
-        if watts < 0 or watts > min(cap, self.max_power_w) or not watts.is_integer():
+    async def set_target_power(self, watts, *, max_power_w=None):
+        # Keine Nutzer-/Konfigurationsgrenze; nur Gerätebereich (und optional ein übergebenes Maximum).
+        watts = _finite(watts)
+        cap = 32767.0 if max_power_w is None else _finite(max_power_w)  # FTMS-Feld ist sint16
+        if watts < 0 or watts > min(cap, 32767.0) or not watts.is_integer():
             raise LimitViolation("Zielleistung außerhalb der Grenzen")
         if self.power_range is not None and not self.power_range.minimum <= watts <= self.power_range.maximum:
             raise LimitViolation("Zielleistung außerhalb des Gerätebereichs")

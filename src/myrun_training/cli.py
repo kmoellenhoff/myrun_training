@@ -48,6 +48,7 @@ from .stability import StabilityTest, summary_text, write_results
 from .workouts.library import WorkoutLibrary, default_examples_dir
 from .workouts.model import resolve, summary
 
+SPEED_PCT_STEP = 5.0         # Schrittweite der Tempo-Tasten im Training (Prozent, einheitlich mit dem Rad)
 SPEED_STEP_KMH = 0.5        # Schrittweite der Tempo-Tasten (manuell und im Training), einheitlich mit der Weboberfläche
 
 RC_OK, RC_DECLINED, RC_ARGS, RC_INTERNAL, RC_START, RC_FAULT, RC_STOP, RC_INT = 0, 1, 2, 3, 4, 5, 6, 130
@@ -579,8 +580,7 @@ def cmd_users(args, cfg: Config) -> int:
         if not store.exists(args.id) or args.overwrite:
             prof = UserProfile(id=args.id, name=args.name, ref_paces_s_per_km=paces,
                                max_speed_kmh=args.max_speed, max_incline_pct=args.max_incline, hr_max=args.hr_max,
-                               ftp_w=getattr(args, "ftp_w", None), weight_kg=getattr(args, "weight_kg", None),
-                               max_power_w=getattr(args, "max_power_w", None))
+                               ftp_w=getattr(args, "ftp_w", None), weight_kg=getattr(args, "weight_kg", None))
             store.save(prof)
             out(f"Nutzer „{args.id}“ gespeichert.")
             return RC_OK
@@ -591,9 +591,8 @@ def cmd_users(args, cfg: Config) -> int:
         out(_user_text(u))
         out(f"Höchsttempo: {fmt(u.max_speed_kmh, 1, 'km/h')} | Höchststeigung: {fmt(u.max_incline_pct, 1, '%')} | "
             f"Maximalpuls: {u.hr_max if u.hr_max is not None else '-'}")
-        if any(value is not None for value in (u.ftp_w, u.weight_kg, u.max_power_w)):
-            out(f"FTP: {fmt(u.ftp_w, 0, 'W')} | Gewicht: {fmt(u.weight_kg, 1, 'kg')} | "
-                f"Leistungsgrenze: {fmt(u.max_power_w, 0, 'W')}")
+        if any(value is not None for value in (u.ftp_w, u.weight_kg)):
+            out(f"FTP: {fmt(u.ftp_w, 0, 'W')} | Gewicht: {fmt(u.weight_kg, 1, 'kg')}'")
         out(f"Garmin-Upload: {'ein' if u.garmin.upload_enabled else 'aus'}"
             f"{' (Gerät ' + u.garmin.device + ')' if u.garmin.device else ''}")
         vc = u.virtual_course
@@ -718,7 +717,7 @@ TRAIN_HELP = """\
 Eingaben (Zeile + Enter):
   p        Pause (STOP) / Fortsetzen
   n        nächster Schritt
-  + / -    Tempo +0,5 / -0,5 km/h (Versatz bis zum Trainingsende)
+  + / -    Tempo +5 / -5 % (Versatz bis zum Trainingsende)
   u / d    Steigung +0,5 / -0,5 % (Versatz bis zum Trainingsende)
   r        Versatz zurücksetzen (Tempo und Steigung)
   e        ERG-Modus aus / an (aus: keine Tempo-/Steigungsbefehle, Steuerung über die Konsole; an mit Bestätigung „ja“)
@@ -745,8 +744,9 @@ def _train_line(snap: dict) -> str:
                   f"Steigung {fmt(t['incline_set_pct'], 1, '%')}"]
     parts.append(f"Distanz {fmt(snap['distance_m'], 0, 'm')}")
     mo = snap.get("manual_offsets") or {}
-    if mo.get("speed_kmh") or mo.get("incline_pct"):
-        parts.append(f"Versatz {de(mo.get('speed_kmh') or 0.0, 2)} km/h / {de(mo.get('incline_pct') or 0.0, 1)} %")
+    if mo.get("speed_pct") or mo.get("speed_kmh") or mo.get("incline_pct"):
+        parts.append(f"Versatz Tempo {de(mo.get('speed_pct') or 0.0, 1)} % / {de(mo.get('speed_kmh') or 0.0, 2)} km/h, "
+                     f"Steigung {de(mo.get('incline_pct') or 0.0, 1)} %")
     if snap.get("erg_enabled") is False:
         parts.append("ERG AUS (e = an)")
     if st == "listen_only":
@@ -798,8 +798,8 @@ async def _train_command(engine: TrainingEngine, cmd: str) -> None:
     elif c == "n":
         await engine.skip()
     elif c in ("+", "-"):
-        off = await engine.adjust_speed(SPEED_STEP_KMH if c == "+" else -SPEED_STEP_KMH, "CLI")
-        out(f"Tempo-Versatz {de(off, 2)} km/h (bis Trainingsende)")
+        off = await engine.adjust_speed_pct(SPEED_PCT_STEP if c == "+" else -SPEED_PCT_STEP, "CLI")
+        out(f"Tempo-Versatz {'+' if off > 0 else ''}{de(off, 1)} % (bis Trainingsende)")
     elif c in ("u", "d"):
         off = await engine.adjust_incline(0.5 if c == "u" else -0.5, "CLI")
         out(f"Steigungs-Versatz {de(off, 1)} % (bis Trainingsende)")
@@ -1335,7 +1335,7 @@ async def cmd_trainer(args, cfg: Config) -> int:
             return RC_ARGS
         factory = sim_trainer_client_factory(device) if device else None
         # Nur lesen: Steuerung bleibt deaktiviert; die Grenzen werden nicht angewandt.
-        trainer = Trainer(address, max_power_w=0, min_grade_pct=0, max_grade_pct=0,
+        trainer = Trainer(address, min_grade_pct=0, max_grade_pct=0,
                           client_factory=factory)
         await trainer.connect()
         count = 0
@@ -1414,8 +1414,9 @@ async def cmd_bike_ride(args, cfg: Config) -> int:
     started = False
     try:
         engine.load(workout, user)
-        await engine.set_bike_mode(args.mode)
-        if args.free:
+        mode = args.mode or ("sim" if args.free else "erg")
+        await engine.set_bike_mode(mode)
+        if args.free and mode == "erg":
             await engine.set_target_power(args.watts)
         await engine.prepare()
         await engine.start()
@@ -1522,7 +1523,6 @@ def build_parser() -> argparse.ArgumentParser:
     ua.add_argument("--hr-max", type=int, help="Maximalpuls")
     ua.add_argument("--ftp-w", type=float, help="FTP in Watt")
     ua.add_argument("--weight-kg", type=float, help="Körpergewicht in kg")
-    ua.add_argument("--max-power-w", type=float, help="Leistungsgrenze in Watt")
     ua.add_argument("--overwrite", action="store_true", help="vorhandenen Nutzer ersetzen")
     ush = usub.add_parser("show", help="Nutzer anzeigen")
     ush.add_argument("id")
@@ -1577,8 +1577,8 @@ def build_parser() -> argparse.ArgumentParser:
     selection = ride.add_mutually_exclusive_group(required=True)
     selection.add_argument("--workout", help="Rad-Workout-ID")
     selection.add_argument("--free", action="store_true", help="freie Fahrt")
-    ride.add_argument("--mode", choices=("erg", "sim"), default="erg")
-    ride.add_argument("--watts", type=int, default=100, help="Zielleistung der freien ERG-Fahrt")
+    ride.add_argument("--mode", choices=("erg", "sim"), default=None, help="Standard: freie Fahrt = sim (Steigung), Workout = erg")
+    ride.add_argument("--watts", type=int, default=100, help="Zielleistung der freien ERG-Fahrt (nur mit --mode erg)")
     ride.add_argument("--seconds", type=int, default=60, help="Dauer in Trainingssekunden")
     ride.add_argument("--address", dest="trainer_address", help="Rollenadresse; alternativ gemerktes Gerät")
     ride.add_argument("--yes", action="store_true", help="Radtraining und Rollensteuerung ausdrücklich bestätigen")

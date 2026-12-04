@@ -156,13 +156,21 @@ wenn es läuft** und sicher dein Tempo erreicht hat.
 
 ### Radtraining (Rolle, Übersicht)
 
-Für das Radtraining trägst du unter **Einstellungen → Nutzer** im Bereich „Radfahren (Rolle)“ optional **FTP (W)**,
-**Gewicht (kg)** und **Leistungsgrenze (W)** ein; unter **Einstellungen → Geräte** („Rolle (Indoor Cycling)“) suchst,
-merkst und prüfst du deine FTMS-Rolle. Während der Fahrt (in **Live** und **Strecke 3D**) schaltest du zwischen
-**ERG** (feste Zielleistung in Watt) und **Steigung** (Geländesteigung + **Gang − / +** bzw. Tasten +/− oder Bild↑/Bild↓; Pfeiltasten wählen an Kreuzungen die Richtung) um;
-im freien Fahren stellst du im ERG-Modus das Ziel in +5/+10 bzw. −5/−10 W direkt ein. **Bibliothek**,
-**Kalender**, **Historie** (mit Leistungs-/Trittfrequenzwerten ohne Lauf-Pace) und **Inselkarte** lassen sich nach
-Laufen und Radfahren filtern. Alle Details und Screenshots stehen in [RAD.md](RAD.md#bedienung-in-der-oberfläche).
+Für das Radtraining trägst du unter **Einstellungen → Nutzer** im Bereich „Radfahren (Rolle)“ optional **FTP (W)**
+und **Gewicht (kg)** ein (eine Leistungsgrenze gibt es nicht; es gilt nur der von der Rolle gemeldete Bereich); unter **Einstellungen → Geräte** („Rolle (Indoor Cycling)“) suchst,
+merkst und prüfst du deine FTMS-Rolle. Im Radtraining zeigt die **Kopfzeile** statt der Laufband-Grenzen die
+Rollengrenze (`Rolle: bis … W` bzw. den Steigungsbereich, falls vorhanden; `SIMULATOR` bleibt unverändert). Während der
+Fahrt (in **Live** und **Strecke 3D**) schaltest du (beim freien Fahren startet die Rolle im Steigungsmodus, mit
+Workout in ERG) zwischen **ERG** (feste Zielleistung in Watt) und **Steigung**
+(Geländesteigung und Gang) um. Gang, Intensität und Zielleistung stellst du mit dem **großen + und −**
+([siehe unten](#großes--und--laufen-und-rad)) ein: im Steigungsmodus (auch im FreeRide-Abschnitt) ändert es den **Gang** (Beschriftung „Gang“,
+Anzeige „Gang 13/24 · +3,5 %“), im ERG eines Workouts die **Intensität** („Intensität +10 %“, Wattziel für den Rest des Workouts in
+5-%-Schritten, −50 % bis +50 %), im freien Fahren in ERG die **Zielleistung** (±5 %, „160 W“). Freie Abschnitte (ZWO FreeRide) laufen automatisch im Steigungsmodus („Freier Abschnitt – Widerstand nach Strecke“) und danach wieder in ERG. Im
+**Smartphone-Querformat** bleibt die 3D-Werkzeugleiste einzeilig (seltenere Optionen wie Kamera,
+Qualität, Mitläufer, Klang, Sprüche und „3D aus“ liegen im Menü **Mehr**), und die Kreuzungswahl bleibt frei von
+HUD-Kacheln, Geist-Feld, Minikarte und STOP-Leiste. **Bibliothek**, **Kalender**, **Historie** (mit
+Leistungs-/Trittfrequenzwerten ohne Lauf-Pace) und **Inselkarte** lassen sich nach Laufen und Radfahren filtern. Alle
+Details und Screenshots stehen in [RAD.md](RAD.md#bedienung-in-der-oberfläche).
 
 ## 6. Live-Ansicht
 
@@ -178,13 +186,46 @@ stehen auch in der **3D-Ansicht** (auf dem Smartphone im Querformat kompakt nur 
 |---|---|
 | **Pause** | Das Band **wird gestoppt** (STOP). Zeit und Plan stehen still. |
 | **Fortsetzen** | Wartet, bis das Band ganz steht, **startet es neu** (Anlauf mit ca. 1,2 km/h) und setzt Tempo und Steigung des aktuellen Schritts wieder. Das kann bis ca. 20 Sekunden dauern; der Knopf zeigt „Band läuft an …“. |
-| **Tempo −0,5 / +0,5** | Tempo-**Versatz bis zum Trainingsende** (bleibt in allen folgenden Schritten; Soll = Plan + Versatz, gekappt an der Grenze) |
+| **Großes + / −** (neben bzw. unter den großen Ziffern) | Tempo-**Versatz in Prozent bis zum Trainingsende** (±5 % je Druck, wie beim Rad; bleibt in allen folgenden Schritten; Soll = Plan × Faktor, gekappt an der Grenze, insgesamt ±50 %); Anzeige „Tempo +5 % · 11,6 km/h“. Beim Rad stellt dasselbe + / − Gang, Intensität oder Zielleistung ein. Es erscheint nur, wenn es wirkt (siehe [Großes + und −](#großes--und--laufen-und-rad)). |
 | **Steigung −0,5 / +0,5** | Steigungs-Versatz bis zum Trainingsende |
 | **Versatz zurücksetzen** | Tempo- und Steigungsversatz auf 0, der Plan-Sollwert wird gesendet |
 | **ERG-Modus an/aus** | Aus: die Software sendet kein Tempo/keine Steigung mehr, du steuerst am Laufband; der Plan läuft weiter und das Training wird aufgezeichnet. Wieder an: nach Rückfrage („Tempo wird auf X km/h gesetzt“) wird Plan + Versatz gesendet. |
 | **Überspringen** | zum nächsten Schritt (im letzten Schritt: Training beenden) |
 | **STOP / Pause** (roter Knopf unten) | **Band sofort anhalten:** Steigung auf 0 %, STOP – das Training geht in **Pause** (nicht in den Abbruch). Dann **Fortsetzen** (wie nach „Pause“) oder **Training beenden** (mit Rückfrage, Lauf wird gespeichert). Ohne geladenes Training ist es nur ein STOP. |
 | **Training beenden** (nur in der Pause, Band steht) | Rückfrage „Training wirklich beenden?“; danach wird der Lauf gespeichert (Historie, FIT, Garmin) und kann nicht fortgesetzt werden. In normalen Workouts steht der Lauf dann als „abgebrochen“, bei „Strecke ablaufen“ als „beendet“. |
+
+### Großes + und − (Laufen und Rad)
+
+Ein einziges Paar großer, halbtransparenter Flächen **+** und **−** ersetzt alle früheren Knöpfe mit ±-Angaben für Tempo, Leistung und Gang.
+Was ein Druck bewirkt, hängt von der Lage ab (die Beschriftung klein unter dem Symbol und die Anzeige dazwischen zeigen es):
+
+| Lage | Wirkung | Beschriftung | Anzeige |
+|---|---|---|---|
+| Laufen, Workout | Tempo ±5 % (restliches Workout) | „5 %“ | „Tempo +5 % · 11,6 km/h“ (Soll) |
+| Laufen, „Strecke ablaufen“ | aktuelles Tempo ±5 % | „5 %“ | „10,5 km/h“ |
+| Rad, Workout im ERG | Intensität ±5 % | „5 %“ | „Intensität +10 %“ / „±0 %“ |
+| Rad, freies Fahren in ERG | Zielleistung ±5 % | „5 %“ | „160 W“ |
+| Rad, Steigungsmodus (auch FreeRide-Abschnitt) | Gang ±1 | „Gang“ | „Gang 13/24 · +3,5 %“ |
+
+- **Wann sichtbar:** nur wenn es wirkt: Training läuft (nicht in Pause, „bereit“ oder bei verlorener Verbindung), ERG an, Verbindung zum Pi steht;
+  beim Laufen zusätzlich nur bei laufendem Band und vorhandenem Soll-Tempo. Sonst ist es ausgeblendet, damit nichts Großes im Weg ist.
+  Grenzen für Tempo, Steigung und Leistung erzwingt wie immer der Server; bei „Strecke ablaufen“ ist die Fläche an der Grenze gedimmt.
+- **Wo:** In **Live** direkt unter den großen Ziffern (Reihe − Anzeige +; auf dem Smartphone hochkant ohne Scrollen sichtbar). In **Strecke 3D**
+  als Spalte am rechten Rand (+ oben, Anzeige, − unten), senkrecht mittig im freien Streifen zwischen den HUD-Kacheln und der Werkzeugleiste; die
+  Minikarte rückt dafür links neben die Spalte, die Tempo-Tafel von „Strecke ablaufen“ steht links daneben. Auf dem Smartphone im Querformat
+  (844×390, 740×360) fehlt die Höhe für eine Spalte: dort steht eine Reihe (− Anzeige +, Flächen 64 px) in der Lücke zwischen den HUD-Kacheln
+  links und rechts, unter dem Geist-Feld. HUD-Kacheln, Kreuzungswahl, Minikarte, Werkzeugleiste und STOP-Leiste bleiben frei.
+  Bekannte Grenze: Beim Laufen auf 740×360 ohne Vollbild reicht die Höhe nicht, wenn gleichzeitig Geist-Feld und Kreuzungswahl erscheinen
+  (die Reihe überdeckt dann einen Rand der Kreuzungswahl); mit „Vollbild“ gibt es keinen Konflikt.
+- **Tastatur** (Live und 3D, beide Sportarten): `+`, `=` und **Bild↑** erhöhen, `-` und **Bild↓** senken. Die **Pfeiltasten gehören der Kreuzungswahl**
+  und verstellen nichts. In Eingabefeldern und mit Strg/Alt/Meta passiert nichts. **Ein Druck ist genau ein Schritt:** Die automatische
+  Tastenwiederholung einer gehaltenen Taste wird ignoriert, und solange eine Anfrage läuft, werden weitere Drücke verworfen (nicht
+  gepuffert; das gilt auch für schnelles Tippen auf die Flächen). Bluetooth-Präsenter und Schalthebel-Brücken, die Bild↑/Bild↓ senden,
+  funktionieren damit; bleibt eine Taste hängen, ändert sich das Tempo trotzdem nur um einen Schritt.
+
+Bilder: [Laufen 3D](img/plusminus_3d_lauf.png) · [Strecke ablaufen mit Tempo-Tafel](img/plusminus_3d_strecke_tafel.png) ·
+[Laufen Live](img/plusminus_live_lauf.png) · [Smartphone quer 844×390](img/plusminus_phone_lauf_844x390.png) ·
+[Smartphone quer 740×360](img/plusminus_phone_lauf_740x360.png) · Rad: [3D](img/rad_3d_erg.png), [Live Smartphone hochkant](img/rad_phone_live.png).
 
 Nach einer **Pause** ist das Band wirklich still. Der Neustart braucht einen Moment – stelle dich während der Pause neben das Band bzw. auf die
 Seitenränder und erst wieder aufs Band, wenn es sicher läuft. Das Training läuft auf dem Pi weiter, auch wenn du die Seite schließt oder
@@ -312,7 +353,7 @@ Die **Höhe in der FIT-Datei** kommt immer aus der tatsächlichen Bandsteigung, 
 
 ### 3D-Ansicht: Werkzeugleiste, ERG und Minikarte
 
-- **Werkzeugleiste unten:** Enthält Insel-Modus, ERG, Karte, Mitläufer, Klang, Sprüche, Vollbild, Kamera und Qualität (bei „Strecke ablaufen“ auch Tempo). Nach 5 Sekunden ohne Eingabe blendet sie weich aus und erscheint bei Mausbewegung, Antippen oder Tastendruck wieder; solange ein Menü offen ist oder der Zeiger darauf liegt, bleibt sie sichtbar. Der rote **STOP-Knopf** bleibt immer sichtbar.
+- **Werkzeugleiste unten:** Enthält Insel-Modus, ERG, Karte, Mitläufer, Klang, Sprüche, Vollbild, Kamera und Qualität (bei „Strecke ablaufen“ auch die Tempo-Tafel mit der Schnellwahl). Das **große + / −** am rechten Rand gehört nicht zur Leiste und bleibt sichtbar, solange es wirkt ([Großes + und −](#großes--und--laufen-und-rad)). Nach 5 Sekunden ohne Eingabe blendet sie weich aus und erscheint bei Mausbewegung, Antippen oder Tastendruck wieder; solange ein Menü offen ist oder der Zeiger darauf liegt, bleibt sie sichtbar. Der rote **STOP-Knopf** bleibt immer sichtbar.
 - **ERG in der 3D-Ansicht:** Über „ERG: an / aus“ in der Werkzeugleiste schaltest du ERG sofort aus; beim Wiedereinschalten fragt die App aus Sicherheitsgründen mit dem nächsten Soll-Tempo und der Steigung nach (genau wie auf der Live-Seite).
 - **Statusanzeigen:** Grüne Verbindungs- und Betriebsbadges („Pi verbunden“, „Band verbunden“, „ERG an“) blenden nach kurzer Zeit aus und erscheinen bei Bewegung oder Änderungen wieder. Ohne Training erscheint das Band-Badge neutral „Laufband: verbindet beim Start“ und blendet ebenfalls aus. Störungen oder Warnzustände („Pi getrennt“, im Training „Band getrennt“, „verbindet …“, „ERG aus“) bleiben immer sichtbar.
 - **Minikarte:** Die runde, halbtransparente Karte unten rechts zeigt Insel, Wege, deine bisher gelaufene Strecke, deine Position mit Blickrichtung und Mitläufer. Über **„Karte“** in der Werkzeugleiste schaltest du sie ein oder aus (wird im Browser gemerkt). Details: [3D.md](3D.md#bedienleiste-statusanzeigen-erg-knopf-und-minikarte).
@@ -333,9 +374,10 @@ Starttaste. Der Start an der Konsole bleibt nur als Rückfall, falls ein Gerät 
    Steigung nach dem Gelände (nur bei laufendem Band, mit den üblichen Grenzen). Liegt das Tempo (Konsole) über der wirksamen
    Grenze (Nutzer, global), setzt die App es auf die Grenze zurück und weist darauf hin.
    **Tempo in der App** (Live-Seite und kompakt in der 3D-Ansicht, nur bei laufendem Band, Zustand „läuft“ und ERG an):
-   „Tempo −0,5“ / „Tempo +0,5“ ändern das Soll am Band um 0,5 km/h, die Schnellwahl setzt **10 km/h · 6:00 min/km**,
-   **12 km/h · 5:00 min/km** oder **15 km/h · 4:00 min/km**. Alles läuft über die Sicherheitsprüfung: Über der wirksamen
-   Grenze (Nutzer, global) sind die Knöpfe deaktiviert („Grenze <Wert> km/h“); der
+   das **große + / −** ändert das Soll am Band um ±5 % des aktuellen Tempos (mindestens 0,1 km/h; Anzeige z. B. „10,5 km/h“),
+   die Schnellwahl setzt **10 km/h · 6:00 min/km**,
+   **12 km/h · 5:00 min/km** oder **15 km/h · 4:00 min/km** (3D: Tafel über „Tempo“ in der Werkzeugleiste). Alles läuft über die Sicherheitsprüfung: Über der wirksamen
+   Grenze (Nutzer, global) sind die Schnellwahl-Knöpfe deaktiviert („Grenze <Wert> km/h“) und das + gedimmt; der
    Server kappt zusätzlich auf die Grenze. Konsole und App sind gleichberechtigt, der letzte Wert gilt.
 3. **Pause:** der rote STOP-Knopf („STOP / Pause“), „Pause (STOP)“ oder Stop an der Konsole (Zeit und Distanz halten an).
    **Weiter** mit dem Knopf **„Weiter“** (die App wartet, bis das Band steht, sendet START, das Band läuft an). Das zuletzt
@@ -344,7 +386,7 @@ Starttaste. Der Start an der Konsole bleibt nur als Rückfall, falls ein Gerät 
    beginnt bzw. setzt sie das Training ohne eigenen START fort; ein „Start“-Klick in diesem Moment sendet keinen zweiten START.
 4. **Beenden** nur in der Pause über „Training beenden“ mit Rückfrage; der Lauf wird dann gespeichert. Es gibt kein
    Zeitlimit und kein automatisches Ende (auch nicht nach langem Stillstand oder am Routenende, Runden laufen weiter).
-5. „ERG aus“ heißt hier: keine Steigungsbefehle und keine Tempo-Tasten mehr; nur die Kappung eines Konsolen-Tempos über der Grenze bleibt (wie in allen Modi mit ERG-Schalter).
+5. „ERG aus“ heißt hier: keine Steigungsbefehle und kein großes + / − mehr; nur die Kappung eines Konsolen-Tempos über der Grenze bleibt (wie in allen Modi mit ERG-Schalter).
 6. Wird bei „Strecke ablaufen“ eine Route gewählt, zeigen Live- und 3D-Ansicht den Routenfortschritt
    (`Route: … von … km · noch … km` mit Fortschrittsbalken), nach dem Ziel **„Route geschafft“** (und weiter offen
    `offen · x km`) sowie bei Abweichung oder Wenden **„abseits der Route“** (bei Rückkehr auf die Route in

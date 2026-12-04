@@ -93,8 +93,7 @@ class TrainerService:
             if self.sim:
                 from ..ble.sim_trainer import sim_trainer_client_factory
                 factory = sim_trainer_client_factory(self._sim_device())
-            trainer = Trainer(known["address"], known["name"], max_power_w=self.config.max_power_w,
-                              min_grade_pct=self.config.min_grade_pct, max_grade_pct=self.config.max_grade_pct,
+            trainer = Trainer(known["address"], known["name"], min_grade_pct=self.config.min_grade_pct, max_grade_pct=self.config.max_grade_pct,
                               client_factory=factory, coordinator=self.coordinator)
             try:
                 await trainer.connect()

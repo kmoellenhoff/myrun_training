@@ -49,6 +49,7 @@ SAFETY_NOTICE = ("Der Not-Stopp-Schlüssel ist die eigentliche Sicherung - in Re
 MAX_JSON_BYTES = 1_000_000
 MAX_DELTA_KMH = 5.0
 MAX_DELTA_PCT = 5.0
+MAX_SPEED_DELTA_PCT = 20.0
 HR_ADDRESS_RE = re.compile(r"^[0-9A-Za-z:_.\-]{1,64}$")
 HR_SCAN_MIN_S, HR_SCAN_MAX_S, HR_SCAN_DEFAULT_S = 3.0, 15.0, 10.0
 
@@ -192,7 +193,7 @@ async def users_list(request: Request):
     return [{"id": u.id, "name": u.name, "avatar": u.avatar,
              "ref_paces": {k: format_pace(v) for k, v in u.ref_paces_s_per_km.items()},
              "max_speed_kmh": u.max_speed_kmh, "max_incline_pct": u.max_incline_pct,
-             "ftp_w": u.ftp_w, "weight_kg": u.weight_kg, "max_power_w": u.max_power_w,
+             "ftp_w": u.ftp_w, "weight_kg": u.weight_kg,
              "hr_sensor": {"paired": bool(u.hr_sensor.address), "name": u.hr_sensor.name}}
             for u in S(request).users.list()]
 
@@ -1541,7 +1542,7 @@ async def training_skip(request: Request):
 
 @router.post("/training/adjust")
 async def training_adjust(request: Request):
-    """Handversatz bis zum Trainingsende: `speed_delta_kmh` / `incline_delta_pct` (relativ) oder
+    """Handversatz bis zum Trainingsende: `speed_delta_pct` (Prozent, |x| <= 20) / `speed_delta_kmh` / `incline_delta_pct` (relativ) oder
     `{"reset": "speed"|"incline"|"all"}`."""
     st = S(request)
     data = await body_json(request)
@@ -1553,10 +1554,13 @@ async def training_adjust(request: Request):
         await eng.reset_offsets(reset, "App")
         return snap(st)
     dv = finite(data, "speed_delta_kmh", MAX_DELTA_KMH)
+    dp = finite(data, "speed_delta_pct", MAX_SPEED_DELTA_PCT)
     di = finite(data, "incline_delta_pct", MAX_DELTA_PCT)
-    if dv is None and di is None:
-        raise err(400, "speed_delta_kmh und/oder incline_delta_pct (oder reset) erforderlich")
+    if dv is None and dp is None and di is None:
+        raise err(400, "speed_delta_pct, speed_delta_kmh und/oder incline_delta_pct (oder reset) erforderlich")
     # Tempo und Steigung gehen ausschließlich durch die Engine (SafetyGuard, Steigungsregel)
+    if dp:
+        await eng.adjust_speed_pct(dp, "App")
     if dv:
         await eng.adjust_speed(dv, "App")
     if di:
@@ -1566,15 +1570,16 @@ async def training_adjust(request: Request):
 
 @router.post("/training/set_speed")
 async def training_set_speed(request: Request):
-    """Nur Strecke ablaufen: Tempo über die App. `{"speed_kmh": 10|12|15}` (Schnellwahl) oder `{"delta_kmh": 0.5|-0.5}`
+    """Nur Strecke ablaufen: Tempo über die App. `{"speed_kmh": 10|12|15}` (Schnellwahl) oder `{"delta_kmh": 0.5|-0.5}` oder `{"delta_pct": 5|-5}`
     (gegen das aktuelle Soll am Band). Alles Weitere prüft die Engine (SafetyGuard, Zustand, Band, ERG)."""
     st = S(request)
     data = await body_json(request)
     v = finite(data, "speed_kmh", 30.0)
     d = finite(data, "delta_kmh", 5.0)
-    if (v is None) == (d is None):
-        raise err(400, "speed_kmh (Schnellwahl) oder delta_kmh (±0,5) erforderlich")
-    await need_engine(st).set_walk_speed(v, d, "App")
+    dp = finite(data, "delta_pct", MAX_SPEED_DELTA_PCT)
+    if sum(x is not None for x in (v, d, dp)) != 1:
+        raise err(400, "genau eines von speed_kmh (Schnellwahl), delta_kmh (±0,5) oder delta_pct (z. B. ±5) erforderlich")
+    await need_engine(st).set_walk_speed(v, d, "App", delta_pct=dp)
     return snap(st)
 
 

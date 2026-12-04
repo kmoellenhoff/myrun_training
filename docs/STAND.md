@@ -689,3 +689,6 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   ignorierter Wiederholung. pytest 1669, Node 127, alle 7 Playwright-Prüfungen (neu `plusminus_check`) OK, Links OK.
   Offen: Laufen auf 740×360 mit Geist + Kreuzungswahl gleichzeitig ist eng (Überdeckung gab es dort schon vorher).
   Branch enthält ohne-leistungsgrenze, rad-feinschliff, erg-schaltung, plus-minus. Wartet auf OK für `main`.
+- 04.12.2026: **Nach OK des Nutzers in `main` zusammengeführt:** `claude/plus-minus` (enthält `claude/ohne-leistungsgrenze`,
+  `gemini/rad-feinschliff`, `claude/erg-schaltung`). Stand wie oben geprüft (pytest 1669, Node 127, 7 Playwright-Prüfungen).
+  Nächste Schritte: Gerätetest am echten Band und an der Rolle (docs/GERAETETEST.md, Abschnitte B, D, E, F).

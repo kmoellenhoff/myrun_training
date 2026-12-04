@@ -17,7 +17,7 @@ import {
   startTargetRoute,
 } from '../start-flow.js';
 import { h, clear, num, dur, km, store, ACTIVE_STATES } from '../util.js';
-import { formatPower, formatCadence, formatBikeMode } from '../bike-ui-model.js';
+import { formatPower, formatCadence, formatBikeMode, formatBikeModeSummary } from '../bike-ui-model.js';
 
 const FALLBACK_SPORTS = [
   { id: 'run', name: 'Laufen', device: 'treadmill', available: true },
@@ -100,7 +100,7 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
   let userId = '';
   let savedUserId = store('myrun.user') || '';
   let sport = 'run';
-  let profile = null; // GET /api/users/{id}: ftp_w, weight_kg, max_power_w (die Nutzerliste enthält sie nicht)
+  let profile = null; // GET /api/users/{id}: ftp_w, weight_kg (die Nutzerliste enthält sie nicht)
   let knownTrainer = null;
   let trainerLoaded = false;
   let trainerScanning = false;
@@ -312,7 +312,7 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
 
     const day = dateKey(new Date());
     const listEntry = users.find((u) => u.id === uid) || null;
-    if (listEntry && ('ftp_w' in listEntry || 'weight_kg' in listEntry || 'max_power_w' in listEntry)) {
+    if (listEntry && ('ftp_w' in listEntry || 'weight_kg' in listEntry)) {
       profile = listEntry;
     } else {
       profile = null;
@@ -1152,23 +1152,16 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
     );
   }
 
-  // Rad: Modus, Ziel/FTP und Leistungsgrenzen. Wenn der Server `bike.max_power_w` liefert, wird diese geltende Grenze
-  // angezeigt; sonst wie bisher Profilgrenze und Hinweis auf die serverseitige Begrenzung.
+  // Rad: Modus, Ziel/FTP und Gerätebereich der Rolle (`bike.max_power_w`, falls bekannt).
   function bikeSummaryRows(snap) {
     const rows = [];
     const b = snap?.bike || {};
     const ftp = b.ftp_w ?? profile?.ftp_w ?? null;
-    rows.push(['Modus', formatBikeMode(b.mode || (what === 'walk' ? 'sim' : 'erg'))]);
+    rows.push(['Modus', formatBikeModeSummary(b.mode || (what === 'walk' ? 'sim' : 'erg'), what === 'walk')]);
     if (b.target_power_w != null) rows.push(['Zielleistung', h('span', { class: 'num' }, formatPower(b.target_power_w))]);
     rows.push(['FTP', ftp ? h('span', { class: 'num' }, formatPower(ftp)) : h('span', { class: 'muted' }, 'nicht hinterlegt')]);
     const eff = Number.isFinite(b.max_power_w) && b.max_power_w >= 0 ? b.max_power_w : null;
-    const lim = profile?.max_power_w;
-    if (eff != null) {
-      const extra = Number.isFinite(lim) && Math.round(lim) !== Math.round(eff) ? ` (Profil: ${formatPower(lim)})` : '';
-      rows.push(['Leistungsgrenze', h('span', { class: 'num' }, `${formatPower(eff)}${extra}`)]);
-    } else {
-      rows.push(['Leistungsgrenze', h('span', { class: 'num' }, `${lim ? `Profil: ${formatPower(lim)} · ` : ''}der Pi begrenzt die Leistung zusätzlich nach Geräte- und Konfigurationsgrenze`)]);
-    }
+    if (eff != null) rows.push(['Rolle', h('span', { class: 'num' }, `bis ${formatPower(eff)}`)]);
     return rows;
   }
 

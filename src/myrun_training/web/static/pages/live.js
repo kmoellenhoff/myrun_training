@@ -3,9 +3,11 @@ import { api } from '../api.js';
 import { ctx } from '../ctx.js';
 import { calendarRunUrl, dateKey, plannedRun, todayRuns } from '../calendar-runs.js';
 import { profileChart, powerProfileChart, bikeRunChart, legend } from '../chart.js';
-import { createBikeControls } from '../bike-controls-ui.js';      // Rad: ERG/Steigung, Gang, Ziel-Watt
+import { createBikeControls } from '../bike-controls-ui.js';      // Rad: Umschalter ERG/Steigung
+import { createPlusMinus } from '../plus-minus-ui.js';      // großes +/−: Tempo ±5 %, Gang, Intensität, Zielleistung
 import {
   isBikeSnap, formatPower, formatCadence, formatGear, formatGrade, bikeProfileFromSnapshot, effectiveBikeMaxPower,
+  effectiveBikeMode, isFreeSection, FREE_SECTION_HINT, formatTargetWithOffset,
 } from '../bike-ui-model.js';
 import { createWalkSpeed } from '../walk-speed-ui.js';      // Strecke ablaufen: Tempo per App
 import { createErgControl } from '../erg-ui.js';      // gemeinsamer ERG-Schalter mit Sicherheits-Rückfrage
@@ -22,7 +24,6 @@ import { formatStepAmount, formatStepLabel, formatUpcomingStep, formatWorkoutRem
 import { formatRouteProgress } from '../route-progress.js';
 
 const firstDefined = (...v) => v.find((x) => x != null);
-const SPEED_STEP_KMH = 0.5;      // Schrittweite der Tempo-Tasten (einheitlich 0,5 km/h)
 const sg = (v, d = 1) => (v > 0 ? '+' : '') + num(v, d);   // Zahl mit Vorzeichen (+0,4)
 function walkTitle(s, rp, bike) {
   if (rp && rp.name) return `Route: ${rp.name}`;
@@ -95,8 +96,6 @@ export function mount(view) {
     if (s === 'paused') { resuming = true; paint(); run(() => api.resume()).finally(() => { resuming = false; paint(); }); } else run(() => api.pause());
   });
   R.skip = mk('Überspringen', () => api.skip());
-  R.vm = mk(`Tempo −${num(SPEED_STEP_KMH, 1)}`, () => api.adjust({ speed_delta_kmh: -SPEED_STEP_KMH }));
-  R.vp = mk(`Tempo +${num(SPEED_STEP_KMH, 1)}`, () => api.adjust({ speed_delta_kmh: SPEED_STEP_KMH }));
   R.im = mk('Steigung −0,5', () => api.adjust({ incline_delta_pct: -0.5 }));
   R.ip = mk('Steigung +0,5', () => api.adjust({ incline_delta_pct: 0.5 }));
   R.pause.classList.add('full');
@@ -120,8 +119,10 @@ export function mount(view) {
       turnTimer = setTimeout(() => { turning = false; turnTimer = null; paint(); }, 900);
     });
   } }, 'Umkehren');
-  R.controls = h('div', { class: 'controls' }, R.pause, R.vm, R.vp, R.im, R.ip, R.skip, R.reset, R.erg, R.turn);
-  const bikeCtrl = createBikeControls({ compact: false, enableKeyboard: true });
+  R.controls = h('div', { class: 'controls' }, R.pause, R.im, R.ip, R.skip, R.reset, R.erg, R.turn);
+  const bikeCtrl = createBikeControls({ compact: false });
+  const plusMinus = createPlusMinus({ variant: 'live' });      // großes +/− (Laufen: Tempo ±5 %, Rad: Gang/Intensität/Leistung)
+  values.firstElementChild.after(plusMinus.el);      // direkt unter den großen Ziffern (Tempo bzw. Leistung)
   const island = createIslandSwitch();       // H11b: Insel-Modus (nur bei Klaus Island sichtbar)
 
   // ===== Strecke ablaufen Anfang: Start/Weiter per App, Tempo per App oder Konsole; „Training beenden“ nur in der Pause mit Rückfrage =====
@@ -145,7 +146,7 @@ export function mount(view) {
     const cw = !!(s && s.course_walk);
     const bike = isBikeSnap(s);
     const hasRoute = !!(cw && rp && rp.hasRoute);
-    for (const e of [R.vm, R.vp, R.skip, R.chartTitle, R.chartBox, R.legend]) if (e) e.classList.toggle('hidden', cw);
+    for (const e of [R.skip, R.chartTitle, R.chartBox, R.legend]) if (e) e.classList.toggle('hidden', cw);
     if (R.bar.parentElement) R.bar.parentElement.classList.toggle('hidden', cw ? !(hasRoute && rp.progress != null) : false);
     if (cw) {
       for (const e of [R.steplist, R.stepnext]) if (e) e.classList.add('hidden');
@@ -172,7 +173,7 @@ export function mount(view) {
       const confirm = h('input', { type: 'checkbox', id: 'walk-confirm', checked: cwConfirm, disabled: busy });
       confirm.addEventListener('change', () => { cwConfirm = confirm.checked; startBtn.disabled = !cwConfirm || busy || ctx.link !== 'up'; });
       if (bike) clear(R.idle).append(h('strong', null, 'Freies Fahren: mit „Start“ losfahren.'),
-        h('p', null, 'Im ERG-Modus stellst du die Zielleistung ein, im Steigungsmodus folgt die Rolle dem Gelände (Gang −/+).'),
+        h('p', null, 'Im ERG-Modus stellst du die Zielleistung mit dem großen + und − ein, im Steigungsmodus folgt die Rolle dem Gelände (Gang mit dem großen + und −).'),
         h('label', { class: 'check', for: 'walk-confirm' }, confirm, h('span', null, 'Rad sicher in der Rolle eingespannt, Umfeld frei.')),
         startBtn);
       else clear(R.idle).append(h('strong', null, 'Strecke ablaufen: mit „Start“ das Band starten.'),
@@ -329,7 +330,7 @@ export function mount(view) {
     const tgt = cur && cur.target_speed ? { kmh: cur.target_speed.kmh == null || !lim ? cur.target_speed.kmh : Math.min(cur.target_speed.kmh, lim.max_speed_kmh) } : null;
     if (tgt) tgt.pace = tgt.kmh > 0 ? pace(tgt.kmh) : null;
     const mo = (s && s.manual_offsets) || {};
-    R.speeds.textContent = tgt && tgt.kmh != null ? `Soll ${num(tgt.kmh)} km/h` + (mo.speed_kmh ? ` (Versatz ${sg(mo.speed_kmh)})` : '') + (s.erg_enabled === false ? ' laut Plan' : '') : (active ? 'Soll: halten' : '');
+    R.speeds.textContent = tgt && tgt.kmh != null ? `Soll ${num(tgt.kmh)} km/h` + (mo.speed_pct || mo.speed_kmh ? ` (Versatz ${[mo.speed_pct ? `${sg(mo.speed_pct)} %` : '', mo.speed_kmh ? `${sg(mo.speed_kmh)} km/h` : ''].filter(Boolean).join(' · ')})` : '') + (s.erg_enabled === false ? ' laut Plan' : '') : (active ? 'Soll: halten' : '');
     R.pace.textContent = pace(shown);
     R.paces.textContent = tgt && tgt.pace ? `Soll ${tgt.pace}` : '';
     const incl = tel.incline_meas_pct != null ? tel.incline_meas_pct : tel.incline_set_pct;
@@ -345,11 +346,11 @@ export function mount(view) {
       const maxP = effectiveBikeMaxPower(s);
       const wTarget = firstDefined(b.target_power_w, cur?.power_w_start);
       const shownW = wTarget != null && maxP != null ? Math.min(wTarget, maxP) : wTarget;
-      const maxSuffix = maxP != null ? ` · max. ${formatPower(maxP)}` : '';
+      const maxSuffix = maxP != null ? ` · Rolle: bis ${formatPower(maxP)}` : '';
       R.speed.textContent = connected && tel.power_w != null ? formatPower(tel.power_w, { unit: false }) : '–';
-      R.speeds.textContent = b.mode === 'sim'
-        ? `Steigungsmodus · ${formatGear(b.gear, b.gears)} · ${formatGrade(b.grade_pct)}${maxSuffix}`
-        : (shownW != null ? `Soll ${formatPower(shownW)}${maxSuffix}` + (s.erg_enabled === false ? ' laut Plan' : '') : (active ? `Soll: halten${maxSuffix}` : ''));
+      R.speeds.textContent = effectiveBikeMode(s) === 'sim'
+        ? (isFreeSection(s) ? `${FREE_SECTION_HINT} · ` : 'Steigungsmodus · ') + `${formatGear(b.gear, b.gears)} · ${formatGrade(b.grade_pct)}${maxSuffix}`
+        : (shownW != null ? `${formatTargetWithOffset(shownW, b.erg_offset_pct)}${maxSuffix}` + (s.erg_enabled === false ? ' laut Plan' : '') : (active ? `Soll: halten${maxSuffix}` : ''));
       R.pace.textContent = connected && tel.cadence_rpm != null ? formatCadence(tel.cadence_rpm, { unit: false }) : '–';
       R.paces.textContent = '';
       R.incline.textContent = connected ? num(firstDefined(tel.speed_kmh, tel.speed_meas_kmh)) : '–';
@@ -491,9 +492,9 @@ export function mount(view) {
     paintNewBadges(s || {}, ended);       // H14
 
     // Versatz und ERG
-    const offs = !bike && (mo.speed_kmh || mo.incline_pct);
+    const offs = !bike && (mo.speed_pct || mo.speed_kmh || mo.incline_pct);
     R.offsetline.classList.toggle('hidden', !(active && offs));
-    R.offsetline.textContent = offs ? `Versatz Tempo ${sg(mo.speed_kmh || 0)} km/h · Steigung ${sg(mo.incline_pct || 0)} % (bis Trainingsende)` : '';
+    R.offsetline.textContent = offs ? `Versatz ${[mo.speed_pct ? `Tempo ${sg(mo.speed_pct)} %` : '', mo.speed_kmh ? `Tempo ${sg(mo.speed_kmh)} km/h` : '', mo.incline_pct ? `Steigung ${sg(mo.incline_pct)} %` : ''].filter(Boolean).join(' · ')} (bis Trainingsende)` : '';
     const ergOn = !s || s.erg_enabled !== false;
 
     // Bedienung
@@ -502,8 +503,8 @@ export function mount(view) {
     R.pause.disabled = !(st === 'running' || st === 'paused') || (busy && !resuming) || resuming || st === 'resuming';
     R.pause.textContent = (resuming || st === 'resuming') ? 'Band läuft an …' : st === 'paused' ? 'Fortsetzen' : 'Pause';
     R.pause.classList.toggle('go', st === 'paused' || resuming || st === 'resuming');
-    for (const b of [R.vm, R.vp, R.im, R.ip, R.skip, R.reset]) b.disabled = !canAdj || waiting || !connected;
-    for (const b of [R.vm, R.vp, R.im, R.ip]) if (!ergOn) b.disabled = true;
+    for (const b of [R.im, R.ip, R.skip, R.reset]) b.disabled = !canAdj || waiting || !connected;
+    for (const b of [R.im, R.ip]) if (!ergOn) b.disabled = true;
     R.reset.disabled = R.reset.disabled || !offs;
     ergCtrl.update(s, { waiting, connected });
     R.turn.classList.toggle('hidden', s?.scene3d?.can_turn !== true);
@@ -511,9 +512,10 @@ export function mount(view) {
 
     paintWalk(s, st, rp);       // Strecke ablaufen
     // Rad: keine Laufband-Tempo-/Steigungstasten, Leistungsdiagramm statt Tempoprofil
-    if (bike) for (const b of [R.vm, R.vp, R.im, R.ip, R.reset]) b.classList.add('hidden');
+    if (bike) for (const b of [R.im, R.ip, R.reset]) b.classList.add('hidden');
     else for (const b of [R.im, R.ip, R.reset]) b.classList.remove('hidden');
     bikeCtrl.update(s);
+    plusMinus.update(s);
 
     // Diagramm
     if (bike) {
@@ -563,6 +565,6 @@ export function mount(view) {
 
   const off = ctx.on(paint);
   paint();
-  return { destroy() { destroyed = true; clearTimeout(turnTimer); off(); detachBanter(); banterLine.dispose(); klangUi.dispose(); botsCard.dispose(); ergCtrl.dispose(); bikeCtrl.dispose();      // H13, H15, Bots, ERG, Rad
+  return { destroy() { destroyed = true; clearTimeout(turnTimer); off(); detachBanter(); banterLine.dispose(); klangUi.dispose(); botsCard.dispose(); ergCtrl.dispose(); bikeCtrl.dispose(); plusMinus.dispose();      // H13, H15, Bots, ERG, Rad
     if (ovHandle) ovHandle.destroy(); if (chart) chart.destroy(); if (bikeChart) bikeChart.destroy(); } };
 }

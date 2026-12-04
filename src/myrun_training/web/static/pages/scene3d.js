@@ -8,7 +8,10 @@ import { detectDevice } from '../3d/device.js';
 import { createHud } from '../3d/hud.js';
 import { createJunctions } from '../3d/junctions.js';      // H11
 import { createIslandSwitch } from '../island-mode.js';      // H11b
-import { createBikeControls } from '../bike-controls-ui.js';      // Rad: ERG/Steigung, Gang, Ziel-Watt
+import { createBikeControls } from '../bike-controls-ui.js';      // Rad: Umschalter ERG/Steigung
+import { createPlusMinus } from '../plus-minus-ui.js';      // großes +/− (Tempo ±5 %, Gang, Intensität, Zielleistung)
+import { plusMinusPlace } from '../plus-minus-model.js';
+import { isCompactBikeToolbar } from '../bike-ui-model.js';
 import { createErgControl } from '../erg-ui.js';      // ERG-Knopf mit Sicherheits-Rückfrage
 import { createWalkSpeed } from '../walk-speed-ui.js';      // Strecke ablaufen: Tempo per App
 import { createGhostBadge } from '../3d/ghost.js';      // H12
@@ -35,6 +38,7 @@ export function mount(view, { query } = {}) {
   let engine = null, stateKey = '', destroyed = false, fitTimer = null, unsubQ = null;
   let box = null, label = null;
   let hud = null, unsubHud = null, paintHud = null, sceneVersion = 0;
+  let offLayout = null, syncLayout = null, lastLayoutKey = null;
   const R = { root: h('div', { class: 's3d', role: 'region', 'aria-label': 'Strecke 3D' }) };
   view.classList.add('view3d');
   view.append(R.root);
@@ -407,12 +411,12 @@ export function mount(view, { query } = {}) {
   // ===== Rad-Bedienung in der Werkzeugleiste (nur bei sport === 'bike'; blendet mit der Leiste ein/aus) =====
   let bikeUi = null, offBike = null;
   function startBikeControls(tools) {
-    bikeUi = createBikeControls({ compact: true, enableKeyboard: true, onInteract: () => revealToolbar({ alsoStatus: true }) });
+    bikeUi = createBikeControls({ compact: true, onInteract: () => revealToolbar({ alsoStatus: true }) });
     tools.prepend(bikeUi.el);
     let lastKey = '';
     offBike = ctx.on((c) => {
       const b = c.snap && c.snap.sport === 'bike' ? c.snap.bike : null;
-      const key = b ? `${b.mode}|${b.gear}` : '';
+      const key = b ? `${b.mode}|${b.effective_mode}|${b.gear}|${b.erg_offset_pct}` : '';
       if (lastKey && key !== lastKey) revealToolbar();
       lastKey = key;
       if (bikeUi) bikeUi.update(c.snap);
@@ -422,6 +426,51 @@ export function mount(view, { query } = {}) {
   function stopBikeControls() {
     if (offBike) { offBike(); offBike = null; }
     if (bikeUi) { bikeUi.dispose(); bikeUi.el.remove(); bikeUi = null; }
+  }
+
+  // ===== Großes +/−: Spalte am rechten Rand (+ oben, Wert, − unten), senkrecht mittig im freien Streifen zwischen den HUD-Kacheln
+  // rechts oben und der Werkzeugleiste; nur sichtbar, wenn es wirkt (Training läuft, ERG an, Verbindung). Reine Bedienfläche. =====
+  let pmUi = null, offPm = null, pmKey = '';
+  function startPlusMinus(host) {
+    pmUi = createPlusMinus({ variant: 's3d', onInteract: () => revealToolbar({ alsoStatus: true }) });
+    host.append(pmUi.el);
+    offPm = ctx.on((c) => { if (!pmUi) return; pmUi.update(c.snap); layoutPlusMinus(); });
+    pmUi.update(ctx.snap);
+    layoutPlusMinus();
+  }
+  function layoutPlusMinus() {
+    if (!box || !pmUi) return;
+    const on = !pmUi.el.hidden;
+    box.classList.toggle('pm-on', on);
+    if (!on) { pmKey = ''; box.classList.remove('pm-col'); box.style.removeProperty('--pm-w'); return; }
+    const br = box.getBoundingClientRect();
+    const rel = (sel) => {
+      const el = box.querySelector(sel);
+      if (!el || !el.offsetParent) return null;
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) return null;
+      return { left: r.left - br.left, top: r.top - br.top, right: r.right - br.left, bottom: r.bottom - br.top };
+    };
+    const lay = plusMinusPlace({ box: { w: br.width, h: br.height }, hudLeft: rel('.s3d-hud-left'), hudRight: rel('.s3d-hud-right'),
+      tools: rel('.s3d-tools'), ghost: rel('.s3d-ghost-badge') });
+    const key = `${lay.layout}|${lay.size}|${lay.top}|${lay.left}|${lay.width}`;
+    if (key === pmKey) return;
+    pmKey = key;
+    const el = pmUi.el;
+    el.dataset.layout = lay.layout;
+    el.dataset.vshort = lay.layout === 'row' && lay.valueW < 84 ? '1' : '';
+    el.style.setProperty('--pm-size', `${lay.size}px`);
+    el.style.top = `${lay.top}px`;
+    if (lay.layout === 'row') { el.style.left = `${lay.left}px`; el.style.width = `${lay.width}px`; el.style.right = 'auto'; }
+    else { el.style.left = ''; el.style.width = ''; el.style.right = ''; }
+    box.classList.toggle('pm-col', lay.layout === 'column');
+    box.style.setProperty('--pm-w', `${lay.layout === 'column' ? lay.size : 0}px`);
+    box.style.setProperty('--pm-top', `${lay.top}px`);
+  }
+  function stopPlusMinus() {
+    if (offPm) { offPm(); offPm = null; }
+    if (pmUi) { pmUi.dispose(); pmUi = null; }
+    if (box) box.classList.remove('pm-on');
   }
 
   // ===== ERG-Knopf in der Werkzeugleiste: Aus sofort, Ein nur nach Sicherheits-Rückfrage (gemeinsamer Baustein erg-ui.js) =====
@@ -538,7 +587,7 @@ export function mount(view, { query } = {}) {
     if (alsoStatus && hud && typeof hud.revealStatus === 'function') hud.revealStatus();
   }
   function clampOpenPanel(host, details) {
-    if (!details || !details.open || !host) return;
+    if (!details || !details.open || !host || details.closest('.s3d-more-panel')) return;
     const panel = details.querySelector('.banter-panel');
     if (!panel) return;
     panel.style.left = ''; panel.style.right = '';
@@ -625,11 +674,15 @@ export function mount(view, { query } = {}) {
     // ===== Fotos Anfang =====
     stopPhotos();
     // ===== Fotos Ende =====
+    if (offLayout) { offLayout(); offLayout = null; }
+    syncLayout = null; lastLayoutKey = null;
+    window.removeEventListener('resize', fit);
     stopToolbarAutoHide();                  // Ausblendbare Werkzeugleiste
     stopArchipelago();                      // H16a
     stopIslandSwitch();                     // H11b
     stopErg();                              // ERG-Knopf
     stopBikeControls();                     // Rad-Bedienung
+    stopPlusMinus();                        // großes +/−
     stopTurn();                             // Umkehren
     stopMinimap();                          // Minikarte
     stopGhostBadge();                       // H12
@@ -654,6 +707,7 @@ export function mount(view, { query } = {}) {
 
   function fit() {
     if (!box) return;
+    syncLayout?.();
     const stop = document.querySelector('.stopbar');
     const top = box.getBoundingClientRect().top + window.scrollY;
     const free = window.innerHeight - top - (stop ? stop.offsetHeight : 56) - 6;
@@ -663,6 +717,7 @@ export function mount(view, { query } = {}) {
       const minH = window.innerHeight <= 500 ? 40 : 58;
       box.style.setProperty('--tools-h', `${Math.max(minH, toolbarEl.offsetHeight + gap)}px`);
     }
+    layoutPlusMinus();
   }
 
   function decide() {
@@ -690,8 +745,16 @@ export function mount(view, { query } = {}) {
     const select = h('select', { id: 's3d-quality', 'aria-label': 'Qualität' },
       ['auto', ...THREE_.QUALITIES].map((q) => h('option', { value: q, selected: q === preference }, QUALITY_LABEL[q])));
     const cameraBtn = h('button', { type: 'button', class: 'btn small', 'aria-label': 'Kameraansicht wechseln' }, 'Kamera: Verfolger');    // H5/H6
-    const tools = h('div', { class: 's3d-tools' }, qualityStatus, cameraBtn, h('label', { for: 's3d-quality' }, 'Qualität'), select,
-      dev.kind === 'phone' ? h('button', { type: 'button', class: 'btn small', onclick: () => { store(KEY_PHONE, null); refresh(true); } }, '3D aus') : null);
+    const qualityLabel = h('label', { for: 's3d-quality' }, 'Qualität');
+    const phoneOffBtn = dev.kind === 'phone' ? h('button', { type: 'button', class: 'btn small', onclick: () => { store(KEY_PHONE, null); refresh(true); } }, '3D aus') : null;
+    const qualityRow = h('div', { class: 's3d-more-row' });
+    const morePanel = h('div', { class: 'banter-panel s3d-more-panel' });
+    const moreDetails = h('details', { class: 'banter-menu s3d-more up', hidden: true },
+      h('summary', { class: 'btn small', 'aria-label': 'Weitere Optionen' }, 'Mehr'), morePanel);
+    moreDetails.addEventListener('toggle', () => {
+      if (!moreDetails.open) for (const d of morePanel.querySelectorAll('details[open]')) d.open = false;
+    });
+    const tools = h('div', { class: 's3d-tools' }, qualityStatus, cameraBtn, qualityLabel, select, phoneOffBtn, moreDetails);
     box = h('div', { class: 's3d-box' }, canvas, tools);
     clear(R.root);
     const styles = h('link', { rel: 'stylesheet', href: new URL('../3d/hud.css', import.meta.url) });
@@ -712,6 +775,7 @@ export function mount(view, { query } = {}) {
     startMinimap(box, tools);                                   // Minikarte
     startErg(box, tools);                                       // ERG-Knopf
     startBikeControls(tools);                                   // Rad-Bedienung
+    startPlusMinus(box);                                        // großes +/−
     startTurn(tools);                                           // Umkehren (zweiseitige Wege)
     startIslandSwitch(tools);                                   // H11b (in Werkzeugleiste)
     startTreasure(box);                                         // H14
@@ -729,6 +793,42 @@ export function mount(view, { query } = {}) {
     unsubHud = ctx.on(paintHud);
     paintHud();
     startToolbarAutoHide(box, tools);                           // Ausblendung der Werkzeugleiste
+    const resetNestedPanels = () => {
+      for (const d of [botsUi?.el, klangUi?.el, bubbleMenu?.el].filter(Boolean)) {
+        d.open = false;
+        const p = d.querySelector('.banter-panel');
+        if (p) { p.style.left = ''; p.style.right = ''; }
+      }
+    };
+    const syncToolbarLayout = () => {
+      if (!box || !tools) return;
+      const sport = ctx.snap?.sport ?? null;
+      const isBike = sport === 'bike';
+      const compact = isCompactBikeToolbar({ sport, width: window.innerWidth, height: window.innerHeight });
+      const key = `${isBike ? '1' : '0'}:${compact ? '1' : '0'}`;
+      if (key === lastLayoutKey) return;
+      lastLayoutKey = key;
+      box.classList.toggle('s3d-bike', isBike);
+      box.classList.toggle('s3d-bike-compact', compact);
+      if (compact) {
+        resetNestedPanels();
+        moreDetails.hidden = false;
+        qualityRow.replaceChildren(qualityLabel, select);
+        morePanel.replaceChildren(...[cameraBtn, qualityRow, botsUi?.el, klangUi?.el, bubbleMenu?.el, qualityStatus, phoneOffBtn].filter(Boolean));
+      } else {
+        moreDetails.open = false;
+        resetNestedPanels();
+        moreDetails.hidden = true;
+        const midAnchor = walkToggle && walkToggle.parentElement === tools ? walkToggle : moreDetails;
+        for (const el of [botsUi?.el, klangUi?.el, bubbleMenu?.el].filter(Boolean)) tools.insertBefore(el, midAnchor);
+        for (const el of [qualityStatus, cameraBtn, qualityLabel, select, phoneOffBtn].filter(Boolean)) tools.insertBefore(el, moreDetails);
+        qualityRow.remove();
+      }
+      fit();
+    };
+    syncLayout = syncToolbarLayout;
+    offLayout = ctx.on(() => syncToolbarLayout());
+    syncToolbarLayout();
     const paint = () => {
       if (!label || !engine) return;
       label.textContent = `${engine.fps || '–'} FPS · ${QUALITY_LABEL[engine.quality]}`;
@@ -745,6 +845,7 @@ export function mount(view, { query } = {}) {
       paint();
       if (engine && engine.qualityReduced) revealToolbar();
     });
+    window.addEventListener('resize', fit);
     fitTimer = setInterval(() => { fit(); paint(); }, 500);
     paint();
   }
