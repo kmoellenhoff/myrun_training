@@ -17,10 +17,10 @@ def client(tmp_path):
 
 
 def test_sports_module_defaults():
-    assert sports.BIKE_AVAILABLE is False
+    assert sports.BIKE_AVAILABLE is True
     assert sports.list_sports() == [
         {"id": "run", "name": "Laufen", "device": "treadmill", "available": True},
-        {"id": "bike", "name": "Radfahren", "device": "trainer", "available": False},
+        {"id": "bike", "name": "Radfahren", "device": "trainer", "available": True},
     ]
 
 
@@ -29,16 +29,16 @@ def test_api_sports_default(client):
     assert r.status_code == 200
     assert r.json() == [
         {"id": "run", "name": "Laufen", "device": "treadmill", "available": True},
-        {"id": "bike", "name": "Radfahren", "device": "trainer", "available": False},
+        {"id": "bike", "name": "Radfahren", "device": "trainer", "available": True},
     ]
 
 
 def test_api_sports_bike_available_toggle(client, monkeypatch):
-    monkeypatch.setattr(sports, "BIKE_AVAILABLE", True)
+    monkeypatch.setattr(sports, "BIKE_AVAILABLE", False)
     r = client.get("/api/sports")
     assert r.status_code == 200
     data = r.json()
     assert data == [
         {"id": "run", "name": "Laufen", "device": "treadmill", "available": True},
-        {"id": "bike", "name": "Radfahren", "device": "trainer", "available": True},
+        {"id": "bike", "name": "Radfahren", "device": "trainer", "available": False},
     ]

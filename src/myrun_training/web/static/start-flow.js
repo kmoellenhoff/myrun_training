@@ -90,13 +90,15 @@ export function resolveRoute(hash, { trainingActive = false } = {}) {
  * @param {{ users?: Array<{ id: string }>, query?: URLSearchParams | null, savedUserId?: string }} [options]
  */
 export function initialStartStep({ users = [], query = null, savedUserId = '' } = {}) {
+  const qSport = String(query?.get?.('sport') || '');
+  const sport = qSport === 'bike' ? 'bike' : 'run';
   const userList = Array.isArray(users) ? users : [];
   if (userList.length === 0) {
     return {
       step: 1,
       userId: '',
       skipUserStep: false,
-      sport: 'run',
+      sport,
       initialMode: null,
       initialWorkout: '',
     };
@@ -125,7 +127,7 @@ export function initialStartStep({ users = [], query = null, savedUserId = '' } 
         step: 3,
         userId: resolvedUserId,
         skipUserStep,
-        sport: 'run',
+        sport,
         initialMode: qModus === 'strecke' ? 'walk' : 'workout',
         initialWorkout: qWorkout || '',
       };
@@ -137,7 +139,7 @@ export function initialStartStep({ users = [], query = null, savedUserId = '' } 
       step: 2,
       userId,
       skipUserStep: true,
-      sport: 'run',
+      sport,
       initialMode: null,
       initialWorkout: '',
     };
@@ -147,7 +149,7 @@ export function initialStartStep({ users = [], query = null, savedUserId = '' } 
     step: 1,
     userId,
     skipUserStep: false,
-    sport: 'run',
+    sport,
     initialMode: null,
     initialWorkout: '',
   };
@@ -204,7 +206,7 @@ export function canContinueFromDevice({ sport = 'run', snap = null, connecting =
   if (connecting || !snap || snap.state !== 'ready') return false;
   if (loadId && snap.load_id !== loadId) return false;
   if (sport === 'run') return snap.band_ready === true;
-  if (sport === 'bike') return snap.bike?.trainer_connected === true;
+  if (sport === 'bike') return snap.band_ready === true && snap.bike?.trainer_connected === true;
   return false;
 }
 

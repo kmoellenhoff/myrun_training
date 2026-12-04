@@ -53,9 +53,10 @@ export function createGhostChooser(getUser, getCourse, getWorkout, opts = {}) {
   variantRow.hidden = true;
   const info = h('p', { class: 'muted', role: 'status' });
   const box = h('div', { class: 'card ghost-choice' }, h('label', { for: `${ID}-mode` }, 'Geister-Läufer'), select, paceRow, variantRow, info,
-    h('p', { class: 'muted' }, 'Der Geist läuft nur als Anzeige mit (3D-Ansicht und Live-Seite); das Laufband steuert er nie.'));
+    h('p', { class: 'muted' }, opts.getSport?.() === 'bike' ? 'Der Geist fährt nur als Anzeige mit; die Rolle steuert er nie.' : 'Der Geist läuft nur als Anzeige mit (3D-Ansicht und Live-Seite); das Laufband steuert er nie.'));
   let seq = 0;
-  const key = (user) => `${STORE}.${user}`;
+  const sportOf = () => (opts.getSport ? opts.getSport() : 'run') || 'run';
+  const key = (user) => `${STORE}${sportOf() === 'bike' ? '.bike' : ''}.${user}`;
 
   function save() {
     store(key(getUser()), JSON.stringify({ mode: select.value, pace: paceInput.value }));
@@ -70,6 +71,8 @@ export function createGhostChooser(getUser, getCourse, getWorkout, opts = {}) {
   async function refreshInfo() {
     const mode = select.value, mine = ++seq;
     paceRow.hidden = mode !== 'pace';
+    for (const o of select.options) o.hidden = sportOf() === 'bike' && o.value === 'pace';
+    if (sportOf() === 'bike' && mode === 'pace') { select.value = 'off'; return refreshInfo(); }
     variantRow.hidden = true;
     info.textContent = '';
     if (mode === 'pace') {
@@ -80,6 +83,7 @@ export function createGhostChooser(getUser, getCourse, getWorkout, opts = {}) {
       const course = getCourse();
       if (!course) { info.textContent = 'Ohne 3D-Strecke gibt es keinen Vergleichslauf – bitte eine 3D-Strecke oder „Feste Pace“ wählen.'; return; }
       const params = { kind: course.kind, workout_id: workoutId };
+      if (sportOf() === 'bike') params.sport = 'bike';
       if (course.island) params.island = course.island;
       if (course.archipelago) params.id = `${['vulkaninsel', 'lagunen_atoll', 'nebelinsel'].includes(course.island) ? course.island : 'klaus_island'}${course.kind === 'island_follow' ? '_follow' : ''}_archipel`;      // H16a
       if (course.route_id) params.route_id = course.route_id;

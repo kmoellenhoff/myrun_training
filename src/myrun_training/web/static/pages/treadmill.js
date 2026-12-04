@@ -3,16 +3,17 @@ import { api } from '../api.js';
 import { ctx } from '../ctx.js';
 import { h, clear, num, dur, km, pace, ACTIVE_STATES } from '../util.js';
 import { mountUpdate } from './update_panel.js';
+import { mountTrainerPanel } from './trainer_panel.js';
 
 export async function mount(view) {
-  const R = { status: h('div', { class: 'card' }), known: h('div', { class: 'card' }), log: h('div'), events: h('div'), update: h('div', { class: 'card updatebox' }) };
+  const R = { status: h('div', { class: 'card' }), known: h('div', { class: 'card' }), log: h('div'), events: h('div'), trainer: h('div', { class: 'card' }), update: h('div', { class: 'card updatebox' }) };
   let busy = false;
   const connectBtn = h('button', { class: 'btn primary', type: 'button', onclick: () => act(() => api.connect(), 'Verbindung hergestellt.') }, 'Verbinden');
   const discBtn = h('button', { class: 'btn', type: 'button', onclick: () => act(() => api.disconnect(), 'Getrennt.') }, 'Trennen');
   const logBtn = h('button', { class: 'btn', type: 'button', onclick: loadLog }, 'Fehlerspeicher lesen');
   view.append(h('h1', null, 'Laufband'), R.status,
     h('div', { class: 'row' }, connectBtn, discBtn, logBtn), R.known, R.log,
-    h('h2', null, 'Letzte Ereignisse'), R.events, h('h2', null, 'Software-Update'), R.update);
+    h('h2', null, 'Letzte Ereignisse'), R.events, h('h2', null, 'Rolle (Indoor Cycling)'), R.trainer, h('h2', null, 'Software-Update'), R.update);
 
   async function act(fn, okText) {
     if (busy) return;
@@ -74,7 +75,8 @@ export async function mount(view) {
   paintEvents();
   const off = ctx.on(paintEvents);
   const iv = setInterval(refresh, 3000);
+  const tr = mountTrainerPanel(R.trainer, () => !!(ctx.snap && ACTIVE_STATES.includes(ctx.snap.state)));
   const upd = mountUpdate(R.update, () => !!(ctx.snap && ACTIVE_STATES.includes(ctx.snap.state)));
   await refresh();
-  return { destroy() { off(); clearInterval(iv); upd.destroy(); } };
+  return { destroy() { off(); clearInterval(iv); tr.destroy(); upd.destroy(); } };
 }

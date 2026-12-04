@@ -33,9 +33,8 @@ zu weiteren CP-/CSC-Geräten sind über die Geräte-API noch nicht eingerichtet.
 Beim Laden wird `sport: "bike"` gewählt. `POST /api/training/connect` verbindet die gemerkte Rolle im
 Schritt „Gerät“, der Start verbindet bei Bedarf; das Radtraining sendet keine Befehle an das Laufband.
 Nach Verbindungsverlust geht die Engine auf `connection_lost`; `POST /api/training/resume` verbindet
-ausdrücklich erneut. Die Rad-Engine ist über API, CLI und Simulator nutzbar; `GET /api/sports` meldet Radfahren für die Oberfläche erst
-mit der Rad-Oberfläche als verfügbar (`sports.BIKE_AVAILABLE`). Die Rad-Oberfläche folgt in
-einem eigenen Auftrag.
+ausdrücklich erneut. Die Rad-Engine ist über API, CLI, Web-Oberfläche und Simulator nutzbar
+(`sports.BIKE_AVAILABLE = True` in `GET /api/sports`).
 
 - **ERG** ist der Standard: Zielleistung aus dem Workout in Prozent der FTP, aus absoluten Wattzielen einer
   Rad-FIT-Datei oder beim freien Fahren
@@ -61,6 +60,52 @@ und Trittfrequenz, soweit vorhanden. Die Historie zeigt je Radfahrt mittlere und
 mittlere Trittfrequenz aus den gültigen Messwerten während der Fahrt. Historie, Geister und Abzeichen
 berücksichtigen die Sportart;
 FIT- und Upload-Details stehen in [GARMIN.md](GARMIN.md#radtraining) und [STRAVA.md](STRAVA.md#radtraining).
+
+## Bedienung in der Oberfläche
+
+Alle Radfunktionen der Weboberfläche nutzen ausschließlich die bestehenden Server-Endpunkte; Grenzen,
+Rampen und Gerätebefehle liegen weiterhin vollständig beim Server.
+
+- **Nutzerprofil (`#/einstellungen/nutzer`):** Der Abschnitt „Radfahren (Rolle)“ pflegt **FTP (W)** für
+  Workouts in `% FTP`, **Gewicht (kg)** für die virtuelle Geschwindigkeit (Standard 75 kg) und
+  **Leistungsgrenze (W)** für den ERG-Modus (wirksam ist immer das Minimum aus Nutzer-, globaler und
+  Gerätegrenze). [Profilfelder im Screenshot](img/rad_profil.png)
+- **Rolle einrichten (`#/einstellungen/geraete`):** Die Karte „Rolle (Indoor Cycling)“ (`pages/trainer_panel.js`)
+  bietet **Rolle suchen**, **Merken**, **Verbinden**, **Trennen** und **Vergessen**, zeigt Live-Messwerte
+  (Leistung, Trittfrequenz, Geschwindigkeit) sowie die von der Rolle gemeldeten Leistungs- und
+  Steigungsbereiche. [Rolleneinstellungen im Screenshot](img/rad_einstellungen_rolle.png)
+- **Geführter Startablauf (`#/start`):**
+  1. **Sportart (Schritt 2):** Auswahl zwischen **Laufen** (Laufband) und **Radfahren** (Rolle)
+     ([Desktop](img/rad_start_sportart.png), [Smartphone quer](img/rad_phone_start.png)).
+  2. **Training (Schritt 3):** Zur Wahl stehen **Heute geplant** (Kalender mit Nutzer-FTP), **Workout aus der
+     Bibliothek** (Leistungsprofil in Watt, Schritte mit Watt und `% FTP`, 3D-Streckenwahl; [Screenshot](img/rad_start_training.png)),
+     **Freies Training** („Freies Fahren – ohne Workout, ohne FTP“ samt Insel-/Routenwahl und optionalem
+     Rad-Geist) und **Sonstiges** (ZWO-Import direkt, FIT-Import über die Bibliothek, Kalender). Fehlt im Profil die FTP, zeigt
+     ein Warnhinweis bei `% FTP`-Workouts den Direktlink zum Profil und sperrt den Weiter-Knopf für dieses
+     Workout; Freies Fahren und Workouts mit festen Wattwerten bleiben nutzbar.
+  3. **Gerät (Schritt 4):** Lädt das Training und verbindet die gemerkte Rolle automatisch (oder erlaubt
+     „Rolle suchen“ und „Merken und verbinden“ direkt im Ablauf), pollt vor Trainingsstart Live-Leistung und
+     -Trittfrequenz über `GET /api/trainer` und gibt **„Weiter zum Start“** erst bei verbundener bereiter
+     Rolle frei ([Screenshot](img/rad_start_rolle.png)).
+  4. **Start (Schritt 5):** Zusammenfassung mit Modus (`ERG`/`Steigung`), Zielleistung, FTP und
+     Leistungsgrenze sowie Sicherheits-Häkchen „Rad sicher in der Rolle eingespannt, Umfeld frei.“ vor **START**
+     ([Screenshot](img/rad_start_start.png)).
+- **3D- und Live-Ansicht (`#/3d`, `#/live`):** Das HUD zeigt groß **Leistung (W)** (mit Plan-Soll und
+  wirksamer Grenze), **Trittfrequenz (U/min)**, virtuelle **Geschwindigkeit (km/h)** und im Steigungsmodus
+  **Gang · Steigung**. Die prozedurale Radfahrerfigur (`3d/cyclist.js`) tritt im Takt der Trittfrequenz
+  ([3D.md](3D.md#radfahrerfigur-und-rad-ansicht)). Über die Bedienleiste (`bike-controls-ui.js`) lässt sich
+  zwischen **ERG** und **Steigung** umschalten, der virtuelle **Gang − / +** (auch per Tastatur `ArrowUp`,
+  `ArrowDown`, `+`, `-`) wechseln und beim freien Fahren im ERG-Modus die Ziel-Leistung mit **−10 / −5 /
+  +5 / +10 W** verstellen. **ERG: aus** beendet Steuerbefehle sofort; beim Wiedereinschalten folgt die
+  Sicherheits-Rückfrage. Screenshots: [3D ERG](img/rad_3d_erg.png) · [3D Steigung](img/rad_3d_sim.png) ·
+  [Live](img/rad_live.png) · [Smartphone quer 3D](img/rad_phone_3d.png).
+- **Bibliothek, Kalender, Historie und Inselkarte:** **Bibliothek** (`#/bibliothek`) filtert nach Sportart
+  (`Alle` / `Laufen` / `Rad`) und erlaubt beim ZWO-/FIT-/JSON-Import die Sportartwahl; **Kalender**
+  (`#/kalender`) schaltet zwischen Laufen und Radfahren (samt Profil-FTP) um; **Historie** (`#/historie`)
+  zeigt Sportart-Filter, Rad-Badge sowie `Ø Leistung`, `Max. Leistung` und `Ø Trittfrequenz` (ohne Lauf-Pace);
+  **Inselkarte** (`#/karte`) trennt Schatzkarte und Abzeichen per Sportartwahl (Standard Laufen, `?sport=bike`
+  für Rad).
+
 
 ## Geräte-API
 

@@ -2,7 +2,11 @@
 import { api } from '../api.js';
 import { ctx } from '../ctx.js';
 import { calendarRunUrl, dateKey, plannedRun, todayRuns } from '../calendar-runs.js';
-import { profileChart, legend } from '../chart.js';
+import { profileChart, powerProfileChart, bikeRunChart, legend } from '../chart.js';
+import { createBikeControls } from '../bike-controls-ui.js';      // Rad: ERG/Steigung, Gang, Ziel-Watt
+import {
+  isBikeSnap, formatPower, formatCadence, formatGear, formatGrade, bikeProfileFromSnapshot, effectiveBikeMaxPower,
+} from '../bike-ui-model.js';
 import { createWalkSpeed } from '../walk-speed-ui.js';      // Strecke ablaufen: Tempo per App
 import { createErgControl } from '../erg-ui.js';      // gemeinsamer ERG-Schalter mit Sicherheits-Rückfrage
 import { h, clear, num, dur, km, pace, store, ACTIVE_STATES, UPLOAD_TEXT } from '../util.js';
@@ -17,8 +21,15 @@ import { ensureCss as ensureTreasureCss, loadTreasure, newBadgesBox } from '../t
 import { formatStepAmount, formatStepLabel, formatUpcomingStep, formatWorkoutRemaining, selectUpcomingSteps } from '../workout-steps.js';
 import { formatRouteProgress } from '../route-progress.js';
 
+const firstDefined = (...v) => v.find((x) => x != null);
 const SPEED_STEP_KMH = 0.5;      // Schrittweite der Tempo-Tasten (einheitlich 0,5 km/h)
 const sg = (v, d = 1) => (v > 0 ? '+' : '') + num(v, d);   // Zahl mit Vorzeichen (+0,4)
+function walkTitle(s, rp, bike) {
+  if (rp && rp.name) return `Route: ${rp.name}`;
+  const raw = (s?.workout?.name || '').trim();
+  if (!bike) return raw || 'Strecke ablaufen';
+  return raw.replace(/^Strecke ablaufen\s*:?\s*/i, '').trim() || 'Freies Fahren';
+}
 
 const IMAGE_TEXT = { pending: 'werden angehängt', ok: 'angehängt', failed: 'fehlgeschlagen', skipped: 'übersprungen' };
 const OUTCOME = { finished: 'Training beendet', aborted: 'Training abgebrochen' };
@@ -67,7 +78,12 @@ export function mount(view) {
   R.chartBox = h('div');
   R.chartTitle = h('h3', null, 'Verlauf des Workouts');
   R.legend = legend([['#4cc2ff', 'Tempo km/h'], ['#ffb000', 'Steigung %', true], ['#ffffff', 'aktuelle Position']]);
+  R.legendBike = legend([['#6be37a', 'Leistung W'], ['#ffb000', 'Trittfrequenz U/min']]);
+  R.legendBike.classList.add('hidden');
+  R.legendBikeProf = legend([['#6be37a', 'Leistung W'], ['#ffffff', 'aktuelle Position']]);
+  R.legendBikeProf.classList.add('hidden');
   R.hints = h('ul', { class: 'hints' });
+  let bikeSamples = [], bikeSampleAt = 0, bikeChart = null, bikeChartAt = 0, bikeLoadId = null;
 
   const mk = (label, fn, cls = '') => {
     const b = h('button', { class: 'btn ' + cls, type: 'button', onclick: () => run(fn) }, label);
@@ -105,6 +121,7 @@ export function mount(view) {
     });
   } }, 'Umkehren');
   R.controls = h('div', { class: 'controls' }, R.pause, R.vm, R.vp, R.im, R.ip, R.skip, R.reset, R.erg, R.turn);
+  const bikeCtrl = createBikeControls({ compact: false, enableKeyboard: true });
   const island = createIslandSwitch();       // H11b: Insel-Modus (nur bei Klaus Island sichtbar)
 
   // ===== Strecke ablaufen Anfang: Start/Weiter per App, Tempo per App oder Konsole; „Training beenden“ nur in der Pause mit Rückfrage =====
@@ -126,6 +143,7 @@ export function mount(view) {
   }
   function paintWalk(s, st, rp) {
     const cw = !!(s && s.course_walk);
+    const bike = isBikeSnap(s);
     const hasRoute = !!(cw && rp && rp.hasRoute);
     for (const e of [R.vm, R.vp, R.skip, R.chartTitle, R.chartBox, R.legend]) if (e) e.classList.toggle('hidden', cw);
     if (R.bar.parentElement) R.bar.parentElement.classList.toggle('hidden', cw ? !(hasRoute && rp.progress != null) : false);
@@ -142,16 +160,22 @@ export function mount(view) {
       return;
     }
     const lim = ctx.limits();
-    R.speeds.textContent = 'per App oder Konsole eingestellt' + (lim ? ` (Grenze ${num(lim.max_speed_kmh)} km/h)` : '');
-    R.paces.textContent = '';
-    R.inclines.textContent = s.terrain_incline_pct != null && s.erg_enabled !== false ? `Gelände ${num(s.terrain_incline_pct)} %` : (s.erg_enabled === false ? 'ERG aus' : '');
-    R.stepcur.textContent = hasRoute && rp.name ? `Route: ${rp.name}` : (s.workout ? s.workout.name : 'Strecke ablaufen');
+    if (!bike) {
+      R.speeds.textContent = 'per App oder Konsole eingestellt' + (lim ? ` (Grenze ${num(lim.max_speed_kmh)} km/h)` : '');
+      R.paces.textContent = '';
+      R.inclines.textContent = s.terrain_incline_pct != null && s.erg_enabled !== false ? `Gelände ${num(s.terrain_incline_pct)} %` : (s.erg_enabled === false ? 'ERG aus' : '');
+    }
+    R.stepcur.textContent = walkTitle(s, rp, bike);
     if (st === 'ready') {
       const startBtn = h('button', { class: 'btn go workout-start', type: 'button', id: 'walk-start', disabled: !cwConfirm || busy || ctx.link !== 'up',
         onclick: () => { if (cwConfirm) run(() => api.start(s.load_id)); } }, 'Start');
       const confirm = h('input', { type: 'checkbox', id: 'walk-confirm', checked: cwConfirm, disabled: busy });
       confirm.addEventListener('change', () => { cwConfirm = confirm.checked; startBtn.disabled = !cwConfirm || busy || ctx.link !== 'up'; });
-      clear(R.idle).append(h('strong', null, 'Strecke ablaufen: mit „Start“ das Band starten.'),
+      if (bike) clear(R.idle).append(h('strong', null, 'Freies Fahren: mit „Start“ losfahren.'),
+        h('p', null, 'Im ERG-Modus stellst du die Zielleistung ein, im Steigungsmodus folgt die Rolle dem Gelände (Gang −/+).'),
+        h('label', { class: 'check', for: 'walk-confirm' }, confirm, h('span', null, 'Rad sicher in der Rolle eingespannt, Umfeld frei.')),
+        startBtn);
+      else clear(R.idle).append(h('strong', null, 'Strecke ablaufen: mit „Start“ das Band starten.'),
         h('p', null, 'Tempo per App oder Konsole, Steigung aus dem Gelände. Das Band läuft mit dem Starttempo des Geräts an; die Konsole ignoriert die Starttaste, solange die App das Laufband steuert.'),
         h('label', { class: 'check', for: 'walk-confirm' }, confirm, h('span', null, 'Das Band ist frei, niemand steht darauf, und der Not-Stopp-Schlüssel ist befestigt (in Reichweite).')),
         startBtn);
@@ -161,12 +185,14 @@ export function mount(view) {
     if (st !== 'paused' && st !== 'connection_lost') askFinish = false;
     clear(R.walkbox);
     if (st === 'paused') {
-      R.walkbox.append(h('p', null, h('strong', null, 'Pause. '), '„Weiter“ startet das Band neu (mit dem Starttempo des Geräts; das letzte Tempo wird nicht wiederhergestellt – Tempo per App oder Konsole einstellen). Oder das Training beenden.'), ...finishBlock(s));
+      R.walkbox.append(h('p', null, h('strong', null, 'Pause. '), bike ? '„Weiter“ setzt das freie Fahren fort. Oder das Training beenden.' : '„Weiter“ startet das Band neu (mit dem Starttempo des Geräts; das letzte Tempo wird nicht wiederhergestellt – Tempo per App oder Konsole einstellen). Oder das Training beenden.'), ...finishBlock(s));
+    } else if (st === 'running' && bike) {
+      R.walkbox.append(h('p', null, h('strong', null, 'Freies Fahren läuft. '), '„Pause (STOP)“ hält an; beendet wird erst nach einer Pause.'));
     } else if (st === 'running') {
       R.walkbox.append(h('p', null, h('strong', null, 'Strecke ablaufen läuft. '), 'Tempo per App oder Konsole, Steigung aus dem Gelände. „Pause (STOP)“ hält das Band an (auch Stop an der Konsole); beendet wird erst nach einer Pause.'), walkSpeed.el);
       walkSpeed.update(s);
     } else if (st === 'connection_lost') {
-      R.walkbox.append(h('p', null, h('strong', null, 'Verbindung verloren. '), 'Band physisch prüfen (Not-Stopp-Schlüssel). Kommt die Verbindung zurück, geht ein gemerkter STOP sofort raus. Das Training kann auch jetzt beendet werden.'), ...finishBlock(s));
+      R.walkbox.append(h('p', null, h('strong', null, 'Verbindung verloren. '), bike ? 'Rolle prüfen. Das Training kann auch jetzt beendet werden.' : 'Band physisch prüfen (Not-Stopp-Schlüssel). Kommt die Verbindung zurück, geht ein gemerkter STOP sofort raus. Das Training kann auch jetzt beendet werden.'), ...finishBlock(s));
     } else {
       R.walkbox.append(h('p', null, s.state_text + '.'));
     }
@@ -207,7 +233,7 @@ export function mount(view) {
     clear(R.newBadges); R.newBadges.classList.add('hidden');
     if (!key) return;
     ensureTreasureCss();
-    loadTreasure(s.user.id).then((tr) => {
+    loadTreasure(s.user.id, s.sport === 'bike' ? 'bike' : 'run').then((tr) => {
       if (destroyed || badgeKey !== key || !tr || tr.last_run_id !== s.run_id || !(tr.new_badges_of_last_run || []).length) return;
       R.newBadges.append(newBadgesBox(tr.new_badges_of_last_run)); R.newBadges.classList.remove('hidden');
     }).catch(() => {});
@@ -224,8 +250,8 @@ export function mount(view) {
           R.workoutrem,
           R.stepnext,
           R.steplist),
-        R.controls, R.walkbox, R.ergconfirm, island.el, R.offsetline, botsCard.el, R.end, R.newBadges, R.overview,
-        R.chartTitle, R.chartBox, R.legend,
+        R.controls, bikeCtrl.el, R.walkbox, R.ergconfirm, island.el, R.offsetline, botsCard.el, R.end, R.newBadges, R.overview,
+        R.chartTitle, R.chartBox, R.legend, R.legendBike, R.legendBikeProf,
         R.hints)));
 
   async function loadToday(day) {
@@ -250,6 +276,28 @@ export function mount(view) {
       }
     } catch (error) {
       if (!destroyed && day === shownDay) clear(R.today).append(h('p', { class: 'muted' }, error.message));
+    }
+  }
+
+  // Rad: Leistung/Trittfrequenz der laufenden Fahrt (im Browser gesammelt, alle 2 s ein Punkt; Neuzeichnen alle 6 s)
+  function paintBikeChart(s, active, tel, connected) {
+    if (s.load_id !== bikeLoadId) { bikeLoadId = s.load_id; bikeSamples = []; bikeSampleAt = 0; bikeChartAt = 0; }
+    const now = Date.now();
+    if (active && connected && s.state === 'running' && now - bikeSampleAt >= 2000 && tel.power_w != null) {
+      bikeSampleAt = now;
+      bikeSamples.push([(s.elapsed_s || 0) / 60, tel.power_w, tel.cadence_rpm ?? null, s.hr?.bpm ?? null]);
+      if (bikeSamples.length > 900) bikeSamples.shift();
+    }
+    const show = bikeSamples.length >= 2;
+    for (const e of [R.chartTitle, R.chartBox, R.legendBike]) e.classList.toggle('hidden', !show);
+    R.legend.classList.add('hidden');
+    R.chartTitle.textContent = 'Leistung und Trittfrequenz';
+    if (!show) return;
+    if (!bikeChart || now - bikeChartAt >= 6000) {
+      bikeChartAt = now;
+      if (bikeChart) bikeChart.destroy();
+      bikeChart = bikeRunChart(R.chartBox, { x: bikeSamples.map((p) => p[0]), power: bikeSamples.map((p) => p[1]),
+        cadence: bikeSamples.map((p) => p[2]), hr: bikeSamples.map((p) => p[3]) });
     }
   }
 
@@ -287,6 +335,26 @@ export function mount(view) {
     const incl = tel.incline_meas_pct != null ? tel.incline_meas_pct : tel.incline_set_pct;
     R.incline.textContent = connected ? num(incl) : '–';
     R.inclines.textContent = cur ? `Soll ${num(cur.target_incline_pct)} %` : '';
+    const bike = isBikeSnap(s);
+    const kOf = (id) => R[id].parentElement.querySelector('.k');
+    kOf('speed').textContent = bike ? 'Leistung W' : 'Tempo km/h';
+    kOf('pace').textContent = bike ? 'Trittfrequenz U/min' : 'Pace min/km';
+    kOf('incline').textContent = bike ? 'Tempo km/h' : 'Steigung %';
+    if (bike) {
+      const b = s.bike || {};
+      const maxP = effectiveBikeMaxPower(s);
+      const wTarget = firstDefined(b.target_power_w, cur?.power_w_start);
+      const shownW = wTarget != null && maxP != null ? Math.min(wTarget, maxP) : wTarget;
+      const maxSuffix = maxP != null ? ` · max. ${formatPower(maxP)}` : '';
+      R.speed.textContent = connected && tel.power_w != null ? formatPower(tel.power_w, { unit: false }) : '–';
+      R.speeds.textContent = b.mode === 'sim'
+        ? `Steigungsmodus · ${formatGear(b.gear, b.gears)} · ${formatGrade(b.grade_pct)}${maxSuffix}`
+        : (shownW != null ? `Soll ${formatPower(shownW)}${maxSuffix}` + (s.erg_enabled === false ? ' laut Plan' : '') : (active ? `Soll: halten${maxSuffix}` : ''));
+      R.pace.textContent = connected && tel.cadence_rpm != null ? formatCadence(tel.cadence_rpm, { unit: false }) : '–';
+      R.paces.textContent = '';
+      R.incline.textContent = connected ? num(firstDefined(tel.speed_kmh, tel.speed_meas_kmh)) : '–';
+      R.inclines.textContent = s.bike?.trainer_connected === false ? 'Rolle nicht verbunden' : '';
+    }
     const dm = s && active || (s && s.distance_m > 0) ? s.distance_m : tel.distance_m;
     const cw = !!(s && s.course_walk);
     const rp = cw ? formatRouteProgress(s.scene3d?.route_progress, dm) : null;
@@ -305,7 +373,7 @@ export function mount(view) {
         }
       } else {
         R.remain.textContent = 'offen';
-        R.remains.textContent = 'Strecke ablaufen – kein Ziel, Ende nur mit „Training beenden“';
+        R.remains.textContent = bike ? 'Freies Fahren – kein Ziel, Ende nur mit „Training beenden“' : 'Strecke ablaufen – kein Ziel, Ende nur mit „Training beenden“';
       }
     } else if (cur && cur.remaining_s != null) { R.remain.textContent = dur(cur.remaining_s); R.remains.textContent = 'Restzeit im Intervall'; }
     else if (cur && cur.remaining_m != null) { R.remain.textContent = `${Math.round(cur.remaining_m)} m`; R.remains.textContent = 'Restdistanz im Intervall'; }
@@ -331,14 +399,14 @@ export function mount(view) {
     clear(R.steplist);
     if (cw) {
       if (rp.hasRoute) {
-        R.stepcur.textContent = rp.name ? `Route: ${rp.name}` : (s.workout ? s.workout.name : 'Strecke ablaufen');
+        R.stepcur.textContent = walkTitle(s, rp, bike);
         R.steprem.textContent = rp.state === 'done' ? 'Route geschafft' : rp.remainingText;
         R.steprem.classList.remove('hidden');
         R.bar.style.width = rp.progress != null ? `${Math.round(rp.progress * 100)}%` : '0';
         R.workoutrem.textContent = rp.line;
         R.workoutrem.classList.remove('hidden');
       } else {
-        R.stepcur.textContent = s.workout ? s.workout.name : 'Strecke ablaufen';
+        R.stepcur.textContent = walkTitle(s, rp, bike);
         R.steprem.textContent = '';
         R.steprem.classList.add('hidden');
         R.bar.style.width = '0';
@@ -356,7 +424,7 @@ export function mount(view) {
       R.bar.style.width = `${Math.round((cur.progress || 0) * 100)}%`;
       R.workoutrem.textContent = workoutRem ? `Workout gesamt: ${workoutRem}` : '';
       R.workoutrem.classList.toggle('hidden', !workoutRem);
-      const upcoming = selectUpcomingSteps(s, 3).map(formatUpcomingStep).filter(Boolean);
+      const upcoming = selectUpcomingSteps(s, 3).map((item) => formatUpcomingStep(item, { bike })).filter(Boolean);
       if (upcoming.length) {
         R.stepnext.textContent = 'Danach:';
         R.stepnext.classList.remove('hidden');
@@ -419,11 +487,11 @@ export function mount(view) {
     }
     R.overview.classList.toggle('hidden', !ovk);
 
-    island.update(s);       // H11b
+    island.update(bike ? null : s);       // H11b: nur beim Laufen sichtbar
     paintNewBadges(s || {}, ended);       // H14
 
     // Versatz und ERG
-    const offs = mo.speed_kmh || mo.incline_pct;
+    const offs = !bike && (mo.speed_kmh || mo.incline_pct);
     R.offsetline.classList.toggle('hidden', !(active && offs));
     R.offsetline.textContent = offs ? `Versatz Tempo ${sg(mo.speed_kmh || 0)} km/h · Steigung ${sg(mo.incline_pct || 0)} % (bis Trainingsende)` : '';
     const ergOn = !s || s.erg_enabled !== false;
@@ -442,8 +510,43 @@ export function mount(view) {
     R.turn.disabled = turning || busy;
 
     paintWalk(s, st, rp);       // Strecke ablaufen
+    // Rad: keine Laufband-Tempo-/Steigungstasten, Leistungsdiagramm statt Tempoprofil
+    if (bike) for (const b of [R.vm, R.vp, R.im, R.ip, R.reset]) b.classList.add('hidden');
+    else for (const b of [R.im, R.ip, R.reset]) b.classList.remove('hidden');
+    bikeCtrl.update(s);
 
     // Diagramm
+    if (bike) {
+      const bikePlan = !cw ? bikeProfileFromSnapshot(s && s.profile) : [];
+      if (bikePlan.length) {
+        if (bikeChart) { bikeChart.destroy(); bikeChart = null; }
+        R.legend.classList.add('hidden');
+        R.legendBike.classList.add('hidden');
+        R.legendBikeProf.classList.remove('hidden');
+        R.chartTitle.classList.remove('hidden');
+        R.chartBox.classList.remove('hidden');
+        R.chartTitle.textContent = 'Leistungsprofil des Workouts';
+        const bKey = `bike:${s.load_id}:${s.workout?.id}:${bikePlan.length}:${bikePlan[bikePlan.length - 1][1]}`;
+        if (bKey !== chartKey) {
+          chartKey = bKey;
+          if (chart) { chart.destroy(); chart = null; }
+          chart = powerProfileChart(R.chartBox, bikePlan);
+        }
+        if (chart && cur) {
+          const p = bikePlan[Math.max(0, Math.min(bikePlan.length - 1, (s.step_index || 1) - 1))];
+          chart.setMarker((p[0] + (p[1] - p[0]) * (cur.progress || 0)) / 60);
+        } else if (chart) chart.setMarker(null);
+      } else {
+        R.legendBikeProf.classList.add('hidden');
+        if (chart) { chart.destroy(); chart = null; chartKey = null; }
+        paintBikeChart(s, active, tel, connected);
+      }
+      return;
+    }
+    if (bikeChart) { bikeChart.destroy(); bikeChart = null; bikeSamples = []; }
+    R.legendBike.classList.add('hidden');
+    R.legendBikeProf.classList.add('hidden');
+    R.chartTitle.textContent = 'Verlauf des Workouts';
     const prof = (s && s.profile) || [];
     const key = prof.length ? `${s.load_id}:${s.workout?.id}:${prof.length}:${prof[prof.length - 1][1]}` : null;
     if (key !== chartKey) {
@@ -460,6 +563,6 @@ export function mount(view) {
 
   const off = ctx.on(paint);
   paint();
-  return { destroy() { destroyed = true; clearTimeout(turnTimer); off(); detachBanter(); banterLine.dispose(); klangUi.dispose(); botsCard.dispose(); ergCtrl.dispose();      // H13, H15, Bots, ERG
-    if (ovHandle) ovHandle.destroy(); if (chart) chart.destroy(); } };
+  return { destroy() { destroyed = true; clearTimeout(turnTimer); off(); detachBanter(); banterLine.dispose(); klangUi.dispose(); botsCard.dispose(); ergCtrl.dispose(); bikeCtrl.dispose();      // H13, H15, Bots, ERG, Rad
+    if (ovHandle) ovHandle.destroy(); if (chart) chart.destroy(); if (bikeChart) bikeChart.destroy(); } };
 }

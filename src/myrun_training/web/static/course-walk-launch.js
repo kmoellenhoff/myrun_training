@@ -8,22 +8,32 @@ import { createCourseChooser } from './course-choice-ui.js';
 import { createGhostChooser } from './ghost-ui.js';
 import { h, clear, ACTIVE_STATES } from './util.js';
 
-export function courseWalkLaunch({ getUser, wizard = false, onStateChange = null }) {
+export function courseWalkLaunch({ getUser, wizard = false, onStateChange = null, getSport = () => 'run' }) {
   let loading = false, destroyed = false, starting = false, confirmedLoad = null;
   const notifyChange = () => { if (!destroyed) onStateChange?.(); };
   const loadBox = h('div'), ready = h('div', { role: 'status' });
   const course = createCourseChooser(getUser, () => { if (!destroyed) { ghost.refresh(); drawLoad(); notifyChange(); } },
-    { idPrefix: 'walk3d', storagePrefix: 'myrun.walk3d', courseWalk: true });
+    { idPrefix: 'walk3d', storagePrefix: 'myrun.walk3d', courseWalk: true, getSport });
   const ghost = createGhostChooser(getUser, () => course.choice(), () => 'strecke-ablaufen',
-    { idPrefix: 'walk-ghost', storagePrefix: 'myrun.walkghost' });
+    { idPrefix: 'walk-ghost', storagePrefix: 'myrun.walkghost', getSport });
   course.box.addEventListener('change', () => { ghost.refresh(); drawLoad(); notifyChange(); });
   ghost.box.addEventListener('change', notifyChange);
-  const el = h('section', { class: 'card course-walk', id: 'course-walk' },
-    h('h2', null, 'Strecke ablaufen'),
-    h('p', null, 'Kein Workout: Du startest das Band mit „Start“, das Tempo stellst du danach per App oder an der Konsole ein. Die App zeichnet auf und ',
+  const heading = h('h2', null, 'Strecke ablaufen');
+  const intro = h('p', null, 'Kein Workout: Du startest das Band mit „Start“, das Tempo stellst du danach per App oder an der Konsole ein. Die App zeichnet auf und ',
       'setzt die Steigung nach dem Gelände der gewählten Route (bergab 0 %). Es gibt kein Zeitlimit und kein automatisches Ende; ',
-      'beendet wird nur nach einer Pause mit Rückfrage.'),
-    course.box, ghost.box, ...(wizard ? [] : [loadBox, ready]));
+      'beendet wird nur nach einer Pause mit Rückfrage.');
+  const INTRO_RUN = intro.textContent;
+  const INTRO_BIKE = 'Kein Workout: Du fährst frei auf der gewählten Strecke. Im ERG-Modus stellst du die Zielleistung selbst ein, im Steigungsmodus '
+    + 'folgt die Rolle dem Gelände und du schaltest per Gang. Es gibt kein Zeitlimit; beendet wird nur nach einer Pause mit Rückfrage.';
+  function refreshSport() {
+    const bike = getSport() === 'bike';
+    heading.textContent = bike ? 'Freies Fahren' : 'Strecke ablaufen';
+    intro.textContent = bike ? INTRO_BIKE : INTRO_RUN;
+    course.refreshSport?.();
+    ghost.refresh();
+  }
+  const el = h('section', { class: 'card course-walk', id: 'course-walk' },
+    heading, intro, course.box, ghost.box, ...(wizard ? [] : [loadBox, ready]));
 
   function drawLoad() {
     if (wizard) return;
@@ -41,7 +51,7 @@ export function courseWalkLaunch({ getUser, wizard = false, onStateChange = null
     if (loading || !choice || !getUser() || ACTIVE_STATES.includes(ctx.snap?.state)) return;
     loading = true; drawLoad(); drawReady();
     try {
-      const result = await api.loadCourse(getUser(), choice, ghost.value());
+      const result = await api.loadCourse(getUser(), choice, ghost.value(), getSport());
       ctx.setSnap(result.snapshot);
       if (!result.prepare?.ready) ctx.notify(['Laufband nicht startbereit.', ...(result.prepare?.messages || [])].join(' '), 'error');
       else ctx.notify('Strecke geladen. Jetzt mit „Start“ das Band starten.', 'ok');
@@ -109,8 +119,9 @@ export function courseWalkLaunch({ getUser, wizard = false, onStateChange = null
     unavailableReason() {
       return course.unavailableReason() || (!getUser() ? 'Bitte zuerst einen Nutzer wählen.' : !course.choice() ? 'Strecken werden noch geladen …' : null);
     },
+    refreshSport,
     summary() {
-      return { name: 'Strecke ablaufen', course3d: course.choice(), ghost: ghost.value(), courseWalk: true };
+      return { name: getSport() === 'bike' ? 'Freies Fahren' : 'Strecke ablaufen', course3d: course.choice(), ghost: ghost.value(), courseWalk: true };
     },
     async loadSelected() {
       if (!getUser()) throw new Error('Kein Nutzer ausgewählt.');
@@ -118,7 +129,7 @@ export function courseWalkLaunch({ getUser, wizard = false, onStateChange = null
       if (reason) throw new Error(reason);
       const choice = course.choice();
       if (!choice) throw new Error('Keine Strecke ausgewählt.');
-      const result = await api.loadCourse(getUser(), choice, ghost.value());
+      const result = await api.loadCourse(getUser(), choice, ghost.value(), getSport());
       ctx.setSnap(result.snapshot);
       return result;
     },

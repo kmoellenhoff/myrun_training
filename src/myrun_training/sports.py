@@ -3,9 +3,8 @@
 
 from __future__ import annotations
 
-# Rad-Engine und Rollen-API sind fertig (codex/rad, über API/CLI/Simulator nutzbar). In der Oberfläche bleibt Radfahren
-# „kommt bald“, bis die Rad-Oberfläche (Startablauf Schritt 3/4 für Rad, HUD, Live) gemergt ist; dann auf True stellen.
-BIKE_AVAILABLE = False
+# Rad-Engine, Rollen-API und Rad-Oberfläche (Startablauf, Rolle, 3D-HUD, Live, Historie, Radfigur) sind freigeschaltet.
+BIKE_AVAILABLE = True
 
 
 def list_sports() -> list[dict]:

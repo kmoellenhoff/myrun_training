@@ -1,7 +1,8 @@
 // Historie: Liste je Nutzer, Details mit Diagramm, Runden, Alarme, CSV.
 import { api } from '../api.js';
 import { ctx } from '../ctx.js';
-import { runChart, legend } from '../chart.js';
+import { runChart, bikeRunChart, legend } from '../chart.js';
+import { computeBikeSampleStats, formatPower, formatCadence, sportLabel, sportShort } from '../bike-ui-model.js';
 import { h, clear, num, dur, km, pace, dateTime, store, UPLOAD_TEXT } from '../util.js';
 import { courseSketch } from '../course-map.js';
 import { lapTable, zoneBar, imageBlock } from '../overview.js';
@@ -17,8 +18,8 @@ function parseCsv(text) {
   const lines = text.trim().split(/\r?\n/);
   const head = lines.shift().split(',');
   const col = (n) => head.indexOf(n);
-  const idx = { t: col('elapsed_s'), set: col('speed_set_kmh'), meas: col('speed_meas_kmh'), inc: col('incline_set_pct'), incm: col('incline_meas_pct'), hr: col('hr_bpm') };
-  const out = { x: [], speed_set: [], speed_meas: [], incline: [], hr: [] };
+  const idx = { t: col('elapsed_s'), set: col('speed_set_kmh'), meas: col('speed_meas_kmh'), inc: col('incline_set_pct'), incm: col('incline_meas_pct'), hr: col('hr_bpm'), pw: col('power_w'), cad: col('cadence_rpm') };
+  const out = { x: [], speed_set: [], speed_meas: [], incline: [], hr: [], power: [], cadence: [] };
   const val = (cells, i) => { if (i < 0) return null; const v = parseFloat(cells[i]); return Number.isFinite(v) ? v : null; };
   for (const ln of lines) {
     const c = ln.split(',');
@@ -28,6 +29,7 @@ function parseCsv(text) {
     out.speed_set.push(val(c, idx.set)); out.speed_meas.push(val(c, idx.meas));
     const im = val(c, idx.incm);
     out.incline.push(im != null ? im : val(c, idx.inc)); out.hr.push(val(c, idx.hr));
+    out.power.push(val(c, idx.pw)); out.cadence.push(val(c, idx.cad));
   }
   return out;
 }
@@ -47,18 +49,28 @@ export async function mount(view, { args }) {
   const sel = h('select', { 'aria-label': 'Nutzer' }, users.map((u) => h('option', { value: u.id }, u.name)));
   sel.value = userId;
   const list = h('div');
+  const sportFilter = h('select', { id: 'history-sport', 'aria-label': 'Sportart filtern' },
+    h('option', { value: '' }, 'Alle Sportarten'), h('option', { value: 'run' }, 'Laufen'), h('option', { value: 'bike' }, 'Rad'));
   sel.addEventListener('change', () => { userId = sel.value; store('myrun.user', userId); load(); });
-  view.append(h('h1', null, 'Historie'), h('label', null, 'Nutzer'), sel, list);
+  sportFilter.addEventListener('change', () => load());
+  view.append(h('h1', null, 'Historie'), h('label', null, 'Nutzer'), sel, h('label', { for: 'history-sport' }, 'Sportart'), sportFilter, list);
   async function load() {
     clear(list);
     if (!userId) { list.append(h('p', { class: 'muted' }, 'Kein Nutzer vorhanden.')); return; }
     let runs = [];
     try { runs = await api.history(userId); } catch (e) { ctx.notify(e.message, 'error'); }
-    if (!runs.length) list.append(h('p', { class: 'muted' }, 'Noch keine Läufe aufgezeichnet.'));
+    if (sportFilter.value) runs = runs.filter((r) => (r.sport || 'run') === sportFilter.value);
+    if (!runs.length) list.append(h('p', { class: 'muted' }, sportFilter.value === 'bike' ? 'Noch keine Fahrten aufgezeichnet.' : 'Noch keine Läufe aufgezeichnet.'));
     for (const r of runs) {
+      const bikeLine = r.sport === 'bike'
+        ? [
+          Number.isFinite(r.avg_power_w) ? `Ø ${formatPower(r.avg_power_w)}` : null,
+          Number.isFinite(r.avg_cadence_rpm) ? `Ø ${formatCadence(r.avg_cadence_rpm)}` : null,
+        ].filter(Boolean).join(' · ')
+        : '';
       list.append(h('a', { class: 'card', href: `#/historie/${encodeURIComponent(userId)}/${encodeURIComponent(r.run_id)}`, style: 'display:block;color:inherit;text-decoration:none' },
-        h('strong', null, r.workout_name || r.workout_id || r.run_id), h('span', { class: 'muted' }, `  ${dateTime(r.start)}`), h('br'),
-        h('span', { class: 'num' }, `${dur(r.elapsed_s)} · ${km(r.distance_m)} km${r.ascent_m != null ? ` · ↑ ${r.ascent_m} m` : ''} · ${OUTCOME[r.outcome] || r.outcome || '–'}`),
+        h('strong', null, r.workout_name || r.workout_id || r.run_id), ' ', h('span', { class: `tag sport-tag ${r.sport === 'bike' ? 'bike' : 'run'}`, title: sportLabel(r.sport) }, sportShort(r.sport)), h('span', { class: 'muted' }, `  ${dateTime(r.start)}`), h('br'),
+        h('span', { class: 'num' }, `${dur(r.elapsed_s)} · ${km(r.distance_m)} km${bikeLine ? ` · ${bikeLine}` : ''}${r.ascent_m != null ? ` · ↑ ${r.ascent_m} m` : ''} · ${OUTCOME[r.outcome] || r.outcome || '–'}`),
         ghostSummaryText(r.ghost) ? h('span', { class: 'muted', style: 'margin-left:8px' }, ghostSummaryText(r.ghost)) : null,
         r.upload ? h('span', { class: `upstate ${r.upload}`, style: 'margin-left:8px' }, `Garmin: ${UPLOAD_TEXT[r.upload] || r.upload}`) : null,
         r.strava ? h('span', { class: `upstate ${r.strava}`, style: 'margin-left:8px' }, `Strava: ${STRAVA_TEXT[r.strava] || r.strava}`) : null,
@@ -73,17 +85,30 @@ export async function mount(view, { args }) {
     let s;
     try { s = await api.run(userId, runId); } catch (e) { view.append(h('p', { class: 'err' }, e.message)); return; }
     const t = s.totals || {};
+    const bike = s.sport === 'bike';
+    const bikeStats = h('div', { class: 'values bike-stats' });
+    const renderBikeStats = (avgP, maxP, avgC) => {
+      clear(bikeStats).append(
+        stat('Ø Leistung', Number.isFinite(avgP) ? formatPower(avgP) : '–'),
+        stat('Max. Leistung', Number.isFinite(maxP) ? formatPower(maxP) : '–'),
+        stat('Ø Trittfrequenz', Number.isFinite(avgC) ? formatCadence(avgC) : '–'),
+      );
+    };
+    if (bike && (Number.isFinite(t.avg_power_w) || Number.isFinite(t.max_power_w) || Number.isFinite(t.avg_cadence_rpm))) {
+      renderBikeStats(t.avg_power_w, t.max_power_w, t.avg_cadence_rpm);
+    }
     const chartBox = h('div');
     const legendBox = h('div');
     const badgeSlot = h('div', { id: 'run-badges' });      // H14
-    view.append(...[h('h1', null, (s.workout && s.workout.name) || 'Lauf'),
+    view.append(...[h('h1', null, (s.workout && s.workout.name) || (bike ? 'Fahrt' : 'Lauf')),
       h('p', { class: 'muted' }, `${name(userId)} · ${dateTime(s.start)} · ${OUTCOME[s.outcome] || s.outcome || ''}${s.reason ? ' – ' + s.reason : ''}`),
       h('div', { class: 'values' },
         stat('Zeit', dur(t.elapsed_s)), stat('Distanz km', km(t.distance_m)),
-        stat('Ø km/h', num(t.avg_speed_kmh)), stat('Ø Pace min/km', pace(t.avg_speed_kmh)), stat('Pause', dur(t.paused_s)),
+        stat('Ø km/h', num(t.avg_speed_kmh)), bike ? null : stat('Ø Pace min/km', pace(t.avg_speed_kmh)), stat('Pause', dur(t.paused_s)),
         t.ascent_m != null ? stat('Höhenmeter ↑', String(t.ascent_m)) : null, t.descent_m ? stat('Höhenmeter ↓', String(t.descent_m)) : null,
         t.avg_hr_bpm != null ? stat('Ø HF', num(t.avg_hr_bpm, 0)) : null, t.max_hr_bpm != null ? stat('Max. HF', num(t.max_hr_bpm, 0)) : null),
       s.simulated ? h('p', { class: 'muted', id: 'sim-run-note' }, 'Simulator-Lauf – kein automatischer Upload, manuell möglich') : null,      // VORÜBERGEHEND (Entwicklung) – wird entfernt
+      bike ? bikeStats : null,
       ghostSummaryText(s.ghost) ? h('p', { class: 'num', id: 'ghost-result' }, ghostSummaryText(s.ghost)) : null,
       badgeSlot,
       h('h2', null, 'Verlauf'), chartBox, legendBox].filter(Boolean));
@@ -91,8 +116,19 @@ export async function mount(view, { args }) {
       const csv = await api.samplesText(userId, runId);
       const cols = parseCsv(csv);
       const hasHr = cols.hr.some((v) => v != null);
+      if (bike) {      // Rad: Leistungswerte aus totals (wenn vorhanden), fehlende Felder aus samples.csv ergänzen
+        const st = computeBikeSampleStats(cols.x.map((_, i) => ({ power_w: cols.power[i], cadence_rpm: cols.cadence[i], speed_kmh: cols.speed_meas[i] })));
+        renderBikeStats(
+          Number.isFinite(t.avg_power_w) ? t.avg_power_w : st.avg_power_w,
+          Number.isFinite(t.max_power_w) ? t.max_power_w : st.max_power_w,
+          Number.isFinite(t.avg_cadence_rpm) ? t.avg_cadence_rpm : st.avg_cadence_rpm,
+        );
+        legendBox.append(legend([['#6be37a', 'Leistung W'], ['#ffb000', 'Trittfrequenz U/min'], ...(hasHr ? [['#ff6b81', 'Herzfrequenz (Schläge/min)']] : [])]));
+        if (cols.x.length > 1) chart = bikeRunChart(chartBox, { x: cols.x, power: cols.power, cadence: cols.cadence, hr: cols.hr }); else chartBox.append(h('p', { class: 'muted' }, 'Keine Messwerte vorhanden.'));
+      } else {
       legendBox.append(legend([['#4cc2ff', 'Tempo Ist km/h'], ['#9ad7ff', 'Tempo Soll km/h', true], ['#ffb000', 'Steigung %'], ...(hasHr ? [['#ff6b81', 'Herzfrequenz (Schläge/min)']] : [])]));
       if (cols.x.length > 1) chart = runChart(chartBox, cols); else chartBox.append(h('p', { class: 'muted' }, 'Keine Messwerte vorhanden.'));
+      }
     } catch (e) { chartBox.append(h('p', { class: 'err' }, e.message)); }
 
     // Virtueller Kurs: gelaufene Strecke auf der Inselskizze (nur, wenn der Lauf mit Kurs aufgezeichnet wurde)

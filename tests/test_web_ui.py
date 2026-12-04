@@ -11,13 +11,13 @@ from myrun_training.config import Config, LimitsConfig, PathsConfig
 from myrun_training.web.app import STATIC_DIR, create_app
 
 FILES = ["index.html", "app.js", "api.js", "ws.js", "style.css", "util.js", "chart.js", "sound.js", "ctx.js", "observe.js",
-         "start-flow.js", "pages/start.js", "pages/settings.js",
-         "pages/live.js", "pages/training.js", "pages/calendar.js", "pages/library.js", "pages/editor.js", "pages/history.js",
-         "pages/users.js", "pages/treadmill.js", "pages/update_panel.js", "pages/devsim_panel.js", "wake.js",
+         "start-flow.js", "bike-ui-model.js", "bike-controls-ui.js", "pages/start.js", "pages/settings.js",
+         "pages/live.js", "pages/calendar.js", "pages/library.js", "pages/editor.js", "pages/history.js",
+         "pages/users.js", "pages/treadmill.js", "pages/trainer_panel.js", "pages/update_panel.js", "pages/devsim_panel.js", "wake.js",
          "vendor/uplot/uPlot.iife.min.js", "vendor/uplot/uPlot.min.css", "vendor/uplot/LICENSE",
          "vendor/nosleep/NoSleep.min.js", "vendor/nosleep/LICENSE",
          "pages/scene3d.js", "3d/engine.js", "3d/device.js",
-         "3d/props.js", "3d/terrain.js", "3d/scenery.js", "3d/avatar.js", "3d/camera.js", "3d/motion.js", "3d/view.js", "3d/noise.js",
+         "3d/props.js", "3d/terrain.js", "3d/scenery.js", "3d/avatar.js", "3d/cyclist.js", "3d/camera.js", "3d/motion.js", "3d/view.js", "3d/noise.js",
          "3d/junctions.js", "3d/junctions.css", "3d/route.js", "3d/signs.js", "3d/stadium_props.js", "3d/stadium_fun.js",
          "vendor/three/three.module.min.js", "vendor/three/LICENSE"]
 

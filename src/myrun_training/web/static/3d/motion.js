@@ -19,7 +19,7 @@ export function createMotion({ engine, course, avatar, camera, ghost = null, bot
   let useNet = false;
   const figure = new THREE.Vector3(), dirV = new THREE.Vector3(), backP = new THREE.Vector3(), aheadP = new THREE.Vector3(), tmp = new THREE.Vector3();
   const focus = new THREE.Vector3();
-  let p = 0, have = false, tgt = 0, tgtT = 0, prevTgt = null, prevT = 0, vProg = 0, moving = false, speedKmh = 0, mode = 'idle', yaw = 0, yawInit = false;
+  let p = 0, have = false, tgt = 0, tgtT = 0, prevTgt = null, prevT = 0, vProg = 0, moving = false, speedKmh = 0, cadenceRpm = null, mode = 'idle', yaw = 0, yawInit = false;
   let idleD = 0, y = 0, yInit = false, lastSnapT = 0;
   const now = () => performance.now() / 1000;
   const wrapSigned = (d) => (closed && !useNet ? ((((d + L / 2) % L) + L) % L) - L / 2 : d);
@@ -40,7 +40,9 @@ export function createMotion({ engine, course, avatar, camera, ghost = null, bot
       return;
     }
     const t = now(), tel = snapshot.telemetry || {};
-    speedKmh = Number.isFinite(tel.speed_meas_kmh) ? tel.speed_meas_kmh : (Number.isFinite(tel.speed_set_kmh) ? tel.speed_set_kmh : 0);
+    avatar.setSport(snapshot.sport === 'bike' ? 'bike' : 'run');      // Rad: Radfahrerfigur
+    cadenceRpm = snapshot.sport === 'bike' && Number.isFinite(tel.cadence_rpm) ? tel.cadence_rpm : null;
+    speedKmh = Number.isFinite(tel.speed_meas_kmh) ? tel.speed_meas_kmh : (Number.isFinite(tel.speed_kmh) ? tel.speed_kmh : (Number.isFinite(tel.speed_set_kmh) ? tel.speed_set_kmh : 0));
     moving = snapshot.state === 'running' && speedKmh > 0.3;
     const netOk = !!net && net.sync(sc);             // H11: Position = Distanz entlang der gewählten Kantenfolge
     if (netOk !== useNet) { useNet = netOk; have = false; }
@@ -90,7 +92,7 @@ export function createMotion({ engine, course, avatar, camera, ghost = null, bot
       p = clampP(p + v * dt);
       // ===== H16a Anfang: auf dem Boot der Fähre steht die Figur (kein Laufen), das Boot fährt mit ihr
       const onBoat = !!(course.ferry && useNet && course.ferry.isBoat((net.edgeAt(p) || {}).edge_id));
-      avatar.setSpeed(onBoat ? 0 : speedKmh, !onBoat && moving && fresh); avatar.update(dt);
+      avatar.setSpeed(onBoat ? 0 : speedKmh, !onBoat && moving && fresh, cadenceRpm); avatar.update(dt);
       // ===== H16a Ende
       placeFigure(dt, p);
       // C2: Steg und Überfahrt: Boot und Figur liegen auf dem Wasser (Steg liegt höher), Kamera an der gezeichneten Position der Figur

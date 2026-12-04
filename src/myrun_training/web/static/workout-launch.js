@@ -1,19 +1,20 @@
 // Gemeinsame Vorschau und Startfreigabe für Bibliothek und Kalender.
 import { api } from './api.js';
 import { ctx } from './ctx.js';
-import { profileChart, legend } from './chart.js';
+import { profileChart, powerProfileChart, legend } from './chart.js';
+import { bikeProfilePoints, formatPowerTarget } from './bike-ui-model.js';
 import { createCourseChooser } from './course-choice-ui.js';
 import { createGhostChooser } from './ghost-ui.js';
 import { h, clear, num, dur, km, pace, ACTIVE_STATES } from './util.js';
 
-export function workoutLaunch({ preview, loadBox = null, ready = null, getUser, allowExisting = null, wizard = false, onStateChange = null }) {
+export function workoutLaunch({ preview, loadBox = null, ready = null, getUser, allowExisting = null, wizard = false, onStateChange = null, getSport = () => 'run', getFtp = () => null }) {
   let selection = null, chart = null, previewResult = null, preparedLoad = null;
   let loading = false, starting = false, destroyed = false;
   let confirmBox = null, confirmedLoad = null;
   let restoredUser;
   const notifyChange = () => { if (!destroyed) onStateChange?.(); };
-  const course3d = createCourseChooser(getUser, () => { if (!destroyed) { ghost.refresh(); drawLoad(); notifyChange(); } });
-  const ghost = createGhostChooser(getUser, () => course3d.choice(), () => previewResult?.workout.id);
+  const course3d = createCourseChooser(getUser, () => { if (!destroyed) { ghost.refresh(); drawLoad(); notifyChange(); } }, { getSport });
+  const ghost = createGhostChooser(getUser, () => course3d.choice(), () => previewResult?.workout.id, { getSport });
   const choices = h('div', null, course3d.box, ghost.box);
   course3d.box.addEventListener('change', () => { ghost.refresh(); drawLoad(); notifyChange(); });
   ghost.box.addEventListener('change', notifyChange);
@@ -29,6 +30,7 @@ export function workoutLaunch({ preview, loadBox = null, ready = null, getUser, 
       course3d.restore();
       ghost.restore();
     } else {
+      course3d.refreshSport?.();
       ghost.refresh();
     }
     if (chart) { chart.destroy(); chart = null; }
@@ -52,6 +54,7 @@ export function workoutLaunch({ preview, loadBox = null, ready = null, getUser, 
     }
     if (selection !== next || destroyed) return;
     clear(preview);
+    if (getSport() === 'bike') { showBikePreview(res); return; }
     const lim = res.limits || ctx.limits();
     const sm = res.summary;
     const over = lim ? res.steps.filter((s) => Math.max(s.speed_start_kmh || 0, s.speed_end_kmh || 0) > lim.max_speed_kmh + 1e-9) : [];
@@ -88,6 +91,38 @@ export function workoutLaunch({ preview, loadBox = null, ready = null, getUser, 
     notifyChange();
   }
 
+  // Rad: Watt-/%-FTP-Vorschau, keine Tempo-/Steigungsangaben; Leistungsgrenze erzwingt der Server.
+  function showBikePreview(res) {
+    const ftp = getFtp();
+    const steps = res.steps || [];
+    const sm = res.summary || {};
+    const box = h('div', { class: 'card' },
+      h('strong', null, res.workout.name), res.workout.description ? h('p', { class: 'muted' }, res.workout.description) : null,
+      h('p', { class: 'num' }, `Dauer ca. ${dur(sm.total_est_duration_s)}${ftp ? ` · FTP ${Math.round(ftp)} W` : ''}`));
+    if (!ftp && steps.some((s) => s.power_w_start == null)) {
+      box.append(h('div', { class: 'banner warn bike-ftp-missing' }, 'FTP fehlt im Profil – %-FTP-Ziele lassen sich nicht in Watt umrechnen. ',
+        h('a', { href: '#/einstellungen/nutzer' }, 'FTP im Profil eintragen')));
+    }
+    if (res.warnings?.length) box.append(h('ul', { class: 'banner warn workout-warnings' }, res.warnings.map((w) => h('li', null, w))));
+    const chartBox = h('div');
+    const rows = steps.slice(0, 80).map((s) => h('tr', null,
+      h('td', null, s.label || `Schritt ${s.index}`),
+      h('td', { class: 'num' }, s.duration_s != null ? dur(s.duration_s) : '–'),
+      h('td', { class: 'num' }, formatPowerTarget(s, ftp))));
+    box.append(chartBox, legend([['#6be37a', 'Leistung W']]),
+      h('div', { class: 'tablewrap' }, h('table', null,
+        h('thead', null, h('tr', null, h('th', null, 'Schritt'), h('th', null, 'Dauer'), h('th', null, 'Ziel'))),
+        h('tbody', null, rows))));
+    if (steps.length > 80) box.append(h('p', { class: 'muted' }, `… und ${steps.length - 80} weitere Schritte`));
+    preview.append(box);
+    const prof = bikeProfilePoints(steps);
+    chart = prof.points.length ? powerProfileChart(chartBox, prof.points) : null;
+    previewResult = res;
+    ghost.refresh();
+    drawLoad();
+    notifyChange();
+  }
+
   function drawLoad() {
     if (wizard || !loadBox) return;
     clear(loadBox);
@@ -95,15 +130,18 @@ export function workoutLaunch({ preview, loadBox = null, ready = null, getUser, 
     const active = ACTIVE_STATES.includes(ctx.snap?.state);
     const reason = course3d.unavailableReason();
     const disabled = !previewResult || loading || starting || active || !!reason;
+    const bike = getSport() === 'bike';
     loadBox.append(h('div', { class: 'row' },
       h('button', { class: 'btn primary', type: 'button', disabled, onclick: doLoad },
-        loading ? 'Laufband wird vorbereitet …' : 'Laden und Laufband vorbereiten')),
+        loading ? (bike ? 'Rolle wird vorbereitet …' : 'Laufband wird vorbereitet …')
+          : (bike ? 'Laden und Rolle vorbereiten' : 'Laden und Laufband vorbereiten'))),
       reason ? h('p', { class: 'muted', role: 'status' }, reason) : null);
   }
 
   async function doLoad() {
     if (!selection || !previewResult || loading || starting || course3d.unavailableReason() || ACTIVE_STATES.includes(ctx.snap?.state)) return;
     const selected = selection;
+    const bike = getSport() === 'bike';
     loading = true;
     preparedLoad = null;
     confirmedLoad = null;
@@ -116,7 +154,7 @@ export function workoutLaunch({ preview, loadBox = null, ready = null, getUser, 
       preparedLoad = result.snapshot.load_id;
       const messages = result.prepare?.messages || [];
       if (!result.prepare?.ready) {
-        ctx.notify(['Laufband nicht startbereit.', ...messages].join(' '), 'error');
+        ctx.notify([bike ? 'Rolle nicht startbereit.' : 'Laufband nicht startbereit.', ...messages].join(' '), 'error');
       } else {
         ctx.notify('Training geladen. Jetzt Sicherheitsbestätigung und Start.', 'ok');
       }
@@ -144,6 +182,7 @@ export function workoutLaunch({ preview, loadBox = null, ready = null, getUser, 
   function drawReady() {
     if (wizard || !ready) return;
     const snap = ctx.snap;
+    const bike = snap?.sport === 'bike' || getSport() === 'bike';
     clear(ready);
     confirmBox = null;
     if (ACTIVE_STATES.includes(snap?.state)) {
@@ -152,16 +191,20 @@ export function workoutLaunch({ preview, loadBox = null, ready = null, getUser, 
         h('a', { class: 'btn primary', href: '#/live' }, 'Zur Live-Seite')));
       return;
     }
-    if (snap?.course_walk && snap.state === 'ready') {      // Strecke ablaufen: „Start“ steht im Bereich „Strecke ablaufen“ bzw. auf der Live-Seite
+    if (snap?.course_walk && snap.state === 'ready') {      // Strecke ablaufen / Freies Fahren: „Start“ steht auf der Live-Seite
       confirmedLoad = null;
-      ready.append(h('div', { class: 'card' }, h('p', null, h('strong', null, 'Strecke ablaufen ist geladen.'), ' Mit „Start“ (Live-Seite oder Bereich „Strecke ablaufen“) das Band starten.'),
+      ready.append(h('div', { class: 'card' },
+        h('p', null, h('strong', null, bike ? 'Freies Fahren ist geladen.' : 'Strecke ablaufen ist geladen.'),
+          bike ? ' Mit „Start“ (Live-Seite) losfahren.' : ' Mit „Start“ (Live-Seite oder Bereich „Strecke ablaufen“) das Band starten.'),
         h('a', { class: 'btn primary', href: '#/live' }, 'Zur Live-Seite')));
       return;
     }
     if (!isPrepared(snap)) {
       confirmedLoad = null;
       if (selection || allowExisting) {
-        ready.append(h('p', { class: 'muted' }, 'Der Start ist erst möglich, wenn das Laufband für dieses Workout bereit ist.'));
+        ready.append(h('p', { class: 'muted' }, bike
+          ? 'Der Start ist erst möglich, wenn die Rolle für dieses Workout bereit ist.'
+          : 'Der Start ist erst möglich, wenn das Laufband für dieses Workout bereit ist.'));
         if (snap?.load_id && snap.load_id === preparedLoad && snap.hints?.length) {
           ready.append(h('ul', { class: 'hints' }, snap.hints.map((hint) => h('li', null, hint))));
         }
@@ -179,7 +222,9 @@ export function workoutLaunch({ preview, loadBox = null, ready = null, getUser, 
     ready.append(h('div', { class: 'card sel' },
       h('p', null, h('strong', null, snap.workout.name), ' für ', h('strong', null, snap.user.name)),
       snap.hints?.length ? h('ul', { class: 'hints' }, snap.hints.map((hint) => h('li', null, hint))) : null,
-      h('label', { class: 'check', for: 'confirm' }, confirmBox, h('span', null, 'Das Band ist frei, niemand steht darauf, und der Not-Stopp-Schlüssel ist befestigt (in Reichweite).')),
+      h('label', { class: 'check', for: 'confirm' }, confirmBox, h('span', null, bike
+        ? 'Rad sicher in der Rolle eingespannt, Umfeld frei.'
+        : 'Das Band ist frei, niemand steht darauf, und der Not-Stopp-Schlüssel ist befestigt (in Reichweite).')),
       startBtn));
   }
 
@@ -243,6 +288,12 @@ export function workoutLaunch({ preview, loadBox = null, ready = null, getUser, 
       ctx.setSnap(result.snapshot);
       preparedLoad = result.snapshot?.load_id || null;
       return result;
+    },
+    refreshSport() {
+      course3d.refreshSport?.();
+      ghost.refresh();
+      drawLoad();
+      drawReady();
     },
     destroy() {
       destroyed = true;

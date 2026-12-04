@@ -32,9 +32,9 @@ export function icon(name, size = 40, locked = false) {
   return el('svg', { class: `tr-icon${locked ? ' locked' : ''}`, width: size, height: size, viewBox: '0 0 32 32', 'aria-hidden': 'true', focusable: 'false' }, ...iconShapes(name));
 }
 
-export async function loadTreasure(userId) {
+export async function loadTreasure(userId, sport = 'run') {
   if (!userId) return null;
-  return api.treasure(userId);
+  return api.treasure(userId, sport);
 }
 
 export function badgeCard(b) {

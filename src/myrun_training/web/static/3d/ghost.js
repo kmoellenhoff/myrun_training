@@ -103,6 +103,7 @@ export function createGhost(engine, asset = null) {
       const v = sc && g ? (useNet ? sc.ghost_route_distance_m : sc.ghost_progress_m) : null;
       if (!Number.isFinite(v) || snapshot.state === 'idle') { active = false; have = false; prevTgt = null; return; }
       const t = now();
+      avatar.setSport(snapshot.sport === 'bike' ? 'bike' : 'run');      // Rad: Geist als Radfahrer
       moving = snapshot.state === 'running' && !g.finished;
       if (usingNet !== useNet) { usingNet = useNet; have = false; prevTgt = null; }
       if (!have) { p = v; have = true; prevTgt = null; yInit = false; }

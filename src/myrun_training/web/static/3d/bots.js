@@ -158,6 +158,7 @@ export function createBots(engine, { guard = createFpsGuard(), onReduced = null 
         b.vis = b.fade <= 0 && distance < FAR_M && distance > NEAR_CAM_M;      // direkt an der Kamera ausblenden (verdeckt sonst das Bild)
         g.visible = b.vis;
         if (!b.vis) continue;
+        b.avatar.setSport(snap.sport === 'bike' ? 'bike' : 'run');      // Rad: Mitfahrer als Radfahrer
         b.avatar.setSpeed(runner.speedKmh * botRatio(b.plan, D), runner.moving); b.avatar.update(dt);
         const figureScale = 1 + 1.5 * clamp((distance - 14) / 80, 0, 1);
         g.scale.setScalar(figureScale);
