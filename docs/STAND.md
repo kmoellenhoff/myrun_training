@@ -652,3 +652,6 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   wird nur noch auf den von der Rolle gemeldeten Leistungsbereich; Rampe 10 W/s und Steigungsgrenzen bleiben.
   CLAUDE.md (Regel „Smarttrainer“) und der Folgeauftrag („Zielleistung zu Beginn“, Kopfzeile „Rolle: bis … W“)
   angepasst. Code-Umsetzung auf Branch `claude/ohne-leistungsgrenze` (in Arbeit, Merge nach OK des Nutzers).
+- 04.12.2026: **Entscheidung des Nutzers: Widerstand nach Trainingsart.** Freies Fahren startet im Steigungsmodus
+  (Widerstand nach Strecke), Workouts in ERG (nach Workout). Wird mit auf `claude/ohne-leistungsgrenze` umgesetzt;
+  Punkt 1 („Zielleistung zu Beginn“) im Folgeauftrag entfällt.

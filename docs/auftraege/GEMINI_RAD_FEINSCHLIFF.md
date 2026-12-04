@@ -13,11 +13,9 @@ Jeder Commit lauffähig, Tests grün. Abschnitt „Fortschritt“ unten bei jede
 
 ## Sicherheit (verbindlich)
 
-- Keine neuen Befehle an Rolle oder Laufband. Grenzen und Rampen (10 W/s, 0,5 %/s) erzwingt weiter der Server; der
-  Startwert in Punkt 1 läuft durch dieselbe Begrenzung (`BikeTrainingEngine._bounds()`, nur Gerätebereich) und dieselbe Rampe.
+- Keine neuen Befehle an Rolle oder Laufband. Grenzen und Rampen (10 W/s, 0,5 %/s) erzwingt weiter der Server.
 - Laufen bleibt unverändert (Oberfläche, Snapshot, Abläufe).
-- **Ausnahme Server (nur Punkt 1):** Du darfst in `engine/bike.py` und den Lade-Endpunkten (`web/api.py`) genau das hier
-  beschriebene optionale Feld ergänzen, mit Tests. Sonst keine Server-Änderung.
+- Keine Server-Änderungen in diesem Auftrag.
 
 ## Punkte
 
@@ -26,15 +24,9 @@ Jeder Commit lauffähig, Tests grün. Abschnitt „Fortschritt“ unten bei jede
 > `null`. Die Umsetzung kommt über den Branch `claude/ohne-leistungsgrenze` nach `main`. Falls du schon begonnen hast:
 > `git fetch origin && git merge origin/main`, sobald das auf `main` ist (steht in docs/STAND.md).
 
-1. **Zielleistung zu Beginn beim freien Fahren (ERG):** Heute startet freies Fahren mit Ziel 0 W.
-   - Server: Beim Laden eines freien Radtrainings (`POST /api/training/load_course` mit `"sport": "bike"`) optional
-     `"target_power_w"` (Zahl ≥ 0; 400 bei ungültig). Ohne Angabe: 50 % der FTP auf 5 W gerundet, ohne FTP 100 W.
-     Begrenzt wie `set_target_power` (nur der Gerätebereich der Rolle, sobald bekannt). Snapshot `bike.target_power_w`
-     zeigt den Wert schon im Zustand „bereit“. Workouts (% FTP) unverändert.
-   - Oberfläche: Im Startablauf (freies Fahren, Schritt 3 oder 5) Feld „Zielleistung zu Beginn (W)“, vorbelegt mit dem
-     Standardwert; wird beim Laden mitgeschickt. Während der Fahrt wie bisher −/+.
-   - Tests: Standard mit/ohne FTP, eigene Angabe, Begrenzung auf den Gerätebereich, ungültige Werte, Rampe ab Start
-     (erster gesendeter Wert steigt sanft), Lauf-Laden unverändert.
+1. ~~Zielleistung zu Beginn~~ **entfällt** (Entscheidung des Nutzers 04.12.2026): Freies Fahren startet im
+   Steigungsmodus (Widerstand nach Strecke), Workouts in ERG (Widerstand nach Workout). Das setzt Claude auf
+   `claude/ohne-leistungsgrenze` um; hier nichts tun.
 2. **Kopfzeile im Radtraining:** `renderLimits()` in `web/static/app.js` zeigt heute immer „Grenzen: Tempo max. … ·
    Steigung …“ (Laufband). Bei `ctx.snap.sport === "bike"` stattdessen „Rolle: bis … W“ (aus `snap.bike.max_power_w`,
    nur wenn nicht `null`) und den Steigungsbereich, falls im Snapshot vorhanden; ist beides unbekannt, nichts zum
@@ -46,13 +38,12 @@ Jeder Commit lauffähig, Tests grün. Abschnitt „Fortschritt“ unten bei jede
 
 ## Tests und Doku
 
-- pytest für Punkt 1 (Muster `tests/test_bike_api_integration.py`, `tests/test_bike_engine.py`), Node-Tests für reine Logik
-  (Standardwert, Kopfzeilen-Text), Verdrahtung in `tests/test_rad_ui.py`.
-- `tests/rad_ui_check.mjs` erweitern: Zielleistung zu Beginn im Startablauf, Kopfzeile im Radtraining, Smartphone quer ohne
+- Node-Tests für reine Logik (Kopfzeilen-Text), Verdrahtung in `tests/test_rad_ui.py`.
+- `tests/rad_ui_check.mjs` erweitern: Kopfzeile im Radtraining, Smartphone quer ohne
   Überdeckung (Bounding-Boxen der Kacheln vs. Kreuzungswahl/Leiste prüfen). Screenshots `docs/img/rad_*.png` aktualisieren.
 - Bestehende Prüfungen grün: `startablauf_check`, `leiste3d_check`, `workout_rest_check`, `routenrest_check`,
   `devsim_check`. Alle Tests: `uv run --extra dev python -m pytest -q -x -p no:cacheprovider`, `node --test tests/*.test.mjs`.
-- Doku: docs/RAD.md, docs/BEDIENUNG.md, docs/WEB_API.md (Feld `target_power_w`). `docs/STAND.md` nicht ändern,
+- Doku: docs/RAD.md, docs/BEDIENUNG.md, `docs/STAND.md` nicht ändern,
   `uv.lock` nie committen.
 
 ## Fortschritt (vom Bearbeiter bei jedem Commit gepflegt)
