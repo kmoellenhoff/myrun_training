@@ -696,3 +696,6 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   und neue JS-Module („does not provide an export named powerProfileChart“), weil statische Dateien ohne Cache-Control
   heuristisch zwischengespeichert wurden. Jetzt `Cache-Control: no-cache` (ETag, meist 304). Bereits gespeicherte alte
   Dateien einmal über „Websitedaten löschen“ entfernen. pytest 1670 grün.
+- 04.12.2026: **Simulator-Schalter gelockert** (Entscheidung des Nutzers): gesperrt nur bei Training mit echter Hardware,
+  Simulator abschalten immer; Band beobachtet/Zustand unbekannt nur Hinweis. Branch `claude/sim-schalter-frei` (ea702aa),
+  pytest 1671, Node 127, devsim_check OK. Wartet auf OK für `main`.
