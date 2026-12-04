@@ -74,8 +74,8 @@ Wird nach der Entwicklungsphase entfernt (`web/devsim.py`).
 
 | Endpunkt | Wirkung |
 |---|---|
-| `GET /api/dev/sim` | `{"sim": bool, "forced_by_cli": bool, "switchable": bool, "reason": str\|null}` |
-| `POST /api/dev/sim` `{"enabled": bool, "confirm": true}` | ohne `confirm: true` 400; 409 bei aktivem Training, beobachtet laufendem Band oder per `--sim` erzwungenem Simulator (deutsche Begründung); gleicher Zustand → 200 `{"restarting": false}`; sonst Merker `<data_dir>/dev-sim` (Rechte 600) schreiben/löschen, 202 `{"restarting": true}` und nach ca. 0,5 s geordnetes Herunterfahren über uvicorn (`should_exit`, `serve` endet mit Exit-Code 75, systemd startet neu) |
+| `GET /api/dev/sim` | `{"sim": bool, "forced_by_cli": bool, "switchable": bool, "reason": str\|null, "warning": str\|null}` (`warning`: Hinweis ohne Sperre, z. B. Band beobachtet/Zustand unbekannt oder laufendes Simulator-Training) |
+| `POST /api/dev/sim` `{"enabled": bool, "confirm": true}` | ohne `confirm: true` 400; 409 nur bei aktivem Training mit echter Hardware oder per `--sim` erzwungenem Simulator (Abschalten des Simulators sonst immer möglich; ein Simulator-Training beendet der Neustart) (deutsche Begründung); gleicher Zustand → 200 `{"restarting": false}`; sonst Merker `<data_dir>/dev-sim` (Rechte 600) schreiben/löschen, 202 `{"restarting": true}` und nach ca. 0,5 s geordnetes Herunterfahren über uvicorn (`should_exit`, `serve` endet mit Exit-Code 75, systemd startet neu) |
 
 In `summary.json` steht bei Simulator-Läufen `"simulated": true` (echte Läufe: Feld fehlt).
 

@@ -68,12 +68,18 @@ def _data_dir(st) -> Path:
 
 
 def _block_reason(st) -> str | None:
-    if st.engine_busy():
-        return "Ein Training ist aktiv oder wird beendet: Umschalten nur im Leerlauf"
-    obs = st.band_observed_running()
-    if obs:
-        return obs
+    """Sperre nur bei aktivem Training mit echter Hardware (Entscheidung des Nutzers 04.12.2026). Den Simulator
+    abschalten geht immer; ein laufendes Simulator-Training beendet der Neustart (STOP, Lauf wird gespeichert)."""
+    if not st.sim and st.engine_busy():
+        return "Ein Training mit echter Hardware ist aktiv: Umschalten erst nach dem Training"
     return None
+
+
+def _warning(st) -> str | None:
+    """Hinweis ohne Sperre: Band läuft (nur beobachtet) bzw. Zustand unbekannt, oder ein Simulator-Training läuft."""
+    if st.sim:
+        return "Ein laufendes Simulator-Training wird beendet (gespeichert)" if st.engine_busy() else None
+    return st.band_observed_running()
 
 
 def _status(request: Request) -> dict:
@@ -82,7 +88,8 @@ def _status(request: Request) -> dict:
     reason = _block_reason(st)
     if reason is None and forced:
         reason = "per --sim erzwungen (systemd-Override)"
-    return {"sim": bool(st.sim), "forced_by_cli": forced, "switchable": reason is None, "reason": reason}
+    return {"sim": bool(st.sim), "forced_by_cli": forced, "switchable": reason is None, "reason": reason,
+            "warning": _warning(st)}
 
 
 @router.get("/dev/sim")

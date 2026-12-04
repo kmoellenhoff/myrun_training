@@ -59,7 +59,7 @@ setzen. Falls auf dem Pi noch der Simulator aktiv ist, vorher zurückstellen:
 
 - [ ] **Simulator-Schalter** (Einstellungen → Geräte, ganz unten): vorher ggf. alten Override entfernen
       (`sudo systemctl revert myrun-training && sudo systemctl restart myrun-training`). Umschalten → Seite ist nach
-      einigen Sekunden wieder da, Kopf zeigt „SIMULATOR“ bzw. nicht mehr; zurück auf echtes Laufband ebenso. Ein Lauf im
+      einigen Sekunden wieder da, Kopf zeigt „SIMULATOR“ bzw. nicht mehr; zurück auf echtes Laufband ebenso. Umschalten auf den Simulator geht auch bei ausgeschaltetem Laufband (Zustand unbekannt → nur Hinweis). Ein Lauf im
       Simulator wird nicht automatisch zu Garmin hochgeladen (Historie: „simuliert“), manuell geht es.
 - [ ] `sudo install/install.sh` einmal erneut (für Web-Update); Dienst startet, BlueZ-Zugriff klappt.
 - [ ] **Einstellungen → Geräte** → „Software-Update“: prüfen, aktualisieren mit Rückfrage, Neustart; im Training gesperrt.

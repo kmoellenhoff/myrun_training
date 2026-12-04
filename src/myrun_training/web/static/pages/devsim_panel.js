@@ -9,8 +9,9 @@ export const POLL_MS = 1000;
 export const POLL_MAX_MS = 60000;
 
 /** Rückfragetext (rein, testbar). */
-export function confirmText(toSim) {
+export function confirmText(toSim, warning = null) {
   return (toSim ? 'Auf den Simulator umschalten?' : 'Auf das echte Laufband umschalten?')
+    + (warning ? `\n\nAchtung: ${warning}.` : '')
     + '\n\nDer Dienst wird dafür neu gestartet (Verbindungen werden getrennt). '
     + 'Er verbindet sich danach nicht von selbst mit dem Laufband.';
 }
@@ -29,7 +30,7 @@ export function mountDevSim(box) {
   async function toggle() {
     if (busy || !data) return;
     const toSim = !data.sim;
-    if (!confirm(confirmText(toSim))) return;
+    if (!confirm(confirmText(toSim, data.warning))) return;
     busy = true; paint();
     try {
       await api.devSimSet(toSim);
@@ -71,10 +72,11 @@ export function mountDevSim(box) {
     }
     if (data.forced_by_cli) box.append(h('p', { class: 'muted' }, 'per --sim erzwungen (systemd-Override)'));
     else if (!data.switchable && data.reason) box.append(h('p', { class: 'muted', id: 'devsim-reason' }, data.reason));
+    if (data.switchable && data.warning) box.append(h('p', { class: 'banner warn', id: 'devsim-warning' }, data.warning));
     box.append(h('button', { class: 'btn', type: 'button', id: 'devsim-toggle', disabled: busy || !data.switchable,
       title: data.switchable ? '' : (data.reason || ''), onclick: toggle },
     data.sim ? 'Auf echtes Laufband umschalten' : 'Auf Simulator umschalten'));
-    box.append(h('p', { class: 'muted' }, 'Umschalten per Neustart des Dienstes, nur im Leerlauf. Ohne systemd endet der Dienst nur und muss manuell neu gestartet werden. '
+    box.append(h('p', { class: 'muted' }, 'Umschalten per Neustart des Dienstes; gesperrt nur während eines Trainings mit echter Hardware. Ohne systemd endet der Dienst nur und muss manuell neu gestartet werden. '
       + 'Simulator-Läufe werden nicht automatisch hochgeladen.'));
   }
 
