@@ -94,8 +94,8 @@ Rampen und Gerätebefehle liegen weiterhin vollständig beim Server.
   wirksamer Grenze), **Trittfrequenz (U/min)**, virtuelle **Geschwindigkeit (km/h)** und im Steigungsmodus
   **Gang · Steigung**. Die prozedurale Radfahrerfigur (`3d/cyclist.js`) tritt im Takt der Trittfrequenz
   ([3D.md](3D.md#radfahrerfigur-und-rad-ansicht)). Über die Bedienleiste (`bike-controls-ui.js`) lässt sich
-  zwischen **ERG** und **Steigung** umschalten, der virtuelle **Gang − / +** (auch per Tastatur `ArrowUp`,
-  `ArrowDown`, `+`, `-`) wechseln und beim freien Fahren im ERG-Modus die Ziel-Leistung mit **−10 / −5 /
+  zwischen **ERG** und **Steigung** umschalten, der virtuelle **Gang − / +** (auch per Tastatur `+`/`-` oder
+  Bild↑/Bild↓; die Pfeiltasten bleiben der Kreuzungswahl vorbehalten) wechseln und beim freien Fahren im ERG-Modus die Ziel-Leistung mit **−10 / −5 /
   +5 / +10 W** verstellen. **ERG: aus** beendet Steuerbefehle sofort; beim Wiedereinschalten folgt die
   Sicherheits-Rückfrage. Screenshots: [3D ERG](img/rad_3d_erg.png) · [3D Steigung](img/rad_3d_sim.png) ·
   [Live](img/rad_live.png) · [Smartphone quer 3D](img/rad_phone_3d.png).

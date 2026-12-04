@@ -67,3 +67,16 @@ setzen. Falls auf dem Pi noch der Simulator aktiv ist, vorher zurückstellen:
 - [ ] Garmin: Upload eines Laufs, Fotos werden angehängt („Bilder erneut anhängen“ in der Historie).
 - [ ] Strava: Verbinden im Profil, nach dem Garmin-Upload werden Name/Beschreibung gesetzt.
 - [ ] FIT mit Fähre/Brücke (Archipel, Lagune): in Garmin keine Positionssprünge über das Meer.
+
+## F. Radfahren (Rolle, nach Merge der Rad-Oberfläche)
+
+- [ ] Profil: FTP, Gewicht, Leistungsgrenze eintragen (vorsichtige Leistungsgrenze für die ersten Fahrten).
+- [ ] Einstellungen → Geräte → Rolle: suchen, merken; Messwerte (Watt, Trittfrequenz) erscheinen beim Treten.
+- [ ] Startablauf Radfahren → Freies Fahren → Gerät: „Rolle bereit“ → Start → 3D mit Radfigur.
+- [ ] ERG: Ziel-Watt −/+ spürbar, Widerstand steigt sanft (höchstens 10 W/s), nie über der Leistungsgrenze.
+- [ ] Steigungsmodus: Widerstand folgt dem Gelände, Gang −/+ (auch Tasten +/−) erleichtert/erschwert spürbar.
+- [ ] ERG aus: Rolle frei (kein Widerstand von der App), ERG an nur nach Rückfrage.
+- [ ] Workout in % FTP (z. B. ZWO-Import): Zielwerte stimmen, Schrittwechsel sanft.
+- [ ] STOP und Training beenden; Fahrt in der Historie (Ø-Leistung, Trittfrequenz); Garmin/Strava als Radfahrt.
+- [ ] Laufband bleibt während des Radtrainings unberührt (Konsole frei, keine Verbindung).
+

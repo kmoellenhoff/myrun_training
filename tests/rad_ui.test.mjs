@@ -132,10 +132,12 @@ test('stepTargetPower rundet, klemmt und nutzt Fallback bei fehlendem Ausgangswe
 });
 
 test('gearDeltaFromKey erkennt Tastaturkürzel für Gang hoch/runter', () => {
-  assert.equal(gearDeltaFromKey('ArrowUp'), 1);
+  assert.equal(gearDeltaFromKey('ArrowUp'), 0);    // Pfeiltasten gehören den Kreuzungen
+  assert.equal(gearDeltaFromKey('PageUp'), 1);
   assert.equal(gearDeltaFromKey('+'), 1);
   assert.equal(gearDeltaFromKey('='), 1);
-  assert.equal(gearDeltaFromKey('ArrowDown'), -1);
+  assert.equal(gearDeltaFromKey('ArrowDown'), 0);
+  assert.equal(gearDeltaFromKey('PageDown'), -1);
   assert.equal(gearDeltaFromKey('-'), -1);
   assert.equal(gearDeltaFromKey('ArrowLeft'), 0);
   assert.equal(gearDeltaFromKey(' '), 0);

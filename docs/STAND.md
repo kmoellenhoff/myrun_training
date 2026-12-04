@@ -635,3 +635,14 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   „Exit 143 statt 75“ (uvicorn gibt SIGTERM nach dem Herunterfahren weiter, systemd hätte nicht neu gestartet) von Claude
   gefunden und vom Agenten behoben; echter Prozess-Neustart geprüft. Rückbau: `web/devsim.py`, `pages/devsim_panel.js`
   und mit „VORÜBERGEHEND (Entwicklung)“ markierte Stellen. Auf dem Pi ungeprüft (systemd-Neustart).
+- 04.12.2026 (nachts): **Rad-Oberfläche geprüft und zusammengeführt** – auf dem Prüf-Branch `ccr-4376a6b9-9wvo4q`,
+  `main` wartet auf das OK des Nutzers. `codex/rad-anzeige` (Anzeigefelder: geltende Leistungsgrenze, Watt-Ziele in
+  Schritten/Profil, Ø/Max-Leistung und Ø-Trittfrequenz, Radwerte in der Nutzerliste; nur Anzeige, Lauf-FIT unverändert)
+  und `gemini/rad-ui` (Rad-Zweig im Startablauf mit Rollensuche, Profil FTP/Gewicht/Leistungsgrenze, Einstellungen →
+  Rolle, Rad-HUD und -Leiste, Live, Radfigur, Sportart in Historie/Kalender/Inselkarte, `pages/training.js` entfernt,
+  Radfahren freigeschaltet). Konflikte nur Historie/WEB_API mit dem Simulator-Schalter. Claude-Korrektur: Gang per
+  Tastatur nur noch `+`/`-`/Bild↑/Bild↓ (↑ hätte an Kreuzungen zugleich „geradeaus“ gewählt und hochgeschaltet).
+  pytest 1645 grün, Node 110, Playwright rad_ui/startablauf/leiste3d/workout_rest/routenrest/devsim OK, Links OK.
+  Offen: Freies Fahren startet im ERG mit 0 W Ziel (sinnvoller Startwert fehlt), Kopfzeile zeigt im Radtraining
+  Tempo-/Steigungsgrenzen statt Leistungsgrenze, Smartphone quer im Radtraining eng (Leiste zweizeilig + Kreuzungswahl),
+  Hardwaretest mit der echten Rolle.

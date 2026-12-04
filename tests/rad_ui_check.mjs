@@ -373,7 +373,7 @@ try {
   await wakeTools(page);
   await saveShot(page, 'rad_3d_erg.png');
 
-  // ERG -> Steigung, Gang + (Button), Gang − (Tastatur ArrowDown)
+  // ERG -> Steigung, Gang + (Button), Gang − (Tastatur „-“)
   await wakeTools(page);
   await page.locator('.s3d-tools .bike-ctrl button', { hasText: 'Steigung' }).click();
   await waitSnapshot((s) => s.bike?.mode === 'sim' && s.bike?.gear === 12, 'bike sim gear 12');
@@ -386,8 +386,8 @@ try {
     const btn = document.querySelector('.s3d-tools .bike-ctrl .bike-gear button');
     return v.includes('13/24') && btn && !btn.disabled;
   }, null, { timeout: 10000 });
-  await page.keyboard.press('ArrowDown');
-  await waitSnapshot((s) => s.bike?.gear === 12, 'bike gear 12 via ArrowDown');
+  await page.keyboard.press('Minus');
+  await waitSnapshot((s) => s.bike?.gear === 12, 'bike gear 12 via Minus');
   await api('/api/sim/trainer/console', { power_w: 180, cadence_rpm: 90 });
   await page.waitForFunction(() => {
     const sp = document.querySelector('[data-metric="speed"] .s3d-hud-value')?.textContent?.trim() || '';

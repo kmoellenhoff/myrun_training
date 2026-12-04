@@ -159,7 +159,7 @@ wenn es läuft** und sicher dein Tempo erreicht hat.
 Für das Radtraining trägst du unter **Einstellungen → Nutzer** im Bereich „Radfahren (Rolle)“ optional **FTP (W)**,
 **Gewicht (kg)** und **Leistungsgrenze (W)** ein; unter **Einstellungen → Geräte** („Rolle (Indoor Cycling)“) suchst,
 merkst und prüfst du deine FTMS-Rolle. Während der Fahrt (in **Live** und **Strecke 3D**) schaltest du zwischen
-**ERG** (feste Zielleistung in Watt) und **Steigung** (Geländesteigung + **Gang − / +** bzw. Pfeiltasten ↑/↓) um;
+**ERG** (feste Zielleistung in Watt) und **Steigung** (Geländesteigung + **Gang − / +** bzw. Tasten +/− oder Bild↑/Bild↓; Pfeiltasten wählen an Kreuzungen die Richtung) um;
 im freien Fahren stellst du im ERG-Modus das Ziel in +5/+10 bzw. −5/−10 W direkt ein. **Bibliothek**,
 **Kalender**, **Historie** (mit Leistungs-/Trittfrequenzwerten ohne Lauf-Pace) und **Inselkarte** lassen sich nach
 Laufen und Radfahren filtern. Alle Details und Screenshots stehen in [RAD.md](RAD.md#bedienung-in-der-oberfläche).

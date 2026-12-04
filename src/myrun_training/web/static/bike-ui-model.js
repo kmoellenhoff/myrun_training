@@ -129,8 +129,9 @@ export function stepTargetPower(
  * @returns {-1 | 0 | 1}
  */
 export function gearDeltaFromKey(key) {
-  if (key === 'ArrowUp' || key === '+' || key === '=') return 1;
-  if (key === 'ArrowDown' || key === '-') return -1;
+  // Keine Pfeiltasten: ← ↑ → wählen an Kreuzungen die Richtung (3d/junctions.js); ↑ würde sonst zugleich schalten.
+  if (key === '+' || key === '=' || key === 'PageUp') return 1;
+  if (key === '-' || key === 'PageDown') return -1;
   return 0;
 }
 
