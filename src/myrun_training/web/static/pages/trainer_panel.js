@@ -142,7 +142,10 @@ export function mountTrainerPanel(box, isActive = () => false) {
       box.append(h('table', null, h('tbody', null, rows)));
     }
 
-    if (known) {
+    if (known && known.sim) {
+      // Simulator: ohne gemerktes Gerät automatisch die simulierte Rolle (kein Suchen/Merken nötig)
+      box.append(h('p', null, 'Simulierte Rolle (automatisch): ', h('strong', null, known.name || 'Rolle SIM')));
+    } else if (known) {
       const parts = ['Rolle gemerkt: '];
       if (known.name) {
         parts.push(h('strong', null, known.name), ' (', h('span', { class: 'num' }, known.address), ')');
@@ -185,7 +188,7 @@ export function mountTrainerPanel(box, isActive = () => false) {
       id: 'trainer-forget-btn',
       class: 'btn',
       type: 'button',
-      disabled: !known || connected || busy || scanning,
+      disabled: !known || known.sim || connected || busy || scanning,
       title: connected ? 'Rolle zuerst trennen' : '',
       onclick: () => {
         if (!confirm('Gemerkte Rolle vergessen?')) return;

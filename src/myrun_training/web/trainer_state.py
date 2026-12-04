@@ -13,8 +13,8 @@ from ..config import Config
 
 
 class TrainerStore:
-    def __init__(self, data_dir):
-        self.path = Path(data_dir) / "trainer.json"
+    def __init__(self, data_dir, filename="trainer.json"):
+        self.path = Path(data_dir) / filename
 
     def load(self):
         try:
@@ -50,7 +50,8 @@ class TrainerStore:
 class TrainerService:
     def __init__(self, data_dir, *, sim=False, time_scale=1.0, prestart_s=300, idle_s=30, busy=lambda: False,
                  config=None):
-        self.store = TrainerStore(data_dir)
+        # Simulator mit eigener Merk-Datei: die gemerkte echte Rolle bleibt beim Umschalten unberührt.
+        self.store = TrainerStore(data_dir, "trainer-sim.json" if sim else "trainer.json")
         self.sim = sim
         self.time_scale = time_scale
         self.sim_device = None
@@ -64,9 +65,18 @@ class TrainerService:
         self.scanning = False
         self.coordinator = get_coordinator()
 
+    def known(self):
+        """Gemerkte Rolle. Im Simulator ohne gemerktes Gerät automatisch die simulierte Rolle – dort ist Suchen und
+        Merken sinnlos (Wunsch des Nutzers 04.12.2026)."""
+        stored = self.store.load()
+        if stored is None and self.sim:
+            from ..ble.sim_trainer import SIM_TRAINER_ADDRESS, SIM_TRAINER_NAME
+            return {"address": SIM_TRAINER_ADDRESS, "name": SIM_TRAINER_NAME, "sim": True}
+        return stored
+
     def status(self):
         status = self.trainer.status() if self.trainer is not None else {"connected": False}
-        return {**status, "known": self.store.load()}
+        return {**status, "known": self.known()}
 
     async def scan(self, timeout=10):
         if self.sim:
@@ -85,7 +95,7 @@ class TrainerService:
         async with self._lock:
             if self.trainer is not None and self.trainer.connected:
                 return
-            known = self.store.load()
+            known = self.known()
             if not known:
                 raise ValueError("Keine Rolle gemerkt")
             from ..ble.trainer import Trainer

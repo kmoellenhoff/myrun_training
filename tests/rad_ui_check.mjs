@@ -393,12 +393,12 @@ try {
   await checkNoHorizontalOverflow(page, 'tablet-einstellungen-rolle');
   await saveShot(page, 'rad_einstellungen_rolle.png');
 
-  // Rolle trennen und vergessen, damit Schritt 4 anschließend die Erstsuche im Startablauf prüft
+  // Rolle trennen und vergessen: im Simulator gilt danach automatisch die simulierte Rolle (kein Suchen/Merken nötig)
   await page.locator('#trainer-disconnect-btn').click();
   await page.waitForFunction(() => document.querySelector('#trainer-forget-btn') && !document.querySelector('#trainer-forget-btn').disabled, null, { timeout: 10000 });
   page.once('dialog', (d) => d.accept());
   await page.locator('#trainer-forget-btn').click();
-  await page.waitForFunction(() => document.querySelector('.settings-panel')?.textContent?.includes('noch keine gemerkt'), null, { timeout: 10000 });
+  await page.waitForFunction(() => document.querySelector('.settings-panel')?.textContent?.includes('Simulierte Rolle (automatisch)'), null, { timeout: 10000 });
 
   // ==================================================================
   // 3) Hinweis ohne FTP + Freies Fahren ohne FTP
@@ -445,14 +445,9 @@ try {
   await checkNoHorizontalOverflow(page, 'tablet-rad-step3');
   await saveShot(page, 'rad_start_training.png');
 
-  // Schritt 4: Rolle suchen & merken
+  // Schritt 4: im Simulator verbindet die simulierte Rolle automatisch, ohne Suchen und Merken
   await page.locator('#start-to-device').click();
   await page.waitForSelector('[data-step="4"]', { timeout: 10000 });
-  assert.ok(await page.locator('#start-to-confirm').isDisabled(), 'Ohne verbundene Rolle muss Weiter gesperrt bleiben');
-  await page.waitForSelector('#start-trainer-scan', { timeout: 10000 });
-  await page.locator('#start-trainer-scan').click();
-  await page.waitForSelector('.start-trainer-list button', { timeout: 15000 });
-  await page.locator('.start-trainer-list button').first().click();
   await page.waitForFunction(() => {
     const banner = document.querySelector('.start-ready-banner')?.textContent || '';
     const btn = document.getElementById('start-to-confirm');

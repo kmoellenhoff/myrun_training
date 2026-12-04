@@ -14,12 +14,13 @@ async def test_trainer_device_lifecycle(tmp_path):
     cfg = Config(paths=PathsConfig(data_dir=str(tmp_path)))
     app = create_app(cfg, sim=True)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as c:
-        assert not (await c.get('/api/trainer')).json()['connected']
-        assert (await c.post('/api/trainer/connect')).status_code == 400
+        st0 = (await c.get('/api/trainer')).json()
+        assert not st0['connected'] and st0['known']['sim'] is True       # Simulator: ohne Merken die simulierte Rolle
         found = (await c.post('/api/trainer/scan')).json()
         assert len(found) == 1 and found[0]['services']
         assert (await c.put('/api/trainer/known', json=found[0])).status_code == 200
-        assert stat.S_IMODE((tmp_path / 'trainer.json').stat().st_mode) == 0o600
+        assert stat.S_IMODE((tmp_path / 'trainer-sim.json').stat().st_mode) == 0o600
+        assert not (tmp_path / 'trainer.json').exists()                   # echte gemerkte Rolle bleibt unberührt
         response = await c.post('/api/trainer/connect')
         assert response.status_code == 200, response.text
         assert response.json()['connected']
@@ -27,7 +28,7 @@ async def test_trainer_device_lifecycle(tmp_path):
         assert (await c.post('/api/sim/trainer/console', json={'power_w': 180, 'cadence_rpm': 80})).status_code == 200
         assert (await c.post('/api/sim/trainer/console', json={'power_w': -1})).status_code == 400
         assert (await c.post('/api/trainer/disconnect')).status_code == 200
-        assert (await c.delete('/api/trainer/known')).json()['known'] is None
+        assert (await c.delete('/api/trainer/known')).json()['known']['sim'] is True
         await app.state.app_state.trainer_service.close()
 
 
@@ -92,3 +93,17 @@ async def test_failed_connection_can_be_retried(tmp_path):
     await svc.connect()
     assert svc.status()['connected']
     await svc.close()
+
+
+@pytest.mark.asyncio
+async def test_sim_connects_without_remembered_trainer_real_store_untouched(tmp_path):
+    (tmp_path / 'trainer.json').write_text('{"format": "myrun_training.trainer", "version": 1, '
+                                           '"address": "AA:BB:CC:DD:EE:FF", "name": "Echt"}', encoding='utf-8')
+    svc = TrainerService(tmp_path, sim=True)
+    assert svc.status()['known']['address'] != 'AA:BB:CC:DD:EE:FF'
+    await svc.connect()
+    assert svc.status()['connected']
+    await svc.close()
+    real = TrainerService(tmp_path, sim=False)
+    assert real.status()['known'] == {'address': 'AA:BB:CC:DD:EE:FF', 'name': 'Echt'}
+    assert TrainerService(tmp_path / 'leer', sim=False).status()['known'] is None

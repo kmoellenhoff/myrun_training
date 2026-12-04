@@ -699,3 +699,7 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
 - 04.12.2026: **Simulator-Schalter gelockert** (Entscheidung des Nutzers): gesperrt nur bei Training mit echter Hardware,
   Simulator abschalten immer; Band beobachtet/Zustand unbekannt nur Hinweis. Branch `claude/sim-schalter-frei` (ea702aa),
   pytest 1671, Node 127, devsim_check OK. Nach OK des Nutzers in `main`.
+- 04.12.2026: **Simulator: Rolle ohne Merken** (direkt auf `main` auf Wunsch des Nutzers): Im Simulator gilt eine eigene
+  Merk-Datei `trainer-sim.json`; ohne gemerktes Gerät wird automatisch die simulierte Rolle verwendet (Startablauf
+  Schritt 4 verbindet ohne Suchen). Die gemerkte echte Rolle (`trainer.json`) bleibt beim Umschalten unberührt.
+  pytest 1672, Node 127, alle 7 Playwright-Prüfungen OK.

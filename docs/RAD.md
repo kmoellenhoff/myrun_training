@@ -147,13 +147,16 @@ Rampen und Gerätebefehle liegen weiterhin vollständig beim Server.
 | `PUT /api/trainer/known` | Merkt `{"address": "…", "name": "…"}`; Name optional. Keine Änderung, solange verbunden (409). |
 | `DELETE /api/trainer/known` | Vergisst das Gerät; nur getrennt (sonst 409). |
 | `GET /api/trainer` | Status mit `connected` und `known`; nach Anlage eines Treibers zusätzlich u. a. `telemetry`, `power_sensor`, `csc_sensor`, `feature`, Gerätebereiche, `machine_status`, `control_enabled` und `error`. |
-| `POST /api/trainer/connect` | Verbindet das gemerkte Gerät passiv; 400 ohne gemerktes Gerät, 503 bei Verbindungsfehler. |
+| `POST /api/trainer/connect` | Verbindet das gemerkte Gerät passiv; 400 ohne gemerktes Gerät (im Simulator nie: dann die simulierte Rolle), 503 bei Verbindungsfehler. |
 | `POST /api/trainer/disconnect` | Trennt; 409 während eines aktiven Radtrainings. |
 
 Der Dienst verbindet beim Start nicht automatisch. Ohne Trainingsstart wird eine explizit verbundene
 Rolle nach `prestart_disconnect_s` (Standard 300 s), nach Trainingsende nach `idle_disconnect_s`
 (Standard 30 s) getrennt, sofern kein Training aktiv ist. Die Adresse und der Name stehen lokal in
 `<data_dir>/trainer.json` mit Dateirechten 600; keine echten Geräteadressen oder Namen im Repository ablegen.
+Im Simulator (Simulator-Schalter oder `--sim`) gilt eine eigene Datei `<data_dir>/trainer-sim.json`; ohne gemerktes Gerät
+wird dort automatisch die simulierte Rolle verwendet (kein Suchen/Merken nötig). Die gemerkte echte Rolle bleibt
+beim Umschalten unberührt.
 
 ## Kommandozeile und Simulator
 
