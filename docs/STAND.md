@@ -675,3 +675,5 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Oberfläche: alle Knöpfe mit ±-Angaben (Gang, Intensität, ±W, Tempo ±0,5) durch ein großes, halbtransparentes
   + und − ersetzen (Tasten +/−/Bild↑/Bild↓ bei beiden Sportarten). Branch `claude/plus-minus` (auf `claude/erg-schaltung`):
   Schritt 1 Server (Agent, in Arbeit), Schritt 2 Oberfläche (danach).
+  Korrektur des Nutzers: Änderungen an der Laufband-Konsole bleiben ein km/h-Versatz für die restlichen Schritte (keine
+  Umrechnung in %); nur die App-/Tasten-Schritte wirken in Prozent. Soll = Plan × (1 + %) + km/h-Versatz.
