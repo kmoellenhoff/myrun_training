@@ -659,3 +659,9 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Oberfläche; alte Profile/Konfigurationen laden weiter), freies Fahren startet in `sim`, Workouts in `erg`, Wechsel
   nach ERG übernimmt gemessene Leistung (sonst 100 W). pytest 1649 grün, Node 110, alle Playwright-Prüfungen OK,
   Links OK. Wartet auf OK des Nutzers für `main`.
+- 04.12.2026: `gemini/rad-feinschliff` geprüft (Kopfzeile „Rolle: bis … W“, Smartphone quer mit „Mehr“-Menü) und mit
+  `claude/ohne-leistungsgrenze` auf `ccr-4376a6b9-9wvo4q` zusammengeführt (51eb6d3): pytest 1651, Node 112, alle
+  Playwright-Prüfungen OK. Noch nicht auf `main`.
+- 04.12.2026: **Entscheidungen des Nutzers:** FreeRide-Abschnitte in Workouts folgen der Strecke (automatisch Steigung,
+  danach zurück in ERG). Virtuelle Schaltung im ERG-Modus = Intensität ±5 % pro Klick (relativ zum Ziel, −50 % bis
+  +50 %) für das restliche Workout. Umsetzung auf `claude/erg-schaltung` (in Arbeit, Agent).
