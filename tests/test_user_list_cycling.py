@@ -13,12 +13,12 @@ def test_user_list_cycling_fields_match_individual_profiles(tmp_path):
     app = create_app(config, sim=True)
     users = [
         {"id": "rad-a", "name": "Rad A", "ref_paces": {"10k": "6:00"},
-         "ftp_w": 220, "weight_kg": 72.5, "max_power_w": 350},
+         "ftp_w": 220, "weight_kg": 72.5},
         {"id": "rad-b", "name": "Rad B", "ref_paces": {"10k": "5:30"},
-         "ftp_w": 180, "weight_kg": 65.0, "max_power_w": 280},
+         "ftp_w": 180, "weight_kg": 65.0},
         {"id": "rad-c", "name": "Rad C", "ref_paces": {"10k": "7:00"}},
     ]
-    fields = ("ftp_w", "weight_kg", "max_power_w")
+    fields = ("ftp_w", "weight_kg")
     with TestClient(app) as client:
         for user in users:
             assert client.post("/api/users", json=user).status_code == 201

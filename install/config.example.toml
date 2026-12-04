@@ -57,8 +57,7 @@ min_incline_pct = 0.0
 # vorsichtige Nutzergrenze im Profil. (Alte Schlüssel phase0_lock/phase0_max_speed_kmh werden ignoriert.)
 
 [trainer]
-# Unabhängige Grenzen der Fahrradrolle; Nutzergrenzen können diese weiter einschränken.
-max_power_w = 400
+# Steigungsgrenzen der Fahrradrolle (keine Leistungsgrenze; es gilt der von der Rolle gemeldete Bereich).
 min_grade_pct = -10
 max_grade_pct = 15
 bike_weight_kg = 9

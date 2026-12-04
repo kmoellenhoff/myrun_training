@@ -345,7 +345,7 @@ export function mount(view) {
       const maxP = effectiveBikeMaxPower(s);
       const wTarget = firstDefined(b.target_power_w, cur?.power_w_start);
       const shownW = wTarget != null && maxP != null ? Math.min(wTarget, maxP) : wTarget;
-      const maxSuffix = maxP != null ? ` · max. ${formatPower(maxP)}` : '';
+      const maxSuffix = maxP != null ? ` · Rolle: bis ${formatPower(maxP)}` : '';
       R.speed.textContent = connected && tel.power_w != null ? formatPower(tel.power_w, { unit: false }) : '–';
       R.speeds.textContent = b.mode === 'sim'
         ? `Steigungsmodus · ${formatGear(b.gear, b.gears)} · ${formatGrade(b.grade_pct)}${maxSuffix}`

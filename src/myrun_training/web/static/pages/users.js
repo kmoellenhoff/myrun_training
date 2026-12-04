@@ -50,7 +50,7 @@ export function mount(view) {
     closeForm();
     const token = editToken;
     editing = id;
-    let u = { id: '', name: '', ref_paces: {}, max_speed_kmh: null, max_incline_pct: null, hr_max: null, ftp_w: null, weight_kg: null, max_power_w: null };
+    let u = { id: '', name: '', ref_paces: {}, max_speed_kmh: null, max_incline_pct: null, hr_max: null, ftp_w: null, weight_kg: null };
     if (id) {
       try { u = await api.user(id); }
       catch (e) { if (token === editToken && form.isConnected) ctx.notify(e.message, 'error'); return; }
@@ -64,7 +64,6 @@ export function mount(view) {
       hrmax: h('input', { type: 'text', inputmode: 'numeric', value: u.hr_max == null ? '' : String(u.hr_max), placeholder: 'optional' }),
       ftp: h('input', { id: 'user-ftp-w', type: 'number', min: '1', max: '2000', step: '1', value: u.ftp_w == null ? '' : String(u.ftp_w), placeholder: 'leer = nicht gesetzt' }),
       weight: h('input', { id: 'user-weight-kg', type: 'number', min: '20', max: '300', step: '0.5', value: u.weight_kg == null ? '' : String(u.weight_kg), placeholder: 'leer = nicht gesetzt' }),
-      maxp: h('input', { id: 'user-max-power-w', type: 'number', min: '1', max: '2000', step: '5', value: u.max_power_w == null ? '' : String(u.max_power_w), placeholder: 'leer = nicht gesetzt' }),
     };
     const pf = {};
     for (const [k] of REFS) pf[k] = h('input', { type: 'text', inputmode: 'numeric', value: (u.ref_paces || {})[k] || '', placeholder: 'm:ss', autocomplete: 'off' });
@@ -76,10 +75,7 @@ export function mount(view) {
         h('p', { class: 'muted' }, 'Schwellenleistung in Watt – Grundlage für Workouts in % FTP.')),
       h('div', null,
         h('label', { for: 'user-weight-kg' }, 'Gewicht (kg)'), f.weight,
-        h('p', { class: 'muted' }, 'Fahrergewicht für die Berechnung der virtuellen Geschwindigkeit auf der Insel (Standard 75 kg).')),
-      h('div', null,
-        h('label', { for: 'user-max-power-w' }, 'Leistungsgrenze (W)'), f.maxp,
-        h('p', { class: 'muted' }, 'Persönliche Obergrenze im ERG-Modus; der Server erzwingt das Minimum aus Nutzer-, globaler und Gerätegrenze.')));
+        h('p', { class: 'muted' }, 'Fahrergewicht für die Berechnung der virtuellen Geschwindigkeit auf der Insel (Standard 75 kg).')));
     const hrBox = id ? hrSection(u) : h('div', { class: 'card' }, h('h3', null, 'HF-Gurt'),
       h('p', { class: 'muted' }, 'Ein Brustgurt kann nach dem Speichern des Nutzers gekoppelt werden.'));
     const garminBox = id ? garminSection(u) : h('div', { class: 'card' }, h('h3', null, 'Garmin Connect'),
@@ -122,7 +118,6 @@ export function mount(view) {
           max_speed_kmh: numOrNull(f.maxv, 'Höchsttempo'), max_incline_pct: numOrNull(f.maxi, 'Höchststeigung'),
           hr_max: f.hrmax.value.trim() ? Math.round(numOrNull(f.hrmax, 'Maximalpuls')) : null,
           ftp_w: numOrNull(f.ftp, 'FTP (W)'), weight_kg: numOrNull(f.weight, 'Gewicht (kg)'),
-          max_power_w: numOrNull(f.maxp, 'Leistungsgrenze (W)'),
           virtual_course: courseBox.value(), photos: photoBox.value(), avatar: preview.value(), auto_3d_on_start: auto3d.checked };
         delete body.ref_paces_s_per_km; delete body.ref_speeds_kmh;
         if (id) await api.userSave(id, body); else await api.userCreate(body);

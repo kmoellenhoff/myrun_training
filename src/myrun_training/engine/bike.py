@@ -80,10 +80,15 @@ class BikeTrainingEngine(TrainingEngine):
     def load(self, workout, user):
         super().load(workout, user)
         self.recorder = Recorder(sport='bike')
-        self.mode, self.gear, self.target_power_w = 'erg', 12, 0.0
+        # Standardmodus nach Trainingsart: Workout mit Wattzielen = ERG, freies Fahren = Steigung (Widerstand folgt der Strecke).
+        self.mode = 'erg' if self._workout_has_power() else 'sim'
+        self.gear, self.target_power_w = 12, 0.0
         self._bike_epoch += 1
         self._last_control_t = self._sent_power = self._sent_grade = None
         self._speed_mps = 0.0
+
+    def _workout_has_power(self):
+        return bool(self.steps) and any(getattr(s, 'power_w_start', None) is not None for s in self.steps)
 
     async def prepare(self, *, defer_band=False):
         if self.workout is None or self.state not in (S.idle, S.ready):
@@ -195,13 +200,13 @@ class BikeTrainingEngine(TrainingEngine):
 
     def _bounds(self):
         cfg = self.trainer_config
-        cap = min(cfg.max_power_w, getattr(self.user, 'max_power_w', None) or cfg.max_power_w)
+        cap = None   # keine Nutzer-/Konfig-Grenze; nur der gemeldete Gerätebereich begrenzt
         lo, hi = cfg.min_grade_pct, cfg.max_grade_pct
         limit = getattr(self.user, 'max_incline_pct', None)
         if limit is not None:
             lo, hi = max(lo, -limit), min(hi, limit)
         if self.trainer.power_range is not None:
-            cap = min(cap, self.trainer.power_range.maximum)
+            cap = self.trainer.power_range.maximum
         if self.trainer.inclination_range is not None:
             lo = max(lo, self.trainer.inclination_range.minimum)
             hi = min(hi, self.trainer.inclination_range.maximum)
@@ -223,11 +228,10 @@ class BikeTrainingEngine(TrainingEngine):
             a, b = getattr(step, 'power_w_start', None), getattr(step, 'power_w_end', None)
             target = self.target_power_w if a is None else a + ((b if b is not None else a) - a) * self._progress(step)
             minimum = max(0, self.trainer.power_range.minimum) if self.trainer.power_range else 0
-            if minimum > cap:
-                raise EngineError('Leistungsgrenze liegt unter dem Geräteminimum')
-            target = min(cap, max(minimum, target))
+            target = max(minimum, target) if cap is None else min(cap, max(minimum, target))
             current = self._sent_power if self._sent_power is not None else minimum
-            value = int(min(cap, max(minimum, round(slew(current, target, dt, 10.0)))))
+            value = max(minimum, round(slew(current, target, dt, 10.0)))
+            value = int(value if cap is None else min(cap, value))
             if value != self._sent_power:
                 await self.trainer.set_target_power(value, max_power_w=cap)
                 self._sent_power = value
@@ -257,7 +261,7 @@ class BikeTrainingEngine(TrainingEngine):
             if step.power_w_start is not None:
                 end = step.power_w_end if step.power_w_end is not None else step.power_w_start
                 power = step.power_w_start + (end - step.power_w_start) * self._progress(step)
-        return {'mode': self.mode, 'target_power_w': min(cap, power),
+        return {'mode': self.mode, 'target_power_w': power if cap is None else min(cap, power),
                 'grade_pct': min(hi, max(lo, (self._terrain_raw or 0.0) * gear_factor(self.gear)))}
 
     async def set_erg(self, enabled, *, confirm=False):
@@ -296,6 +300,12 @@ class BikeTrainingEngine(TrainingEngine):
     async def set_bike_mode(self, mode):
         if mode not in ('erg', 'sim'):
             raise EngineError('Modus muss erg oder sim sein')
+        if mode == 'erg' and self.mode != 'erg' and not self._workout_has_power() and self.target_power_w <= 0:
+            # Freies Fahren: Startziel = aktuell gemessene Leistung (auf 5 W gerundet), ohne Messwert 100 W.
+            measured = self._measurements()[0]
+            start = 5 * round(measured / 5) if measured is not None and math.isfinite(measured) and measured > 0 else 100
+            cap = self._bounds()[0]
+            self.target_power_w = float(start if cap is None else min(start, cap))
         self.mode = mode
         self._last_control_t = self._clock()
         self._push_snapshot()
@@ -309,7 +319,8 @@ class BikeTrainingEngine(TrainingEngine):
             raise EngineError('Ungültige Zielleistung') from None
         if not math.isfinite(watts) or watts < 0:
             raise EngineError('Ungültige Zielleistung')
-        self.target_power_w = min(watts, self._bounds()[0])
+        cap = self._bounds()[0]
+        self.target_power_w = watts if cap is None else min(watts, cap)
         self._push_snapshot()
         return self.target_power_w
 
@@ -465,7 +476,7 @@ class BikeTrainingEngine(TrainingEngine):
             a, b = step.power_w_start, step.power_w_end
             if a is not None:
                 target = a + ((b if b is not None else a) - a) * self._progress(step)
-        max_power_w = self._bounds()[0] if self.user else None
+        max_power_w = self._bounds()[0]   # nur Gerätebereich, sonst None
         target = min(max_power_w, target) if max_power_w is not None else target
         out['bike'] = dict(mode=self.mode, target_power_w=target if self.mode == 'erg' else None,
                            sent_power_w=self._sent_power,

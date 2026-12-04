@@ -382,7 +382,7 @@ test('bikeProfileFromSnapshot und effectiveBikeMaxPower werten Serverfelder defe
     [[0, 180, 165, 165]],
   );
 
-  // Geltende Leistungsgrenze
+  // Gerätebereich der Rolle (Maximum), sonst null
   assert.equal(effectiveBikeMaxPower({ sport: 'bike', bike: { max_power_w: 280 } }), 280);
   assert.equal(effectiveBikeMaxPower({ sport: 'bike', bike: {} }), null);
   assert.equal(effectiveBikeMaxPower({ sport: 'run', bike: { max_power_w: 280 } }), null);

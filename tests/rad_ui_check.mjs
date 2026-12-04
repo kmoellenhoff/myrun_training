@@ -1,5 +1,5 @@
 // Sichtprüfung für die Rad-Oberfläche mit Simulator und Chromium (Playwright).
-// Prüft: Profilfelder (FTP, Gewicht, Leistungsgrenze), Einstellungen -> Rolle (Suchen, Merken, Verbinden, Messwerte),
+// Prüft: Profilfelder (FTP, Gewicht), Einstellungen -> Rolle (Suchen, Merken, Verbinden, Messwerte),
 // FTP-Hinweis & Freies Fahren ohne FTP, Startablauf Rad (% FTP + Rollensuche), 3D mit Rad-HUD & Radfigur,
 // ERG <-> Steigung, Gang +/− (Button & Tastatur), ERG aus/an mit Rad-Rückfrage, Live-Seite, Historie, Inselkarte,
 // Freies Fahren mit Ziel-Watt +/− im Smartphone-Querformat sowie unveränderten Lauf-Kurzdurchlauf.
@@ -198,7 +198,7 @@ try {
   attachErrorCollector(page, errors, 'tablet');
 
   // ==================================================================
-  // 1) Profilfelder: FTP, Gewicht, Leistungsgrenze
+  // 1) Profilfelder: FTP, Gewicht (keine Leistungsgrenze mehr)
   // ==================================================================
   await page.goto(`${base}/#/einstellungen/nutzer`);
   await page.waitForSelector('button:has-text("Neuer Nutzer")', { timeout: 15000 });
@@ -210,21 +210,20 @@ try {
   await page.locator('.settings-panel div:has(> label:text-is("10 km (Pflicht)")) input').fill('6:00');
   await page.locator('#user-ftp-w').fill('220');
   await page.locator('#user-weight-kg').fill('75');
-  await page.locator('#user-max-power-w').fill('260');
   await page.locator('.settings-panel button', { hasText: 'Speichern' }).click();
   await page.waitForFunction(() => document.querySelector('.settings-panel')?.textContent?.includes('Testfahrer'), null, { timeout: 10000 });
 
   const savedUser = await api('/api/users/rad-tester');
   assert.equal(savedUser.ftp_w, 220, 'ftp_w muss gespeichert sein');
   assert.equal(savedUser.weight_kg, 75, 'weight_kg muss gespeichert sein');
-  assert.equal(savedUser.max_power_w, 260, 'max_power_w muss gespeichert sein');
+  assert.ok(!('max_power_w' in savedUser), 'keine Leistungsgrenze im Profil');
+  assert.equal(await page.locator('#user-max-power-w').count(), 0);
 
   // Nutzer erneut öffnen, um gespeicherte Felder im UI zu prüfen und Screenshot zu erstellen
   await page.locator('.card:has-text("Testfahrer") button', { hasText: 'Bearbeiten' }).click();
   await page.waitForSelector('#user-ftp-w', { timeout: 10000 });
   assert.equal(await page.locator('#user-ftp-w').inputValue(), '220');
   assert.equal(await page.locator('#user-weight-kg').inputValue(), '75');
-  assert.equal(await page.locator('#user-max-power-w').inputValue(), '260');
   await page.locator('#user-ftp-w').scrollIntoViewIfNeeded();
   await checkNoHorizontalOverflow(page, 'tablet-profilfelder');
   await saveShot(page, 'rad_profil.png');
@@ -491,18 +490,26 @@ try {
   await waitSnapshot((s) => s.state === 'running' && s.sport === 'bike' && Boolean(s.course_walk), 'phone bike free ride');
 
   await api('/api/sim/trainer/console', { power_w: 160, cadence_rpm: 82 });
+  // Freies Fahren startet im Steigungsmodus; ±W gibt es nur in ERG.
+  await waitSnapshot((s) => s.bike?.mode === 'sim' && s.bike?.target_power_w == null, 'phone free ride startet in Steigung');
+  await wakeTools(phone);
+  await phone.waitForSelector('.s3d-tools:not(.is-hidden) .bike-ctrl .bike-mode', { timeout: 5000 });
+  assert.equal(await phone.locator('.s3d-tools .bike-ctrl .bike-power').count(), 0, '±W nur in ERG');
+  await phone.locator('.s3d-tools .bike-ctrl .bike-mode button', { hasText: 'ERG' }).click();
+  // Wechsel nach ERG übernimmt die gemessene Leistung (160 W, auf 5 W gerundet)
+  await waitSnapshot((s) => s.bike?.mode === 'erg' && s.bike?.target_power_w === 160, 'phone ERG-Startziel = gemessene Leistung');
   await wakeTools(phone);
   await phone.waitForSelector('.s3d-tools:not(.is-hidden) .bike-ctrl .bike-power', { timeout: 5000 });
   await phone.locator('.s3d-tools .bike-ctrl button', { hasText: '+10' }).click();
-  await waitSnapshot((s) => s.bike?.target_power_w === 10, 'phone target power +10');
+  await waitSnapshot((s) => s.bike?.target_power_w === 170, 'phone target power +10');
   await phone.waitForFunction(() => {
     const v = document.querySelector('.bike-power-val')?.textContent || '';
     const btn = document.querySelector('.s3d-tools .bike-ctrl .bike-power button');
-    return v.includes('10 W') && btn && !btn.disabled;
+    return v.includes('170 W') && btn && !btn.disabled;
   }, null, { timeout: 10000 });
   await wakeTools(phone);
   await phone.locator('.s3d-tools .bike-ctrl button', { hasText: '−5' }).click();
-  await waitSnapshot((s) => s.bike?.target_power_w === 5, 'phone target power -5');
+  await waitSnapshot((s) => s.bike?.target_power_w === 165, 'phone target power -5');
   await checkNoHorizontalOverflow(phone, 'phone-rad-3d');
   await wakeTools(phone);
   await saveShot(phone, 'rad_phone_3d.png');

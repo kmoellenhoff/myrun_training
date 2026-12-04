@@ -241,10 +241,10 @@ export function createHud(container, { onStop, showStop = false } = {}) {
       if (Number.isFinite(wTarget)) {
         const shownW = maxP != null ? Math.min(wTarget, maxP) : wTarget;
         speedTarget.hidden = false;
-        speedTarget.textContent = `Soll ${formatPower(shownW)}${maxP != null ? ` · max. ${formatPower(maxP)}` : ''}${s.erg_enabled === false ? ' laut Plan' : ''}`;
+        speedTarget.textContent = `Soll ${formatPower(shownW)}${maxP != null ? ` · Rolle: bis ${formatPower(maxP)}` : ''}${s.erg_enabled === false ? ' laut Plan' : ''}`;
       } else if (maxP != null) {
         speedTarget.hidden = false;
-        speedTarget.textContent = `max. ${formatPower(maxP)}`;
+        speedTarget.textContent = `Rolle: bis ${formatPower(maxP)}`;
       } else {
         speedTarget.hidden = true;
         speedTarget.textContent = '';
