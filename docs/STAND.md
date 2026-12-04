@@ -683,3 +683,4 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Zwift-Schalttasten: Recherche auf `codex/rad-anzeige` (docs/ZWIFT_SCHALTTASTEN.md, 4cd6dc4) gesichtet; Empfehlung an
   den Nutzer: kein eigener Decoder (Regel), stattdessen externe Tastatur-Brücke (BikeControl bzw. ESP32 „RideToWoosh“)
   auf Bild↑/Bild↓. Antwort des Nutzers offen (Ride V1/V2, Dokument übernehmen?).
+  Nutzer 04.12.2026: Zwift-Recherche ignorieren (nicht übernehmen, nicht umsetzen).
