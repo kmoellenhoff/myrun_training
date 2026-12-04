@@ -212,6 +212,16 @@ export function createCourseChooser(getUser, onCatalog, opts = {}) {
   sync();
   return {
     box, restore,
+    snapshot() { return { state: { v: 2, ...st }, strength: Number(strengthInput.value) }; },
+    applySnapshot(value) {
+      if (!value || typeof value !== 'object') return;
+      st = restoreState(value.state, '');
+      if (walk) st = { ...st, incline: 'terrain', view: 'scenery', loop: false, course: hasNetwork(st.course) ? st.course : 'island' };
+      const strength = Number(value.strength);
+      if (Number.isFinite(strength) && strength >= 0 && strength <= 100) strengthInput.value = String(strength);
+      strengthOut.textContent = `${strengthInput.value} %`;
+      fillRoutes(); sync();
+    },
     unavailableReason() {
       if (hasNetwork(st.course) && st.route !== defaultRouteOf(st.course, st.start)) {
         if (catalogState === 'pending') return 'Streckenkatalog wird geladen …';

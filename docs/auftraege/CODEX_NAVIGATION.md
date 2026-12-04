@@ -77,4 +77,11 @@ Fortschritt vermerken. `docs/STAND.md` nicht ändern, `uv.lock` nie committen.
 
 ## Fortschritt (vom Bearbeiter bei jedem Commit gepflegt)
 
-- (noch nichts)
+- Punkt 1 umgesetzt. Der Startablauf merkt Auswahl und Schritt je Tab. Der Rückweg aus den Einstellungen
+  stellt den Entwurf wieder her. „Neu beginnen“ setzt auf Schritt 1 zurück. Der Ablauf prüft veraltete
+  Auswahlen, Trainingsende und eine fremde `load_id`. Beim Wiederherstellen erfolgen nur Lesezugriffe.
+  Die Sicherheitsbestätigung muss neu gesetzt werden. Node-Prüfungen und der Playwright-Startablauf
+  mit altem sowie mit neuem Menü bestanden. Die gezielte Python-Prüfung mit dem vorbereiteten Menü
+  meldete 84 bestandene Tests. Vier zeitabhängige Simulator-Tests bestanden im gezielten Nachlauf.
+  Die Vollsuite läuft zum Zeitpunkt dieses Zwischenstands noch.
+  Als Nächstes folgt das schlankere Hauptmenü.

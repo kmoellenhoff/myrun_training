@@ -224,3 +224,54 @@ export function startTargetRoute({ snap = null, device = null, phoneActivated = 
   }
   return '#/3d';
 }
+
+export function terminalMarker(snap) {
+  return ['finished', 'aborted'].includes(snap?.state)
+    ? JSON.stringify([snap.state, snap.load_id || '']) : '';
+}
+
+function cleanOptions(value) {
+  if (!value || typeof value !== 'object') return null;
+  const state = value.course?.state || {};
+  const allowed = (v, values, fallback) => values.includes(v) ? v : fallback;
+  const text = (v) => typeof v === 'string' && v.length <= 160 ? v : '';
+  const n = Number(value.course?.strength);
+  return { course: { state: { v: 2,
+    course: allowed(state.course, ['island', 'vulkaninsel', 'lagunen_atoll', 'nebelinsel', 'archipel', 'workout', 'none'], 'island'),
+    start: allowed(state.start, ['island', 'vulkaninsel', 'lagunen_atoll', 'nebelinsel'], 'island'),
+    route: text(state.route), incline: allowed(state.incline, ['workout', 'terrain'], 'workout'),
+    view: allowed(state.view, ['scenery', 'follow'], 'scenery'), loop: state.loop === true,
+    loop_km: Number.isFinite(state.loop_km) && state.loop_km > 0 && state.loop_km <= 50 ? state.loop_km : 5,
+  }, strength: Number.isFinite(n) && n >= 0 && n <= 100 ? n : 100 },
+    ghost: { mode: allowed(value.ghost?.mode, ['off', 'best', 'last', 'pace'], 'off'),
+      pace: text(value.ghost?.pace), variant: text(value.ghost?.variant) } };
+}
+
+// Nur ausdrücklich freigegebene Felder; keine Profilwerte oder Sicherheitsbestätigung.
+export function parseStartResume(raw, { users = [], sports = [], snap = null } = {}) {
+  let s;
+  try { s = JSON.parse(raw); } catch { return null; }
+  if (!s || s.version !== 1 || !Number.isInteger(s.step) || s.step < 1 || s.step > 5
+      || typeof s.userId !== 'string' || !['run', 'bike'].includes(s.sport)
+      || !['today', 'library', 'walk', 'other'].includes(s.what)) return null;
+  const terminal = terminalMarker(snap);
+  if (terminal && terminal !== s.terminalMarker) return null;
+  if (!terminal && snap?.load_id && ((s.loadId && s.loadId !== snap.load_id)
+      || (typeof s.snapshotLoadId === 'string' && s.snapshotLoadId !== snap.load_id))) return { external: true };
+  const out = { version: 1, step: s.step, userId: s.userId, sport: s.sport, what: s.what,
+    selectedWorkout: typeof s.selectedWorkout === 'string' ? s.selectedWorkout : '',
+    selectedEventKey: typeof s.selectedEventKey === 'string' ? s.selectedEventKey : '',
+    loadId: typeof s.loadId === 'string' ? s.loadId : '', snapshotLoadId: typeof s.snapshotLoadId === 'string' ? s.snapshotLoadId : null,
+    terminalMarker: typeof s.terminalMarker === 'string' ? s.terminalMarker : '',
+    workoutOptions: cleanOptions(s.workoutOptions), walkOptions: cleanOptions(s.walkOptions), notice: '' };
+  if (s.userId && !users.some((u) => u.id === s.userId)) {
+    out.userId = ''; out.step = 1; out.notice = 'Der gespeicherte Nutzer ist nicht mehr verfügbar.';
+    out.what = 'library'; out.selectedWorkout = ''; out.selectedEventKey = '';
+    out.loadId = ''; out.workoutOptions = null; out.walkOptions = null;
+  } else if (!sports.some((sport) => sport.id === s.sport && sport.available === true)) {
+    out.step = Math.min(out.step, 2); out.notice = 'Die gespeicherte Sportart ist nicht mehr verfügbar.';
+    out.what = 'library'; out.selectedWorkout = ''; out.selectedEventKey = '';
+    out.loadId = ''; out.workoutOptions = null; out.walkOptions = null;
+  }
+  return out;
+}

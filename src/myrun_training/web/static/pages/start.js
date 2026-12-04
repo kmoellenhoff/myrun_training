@@ -15,6 +15,8 @@ import {
   defaultSport,
   canContinueFromDevice,
   startTargetRoute,
+  parseStartResume,
+  terminalMarker,
 } from '../start-flow.js';
 import { h, clear, num, dur, km, store, ACTIVE_STATES } from '../util.js';
 import { formatPower, formatCadence, formatBikeMode, formatBikeModeSummary } from '../bike-ui-model.js';
@@ -91,6 +93,13 @@ function snapKeyOf(snap) {
 export function mount(view, { query = new URLSearchParams() } = {}) {
   let destroyed = false;
   let initialized = false;
+  let resumeNotice = '';
+  let resumeOptions = null;
+  let suppressDeviceAuto = false;
+  let seenTerminal = terminalMarker(ctx.snap);
+  const resumeKey = 'myrun.start.resume.v1';
+  const clearResume = () => { try { sessionStorage.removeItem(resumeKey); } catch {} };
+  const readResume = () => { try { return sessionStorage.getItem(resumeKey); } catch { return null; } };
   let initError = null;
 
   let users = [];
@@ -125,6 +134,8 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
   let selectionVersion = 0;
   let lastSelectionKey = '';
   let loadedId = null;
+  let observedLoadId = ctx.snap?.load_id || '';
+  let trackExternalLoad = Boolean(ctx.snap);
   let loadedVersion = -1;
   let loadedFromExternal = false;
 
@@ -149,6 +160,7 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
     wizard: true,
     onStateChange: () => {
       syncSelectionVersion();
+      saveResume();
       if (step === 3) updateStep3Action();
     },
   });
@@ -159,16 +171,27 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
     wizard: true,
     onStateChange: () => {
       syncSelectionVersion();
+      saveResume();
       if (step === 3) updateStep3Action();
     },
   });
 
+  function saveResume() {
+    if (!initialized) return;
+    try {
+      sessionStorage.setItem(resumeKey, JSON.stringify({ version: 1, step, userId, sport, what,
+        selectedWorkout, selectedEventKey, loadId: loadedId || '', snapshotLoadId: observedLoadId, terminalMarker: seenTerminal,
+        workoutOptions: resumeOptions || launch.snapshot(), walkOptions: walk.snapshot() }));
+    } catch { /* Ohne Speicher bleibt der Ablauf benutzbar. */ }
+  }
   // Grundgerüst: aktive Trainingskarte vs. geführter Ablauf
   const activeCard = h('section', { class: 'card start-active' });
   const stepNav = h('nav', { class: 'start-steps', 'aria-label': 'Startablauf' });
   const bodyWrap = h('div', { class: 'start-body' });
   const wizardWrap = h('div', { class: 'start-wizard' }, stepNav, bodyWrap);
   view.append(activeCard, wizardWrap);
+  wizardWrap.addEventListener('change', () => saveResume());
+  wizardWrap.addEventListener('click', () => saveResume());
 
   // Gezielte DOM-Referenzen für Schritt 3, 4 und 5 (damit Updates ohne Komplett-Neuaufbau funktionieren)
   let step3Refs = null;
@@ -289,6 +312,8 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
       confirmedLoad = null;
     }
     step = nextStep;
+    suppressDeviceAuto = false;
+    saveResume();
     renderWizard();
     if (step === 4 && !ACTIVE_STATES.includes(ctx.snap?.state)) {
       enterDeviceStep();
@@ -326,6 +351,11 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
       if (seq !== userDataSeq || destroyed) return;
       todayEvents = Array.isArray(events) ? events : [];
       todayState = 'ready';
+      if (selectedEventKey && what === 'today') {
+        const event = todayEvents.find((e) => eventKey(e) === selectedEventKey);
+        if (event) { selectCalendarRun(event); if (resumeOptions) { launch.applySnapshot(resumeOptions); resumeOptions = null; saveResume(); } }
+        else { selectedEventKey = ''; step = Math.min(step, 3); resumeNotice = 'Das gespeicherte Training ist nicht mehr verfügbar.'; if (initialized) renderWizard(); }
+      }
       if (!whatTouched && !selectedWorkout && !selectedEventKey && step < 3) {
         what = todayEvents.length > 0 ? 'today' : 'library';
       }
@@ -350,6 +380,10 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
       libraryState = 'ready';
       if (selectedWorkout && workouts.some((w) => w.id === selectedWorkout && !w.error)) {
         selectLibraryWorkout(selectedWorkout, { silentVersion: false });
+        if (resumeOptions) { launch.applySnapshot(resumeOptions); resumeOptions = null; saveResume(); }
+      } else if (selectedWorkout && what === 'library') {
+        selectedWorkout = ''; step = Math.min(step, 3); resumeNotice = 'Das gespeicherte Workout ist nicht mehr verfügbar.';
+        if (initialized) renderWizard();
       }
       if (step === 3) {
         updateStep3Counts();
@@ -398,7 +432,7 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
           h('h2', null, 'Noch kein Nutzer angelegt'),
           h('p', { class: 'muted' }, 'Lege zuerst einen Nutzer an, um ein Training zu starten.'),
           h('div', { class: 'row' },
-            h('a', { class: 'btn primary', href: '#/einstellungen/nutzer' }, 'Nutzer anlegen'),
+            h('a', { class: 'btn primary', href: '#/einstellungen/nutzer?from=start' }, 'Nutzer anlegen'),
           ),
         ),
       );
@@ -634,7 +668,7 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
         if (sport === 'bike' && profile && !profile.ftp_w) {
           list.append(h('div', { class: 'banner warn bike-ftp-missing' },
             'FTP fehlt im Profil – Workouts mit %-FTP-Zielen lassen sich nicht laden. ',
-            h('a', { href: '#/einstellungen/nutzer' }, 'FTP im Profil eintragen'),
+            h('a', { href: '#/einstellungen/nutzer?from=start' }, 'FTP im Profil eintragen'),
             ' (Freies Fahren geht auch ohne FTP).'));
         }
         for (const workout of workouts) {
@@ -869,6 +903,8 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
       if (seq !== connectSeq || destroyed) return;
       ctx.setSnap(snap);
       loadedId = snap?.load_id || loadedId;
+      observedLoadId = loadedId || '';
+      saveResume();
       connectError = null;
     } catch (err) {
       if (seq !== connectSeq || destroyed) return;
@@ -886,8 +922,8 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
     }
   }
 
-  function enterDeviceStep() {
-    if (sport === 'bike') { enterBikeDeviceStep(); return; }
+  function enterDeviceStep({ connect = true } = {}) {
+    if (sport === 'bike') { enterBikeDeviceStep({ connect }); return; }
 
     const kSeq = ++knownSeq;
     knownLoaded = false;
@@ -904,6 +940,7 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
       updateKnownBox();
     });
 
+    if (!connect) { updateDeviceStatus(); return; }
     const alreadyLoaded = (loadedFromExternal || loadedVersion === selectionVersion)
       && ctx.snap?.state === 'ready'
       && (!loadedId || ctx.snap?.load_id === loadedId);
@@ -956,7 +993,7 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
     }, 1500);
   }
 
-  function enterBikeDeviceStep() {
+  function enterBikeDeviceStep({ connect = true } = {}) {
     const kSeq = ++knownSeq;
     trainerLoaded = false;
     trainerFound = [];
@@ -970,7 +1007,8 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
       applyTrainerTelemetry(t);
       trainerLoaded = true;
       updateTrainerBox();
-      afterTrainerKnown();
+      if (connect) afterTrainerKnown();
+      else updateDeviceStatus();
     }).catch((err) => {
       if (kSeq !== knownSeq || destroyed) return;
       knownTrainer = null;
@@ -1064,7 +1102,7 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
         h('div', null, h('strong', null, 'HF-Gurt'),
           h('p', { class: 'start-device-value' + (hr?.paired ? '' : ' muted') },
             hr?.paired ? `${hr.name || 'HF-Gurt'} (gekoppelt)` : 'Kein HF-Gurt im Profil gekoppelt (optional)')),
-        !hr?.paired ? h('a', { class: 'btn small', href: '#/einstellungen/nutzer' }, 'Im Profil einrichten') : null),
+        !hr?.paired ? h('a', { class: 'btn small', href: '#/einstellungen/nutzer?from=start' }, 'Im Profil einrichten') : null),
       ctx.snap?.bike?.trainer_connected === true
         ? h('p', { class: 'muted num', id: 'start-bike-live' }, `Leistung ${formatPower(powerW)} · Trittfrequenz ${formatCadence(cadenceRpm)}`)
         : null,
@@ -1081,7 +1119,7 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
       const liveBox = h('div', { id: 'start-bike-extra' }, bikeLiveBox());
       const deviceCardB = h('div', { class: 'card start-device-card' },
         h('div', { class: 'start-device-row' }, h('div', null, h('strong', null, 'Rolle'), trainerBox),
-          h('a', { class: 'btn small', href: '#/einstellungen/geraete' }, 'Geräte verwalten')),
+          h('a', { class: 'btn small', href: '#/einstellungen/geraete?from=start' }, 'Geräte verwalten')),
         liveBox);
       const statusBoxB = h('div', { class: 'start-device-status', role: 'status' });
       const nextBtnB = h('button', {
@@ -1108,14 +1146,14 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
         h('div', null,
           h('strong', null, 'Laufband'),
           treadmillText),
-        h('a', { class: 'btn small', href: '#/einstellungen/geraete' }, 'Geräte verwalten'),
+        h('a', { class: 'btn small', href: '#/einstellungen/geraete?from=start' }, 'Geräte verwalten'),
       ),
       h('div', { class: 'start-device-row' },
         h('div', null,
           h('strong', null, 'HF-Gurt'),
           h('p', { class: 'start-device-value' + (hr?.paired ? '' : ' muted') },
             hr?.paired ? `${hr.name || 'HF-Gurt'} (gekoppelt)` : 'Kein HF-Gurt im Profil gekoppelt')),
-        !hr?.paired ? h('a', { class: 'btn small', href: '#/einstellungen/nutzer' }, 'Im Profil einrichten') : null,
+        !hr?.paired ? h('a', { class: 'btn small', href: '#/einstellungen/nutzer?from=start' }, 'Im Profil einrichten') : null,
       ),
     );
 
@@ -1311,7 +1349,18 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
     }
 
     renderStepNav();
+    saveResume();
     clear(bodyWrap);
+    bodyWrap.append(h('button', { type: 'button', class: 'btn small', id: 'start-reset', onclick: () => {
+      clearResume(); connectSeq += 1; userDataSeq += 1; knownSeq += 1; stopTrainerPoll(); connecting = false; confirmedLoad = null;
+      userDataLoadedFor = ''; todayEvents = []; workouts = []; todayState = 'idle'; libraryState = 'idle'; profile = null; resumeOptions = null;
+      connectError = null; connectPhase = ''; suppressDeviceAuto = false;
+      loadedId = null; loadedVersion = -1; loadedFromExternal = false;
+      userId = ''; skipUserStep = false; sport = defaultSport(sports); what = 'library'; whatTouched = false;
+      selectedWorkout = ''; selectedEventKey = ''; launch.reset(); step = 1; resumeNotice = '';
+      renderWizard();
+    } }, 'Neu beginnen'));
+    if (resumeNotice) bodyWrap.append(h('p', { class: 'banner warn', role: 'status' }, resumeNotice));
     if (step === 1) bodyWrap.append(renderStep1());
     else if (step === 2) bodyWrap.append(renderStep2());
     else if (step === 3) bodyWrap.append(renderStep3());
@@ -1358,7 +1407,28 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
         what = 'library';
       }
 
-      if (query.get('ready') === '1') {
+      const rawResume = readResume();
+      if (rawResume && !ctx.snap) {
+        try { ctx.setSnap(await api.training()); } catch { /* Zustand noch nicht verfügbar */ }
+        if (destroyed) return;
+      }
+      let resume = parseStartResume(rawResume, { users, sports, snap: ctx.snap });
+      if (rawResume && !resume) clearResume();
+      const externalResume = Boolean(resume?.external);
+      if (externalResume) { clearResume(); resume = null; }
+      if (resume && !query.toString()) {
+        seenTerminal = resume.terminalMarker || terminalMarker(ctx.snap);
+        trackExternalLoad = resume.snapshotLoadId !== null;
+        step = resume.step; userId = resume.userId;
+        if (!userId && step === 1) skipUserStep = false;
+        sport = resume.notice && resume.step === 2 ? defaultSport(sports) : resume.sport;
+        what = resume.what; whatTouched = true; selectedWorkout = resume.selectedWorkout;
+        selectedEventKey = resume.selectedEventKey; loadedId = resume.loadId || null; observedLoadId = resume.snapshotLoadId ?? observedLoadId;
+        resumeNotice = resume.notice; resumeOptions = resume.workoutOptions;
+        suppressDeviceAuto = step >= 4;
+        if (step === 5 && (!loadedId || !canContinueFromDevice({ sport, snap: ctx.snap, loadId: loadedId }))) step = 4;
+      }
+      if (query.get('ready') === '1' || (externalResume && ctx.snap?.state === 'ready' && ctx.snap?.load_id)) {
         if (!ctx.snap) {
           try {
             ctx.setSnap(await api.training());
@@ -1366,15 +1436,19 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
         }
         if (destroyed) return;
         const snap = ctx.snap;
-        if (snap?.state === 'ready' && snap.load_id && (!userId || snap.user?.id === userId)) {
-          if (!userId && snap.user?.id && users.some((u) => u.id === snap.user.id)) {
+        if (snap?.state === 'ready' && snap.load_id && (externalResume || !userId || snap.user?.id === userId)) {
+          if (externalResume) {
+            userId = users.some((u) => u.id === snap.user?.id) ? snap.user.id : '';
+            selectedWorkout = ''; selectedEventKey = ''; resumeOptions = null;
+          } else if (!userId && snap.user?.id && users.some((u) => u.id === snap.user.id)) {
             userId = snap.user.id;
           }
           if (snap.sport === 'bike' && sports.some((x) => x.id === 'bike' && x.available === true)) {
             sport = 'bike';
           }
-          loadedId = snap.load_id;
+          loadedId = snap.load_id; observedLoadId = snap.load_id; trackExternalLoad = true;
           loadedFromExternal = true;
+          if (externalResume) suppressDeviceAuto = true;
           step = canContinueFromDevice({ sport, snap, connecting: false, loadId: snap.load_id }) ? 5 : 4;
         }
       }
@@ -1383,13 +1457,14 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
         savedUserId = userId;
         store('myrun.user', userId);
         loadUserData(userId);
+        if (resume?.walkOptions) walk.applySnapshot(resume.walkOptions);
       }
 
       lastSelectionKey = selectionKey();
       initialized = true;
       if (!syncActiveVisibility()) {
         renderWizard();
-        if (step === 4) enterDeviceStep();
+        if (step === 4) enterDeviceStep({ connect: !suppressDeviceAuto });
       }
     } catch (err) {
       if (destroyed) return;
@@ -1407,13 +1482,28 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
     if (key === lastSnapKey) return;
     lastSnapKey = key;
 
+    const terminal = terminalMarker(ctx.snap);
+    if (terminal && terminal !== seenTerminal) {
+      seenTerminal = terminal;
+      clearResume(); step = 1; userId = ''; skipUserStep = false; selectedWorkout = ''; selectedEventKey = '';
+      loadedId = null; loadedFromExternal = false; confirmedLoad = null;
+    } else if (!terminal && trackExternalLoad && ctx.snap?.load_id && observedLoadId !== ctx.snap.load_id && !connecting && initialized) {
+      clearResume(); loadedId = ctx.snap.load_id; observedLoadId = loadedId; loadedFromExternal = true; confirmedLoad = null;
+      sport = ctx.snap.sport === 'bike' ? 'bike' : 'run';
+      userId = users.some((u) => u.id === ctx.snap.user?.id) ? ctx.snap.user.id : '';
+      selectedWorkout = ''; selectedEventKey = ''; resumeOptions = null;
+      step = canContinueFromDevice({ sport, snap: ctx.snap, loadId: loadedId }) ? 5 : 4;
+      suppressDeviceAuto = true;
+      if (initialized) { renderWizard(); if (step === 4) enterDeviceStep({ connect: false }); }
+    }
+    if (!trackExternalLoad && ctx.snap) { observedLoadId = ctx.snap.load_id || ''; trackExternalLoad = true; }
     const nowActive = ACTIVE_STATES.includes(ctx.snap?.state);
     if (nowActive !== wasActive) {
       wasActive = nowActive;
       syncActiveVisibility();
       if (!nowActive && initialized) {
         renderWizard();
-        if (step === 4) enterDeviceStep();
+        if (step === 4) enterDeviceStep({ connect: !suppressDeviceAuto });
       }
       return;
     }

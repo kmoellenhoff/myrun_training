@@ -411,7 +411,7 @@ try {
   await page.locator('[data-step="2"] .start-nav button', { hasText: 'Weiter' }).click();
   await page.waitForSelector('[data-step="3"]', { timeout: 10000 });
   await page.locator('[data-what="library"]').click();
-  await page.waitForSelector('.bike-ftp-missing a[href="#/einstellungen/nutzer"]', { timeout: 15000 });
+  await page.waitForSelector('.bike-ftp-missing a[href="#/einstellungen/nutzer?from=start"]', { timeout: 15000 });
   assert.ok(await page.locator('#start-to-device').isDisabled(), 'Ohne FTP und ohne wählbares Workout muss #start-to-device gesperrt sein');
 
   await page.locator('[data-what="walk"]').click();

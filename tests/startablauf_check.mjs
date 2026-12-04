@@ -123,6 +123,12 @@ try {
 
   // Synthetischer Nutzer 1 (50:00 auf 10 km -> 5:00 min/km)
   await api('/api/users', { id: 'laeufer-a', name: 'Testläufer A', ref_paces: { '10k': '5:00' } });
+  await api('/api/workouts', {
+    format: 'myrun_training.workout', version: 1, id: 'navigation-rad', name: 'Rad Demo', sport: 'bike',
+    description: 'Synthetisches Test-Workout.', author: '', tags: [], source: 'editor',
+    blocks: [{ type: 'segment', label: 'Einfahren', duration_s: 300, speed_mode: 'power_pct',
+      power_pct_start: 65, power_pct_end: 75, incline_pct_start: 0, incline_pct_end: 0, messages: [] }],
+  });
 
   // Sicherstellen, dass mindestens ein synthetisches Workout in der Bibliothek vorhanden ist
   const existingWorkouts = await api('/api/workouts?user=laeufer-a');
@@ -169,6 +175,29 @@ try {
     executablePath: exe,
     args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
   });
+
+  // Rad: Der Profil-Link aus Schritt 3 bewahrt Sportart und Trainingsart.
+  const bikeCtx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'de-DE' });
+  const bike = await bikeCtx.newPage();
+  attachErrorCollector(bike, errors, 'bike-restore');
+  await bike.goto(`${base}/#/start`);
+  await bike.waitForSelector('[data-step="2"]');
+  await bike.locator('[data-sport="bike"]').click();
+  await bike.locator('[data-step="2"] .start-nav button', { hasText: 'Weiter' }).click();
+  await bike.waitForSelector('[data-step="3"]');
+  await bike.locator('[data-what="library"]').click();
+  await bike.getByRole('link', { name: 'FTP im Profil eintragen' }).click();
+  await bike.getByRole('link', { name: '← Zurück zum Training' }).waitFor();
+  await saveShot(bike, 'navigation_rueckweg_desktop.png');
+  await bike.setViewportSize({ width: 390, height: 844 });
+  await saveShot(bike, 'navigation_rueckweg_smartphone.png');
+  await bike.setViewportSize({ width: 1280, height: 800 });
+  await bike.getByRole('link', { name: '← Zurück zum Training' }).click();
+  await bike.waitForSelector('[data-step="3"]');
+  assert.equal(await bike.locator('[data-what="library"]').getAttribute('aria-pressed'), 'true');
+  await bike.locator('[data-step="3"] .start-nav button', { hasText: 'Zurück' }).click();
+  assert.equal(await bike.locator('[data-sport="bike"]').getAttribute('aria-pressed'), 'true');
+  await bikeCtx.close();
 
   // ==================================================================
   // 1 & 2) Tablet (1280×800): Menü, 1-Nutzer-Ablauf, Workout, Zurück, Start -> 3D, „Training läuft“
@@ -243,6 +272,12 @@ try {
   }, null, { timeout: 20000 });
   await checkNoHorizontalOverflow(page, 'tablet-1user-step4');
 
+  // Ein Link aus dem Ablauf führt zurück zum geladenen Schritt und seiner Auswahl.
+  await page.getByRole('link', { name: 'Geräte verwalten' }).click();
+  await page.waitForSelector('.settings-tabs');
+  await page.getByRole('link', { name: '← Zurück zum Training' }).click();
+  await page.waitForSelector('[data-step="4"]');
+
   // Zurück-Prüfung: Schritt 4 -> Schritt 3 -> Auswahl bleibt erhalten -> wieder Schritt 4
   await page.locator('[data-step="4"] .start-nav button', { hasText: 'Zurück' }).click();
   await page.waitForSelector('[data-step="3"]', { timeout: 10000 });
@@ -266,6 +301,21 @@ try {
   await page.locator('#start-confirm').check();
   assert.ok(await page.locator('#start-go-btn').isEnabled(), '#start-go-btn muss nach Bestätigung aktiv sein');
   await checkNoHorizontalOverflow(page, 'tablet-1user-step5');
+
+  // Die Sicherheitsbestätigung darf einen Seitenwechsel nicht überleben.
+  const unexpectedPosts = [];
+  const watchPosts = (request) => {
+    if (request.method() === 'POST' && /\/api\/(?:training\/(?:load|load_course|connect|start)|calendar\/.*\/load)(?:\?|$)/.test(request.url())) unexpectedPosts.push(request.url());
+  };
+  page.on('request', watchPosts);
+  await page.goto(`${base}/#/einstellungen/geraete?from=start`);
+  await page.getByRole('link', { name: '← Zurück zum Training' }).click();
+  await page.waitForSelector('[data-step="5"]');
+  assert.ok(await page.locator('#start-confirm').isChecked() === false, 'Sicherheitsbestätigung darf nicht gespeichert werden');
+  assert.ok(await page.locator('#start-go-btn').isDisabled());
+  assert.deepEqual(unexpectedPosts, [], 'Wiederherstellung eines bereits bereiten Trainings darf keine Aktionen auslösen');
+  page.off('request', watchPosts);
+  await page.locator('#start-confirm').check();
 
   // START klicken -> direkter Wechsel nach #/3d und Training läuft
   await page.locator('#start-go-btn').click();
@@ -296,6 +346,14 @@ try {
   // Training sauber beenden
   await stopAndFinish();
 
+  // Nach dem Training entsteht ein neuer Ablauf; ein expliziter Neustart leert ebenfalls den Stand.
+  await page.goto(`${base}/#/start`);
+  await page.waitForSelector('[data-step="2"]');
+  await page.locator('[data-step="2"] .start-nav button', { hasText: 'Weiter' }).click();
+  await page.waitForSelector('[data-step="3"]');
+  await page.getByRole('button', { name: 'Neu beginnen' }).click();
+  await page.waitForSelector('[data-step="1"]');
+
   // ==================================================================
   // 3) 2-Nutzer-Ablauf + Freies Training (Strecke ablaufen) + Start -> 3D + Tablet-Screenshots
   // ==================================================================
@@ -303,9 +361,11 @@ try {
   await api('/api/users', { id: 'laeufer-b', name: 'Testläufer B', ref_paces: { '10k': '5:30' } });
 
   await page.goto(`${base}/#/start`);
+  await page.reload(); // Nutzerliste nach Anlage des zweiten Nutzers erneut laden.
   await page.waitForSelector('[data-step="1"]', { timeout: 15000 });
   const userACard = page.locator('[data-user="laeufer-a"]');
   const userBCard = page.locator('[data-user="laeufer-b"]');
+  await userBCard.waitFor({ state: 'visible', timeout: 15000 });
   assert.ok(await userACard.isVisible(), 'Nutzerkarte Testläufer A muss sichtbar sein');
   assert.ok(await userBCard.isVisible(), 'Nutzerkarte Testläufer B muss sichtbar sein');
   assert.match(await userACard.innerText(), /Zuletzt gewählt/, 'Zuletzt gewählter Nutzer muss markiert sein');
