@@ -684,3 +684,8 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   den Nutzer: kein eigener Decoder (Regel), stattdessen externe Tastatur-Brücke (BikeControl bzw. ESP32 „RideToWoosh“)
   auf Bild↑/Bild↓. Antwort des Nutzers offen (Ride V1/V2, Dokument übernehmen?).
   Nutzer 04.12.2026: Zwift-Recherche ignorieren (nicht übernehmen, nicht umsetzen).
+- 04.12.2026: `claude/plus-minus` Schritt 2 (Oberfläche) geprüft (38d6eda): ein großes halbtransparentes + / − für Laufen
+  und Rad (Live und 3D; Beschriftung „5 %“ bzw. „Gang“), alte ±-Knöpfe entfernt, Tasten +/−/Bild↑/Bild↓ mit
+  ignorierter Wiederholung. pytest 1669, Node 127, alle 7 Playwright-Prüfungen (neu `plusminus_check`) OK, Links OK.
+  Offen: Laufen auf 740×360 mit Geist + Kreuzungswahl gleichzeitig ist eng (Überdeckung gab es dort schon vorher).
+  Branch enthält ohne-leistungsgrenze, rad-feinschliff, erg-schaltung, plus-minus. Wartet auf OK für `main`.
