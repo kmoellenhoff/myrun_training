@@ -67,6 +67,8 @@ Jeder Commit lauffähig, Tests grün. Abschnitt „Fortschritt“ unten bei jede
   - [rad_ui_check.mjs](../../tests/rad_ui_check.mjs): Kopfzeilen-Prüfungen (Leerlauf, Rad Schritt 5 / 3D ERG & Steigung / Live, Laufen), Überprüfung auf Desktop ohne „Mehr“-Menü sowie Smartphone-Querformat `844×390` und `740×360` (ERG, Steigung, ±10 W, Menü **Mehr**, Geist + Kreuzungswahl ohne Bounding-Box-Überdeckung) ergänzt.
   - Aktualisierte Simulator-Screenshots unter `docs/img/` (`rad_start_rolle.png`, `rad_start_start.png`, `rad_3d_erg.png`, `rad_3d_sim.png`, `rad_live.png`, `rad_phone_start.png`, `rad_phone_3d.png`) erzeugt und per `view_file` (inkl. `740×360` mit Geist & Kreuzungswahl) gesichtet.
   - **Testergebnis:** `node tests/rad_ui_check.mjs docs/img` OK; alle 5 Regressionsläufe (`startablauf_check.mjs`, `leiste3d_check.mjs`, `workout_rest_check.mjs`, `routenrest_check.mjs`, `devsim_check.mjs`) OK.
-  - **Offen:** Dokumentation (`docs/RAD.md`, `docs/BEDIENUNG.md`, Linkprüfung), unabhängige Branch-Review, vollständiger Abschlusstest (`node --test` + `pytest`) und finales Fortschritts-Update.
-  - **Nächster Schritt:** Commit 4 – Doku, unabhängige Review und vollständiger Abschlusstest.
-
+- **Commit 4a (erledigt – Dokumentation, Linkprüfung & unabhängige Review):**
+  - [RAD.md](../RAD.md#bedienung-in-der-oberfläche) & [BEDIENUNG.md](../BEDIENUNG.md#radtraining-rolle-übersicht): Kopfzeile im Radtraining (`Rolle: bis … W` / Steigungsbereich) sowie kompaktes Smartphone-Querformat (einzeilige Werkzeugleiste mit `−10/+10 W`, Menü **Mehr**, überdeckungsfreie Kreuzungswahl) dokumentiert; `docs/STAND.md` bleibt unverändert.
+  - Link- und Ankerprüfung über [RAD.md](../RAD.md), [BEDIENUNG.md](../BEDIENUNG.md) und diese Auftragsdatei: `64` Verweise geprüft, `0` defekt.
+  - Unabhängige Branch-Review über `research`-Subagent (`29b94eae9405f5f7ce8f3c013117f441`): **OK** (keine funktionalen oder Sicherheits-Befunde; Leerzeile am Dateiende hier bereinigt).
+  - **Nächster Schritt:** abschließender Komplett-Testlauf (`node --test` + vollständiges `pytest`) & finales Fortschritts-Update (Commit 4b).
