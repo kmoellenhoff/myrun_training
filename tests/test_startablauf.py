@@ -32,19 +32,17 @@ def test_app_navigation_routes_and_wiring():
     assert "start: () => import('./pages/start.js')" in app
     assert "einstellungen: () => import('./pages/settings.js')" in app
 
-    nav_match = re.search(r"const NAV = \[(.*?)\];", app, re.DOTALL)
+    nav_match = re.search(r"const NAV = \{(.*?)\};", app, re.DOTALL)
     assert nav_match, "NAV nicht gefunden"
-    entries = re.findall(r"\['([^']+)',\s*'([^']+)'\]", nav_match.group(1))
-    assert entries == [
-        ("start", "Start"),
-        ("live", "Live"),
-        ("3d", "Strecke 3D"),
-        ("historie", "Historie"),
-        ("kalender", "Kalender"),
-        ("bibliothek", "Bibliothek"),
-        ("karte", "Inselkarte"),
-        ("einstellungen", "Einstellungen"),
-    ]
+    entries = {
+        quoted or bare: label
+        for quoted, bare, label in re.findall(r"(?:'([^']+)'|\b(\w+)):\s*'([^']+)'", nav_match.group(1))
+    }
+    assert entries == {
+        "start": "Training", "live": "Live", "3d": "Strecke 3D", "historie": "Historie",
+        "kalender": "Kalender", "bibliothek": "Bibliothek", "karte": "Inselkarte",
+        "einstellungen": "Einstellungen",
+    }
 
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     assert 'class="brand" href="#/start"' in html

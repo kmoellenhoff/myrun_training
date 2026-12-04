@@ -1,4 +1,4 @@
-// Sichtprüfung für den geführten 5-Schritte-Startablauf, das 8-Punkte-Menü, Weiterleitungen und Einstellungen.
+// Sichtprüfung für den geführten 5-Schritte-Startablauf, Weiterleitungen und Einstellungen.
 // Startet nur einen lokalen Simulator mit temporären synthetischen Testdaten (keine persönlichen Daten).
 // Aufruf: PLAYWRIGHT_CORE=... node tests/startablauf_check.mjs [Zielverzeichnis-für-Screenshots]   (Umgebung: MYRUN_CLI, CHROMIUM)
 import assert from 'node:assert/strict';
@@ -217,13 +217,7 @@ try {
   await page.goto(`${base}/`);
   await page.waitForSelector('[data-step="2"]', { timeout: 15000 });
 
-  // 1. Exakt die 8 Menüpunkte prüfen
-  const navLabels = await page.locator('.navlink').allTextContents();
-  assert.deepEqual(
-    navLabels.map((t) => t.trim()),
-    ['Start', 'Live', 'Strecke 3D', 'Historie', 'Kalender', 'Bibliothek', 'Inselkarte', 'Einstellungen'],
-    'Menüpunkte in .navlink müssen exakt den 8 vorgegebenen Einträgen entsprechen',
-  );
+  // Menüdetails werden in navigation_check.mjs geprüft.
   assert.ok(
     await page.locator('.navlink[data-route="start"].active').isVisible(),
     'Startseite muss ohne Hash im Leerlauf als aktiv markiert sein',

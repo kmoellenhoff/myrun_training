@@ -85,3 +85,12 @@ Fortschritt vermerken. `docs/STAND.md` nicht ändern, `uv.lock` nie committen.
   meldete 84 bestandene Tests. Vier zeitabhängige Simulator-Tests bestanden im gezielten Nachlauf.
   Die Vollsuite läuft zum Zeitpunkt dieses Zwischenstands noch.
   Als Nächstes folgt das schlankere Hauptmenü.
+- Punkt 2 umgesetzt. Das Hauptmenü setzt Training und Historie je nach Trainingszustand direkt in die Leiste
+  oder unter „Mehr“. Live und Strecke 3D erscheinen mit geladenem Training. Die Browserprüfung bestätigt die
+  Menüzustände, Tastaturbedienung und den freien STOP-Knopf am Desktop sowie am Smartphone hoch und quer.
+  Die Browserprüfungen behalten ihre bisherigen Anforderungen. Für die ausblendende 3D-Leiste wecken sie
+  die Bedienelemente vor einem Klick. Der Radtest synchronisiert die im Simulator angezeigte Leistung vor
+  dem ERG-Wechsel mit dem erwarteten Messwert. Alle acht Playwright-Prüfungen und alle 19 Node-Testdateien
+  bestanden. Die Python-Vollsuite für das Menü meldete 1671 bestanden, 2 übersprungen und 4 Zeitfehler.
+  Alle zwölf betroffenen Fälle aus Baseline und Zwischenständen bestanden im gemeinsamen Nachlauf ohne
+  parallelen Browser. Die serielle Python-Abnahme läuft noch. Als Nächstes folgen Doku und Screenshots.
