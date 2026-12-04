@@ -665,3 +665,8 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
 - 04.12.2026: **Entscheidungen des Nutzers:** FreeRide-Abschnitte in Workouts folgen der Strecke (automatisch Steigung,
   danach zurück in ERG). Virtuelle Schaltung im ERG-Modus = Intensität ±5 % pro Klick (relativ zum Ziel, −50 % bis
   +50 %) für das restliche Workout. Umsetzung auf `claude/erg-schaltung` (in Arbeit, Agent).
+- 04.12.2026: `claude/erg-schaltung` (433262f, enthält ohne-leistungsgrenze + rad-feinschliff) geprüft: FreeRide-Abschnitte
+  im Workout automatisch nach Strecke (sanfte Übergänge), Schalten im ERG = Intensität ±5 % (−50…+50 %) fürs restliche
+  Workout, freies Fahren in ERG ±5 % Ziel. Snapshot `bike.effective_mode`, `free_section`, `erg_offset_pct`.
+  pytest 1658, Node 114, alle Playwright-Prüfungen OK, Links OK. FreeRide-Abschnitt nur per pytest geprüft (nicht im
+  Browser). Wartet auf OK des Nutzers für `main`.
