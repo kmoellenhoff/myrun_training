@@ -140,3 +140,11 @@ def test_review_fixes_wired_cleanly() -> None:
     cwl = (STATIC / "course-walk-launch.js").read_text(encoding="utf-8")
     assert "courseWalk: true, getSport" in cwl
 
+
+def test_bike_header_limits_wiring() -> None:
+    app = (STATIC / "app.js").read_text(encoding="utf-8")
+    assert "isBikeSnap" in app and "bikeHeaderLimits" in app and "./bike-ui-model.js" in app
+    assert "Rolle: " in app
+    model = (STATIC / "bike-ui-model.js").read_text(encoding="utf-8")
+    assert "export function bikeHeaderLimits(" in model
+    assert "export function formatBikeHeaderLimits(" in model

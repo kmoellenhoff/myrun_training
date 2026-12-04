@@ -48,4 +48,13 @@ Jeder Commit lauffähig, Tests grün. Abschnitt „Fortschritt“ unten bei jede
 
 ## Fortschritt (vom Bearbeiter bei jedem Commit gepflegt)
 
-- (noch nichts)
+- **Commit 1 (erledigt – Punkt 2: Kopfzeile im Radtraining):**
+  - **Punkt 1 (entfällt laut Nachtrag 04.12.2026):** Keine Server-/UI-Änderung zur Startleistung vorgenommen.
+  - **Punkt 2 umgesetzt:**
+    - [bike-ui-model.js](../../src/myrun_training/web/static/bike-ui-model.js): Reine Hilfsfunktionen `bikeHeaderLimits(snap)` und `formatBikeHeaderLimits(snap)` ergänzt; lesen Leistungsgrenze (`max_power_w`) und optionalen Steigungsbereich ausschließlich aus `snap.bike`, nie aus Laufband-`limits`.
+    - [app.js](../../src/myrun_training/web/static/app.js): `renderLimits()` zeigt bei `ctx.snap.sport === "bike"` „Rolle: bis … W“ bzw. den Steigungsbereich aus `snap.bike` (und blendet nichts Laufbandbezogenes ein, falls beide fehlen). Leerlauf, Laufen und die „SIMULATOR“-Kennzeichnung bleiben unverändert.
+    - Tests in [rad_ui.test.mjs](../../tests/rad_ui.test.mjs) und [test_rad_ui.py](../../tests/test_rad_ui.py) (`test_bike_header_limits_wiring`) ergänzt.
+  - **Testergebnis:** `node --check` OK; `node --test tests/*.test.mjs` `111 pass / 0 fail`; `.venv/bin/python -m pytest -q -x -p no:cacheprovider tests/test_rad_ui.py tests/test_web_ui.py tests/test_leiste3d.py` `81 passed`.
+  - **Offen:** Punkt 3 (Smartphone quer im Radtraining: einzeilige Werkzeugleiste mit „Mehr“-Menü & überdeckungsfreie Kreuzungswahl/HUD), Erweiterung von `tests/rad_ui_check.mjs`, Screenshot-Aktualisierung, bestehende Playwright-Prüfungen, Doku (`docs/RAD.md`, `docs/BEDIENUNG.md`) und vollständiger Abschlusstest.
+  - **Nächster Schritt:** Commit 2 – Punkt 3 (Smartphone quer im Radtraining).
+

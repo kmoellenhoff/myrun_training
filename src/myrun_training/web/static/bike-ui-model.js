@@ -343,3 +343,56 @@ export function effectiveBikeMaxPower(snap) {
   return Number.isFinite(maxP) && maxP >= 0 ? maxP : null;
 }
 
+function formatBoundPct(v) {
+  const rounded = Math.round(v * 10) / 10;
+  const normalized = Object.is(rounded, -0) || rounded === 0 ? 0 : rounded;
+  return Number.isInteger(normalized) ? String(normalized) : normalized.toFixed(1).replace('.', ',');
+}
+
+function extractBikeGradeBounds(bike) {
+  if (!bike || typeof bike !== 'object') return null;
+  if (Number.isFinite(bike.min_grade_pct) && Number.isFinite(bike.max_grade_pct)) {
+    return [bike.min_grade_pct, bike.max_grade_pct];
+  }
+  if (Number.isFinite(bike.min_incline_pct) && Number.isFinite(bike.max_incline_pct)) {
+    return [bike.min_incline_pct, bike.max_incline_pct];
+  }
+  if (Number.isFinite(bike.inclination_range?.minimum) && Number.isFinite(bike.inclination_range?.maximum)) {
+    return [bike.inclination_range.minimum, bike.inclination_range.maximum];
+  }
+  if (Number.isFinite(bike.grade_range?.minimum) && Number.isFinite(bike.grade_range?.maximum)) {
+    return [bike.grade_range.minimum, bike.grade_range.maximum];
+  }
+  return null;
+}
+
+/**
+ * Formatiert die Rollen-Grenzen für die Kopfzeile ausschließlich aus `snap.bike` (nie aus Laufband-`limits`).
+ * @param {object | null | undefined} snap
+ * @returns {{ maxPowerText: string | null, gradeText: string | null, text: string | null }}
+ */
+export function bikeHeaderLimits(snap) {
+  if (!isBikeSnap(snap) || !snap.bike || typeof snap.bike !== 'object') {
+    return { maxPowerText: null, gradeText: null, text: null };
+  }
+  const b = snap.bike;
+  const maxPowerText = Number.isFinite(b.max_power_w) && b.max_power_w > 0
+    ? `bis ${Math.round(b.max_power_w)} W`
+    : null;
+  const bounds = extractBikeGradeBounds(b);
+  const gradeText = bounds && bounds[0] <= bounds[1]
+    ? `Steigung ${formatBoundPct(bounds[0])} bis ${formatBoundPct(bounds[1])} %`
+    : null;
+  const parts = [maxPowerText, gradeText].filter(Boolean);
+  const text = parts.length ? `Rolle: ${parts.join(' · ')}` : null;
+  return { maxPowerText, gradeText, text };
+}
+
+/**
+ * Liefert den kombinierten Kopfzeilentext für das Radtraining oder null, wenn keine Rollen-Grenzen bekannt sind.
+ * @param {object | null | undefined} snap
+ * @returns {string | null}
+ */
+export function formatBikeHeaderLimits(snap) {
+  return bikeHeaderLimits(snap).text;
+}
