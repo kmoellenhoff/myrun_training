@@ -635,8 +635,7 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   „Exit 143 statt 75“ (uvicorn gibt SIGTERM nach dem Herunterfahren weiter, systemd hätte nicht neu gestartet) von Claude
   gefunden und vom Agenten behoben; echter Prozess-Neustart geprüft. Rückbau: `web/devsim.py`, `pages/devsim_panel.js`
   und mit „VORÜBERGEHEND (Entwicklung)“ markierte Stellen. Auf dem Pi ungeprüft (systemd-Neustart).
-- 04.12.2026 (nachts): **Rad-Oberfläche geprüft und zusammengeführt** – auf dem Prüf-Branch `ccr-4376a6b9-9wvo4q`,
-  `main` wartet auf das OK des Nutzers. `codex/rad-anzeige` (Anzeigefelder: geltende Leistungsgrenze, Watt-Ziele in
+- 04.12.2026 (nachts): **Rad-Oberfläche geprüft und zusammengeführt** – nach OK des Nutzers in `main` (04.12.2026). `codex/rad-anzeige` (Anzeigefelder: geltende Leistungsgrenze, Watt-Ziele in
   Schritten/Profil, Ø/Max-Leistung und Ø-Trittfrequenz, Radwerte in der Nutzerliste; nur Anzeige, Lauf-FIT unverändert)
   und `gemini/rad-ui` (Rad-Zweig im Startablauf mit Rollensuche, Profil FTP/Gewicht/Leistungsgrenze, Einstellungen →
   Rolle, Rad-HUD und -Leiste, Live, Radfigur, Sportart in Historie/Kalender/Inselkarte, `pages/training.js` entfernt,
@@ -646,3 +645,6 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Offen: Freies Fahren startet im ERG mit 0 W Ziel (sinnvoller Startwert fehlt), Kopfzeile zeigt im Radtraining
   Tempo-/Steigungsgrenzen statt Leistungsgrenze, Smartphone quer im Radtraining eng (Leiste zweizeilig + Kreuzungswahl),
   Hardwaretest mit der echten Rolle.
+- 04.12.2026: Folgeauftrag [GEMINI_RAD_FEINSCHLIFF.md](auftraege/GEMINI_RAD_FEINSCHLIFF.md) (`gemini/rad-feinschliff`):
+  Startleistung beim freien Fahren (Standard 50 % FTP bzw. 100 W, begrenzt), Kopfzeile mit Leistungsgrenze im
+  Radtraining, Smartphone quer im Radtraining entzerren.
