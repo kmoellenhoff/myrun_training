@@ -180,4 +180,5 @@ docs/RAD.md (Bedienung in der App), docs/BEDIENUNG.md, docs/WEB_UI.md, docs/3D.m
     - `docs/RAD.md` & `docs/WEB_UI.md`: Schritt 3 „Sonstiges“ präzisiert (direkter `.zwo`-Import vs. `.fit` über Bibliothek).
     - `tests/rad_ui.test.mjs` & `tests/test_rad_ui.py`: Tests für `formatUpcomingStep(..., { bike: true })` und Review-Fixes ergänzt.
   - **Testergebnis:** `node --test tests/*.test.mjs` `110 pass / 0 fail`; gezielter `pytest`-Lauf (`test_web_ui.py`, `test_rad_ui.py`, `test_startablauf.py`, `test_hud_static.py`, `test_leiste3d.py`, `test_h11c.py`, `test_h12.py`, `test_h14.py`) `197 passed`; Playwright `tests/rad_ui_check.mjs docs/img` (OK, aktualisierte Screenshots per `view_file` gesichtet), `tests/startablauf_check.mjs` (OK), `tests/leiste3d_check.mjs` (OK).
-  - **Nächster Schritt:** abschließender voller Testlauf (`node --test` + vollständiges `pytest`) & finales Fortschritts-Update.
+  - **Abschluss-Verifikation (nach Commit 7c):** `node --test tests/*.test.mjs` (`110 pass / 0 fail`), vollständiges `uv run --extra dev python -m pytest -q -x -p no:cacheprovider` (`1593 passed, 33 skipped`); defensive Auswertung der Codex-Anzeigefelder (`codex/rad-anzeige`) aktiv; `docs/STAND.md` unverändert und `uv.lock` unversioniert.
+  - **Status:** Auftrag vollständig umgesetzt, bereit zur Prüfung und zum Merge durch Claude.
