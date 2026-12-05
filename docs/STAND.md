@@ -747,3 +747,7 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
 - 05.12.2026: `codex/trainingswerte` bei 0bf3bf5 (Punkte 1–2: Routenrest Standardroute, `ascent_m` live) wegen Codex-Limit
   angehalten; unfertige lokale Änderungen von Codex werden nicht gepusht. Gemini setzt auf `gemini/trainingswerte` (ab
   0bf3bf5) mit Punkten 3–5 fort (Ø-Pace/-Tempo/-Leistung, Ø-HF, HUD/Live).
+- 05.12.2026: Branch `claude/status-auto` (wartet auf OK des Nutzers für `main`): veralteter Status (Schwelle 15 s,
+  automatisches Übernehmen bis 15 s), FIT-Timer bei „nur beobachten“ korrigiert (`listen_only` zählt als aktiv, keine
+  Timer-Lücken), keine „Konsole“-Runden mehr, Auto-Lap im Nutzerprofil (Opt-in, Lauf 1 km / Rad 5 km, nur freies
+  Training, FIT `lap_trigger` distance). Geprüft: pytest 1730 grün, Node 148, alle Playwright-Prüfungen grün.
