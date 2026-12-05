@@ -762,3 +762,6 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   (erster Namensvorschlag nach Markenrecherche von Claude, ChatGPT und Gemini verworfen; Name noch offen), TypeScript-Kern, PWA zuerst, dann Server, Desktop (Electron, Entwickler-Ausgabe mit Garmin
   für den Nutzer), später Store-Apps. Plan wird im neuen Repo abgelegt, nicht hier (Repo ist öffentlich).
 
+- 05.12.2026: Name für die Plattform-Version festgelegt (nach weiteren verworfenen Kandidaten) und privates Repo
+  angelegt; Plan (Phasen A–G), Arbeitsregeln und Stand liegen dort. Name wird hier erst genannt, wenn Domains und
+  Marke gesichert sind. Dieses Repo bleibt öffentlich (EUPL) und die Python-Version wird hier weiter gepflegt.
