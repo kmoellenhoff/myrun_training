@@ -3,7 +3,7 @@
 Voneinander unabhängige Aufträge, jeder auf **einem eigenen Branch**. Gemergt wird erst nach Prüfung durch Claude
 (Code lesen, Tests, Simulator). Bis dahin bleibt `main` unverändert und voll funktionsfähig.
 
-**Stand 05.12.2026:** Alle bisherigen Branches sind geprüft und in `main` gemergt, zuletzt `codex/navigation`. Neu: `codex/editor`. Neue Arbeit zweigt vom aktuellen `main` ab.
+**Stand 05.12.2026:** Alle bisherigen Branches sind geprüft und in `main` gemergt, zuletzt `codex/editor`. Neue Arbeit zweigt vom aktuellen `main` ab.
 
 | Auftrag | Branch | Werkzeug | Schwierigkeit |
 |---|---|---|---|

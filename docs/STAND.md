@@ -728,3 +728,5 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Nutzer-/globale Grenze), Rad-Texte über `sport-words.js`. Stichproben: 2:00 min/km und 76:40 min/km abgelehnt, Tiefe 4
   und 10 000 Schritte abgelehnt. pytest 1710, Node 148, alle 9 Playwright-Prüfungen OK (neu `editor_check`), Links OK.
   Wartet auf OK des Nutzers für `main`.
+- 05.12.2026: **`codex/editor` in `main`** (OK des Nutzers), Merge ohne Konflikte; Stand vor dem Merge vollständig
+  getestet (pytest 1710, Node 148, 9 Playwright-Prüfungen), nach dem Merge Node 148 und Workout-Tests grün.
