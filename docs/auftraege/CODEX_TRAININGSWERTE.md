@@ -93,3 +93,11 @@ Commit lauffähig, Tests grün. Abschnitt „Fortschritt“ unten bei jedem Comm
   155 Node-Tests und 94 gezielte pytest-Tests bestanden. Als Nächstes folgen die Playwright-Erweiterungen
   (`leiste3d_check`, `rad_ui_check`, `plusminus_check`), alle 9 Playwright-Prüfungen mit Simulator,
   Screenshots in `docs/img/` sowie Doku (`BEDIENUNG.md`, `WEB_API.md`).
+- Gemini: `leiste3d_check`, `plusminus_check` und `rad_ui_check` um Prüfungen der Statistikzeile (3D-HUD)
+  und Live-Stat-Kacheln erweitert; auf `740×360` ohne Vollbild tritt `.s3d-hud-stats` beim Laufen bei
+  offener Kreuzungswahl zurück (`3d/hud.css`), damit die Kreuzungswahl komplett frei bleibt.
+  `leiste3d_check`, `plusminus_check`, `rad_ui_check` und `routenrest_check` bestanden; 8 Screenshots in
+  `docs/img/` aktualisiert und visuell geprüft; `docs/BEDIENUNG.md` und `docs/WEB_API.md` ergänzt (Links/Anker
+  geprüft). Als Nächstes laufen die restlichen 5 Playwright-Prüfungen, das unabhängige Review und der
+  vollständige Testlauf (`uv run --extra dev --extra garmin python -m pytest -q -p no:cacheprovider`,
+  `node --test tests/*.test.mjs`).

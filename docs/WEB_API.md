@@ -287,6 +287,13 @@ Server → Client (JSON):
   aus den aufgezeichneten Samples im Zustand `running` berechnet, mit demselben Steigungs-Ausreißerfilter und derselben
   Rundung wie in der Endabrechnung. Gemessene Steigung hat Vorrang vor der Sollsteigung. Beim Radtraining fehlt das Feld,
   solange keine Steigung vorliegt.
+- `stats` auf oberster Ebene des Trainings-Snapshots: inkrementell berechnete Live-Durchschnitte
+  `{window: "segment"|"km", total: {avg_speed_kmh, avg_hr_bpm, avg_pace_s_per_km|avg_power_w}, current: {…, distance_m}}`.
+  In Workouts ist `window` gleich `"segment"` (aktueller Schritt, wird bei jedem Schrittwechsel zurückgesetzt), bei
+  „Strecke ablaufen“ / „Freies Fahren“ gleich `"km"` (rollierend über die letzten 1000 m Distanz bzw. über die bisherige
+  Strecke unter 1000 m). Pausen und Stillstand zählen nicht; ohne HF-Gurt bleibt `avg_hr_bpm` immer `null` (nie `0`).
+  Beim Radtraining ersetzt `avg_power_w` das Feld `avg_pace_s_per_km`. Reine Anzeige ohne Einfluss auf Ablauf, Grenzen
+  oder gespeicherte Historie.
 - Snapshot-Felder für Workout-Schritte und Gesamt-Restdauer ([ENGINE.md](ENGINE.md#snapshot-und-aufzeichnung)):
   `workout_remaining` (`{s, m, basis: "time"|"distance"|"mixed", approx}`) und `upcoming_steps` (bis zu 3
   kommende Schritte inkl. `repeat_index`/`repeat_count` bei Wiederholungen). Bei verschachtelten Wiederholungen

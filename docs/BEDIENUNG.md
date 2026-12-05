@@ -214,6 +214,13 @@ Inselkurses mit Wegenetz, sonst „offen“) sowie in der
 
 Die bisherigen Höhenmeter werden während des Trainings aus Strecke und Steigung der aufgezeichneten Messwerte
 berechnet und auf ganze Meter gerundet. Beim Radfahren stehen sie zur Verfügung, wenn eine Steigung vorliegt.
+Zusammen mit den Live-Durchschnitten (**Ø-Pace** beim Laufen, **Ø-Tempo** und **Ø-Leistung** beim Rad sowie **Ø-HF**
+bei verbundenem Gurt) erscheinen sie als eigene Kacheln auf der **Live**-Seite und als kompakte Zusatzzeile unter den
+Kennzahlen im **3D-HUD** (z. B. „Hm ↑ 42 · Ø 6:05 (km 6:11) · Ø HF 158 (km 171)“ bzw. im Workout „(Segment …)“). Im
+Workout gilt der Klammerwert für den aktuellen Schritt, bei „Strecke ablaufen“ und „Freies Fahren“ rollierend für den
+letzten Kilometer (solange weniger als 1000 m zurückgelegt sind, über die bisherige Strecke). Pausen und Stillstand
+zählen nicht; ohne HF-Gurt wird Ø-HF weggelassen. Am Smartphone im Querformat (844×390, 740×360) kürzt sich die
+HUD-Zeile einzeilig („↑ 42 m · Ø 6:05 · HF 158“), damit Kreuzungswahl, +/−, Minikarte und STOP-Leiste frei bleiben.
 
 | Knopf | Wirkung |
 |---|---|

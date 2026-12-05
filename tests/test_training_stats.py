@@ -8,6 +8,7 @@ import shutil
 import subprocess
 
 import pytest
+from test_web_ui import client  # noqa: F401
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -49,3 +50,10 @@ def test_hud_and_live_wire_training_stats():
 
     style_css = (STATIC / "style.css").read_text(encoding="utf-8")
     assert ".val.statcell" in style_css
+
+
+def test_training_stats_served(client):
+    resp = client.get("/training-stats.js")
+    assert resp.status_code == 200
+    assert "javascript" in resp.headers["content-type"]
+    assert resp.text == (STATIC / "training-stats.js").read_text(encoding="utf-8")
