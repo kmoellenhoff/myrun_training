@@ -352,7 +352,7 @@ function stravaSection(u) {
     box.append(h('h3', null, 'Strava (Nachbearbeitung)'));
     if (!st) { box.append(h('p', { class: 'muted' }, 'Status wird geladen …')); return; }
     const app = st.app || {};
-    box.append(h('p', { class: 'muted' }, 'Kein eigener Upload: Die Läufe kommen über die Verbindung Garmin → Strava. Nach dem Lauf werden Name, Beschreibung und Sportart (Virtueller Lauf) der dort angekommenen Aktivität nachgebessert. Fotos sind über die öffentliche Strava-API nicht möglich.'));
+    box.append(h('p', { class: 'muted' }, 'Kein eigener Upload: Die Aktivitäten kommen über die Verbindung Garmin → Strava. Nach dem Training werden Name, Beschreibung und Sportart der dort angekommenen Aktivität nachgebessert. Fotos sind über die öffentliche Strava-API nicht möglich.'));
     box.append(h('p', null, 'Strava-App: ', h('span', { class: 'state ' + (app.configured ? 'ok' : 'warn') }, app.configured ? 'hinterlegt' : 'nicht hinterlegt'),
       app.configured && app.source === 'config' ? h('span', { class: 'muted' }, ' (aus config.toml)') : null));
     if (!app.configured) {
@@ -374,7 +374,7 @@ function stravaSection(u) {
     if (st.connected) {
       box.append(h('div', { class: 'row' }, h('button', { class: 'btn danger', type: 'button', disabled: busy, onclick: disconnect }, 'Trennen (Tokens löschen)')));
     }
-    box.append(h('label', { class: 'switch', for: 'strava-post' }, f.post, h('span', null, 'Nach dem Lauf bei Strava nachbessern')),
+    box.append(h('label', { class: 'switch', for: 'strava-post' }, f.post, h('span', null, 'Nach dem Training bei Strava nachbessern')),
       h('p', { class: 'muted' }, 'Aus ist der Standard. Greift nach einem erfolgreichen Garmin-Upload; die Aktivität erscheint bei Strava oft erst nach 1–5 Minuten, der Pi sucht sie im Hintergrund (bis zu 10 Minuten). Eine bereits vorhandene Beschreibung bleibt erhalten, unser Text wird darunter ergänzt. Manuell geht es in der Historie.'),
       h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'button', disabled: busy, onclick: savePost }, 'Strava-Einstellung speichern')));
   }

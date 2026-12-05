@@ -500,7 +500,7 @@ export function mount(view, { query } = {}) {
   let turnBtn = null, offTurn = null, turnBusy = false, turnTimer = null;
   function startTurn(tools) {
     turnBtn = h('button', {
-      type: 'button', class: 'btn small s3d-turn-btn', hidden: true, 'aria-label': 'Umkehren (Laufrichtung wenden)',
+      type: 'button', class: 'btn small s3d-turn-btn', hidden: true, 'aria-label': 'Umkehren (Richtung wenden)',
       onclick: () => {
         if (turnBusy || ctx.snap?.scene3d?.can_turn !== true) return;
         turnBusy = true; paintTurn(ctx);
@@ -738,7 +738,7 @@ export function mount(view, { query } = {}) {
     const preference = THREE_.QUALITIES.includes(saved) ? saved : 'auto';
     const autoQuality = preference === 'auto';
     const quality = autoQuality ? dev.suggestedQuality : preference;
-    const canvas = h('canvas', { class: 's3d-canvas', 'aria-label': '3D-Ansicht der Laufstrecke', tabindex: '-1' });
+    const canvas = h('canvas', { class: 's3d-canvas', 'aria-label': '3D-Ansicht der Strecke', tabindex: '-1' });
     label = h('span');
     const qualityHint = h('div', { role: 'status' });
     const qualityStatus = h('div', { class: 's3d-fps num' }, label, qualityHint);

@@ -1,3 +1,4 @@
+import { sportWords } from './sport-words.js';
 // H12: Oberfläche für den Geister-Tempomacher (Auswahl beim Laden, Abstandstext, Historie). Reine Anzeige:
 // der Geist sendet nie etwas ans Laufband; geladen wird er über POST /api/training/load (Feld `ghost`).
 import { api } from './api.js';
@@ -48,12 +49,13 @@ export function createGhostChooser(getUser, getCourse, getWorkout, opts = {}) {
   const paceInput = h('input', { id: `${ID}-pace`, type: 'text', inputmode: 'numeric', placeholder: 'mm:ss', value: DEFAULT_PACE,
     size: '6', class: 'num', 'aria-label': 'Pace des Geists in Minuten pro Kilometer' });
   const paceRow = h('label', { for: `${ID}-pace` }, 'Pace (min/km) ', paceInput);
-  const variantSelect = h('select', { id: `${ID}-variant`, 'aria-label': 'Aufgezeichneter Lauf mit Gegenrichtung' });
+  const variantSelect = h('select', { id: `${ID}-variant`, 'aria-label': 'Aufzeichnung mit Gegenrichtung' });
   const variantRow = h('label', { for: `${ID}-variant` }, 'Aufzeichnung mit Gegenrichtung ', variantSelect);
   variantRow.hidden = true;
   const info = h('p', { class: 'muted', role: 'status' });
-  const box = h('div', { class: 'card ghost-choice' }, h('label', { for: `${ID}-mode` }, 'Geister-Läufer'), select, paceRow, variantRow, info,
-    h('p', { class: 'muted' }, opts.getSport?.() === 'bike' ? 'Der Geist fährt nur als Anzeige mit; die Rolle steuert er nie.' : 'Der Geist läuft nur als Anzeige mit (3D-Ansicht und Live-Seite); das Laufband steuert er nie.'));
+  const ghostLabel = h('label', { for: `${ID}-mode` });
+  const note = h('p', { class: 'muted' });
+  const box = h('div', { class: 'card ghost-choice' }, ghostLabel, select, paceRow, variantRow, info, note);
   let seq = 0;
   const sportOf = () => (opts.getSport ? opts.getSport() : 'run') || 'run';
   const key = (user) => `${STORE}${sportOf() === 'bike' ? '.bike' : ''}.${user}`;
@@ -69,7 +71,11 @@ export function createGhostChooser(getUser, getCourse, getWorkout, opts = {}) {
     sync();
   }
   async function refreshInfo() {
-    const mode = select.value, mine = ++seq;
+    const mode = select.value, mine = ++seq, words = sportWords(sportOf());
+    ghostLabel.textContent = words.ghost;
+    note.textContent = sportOf() === 'bike' ? 'Der Geist fährt nur als Anzeige mit; die Rolle steuert er nie.' : 'Der Geist läuft nur als Anzeige mit (3D-Ansicht und Live-Seite); das Laufband steuert er nie.';
+    select.querySelector('[value=best]').textContent = words.best;
+    select.querySelector('[value=last]').textContent = words.last;
     paceRow.hidden = mode !== 'pace';
     for (const o of select.options) o.hidden = sportOf() === 'bike' && o.value === 'pace';
     if (sportOf() === 'bike' && mode === 'pace') { select.value = 'off'; return refreshInfo(); }
@@ -81,7 +87,7 @@ export function createGhostChooser(getUser, getCourse, getWorkout, opts = {}) {
       const workoutId = getWorkout();
       if (!workoutId) return;
       const course = getCourse();
-      if (!course) { info.textContent = 'Ohne 3D-Strecke gibt es keinen Vergleichslauf – bitte eine 3D-Strecke oder „Feste Pace“ wählen.'; return; }
+      if (!course) { info.textContent = sportOf() === 'bike' ? 'Ohne 3D-Strecke gibt es keine Vergleichsfahrt – bitte eine 3D-Strecke wählen.' : 'Ohne 3D-Strecke gibt es keinen Vergleichslauf – bitte eine 3D-Strecke oder „Feste Pace“ wählen.'; return; }
       const params = { kind: course.kind, workout_id: workoutId };
       if (sportOf() === 'bike') params.sport = 'bike';
       if (course.island) params.island = course.island;
@@ -99,9 +105,9 @@ export function createGhostChooser(getUser, getCourse, getWorkout, opts = {}) {
         if (variants.some((v) => v.run_id === selected)) variantSelect.value = selected;
         variantRow.hidden = variants.length === 0;
         const c = mode === 'best' ? res.best : res.last;
-        info.textContent = c ? `${mode === 'best' ? 'Bester' : 'Letzter'} Lauf auf dieser Strecke: ${dateDe(c.start)}, ${num(c.distance_m / 1000, 2)} km, ${paceOf(c)}`
-          : 'Noch kein früherer Lauf auf dieser Strecke – das Training läuft ohne Geist.';
-        if (variantSelect.value) info.textContent = 'Vergleich mit der gewählten Aufzeichnung, solange die gelaufene Strecke übereinstimmt.';
+        info.textContent = c ? `${mode === 'best' ? words.best : words.last} auf dieser Strecke: ${dateDe(c.start)}, ${num(c.distance_m / 1000, 2)} km, ${paceOf(c)}`
+          : sportOf() === 'bike' ? 'Noch keine frühere Fahrt auf dieser Strecke – das Training läuft ohne Geist.' : 'Noch kein früherer Lauf auf dieser Strecke – das Training läuft ohne Geist.';
+        if (variantSelect.value) info.textContent = `Vergleich mit der gewählten Aufzeichnung, solange die ${sportOf() === 'bike' ? 'gefahrene' : 'gelaufene'} Strecke übereinstimmt.`;
       } catch (e) { if (mine === seq) info.textContent = ''; }
     }
   }

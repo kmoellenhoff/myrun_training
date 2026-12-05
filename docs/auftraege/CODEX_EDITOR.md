@@ -99,3 +99,9 @@ offen, nächster Schritt, Testergebnis, Abweichungen). Bei Push-Fehler:
   52 gezielte Modell- und ZWO-Tests grün. Playwright hat die Pace-Rampe auf Desktop und Smartphone angelegt,
   gespeichert, geöffnet und im Simulator geladen. Beide Screenshots liegen in `docs/img/`. Als Nächstes folgen
   Rad-Bezeichnungen und die abschließenden Prüfungen.
+- Punkt 4: Start, Geist-Auswahl, Live, 3D und Historie verwenden für Radfahrten passende Begriffe. Auch Hinweise
+  und Sprüche in der Fahrt, Mitfahrer, die Schatzkarte und die Beenden-Rückfrage sind angepasst. Ansichten ohne
+  bekannte Sportart können neutral formulieren. Die Sportart „Laufen“, Laufband- und Sicherheitshinweise, reine
+  Laufoptionen, Eigennamen von Bots und Orten sowie technische Bezeichner behalten ihre Bedeutung.
+  Gezielte pytest-Prüfung der Web-Oberfläche und Rad-Playwright mit Lauf-Gegenprobe bestanden. Der vollständige
+  pytest-Lauf und die Browser-Regressionsprüfungen werden im Abschluss ergänzt.

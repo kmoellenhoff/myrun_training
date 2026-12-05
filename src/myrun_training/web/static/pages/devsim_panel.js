@@ -77,7 +77,7 @@ export function mountDevSim(box) {
       title: data.switchable ? '' : (data.reason || ''), onclick: toggle },
     data.sim ? 'Auf echtes Laufband umschalten' : 'Auf Simulator umschalten'));
     box.append(h('p', { class: 'muted' }, 'Umschalten per Neustart des Dienstes; gesperrt nur während eines Trainings mit echter Hardware. Ohne systemd endet der Dienst nur und muss manuell neu gestartet werden. '
-      + 'Simulator-Läufe werden nicht automatisch hochgeladen.'));
+      + 'Simulator-Trainings werden nicht automatisch hochgeladen.'));
   }
 
   load();

@@ -433,6 +433,8 @@ try {
 
   await page.locator('[data-step="2"] .start-nav button', { hasText: 'Weiter' }).click();
   await page.waitForSelector('[data-step="3"]', { timeout: 10000 });
+  assert.match(await page.locator('[data-what="walk"]').innerText(), /Freies Fahren/);
+  assert.doesNotMatch(await page.locator('[data-what="walk"]').innerText(), /Strecke ablaufen/);
   await page.locator('[data-what="library"]').click();
   const ftpRadio = page.locator('input[name="start-wk"][value="rad-ftp-demo"]');
   await ftpRadio.waitFor({ timeout: 15000 });
@@ -442,6 +444,16 @@ try {
     const btn = document.getElementById('start-to-device');
     return pv.includes('% FTP') && pv.includes('W') && btn && !btn.disabled;
   }, null, { timeout: 15000 });
+  const ghostChoice = page.locator('.ghost-choice:visible');
+  await ghostChoice.waitFor({ timeout: 10000 });
+  assert.equal(await ghostChoice.locator('option[value=best]').textContent(), 'Beste Fahrt');
+  assert.equal(await ghostChoice.locator('option[value=last]').textContent(), 'Letzte Fahrt');
+  assert.match(await ghostChoice.innerText(), /Der Geist fährt/);
+  assert.doesNotMatch(await ghostChoice.innerText(), /Geister-Läufer|Bester Lauf|Letzter Lauf/);
+  await ghostChoice.locator('select[id$="-mode"]').selectOption('best');
+  await page.waitForFunction(() => /Vergleichsfahrt|frühere Fahrt|Beste Fahrt auf/.test(document.querySelector('.ghost-choice [role=status]')?.textContent || ''), null, { timeout: 10000 });
+  assert.doesNotMatch(await ghostChoice.locator('[role=status]').innerText(), /Vergleichslauf|früherer Lauf|gelaufene/);
+  await ghostChoice.locator('select[id$="-mode"]').selectOption('off');
   await checkNoHorizontalOverflow(page, 'tablet-rad-step3');
   await saveShot(page, 'rad_start_training.png');
 
@@ -608,6 +620,13 @@ try {
   await page.waitForFunction(() => document.querySelector('.values')?.textContent?.includes('Leistung W'), null, { timeout: 10000 });
   await assertBikeLimitsHeader(page, 'tablet-rad-live');
   assert.ok(await page.locator('.bike-ctrl').isVisible(), 'Live-Seite muss Rad-Bedienung zeigen');
+  const botsNote = page.locator('.bots-card .bots-note');
+  assert.match(await page.locator('.bots-card > summary').innerText(), /Mitfahrer \(Bots\)/);
+  assert.equal(await page.locator('.bots-card [role=radiogroup]').getAttribute('aria-label'), 'Anzahl der Mitfahrer');
+  assert.match(await botsNote.textContent(), /Bots fahren/);
+  assert.doesNotMatch(await botsNote.textContent(), /Bots laufen/);
+  const banterText = await page.locator('.banter-line .banter-text').textContent();
+  assert.doesNotMatch(banterText, /Sprüche erscheinen beim Laufen/);
   assert.equal(await page.locator('.controls button:has-text("Tempo −0,5"):visible').count(), 0, 'Laufband-Tempotasten müssen im Radtraining ausgeblendet sein');
   assert.equal(await page.locator('.bike-ctrl button:has-text("Gang")').count(), 0, 'alte Gang-Knöpfe müssen auch in Live entfernt sein');
   await page.waitForSelector('.pm-live:not([hidden])', { timeout: 10000 });
@@ -632,8 +651,13 @@ try {
   await page.waitForSelector('#walk-finish:not([disabled])', { timeout: 15000 });
   await page.locator('#walk-finish').click();
   await page.waitForSelector('#walk-finish-yes', { timeout: 10000 });
+  const finishDialog = page.locator('[role=alertdialog][aria-label="Training beenden"]');
+  assert.match(await finishDialog.innerText(), /Die Fahrt wird gespeichert/);
+  assert.doesNotMatch(await finishDialog.innerText(), /Der Lauf|Weiter laufen/);
+  assert.equal(await page.locator('#walk-finish-no').innerText(), 'Weiterfahren');
   await page.locator('#walk-finish-yes').click();
   await waitSnapshot((s) => s.state === 'aborted' || s.state === 'finished', 'bike aborted after UI finish');
+  await page.waitForSelector('a:has-text("Fahrt in der Historie ansehen")', { timeout: 10000 });
 
   // Historie: Filter Rad, Badge & Detailseite ohne Pace
   await page.goto(`${base}/#/historie/rad-tester`);
@@ -739,7 +763,8 @@ try {
   assert.ok(await phone.locator('.s3d-more-panel button', { hasText: 'Kamera' }).isVisible(), 'Kamera im Mehr-Menü');
   assert.ok(await phone.locator('.s3d-more-panel #s3d-quality').isVisible(), 'Qualität im Mehr-Menü');
   assert.ok(await phone.locator('.s3d-more-panel button', { hasText: '3D aus' }).isVisible(), '3D aus im Mehr-Menü');
-  assert.ok(await phone.locator('.s3d-more-panel summary', { hasText: 'Mitläufer' }).isVisible(), 'Mitläufer im Mehr-Menü');
+  assert.ok(await phone.locator('.s3d-more-panel summary', { hasText: 'Mitfahrer' }).isVisible(), 'Mitfahrer im Mehr-Menü');
+  assert.equal(await phone.locator('.s3d-more-panel .bots-menu > summary').getAttribute('aria-label'), 'Einstellungen für Mitfahrer');
   assert.ok(await phone.locator('.s3d-more-panel summary', { hasText: 'Klang' }).isVisible(), 'Klang im Mehr-Menü');
   assert.ok(await phone.locator('.s3d-more-panel summary', { hasText: 'Sprüche' }).isVisible(), 'Sprüche im Mehr-Menü');
   assertNoOverlap('phone-rad-more-panel', '.s3d-more-panel', await rectOf(phone, '.s3d-more-panel'), '.stopbar', await rectOf(phone, '.stopbar'));
@@ -846,6 +871,9 @@ try {
   await runPage.locator('[data-step="2"] .start-nav button', { hasText: 'Weiter' }).click();
   await runPage.waitForSelector('input[name="start-wk"][value="lauf-demo"]', { timeout: 15000 });
   await runPage.locator('input[name="start-wk"][value="lauf-demo"]').check();
+  await runPage.waitForSelector('.ghost-choice:visible', { timeout: 10000 });
+  assert.equal(await runPage.locator('.ghost-choice:visible option[value=best]').textContent(), 'Bester Lauf');
+  assert.equal(await runPage.locator('.ghost-choice:visible option[value=last]').textContent(), 'Letzter Lauf');
   await runPage.waitForFunction(() => !document.getElementById('start-to-device')?.disabled, null, { timeout: 15000 });
   await runPage.locator('#start-to-device').click();
   await runPage.waitForFunction(() => document.querySelector('.start-ready-banner')?.textContent?.includes('Laufband bereit') && !document.getElementById('start-to-confirm')?.disabled, null, { timeout: 20000 });

@@ -142,7 +142,7 @@ export async function mount(view, { query } = {}) {
     const map = mod.buildArchipelagoMap([k, v, l, nb], { starts: starts.filter((x, i) => starts.findIndex((y) => y.island + y.node === x.island + x.node) === i) });
     box.append(h('div', { class: 'karte-wrap' }, map.svg));
     const km = (f) => String(f.km.toFixed(1)).replace('.', ',');
-    info.textContent = `Klaus-Archipel: ${map.islands.map((i) => i.name).join(', ')}. ${map.ferries.map((f) => `${f.style === 'bridge' ? 'Brücke' : f.style === 'lantern' ? 'Nebelboot' : 'Fähre'} ${f.from} – ${f.to}: ${km(f)} km`).join('; ')}. Jede Überfahrt (Speedboot, Brücke oder Nebelboot) ist 20 m lang und unterbricht das Laufen nicht.`;
+    info.textContent = `Klaus-Archipel: ${map.islands.map((i) => i.name).join(', ')}. ${map.ferries.map((f) => `${f.style === 'bridge' ? 'Brücke' : f.style === 'lantern' ? 'Nebelboot' : 'Fähre'} ${f.from} – ${f.to}: ${km(f)} km`).join('; ')}. Jede Überfahrt (Speedboot, Brücke oder Nebelboot) ist 20 m lang und unterbricht das Training nicht.`;
     const res = await api.courses3d();
     const routes = ((res.archipelagos || [])[0] || {}).islands || [];
     const rows = routes.flatMap((i) => (i.archipelago_routes || []).map((r) => h('tr', null, h('td', null, i.name), h('td', null, r.name), h('td', { class: 'num' }, fmtLen(r.length_m)))));
@@ -168,7 +168,7 @@ export async function mount(view, { query } = {}) {
     tv = { on, course: on ? tc : null, passes: on ? tc.edges : {}, reached, duck: !!(on && treasure.duck_found),
       styles: on ? Object.fromEntries(model.edges.map((e) => [e.id, edgeStyle((tc.edges[e.id] || {}).count)])) : null };
     tBtn.setAttribute('aria-pressed', String(treasureOn));
-    tCover.textContent = on ? `${coverageText(tc)} · ${earnedCount(treasure.badges)} Abzeichen` : (treasureOn && userId ? 'Keine Schatzkarte für diese Insel.' : '');
+    tCover.textContent = on ? `${coverageText(tc, treasureSport)} · ${earnedCount(treasure.badges)} Abzeichen` : (treasureOn && userId ? 'Keine Schatzkarte für diese Insel.' : '');
     if (model) paintLegend();
   }
   async function refreshTreasure() {
@@ -254,7 +254,7 @@ export async function mount(view, { query } = {}) {
     if (map2d) map2d.setHighlight(ids);
     if (map3d) map3d.setHighlight(ids);
     if (r) info.textContent = `${r.name} · ${fmtLen(r.length_m)} · Anstieg ${Math.round(r.ascent_m)} m · ${r.branches.length ? 'Abzweige: ' + r.branches.map((b) => b.name).join(', ') : 'nur Küstenweg'}`;
-    else info.textContent = tv.on ? `Meine Schatzkarte: ${coverageText(tv.course)}. Gelaufene Wege sind farbig (kräftiger = öfter), der Rest liegt im Nebel.` : 'Route wählen oder auf Kreuzung und Weg tippen.';
+    else info.textContent = tv.on ? `Meine Schatzkarte: ${coverageText(tv.course, treasureSport)}. ${treasureSport === 'bike' ? 'Gefahrene' : 'Gelaufene'} Wege sind farbig (kräftiger = öfter), der Rest liegt im Nebel.` : 'Route wählen oder auf Kreuzung und Weg tippen.';
   }
   function pick(id) { selected = selected === id ? null : id; applySelection(); }
 
@@ -280,7 +280,7 @@ export async function mount(view, { query } = {}) {
       ...types.map((t) => h('li', null, sym(t), model.objects.find((o) => o.type === t && o.label).label)),
       model.markers.some((m) => m.type === 'km') ? h('li', null, sym('chest'), 'Schatztruhe an jedem Kilometer (km-Marke)') : null,
       h('li', null, h('span', { class: 'karte-junction' }), 'Kreuzung / Ort (mit Namen)'),
-      tv.on ? h('li', null, h('span', { class: 'karte-fog' }), 'Nebel: Weg noch nicht gelaufen (gelaufene Wege sind farbig, je öfter, desto kräftiger)') : null,
+      tv.on ? h('li', null, h('span', { class: 'karte-fog' }), treasureSport === 'bike' ? 'Nebel: Weg noch nicht gefahren (gefahrene Wege sind farbig, je öfter, desto kräftiger)' : 'Nebel: Weg noch nicht gelaufen (gelaufene Wege sind farbig, je öfter, desto kräftiger)') : null,
       tv.on ? h('li', null, s('svg', { width: 24, height: 24, viewBox: '0 0 32 32', 'aria-hidden': 'true' }, iconShapes('truhe')), 'Truhe: Ort erreicht') : null,
     ];
     legend.append(h('h2', null, 'Legende'), h('ul', { class: 'karte-symbols' }, items),
@@ -330,7 +330,7 @@ export async function mount(view, { query } = {}) {
         if (map2d && map2d.moved) return;
         const up = (e.elevation || []).reduce((a, p, i, arr) => a + (i ? Math.max(0, p[1] - arr[i - 1][1]) : 0), 0);
         const n = tv.on ? (tv.passes[e.id] || {}).count || 0 : null;      // H14
-        info.textContent = `${e.name || e.id} · ${fmtLen(e.length_m)} · Anstieg ${Math.round(up)} m${e.coast ? '' : ` · Abzweig ${e.branch ? e.branch.name : ''}`}${n == null ? '' : n ? ` · ${n}× gelaufen` : ' · noch nicht gelaufen'}`;
+        info.textContent = `${e.name || e.id} · ${fmtLen(e.length_m)} · Anstieg ${Math.round(up)} m${e.coast ? '' : ` · Abzweig ${e.branch ? e.branch.name : ''}`}${n == null ? '' : n ? ` · ${n}× ${treasureSport === 'bike' ? 'gefahren' : 'gelaufen'}` : ` · noch nicht ${treasureSport === 'bike' ? 'gefahren' : 'gelaufen'}`}`;
       });
       gEdges.append(casing, line, hit); edgeEls.set(e.id, [casing, line, e]);
     }

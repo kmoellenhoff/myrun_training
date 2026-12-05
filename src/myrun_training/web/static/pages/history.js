@@ -1,3 +1,4 @@
+import { sportWords } from '../sport-words.js';
 // Historie: Liste je Nutzer, Details mit Diagramm, Runden, Alarme, CSV.
 import { api } from '../api.js';
 import { ctx } from '../ctx.js';
@@ -60,7 +61,7 @@ export async function mount(view, { args }) {
     let runs = [];
     try { runs = await api.history(userId); } catch (e) { ctx.notify(e.message, 'error'); }
     if (sportFilter.value) runs = runs.filter((r) => (r.sport || 'run') === sportFilter.value);
-    if (!runs.length) list.append(h('p', { class: 'muted' }, sportFilter.value === 'bike' ? 'Noch keine Fahrten aufgezeichnet.' : 'Noch keine Läufe aufgezeichnet.'));
+    if (!runs.length) list.append(h('p', { class: 'muted' }, sportFilter.value === 'bike' ? 'Noch keine Fahrten aufgezeichnet.' : sportFilter.value === 'run' ? 'Noch keine Läufe aufgezeichnet.' : 'Noch keine Trainings aufgezeichnet.'));
     for (const r of runs) {
       const bikeLine = r.sport === 'bike'
         ? [
@@ -81,7 +82,7 @@ export async function mount(view, { args }) {
   await load();
 
   async function detail() {
-    view.append(h('p', null, h('a', { href: `#/historie/${encodeURIComponent(userId)}` }, '← Alle Läufe')));
+    view.append(h('p', null, h('a', { href: `#/historie/${encodeURIComponent(userId)}` }, '← Alle Trainings')));
     let s;
     try { s = await api.run(userId, runId); } catch (e) { view.append(h('p', { class: 'err' }, e.message)); return; }
     const t = s.totals || {};
@@ -107,7 +108,7 @@ export async function mount(view, { args }) {
         stat('Ø km/h', num(t.avg_speed_kmh)), bike ? null : stat('Ø Pace min/km', pace(t.avg_speed_kmh)), stat('Pause', dur(t.paused_s)),
         t.ascent_m != null ? stat('Höhenmeter ↑', String(t.ascent_m)) : null, t.descent_m ? stat('Höhenmeter ↓', String(t.descent_m)) : null,
         t.avg_hr_bpm != null ? stat('Ø HF', num(t.avg_hr_bpm, 0)) : null, t.max_hr_bpm != null ? stat('Max. HF', num(t.max_hr_bpm, 0)) : null),
-      s.simulated ? h('p', { class: 'muted', id: 'sim-run-note' }, 'Simulator-Lauf – kein automatischer Upload, manuell möglich') : null,      // VORÜBERGEHEND (Entwicklung) – wird entfernt
+      s.simulated ? h('p', { class: 'muted', id: 'sim-run-note' }, bike ? 'Simulator-Fahrt – kein automatischer Upload, manuell möglich' : 'Simulator-Lauf – kein automatischer Upload, manuell möglich') : null,      // VORÜBERGEHEND (Entwicklung) – wird entfernt
       bike ? bikeStats : null,
       ghostSummaryText(s.ghost) ? h('p', { class: 'num', id: 'ghost-result' }, ghostSummaryText(s.ghost)) : null,
       badgeSlot,
@@ -139,8 +140,8 @@ export async function mount(view, { args }) {
         const track = await api.runTrack(userId, runId);
         if (track && track.outline) {
           const name = track.name || s.course3d.name || '3D-Strecke';
-          mapBox.append(courseSketch({ name, points: track.outline, local: true, closed: track.closed, ...(track.outlines ? { outlines: track.outlines } : {}) }, track, `${name}: gelaufene Strecke`),
-            h('p', { class: 'muted' }, `${name}, ${km(track.distance_m)} km gelaufen. Grün: Start, orange: Ziel.`));
+          mapBox.append(courseSketch({ name, points: track.outline, local: true, closed: track.closed, ...(track.outlines ? { outlines: track.outlines } : {}) }, track, `${name}: ${bike ? 'gefahrene' : 'gelaufene'} Strecke`),
+            h('p', { class: 'muted' }, `${name}, ${km(track.distance_m)} km ${sportWords(s.sport || 'run').covered}. Grün: Start, orange: Ziel.`));
         }
       } catch (e) { mapBox.append(h('p', { class: 'err' }, e.message)); }
     } else if (s.virtual_course) {
@@ -148,8 +149,8 @@ export async function mount(view, { args }) {
       view.append(h('h2', null, 'Virtueller Kurs'), mapBox);
       try {
         const [course, track] = await Promise.all([api.course(s.virtual_course.course), api.runTrack(userId, runId)]);
-        mapBox.append(courseSketch(course, track, `${course.name}: gelaufene Strecke`),
-          h('p', { class: 'muted' }, `${course.name} (fiktiv), ${km(track && track.distance_m)} km gelaufen, Start bei ${Math.round(s.virtual_course.start_offset_m || 0)} m. Grün: Start, orange: Ziel.`));
+        mapBox.append(courseSketch(course, track, `${course.name}: ${bike ? 'gefahrene' : 'gelaufene'} Strecke`),
+          h('p', { class: 'muted' }, `${course.name} (fiktiv), ${km(track && track.distance_m)} km ${sportWords(s.sport || 'run').covered}, Start bei ${Math.round(s.virtual_course.start_offset_m || 0)} m. Grün: Start, orange: Ziel.`));
       } catch (e) { mapBox.append(h('p', { class: 'err' }, e.message)); }
     }
 
@@ -248,7 +249,7 @@ export async function mount(view, { args }) {
         h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', disabled: sv && sv.state === 'pending', onclick: async () => {
           try { await api.stravaPost(userId, runId); ctx.notify('Strava-Nachbearbeitung gestartet (die Aktivität erscheint bei Strava oft erst nach einigen Minuten).', 'ok'); await refreshFit(); } catch (e) { ctx.notify(e.message, 'error'); }
         } }, 'Bei Strava nachbessern')),
-        h('p', { class: 'muted' }, 'Setzt Name, Beschreibung und „Virtueller Lauf“ der per Garmin bei Strava angekommenen Aktivität (kein eigener Upload, keine Fotos). Einrichtung: Nutzer → Strava.'));
+        h('p', { class: 'muted' }, bike ? 'Setzt Name, Beschreibung und Sportart der per Garmin bei Strava angekommenen Aktivität (kein eigener Upload, keine Fotos). Einrichtung: Nutzer → Strava.' : 'Setzt Name, Beschreibung und „Virtueller Lauf“ der per Garmin bei Strava angekommenen Aktivität (kein eigener Upload, keine Fotos). Einrichtung: Nutzer → Strava.'));
       clearTimeout(pollTimer);
       if (pending) pollTimer = setTimeout(refreshFit, 2000);
     }
@@ -259,9 +260,9 @@ export async function mount(view, { args }) {
     view.append(h('div', { class: 'row' },
       h('a', { class: 'btn primary', href: api.samplesUrl(userId, runId), download: `${userId}_${runId}.csv` }, 'CSV herunterladen'),
       h('button', { class: 'btn danger', type: 'button', onclick: async () => {
-        if (!confirm('Diesen Lauf endgültig löschen?')) return;
-        try { await api.runDelete(userId, runId); ctx.notify('Lauf gelöscht.', 'ok'); location.hash = `#/historie/${encodeURIComponent(userId)}`; } catch (e) { ctx.notify(e.message, 'error'); }
-      } }, 'Lauf löschen')));
+        if (!confirm(bike ? 'Diese Fahrt endgültig löschen?' : 'Diesen Lauf endgültig löschen?')) return;
+        try { await api.runDelete(userId, runId); ctx.notify(bike ? 'Fahrt gelöscht.' : 'Lauf gelöscht.', 'ok'); location.hash = `#/historie/${encodeURIComponent(userId)}`; } catch (e) { ctx.notify(e.message, 'error'); }
+      } }, bike ? 'Fahrt löschen' : 'Lauf löschen')));
   }
   function stat(k, v) { return h('div', { class: 'val' }, h('div', { class: 'k' }, k), h('div', { class: 'v num', style: 'font-size:2.2rem' }, v)); }
   return { destroy };

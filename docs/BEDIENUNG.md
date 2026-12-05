@@ -192,10 +192,14 @@ Workout in ERG) zwischen **ERG** (feste Zielleistung in Watt) und **Steigung**
 Anzeige „Gang 13/24 · +3,5 %“), im ERG eines Workouts die **Intensität** („Intensität +10 %“, Wattziel für den Rest des Workouts in
 5-%-Schritten, −50 % bis +50 %), im freien Fahren in ERG die **Zielleistung** (±5 %, „160 W“). Freie Abschnitte (ZWO FreeRide) laufen automatisch im Steigungsmodus („Freier Abschnitt – Widerstand nach Strecke“) und danach wieder in ERG. Im
 **Smartphone-Querformat** bleibt die 3D-Werkzeugleiste einzeilig (seltenere Optionen wie Kamera,
-Qualität, Mitläufer, Klang, Sprüche und „3D aus“ liegen im Menü **Mehr**), und die Kreuzungswahl bleibt frei von
+Qualität, Mitfahrer, Klang, Sprüche und „3D aus“ liegen im Menü **Mehr**), und die Kreuzungswahl bleibt frei von
 HUD-Kacheln, Geist-Feld, Minikarte und STOP-Leiste. **Bibliothek**, **Kalender**, **Historie** (mit
 Leistungs-/Trittfrequenzwerten ohne Lauf-Pace) und **Inselkarte** lassen sich nach Laufen und Radfahren filtern. Alle
 Details und Screenshots stehen in [RAD.md](RAD.md#bedienung-in-der-oberfläche).
+
+Beim Radtraining wählst du als Geist **Beste Fahrt** oder **Letzte Fahrt**. Hinweise in der Live- und 3D-Ansicht
+sprechen von Mitfahrern und Fahren. In der Beenden-Rückfrage wählst du zwischen dem Speichern der Fahrt und
+**Weiterfahren**.
 
 ## 6. Live-Ansicht
 

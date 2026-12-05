@@ -133,6 +133,9 @@ export function createCourseChooser(getUser, onCatalog, opts = {}) {
 
   function sync() {
     const bike = isBike();
+    cLagoon.label.querySelector('.muted').textContent = bike ? 'Ring um eine türkise Lagune mit Holzstegen, Sandbänken und Delfinen: fast eben, ideal für Erholungsfahrten.' : 'Ring um eine türkise Lagune mit Holzstegen, Sandbänken und Delfinen: fast eben, ideal für Erholungsläufe.';
+    cFog.label.querySelector('.muted').textContent = bike ? 'Nacht, Nebel und Glühwürmchen: Leuchtfeuer, Mooskapelle und Geisterschiff, sanft wellig für ruhige lange Fahrten.' : 'Nacht, Nebel und Glühwürmchen: Leuchtfeuer, Mooskapelle und Geisterschiff, sanft wellig für ruhige lange Läufe.';
+    cArch.label.querySelector('.muted').textContent = `Klaus Island, Vulkaninsel, Lagunen-Atoll und Nebelinsel: an der Kreuzung abbiegen, mit dem Speedboot, über die Brücke oder mit dem Nebelboot übersetzen und auf der anderen Insel ${bike ? 'weiterfahren' : 'weiterlaufen'}.`;
     for (const c of cards) {
       const on = st[c.group] === c.value;
       c.input.checked = on;
