@@ -79,7 +79,11 @@ Die Software verbindet automatisch neu; je nach Dauer läuft das Training weiter
 2. **Funkweg verbessern:** Abstand zum Band verringern, Pi frei aufstellen (nicht hinter Metall
    oder dem Gerät).
 3. **WLAN auf 5 GHz** stellen oder den Pi per **LAN-Kabel** anbinden – WLAN (2,4 GHz) und Bluetooth teilen sich beim
-   Pi dieselbe Antenne.
+   Pi dieselbe Antenne. Hängt der Pi am LAN-Kabel, das eingebaute WLAN ganz abschalten (vorher prüfen, dass der Pi
+   über LAN erreichbar ist: `ip -4 addr show eth0`, per SSH über diese Adresse verbinden):
+   - sofort und dauerhaft (NetworkManager merkt sich das): `sudo nmcli radio wifi off`
+   - oder auf Hardware-Ebene: in `/boot/firmware/config.txt` unter `[all]` die Zeile `dtoverlay=disable-wifi`
+     ergänzen und neu starten. Rückgängig: Zeile entfernen bzw. `sudo nmcli radio wifi on`.
 4. **USB-Bluetooth-5-Dongle** für das Laufband oder den Gurt (zweiter Adapter statt geteiltem Chip) – das hilft vor
    allem, wenn Gurt und Band gleichzeitig verbunden sind.
 5. **Stromversorgung:** Ein schwaches Netzteil (Unterspannungsmeldung im Log: `dmesg | grep -i voltage`) macht den

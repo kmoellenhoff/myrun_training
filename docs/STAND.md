@@ -730,3 +730,5 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Wartet auf OK des Nutzers für `main`.
 - 05.12.2026: **`codex/editor` in `main`** (OK des Nutzers), Merge ohne Konflikte; Stand vor dem Merge vollständig
   getestet (pytest 1710, Node 148, 9 Playwright-Prüfungen), nach dem Merge Node 148 und Workout-Tests grün.
+- 05.12.2026: FEHLERSUCHE.md: WLAN abschalten, wenn der Pi am LAN hängt (`nmcli radio wifi off` bzw.
+  `dtoverlay=disable-wifi`), gegen Bluetooth-Abbrüche (Nutzer meldet wiederholte BLE-Abbrüche).
