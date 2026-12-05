@@ -1,7 +1,9 @@
 // Reine Formatierungslogik für Live-Trainingswerte (Höhenmeter, Ø-Pace/Tempo, Ø-Leistung, Ø-HF).
 // Ohne DOM-, Window-, Speicher- oder Netzabhängigkeiten; reine Anzeige ohne Steuerbefehle.
 
-const DISPLAY_STATES = new Set(['running', 'paused', 'listen_only', 'connection_lost', 'finished', 'aborted']);
+const DISPLAY_STATES = new Set([
+  'running', 'paused', 'pausing', 'resuming', 'finishing', 'listen_only', 'connection_lost', 'finished', 'aborted',
+]);
 
 function finiteNum(value) {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;

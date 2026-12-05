@@ -148,3 +148,16 @@ test('Segmentwechsel ohne neuen Tick zeigt Gesamtwerte ohne kaputte Klammer', ()
   assert.equal(res.live.avgPrimary.sub, 'gesamt');
   assert.equal(res.live.avgHr.sub, 'gesamt');
 });
+
+test('Übergangszustände (pausing, resuming, finishing) behalten Anzeige ohne Flackern', () => {
+  for (const state of ['pausing', 'resuming', 'finishing']) {
+    const res = formatTrainingStats({
+      state,
+      sport: 'run',
+      ascent_m: 15,
+      stats: { window: 'km', total: { avg_pace_s_per_km: 350 }, current: { avg_pace_s_per_km: 350 } },
+    });
+    assert.equal(res.visible, true, `Zustand ${state} sollte sichtbar bleiben`);
+    assert.equal(res.hudCompact, '↑ 15 m · Ø 5:50');
+  }
+});

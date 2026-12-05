@@ -101,3 +101,12 @@ Commit lauffähig, Tests grün. Abschnitt „Fortschritt“ unten bei jedem Comm
   geprüft). Als Nächstes laufen die restlichen 5 Playwright-Prüfungen, das unabhängige Review und der
   vollständige Testlauf (`uv run --extra dev --extra garmin python -m pytest -q -p no:cacheprovider`,
   `node --test tests/*.test.mjs`).
+- Gemini: Abschluss (Punkte 3, 4 und 5 vollständig erledigt, bereit zur Prüfung durch Claude).
+  Unabhängiges Branch-Review ohne Sicherheits- oder Logikbefunde; zwei kleine Verbesserungen übernommen:
+  Übergangszustände `pausing`/`resuming`/`finishing` in `training-stats.js` gegen kurzes Ausblenden ergänzt
+  und Sichtbarkeit von `.s3d-hud-stats` in `rad_ui_check.mjs` explizit abgesichert.
+  Abschluss-Tests grün: alle 114 pytest-Dateien (`uv run --extra dev --extra garmin`, in zwei Hälften wegen
+  10-Minuten-Befehlslimit der VM: 929 passed, 2 skipped + 800 passed = **1729 passed, 2 skipped, 0 failed**),
+  `node --test tests/*.test.mjs` (**156 passed, 0 failed**), alle 9 Playwright-Prüfungen (`navigation_check`,
+  `editor_check`, `rad_ui_check`, `startablauf_check`, `leiste3d_check`, `workout_rest_check`,
+  `routenrest_check`, `devsim_check`, `plusminus_check`) bestanden. `docs/STAND.md` unverändert, kein `uv.lock`.

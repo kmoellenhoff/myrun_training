@@ -192,12 +192,11 @@ async function assertPhoneBikeLayout(p, label, { withGhost = false, withJunc = f
     assertNoOverlap(label, metricSel, tile, '.stopbar', stopBox);
   }
   const rStats = await rectOf(p, '.s3d-hud-stats');
-  if (rStats) {
-    assert.ok(rStats.height <= 26, `${label}: Statistikzeile am Smartphone quer muss einzeilig sein (height=${rStats.height})`);
-    const compact = (await p.locator('.s3d-hud-stats-compact').textContent()) || '';
-    assert.match(compact, /Ø /, `${label}: Rad-Statistikzeile erwartet Ø-Wert (${compact})`);
-    assert.doesNotMatch(compact, /HF 0|min\/km/, `${label}: unerwarteter Inhalt in Rad-Statistikzeile (${compact})`);
-  }
+  assert.ok(rStats, `${label}: Statistikzeile (.s3d-hud-stats) muss am Rad-Smartphone sichtbar sein`);
+  assert.ok(rStats.height <= 26, `${label}: Statistikzeile am Smartphone quer muss einzeilig sein (height=${rStats.height})`);
+  const compact = (await p.locator('.s3d-hud-stats-compact').textContent()) || '';
+  assert.match(compact, /Ø /, `${label}: Rad-Statistikzeile erwartet Ø-Wert (${compact})`);
+  assert.doesNotMatch(compact, /HF 0|min\/km/, `${label}: unerwarteter Inhalt in Rad-Statistikzeile (${compact})`);
   assertNoOverlap(label, '.s3d-hud-left', leftBox, '.s3d-junc', juncBox);
   assertNoOverlap(label, '.s3d-hud-right', rightBox, '.s3d-junc', juncBox);
   assertNoOverlap(label, '.s3d-tools', rTools, '.s3d-junc', juncBox);
