@@ -222,6 +222,7 @@ async def users_put(request: Request, user_id: str):
     data.setdefault("photos", current.to_dict()["photos"])  # ältere Clients senden keine Fotoeinstellungen
     data.setdefault("auto_3d_on_start", current.auto_3d_on_start)   # ältere Clients kennen die Einstellung nicht
     data.setdefault("bots", current.bots)                           # ältere Clients kennen die Einstellung nicht
+    data.setdefault("auto_lap", current.to_dict()["auto_lap"])      # ältere Clients kennen Auto-Lap nicht
     data.setdefault("strava", current.to_dict()["strava"])          # ältere Clients kennen den Strava-Schalter nicht
     u = user_from_body(data, user_id)
     if st.engine_busy() and st.engine.user is not None and st.engine.user.id == user_id:

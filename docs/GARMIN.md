@@ -28,7 +28,7 @@ Davor (immer, unabhängig von Garmin) erzeugt das Training `overview.png` und `c
   product 0, Seriennummer aus dem Profil oder stabil aus der Nutzer-ID abgeleitet), `device_info` (Ersteller,
   Software-Version), `event` (Timer start/stop_all je Laufabschnitt – Pausen sind Timer-Stopps), `record` je
   Sample (Zeit, Distanz, Tempo als `speed`/`enhanced_speed` in m/s, Herzfrequenz, Steigung als `grade`,
-  **Höhe** als `altitude`/`enhanced_altitude`), `lap` je Runde (`lap_trigger` time/distance/manual, letzte Runde
+  **Höhe** als `altitude`/`enhanced_altitude`), `lap` je Runde (`lap_trigger` time/distance/manual; Auto-Lap-Runden des freien Trainings: distance, letzte Runde
   session_end, `total_ascent`/`total_descent`, Höhen-Ø/Min/Max), `session` (sport `running`, sub_sport
   `treadmill` oder nach Konfiguration, Summen, Ø/Max., `total_ascent`/`total_descent`), `activity`
   (`num_sessions` 1, `local_timestamp`).

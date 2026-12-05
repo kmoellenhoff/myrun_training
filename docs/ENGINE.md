@@ -128,6 +128,12 @@ Bei `reconnected` im Zustand `connection_lost` entscheidet die Engine der Reihe 
 5. Band läuft sonst (Fenster überschritten, Richtlinie `listen_only`, Zustand vorher nicht `running`):
    **`listen_only`** mit Alarm `listen_only` (kritisch).
 
+**Auto-Lap (freies Training):** Nur im Modus `_course_walk` (Strecke ablaufen / Freies Fahren) und bei aktivem
+`user.auto_lap` schließt `_maybe_auto_lap()` (am Ende von `_account()`, gilt für Lauf und Rad, auch in `listen_only`) die offene
+Runde, sobald die Distanz seit Rundenbeginn den Abstand (`run_km`/`bike_km`) erreicht, Ergebnis `Auto-Lap`, und beginnt sofort die
+nächste mit demselben Schritt-Index („Runde N“). Höchstens eine Runde je Tick, nie eine Runde mit 0 m; kein Schrittwechsel, kein
+`_gen`-Wechsel, keine Befehle an Band oder Rolle, ein Ereignis je Auto-Lap, kein Hinweis. Im Workout (kein `_course_walk`) greift es nie.
+
 **`listen_only`:** keine Tempo-/Steigungsbefehle, `@STATUS#` wird weiter gelesen. Die Aufzeichnung läuft weiter
 (Samples, Distanz, Trainingszeit inkl. der Trennungsdauer), der Schrittfortschritt ist eingefroren
 (`_step_elapsed`; bei Distanz-Schritten wird der Startpunkt mitgeführt). Es gibt keine eigene Runde: die laufende

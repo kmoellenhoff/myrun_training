@@ -410,6 +410,8 @@ def build_fit(summary: dict, samples: list[dict], *, serial_number: int | None =
             lm.lap_trigger = LapTrigger.SESSION_END
         elif result.startswith("übersprungen"):
             lm.lap_trigger = LapTrigger.MANUAL
+        elif result == "Auto-Lap":
+            lm.lap_trigger = LapTrigger.DISTANCE
         elif step and step.get("distance_m") and not step.get("duration_s"):
             lm.lap_trigger = LapTrigger.DISTANCE
         else:

@@ -1034,10 +1034,12 @@ class TrainingEngine:
                 self._dist_integral += speed / 3.6 * dt
                 self.recorder.accumulate(dt, speed, bpm)
             self._update_distance()
+            self._maybe_auto_lap()
         elif self._state == S.listen_only and self._last_acct is not None:
             dt = (now - self._last_acct) * self.time_scale
             if dt > 0:
                 self._credit(dt, self.tm.telemetry.speed_meas_kmh or 0.0, self._hr_bpm(), step=False)
+                self._maybe_auto_lap()
         elif self._state == S.connection_lost and self._last_acct is not None:
             self._lost_acc += max(0.0, (now - self._last_acct) * self.time_scale)
         self._last_acct = now
@@ -1054,6 +1056,32 @@ class TrainingEngine:
         self._update_distance()
         if not step:
             self._step_dist0 += self._distance - before
+
+    def _auto_lap_m(self) -> float | None:
+        """Auto-Lap-Abstand in m, nur im freien Training (Strecke ablaufen / Freies Fahren) und bei aktivem Profilschalter."""
+        al = self.user.auto_lap if self.user is not None else None
+        if not self._course_walk or al is None or not al.enabled:
+            return None
+        return (al.bike_km if self.sport == "bike" else al.run_km) * 1000.0
+
+    def _maybe_auto_lap(self) -> None:
+        """Auto-Lap: schließt die offene Runde nach dem Abstand und beginnt sofort die nächste (gleicher Schritt-Index).
+        Reine Aufzeichnung - kein Schrittwechsel, keine Befehle an Band oder Rolle. Höchstens eine Runde je Aufruf."""
+        every_m = self._auto_lap_m()
+        lap = self.recorder.open_lap
+        if every_m is None or lap is None or self._state not in (S.running, S.listen_only):
+            return
+        if self._distance - lap.start_distance_m < every_m - 1e-6:
+            return
+        done = self.recorder.end_lap("Auto-Lap", self._elapsed, self._distance)
+        if done is None or not done.distance_m:
+            return
+        n = len(self.recorder.laps) + 1
+        self.recorder.begin_lap(lap.index, f"Runde {n}", self._elapsed, self._distance)
+        pace = (f", {format_pace(3600.0 / done.avg_speed_kmh)}" if done.avg_speed_kmh and self.sport != "bike"
+                else f", {done.avg_speed_kmh:.1f} km/h" if done.avg_speed_kmh else "")
+        self._event(f"Auto-Lap: Runde {n - 1} ({done.distance_m / 1000:.2f} km, "
+                    f"{int(done.duration_s // 60)}:{int(done.duration_s % 60):02d}{pace})".replace(".", ","))
 
     def _update_distance(self) -> None:
         """Distanz = Integral des Ist-Tempos, bei jedem neuen Gerätewert auf dessen Zuwachs korrigiert."""
@@ -1081,7 +1109,8 @@ class TrainingEngine:
         self._hold_base = hold_base
         self._speed_sent_for_step = self._incline_sent_for_step = False
         s = self.steps[idx]
-        self.recorder.begin_lap(s.index, s.label, self._elapsed, self._distance)
+        label = "Runde 1" if self._auto_lap_m() is not None else s.label
+        self.recorder.begin_lap(s.index, label, self._elapsed, self._distance)
         self._event(f"Schritt {idx + 1}/{len(self.steps)}: {s.label or '-'}")
         self._push_snapshot()
 
