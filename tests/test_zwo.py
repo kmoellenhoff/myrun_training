@@ -149,3 +149,33 @@ def test_export_repeat_unrolled_when_not_two_constant():
         Segment(duration_s=30, pace_pct_start=80)])])
     xml, _ = export_zwo(w, None)
     assert "IntervalsT" not in xml and xml.count("<SteadyState") == 4 and xml.count("<Ramp") == 2
+
+
+def test_absolute_pace_zwo_roundtrip_and_external_power():
+    seg = Segment(duration_s=60, speed_mode="pace_absolute", pace_s_per_km_start=300, pace_s_per_km_end=400)
+    w = Workout(id="pace", name="Pace", blocks=[seg])
+    xml, warns = export_zwo(w, USER)
+    assert 'PowerLow="1"' in xml and 'PowerHigh="0.75"' in xml
+    assert any("relative Power" in x for x in warns)
+    imported, _ = import_zwo(xml)
+    assert imported.blocks[0].speed_mode == "pace_absolute"
+    assert (imported.blocks[0].pace_s_per_km_start, imported.blocks[0].pace_s_per_km_end) == (300, 400)
+    with pytest.raises(ZwoError, match="Nutzer"):
+        export_zwo(w)
+
+
+@pytest.mark.parametrize("start,end", [("143", "300"), ("0", "300"), ("nan", "300"), ("300.5", "300")])
+def test_invalid_myrun_pace_metadata_cannot_bypass_validation(start, end):
+    body = (f'<SteadyState Duration="60" Power="1" myrun_pace_s_per_km_start="{start}" '
+            f'myrun_pace_s_per_km_end="{end}"/>')
+    with pytest.raises(ZwoError):
+        import_zwo(zwo(body))
+
+
+def test_nested_absolute_pace_zwo_roundtrip():
+    p = Segment(duration_s=60, speed_mode="pace_absolute", pace_s_per_km_start=300)
+    w = Workout(id="pace", name="Pace", blocks=[Repeat(2, [Repeat(2, [p])])])
+    xml, _ = export_zwo(w, USER)
+    imported, _ = import_zwo(xml)
+    assert len(imported.blocks) == 4
+    assert all(s.speed_mode == "pace_absolute" and s.pace_s_per_km_start == 300 for s in imported.blocks)

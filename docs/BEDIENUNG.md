@@ -95,8 +95,11 @@ Unter **Bibliothek** liegen die Workouts. Beispiele sind schon vorhanden (z. B. 
   beispielsweise Einlaufen und Intervalle fürs Laufen oder Sweet Spot und VO2max fürs Radfahren. Die eingefügten
   Abschnitte kannst du frei bearbeiten. Laufbausteine verwenden Prozent der Referenz-Pace, Radbausteine Prozent FTP.
 - **Ziele und Vorschau:** Beim Laufen sind Dauer (`mm:ss`) oder Distanz sowie Tempo als Prozent der Pace, km/h oder
-  „halten“ und Steigung einstellbar. Radabschnitte haben eine Dauer und Leistung als Prozent FTP, Watt oder „halten“;
-  für Prozent FTP braucht das ausgewählte Nutzerprofil einen FTP-Wert. Start- und Endwerte erlauben Rampen. Wähle
+  „halten“ und Steigung einstellbar. Mit „Pace (min/km)“ lässt sich die Laufpace direkt als `min:ss` eingeben,
+  zum Beispiel `5:30`. Der erlaubte Bereich ist `2:24` bis `75:00` min/km. Start und Ende können für eine Rampe
+  unterschiedlich sein. Die Pace wird zur Ausführung in km/h umgerechnet und auf 0,1 km/h gerundet.
+  Radabschnitte haben eine Dauer und Leistung als Prozent FTP, Watt oder „halten“.
+  Für Prozent FTP braucht das ausgewählte Nutzerprofil einen FTP-Wert. Start- und Endwerte erlauben Rampen. Wähle
   einen Nutzer für die Vorschau: Sie zeigt beim Laufen Tempo und Steigung, beim Radfahren Leistung in Watt sowie
   Dauer und Fehlermeldungen. Danach „Speichern“.
 - **Exportieren:** „Export ZWO“ lädt das Workout als Datei herunter.
@@ -104,7 +107,9 @@ Unter **Bibliothek** liegen die Workouts. Beispiele sind schon vorhanden (z. B. 
 Wiederholungen dürfen höchstens drei Ebenen tief verschachtelt sein. Ein Workout darf nach dem Auflösen
 höchstens 1000 Schritte enthalten; bei Überschreitung zeigt die Prüfung einen Fehler. Im MyRun-JSON bleibt das
 Format Version 1: Ein Wiederholungsblock enthält unter `segments` Segmente oder weitere Wiederholungsblöcke.
-Bestehende Dateien müssen nicht umgewandelt werden.
+Bestehende Dateien müssen nicht umgewandelt werden. Ein Laufsegment mit direkter Pace verwendet
+`speed_mode: "pace_absolute"` und `pace_s_per_km_start`/`pace_s_per_km_end` in Sekunden pro Kilometer.
+Fehlt der Endwert, gilt der Startwert. Diese Tempo-Art ist nur für Laufworkouts verfügbar.
 
 Hinweis: Die Steigung wird erst gesendet, wenn das Band wirklich läuft.
 

@@ -2,6 +2,7 @@
 import { api } from '../api.js';
 import { MAX_REPEAT_DEPTH, mapBlocks, moveBlock } from '../editor-model.js';
 import { presetNames, createPreset, duplicateBlock } from '../editor-presets.js';
+import { parsePace, formatPace } from '../editor-pace.js';
 import { bikeProfilePoints } from '../bike-ui-model.js';
 import { ctx } from '../ctx.js';
 import { profileChart, powerProfileChart, legend } from '../chart.js';
@@ -13,7 +14,7 @@ const fmtDur = (s) => (s == null ? '' : dur(s));
 
 function newSeg(label = '', sport = 'run') {
   return { type: 'segment', label, durMode: 'time', duration: '5:00', distance: '', speedMode: sport === 'bike' ? 'power_pct' : 'pace_pct',
-    pStart: '90', pEnd: '', kStart: '10', kEnd: '', iStart: '0', iEnd: '', powerStart: '75', powerEnd: '', wattsStart: '150', wattsEnd: '', reference: '10k', messages: [] };
+    pStart: '90', pEnd: '', paceStart: '5:00', paceEnd: '', kStart: '10', kEnd: '', iStart: '0', iEnd: '', powerStart: '75', powerEnd: '', wattsStart: '150', wattsEnd: '', reference: '10k', messages: [] };
 }
 
 function segFromJson(d) {
@@ -22,6 +23,7 @@ function segFromJson(d) {
   s.duration = fmtDur(d.duration_s); s.distance = fmtNum(d.distance_m);
   s.speedMode = d.speed_mode || 'pace_pct';
   s.pStart = fmtNum(d.pace_pct_start); s.pEnd = d.pace_pct_end !== d.pace_pct_start ? fmtNum(d.pace_pct_end) : '';
+  s.paceStart = formatPace(d.pace_s_per_km_start); s.paceEnd = d.pace_s_per_km_end !== d.pace_s_per_km_start ? formatPace(d.pace_s_per_km_end) : '';
   s.kStart = fmtNum(d.speed_kmh_start); s.kEnd = d.speed_kmh_end !== d.speed_kmh_start ? fmtNum(d.speed_kmh_end) : '';
   s.powerStart = fmtNum(d.power_pct_start); s.powerEnd = d.power_pct_end !== d.power_pct_start ? fmtNum(d.power_pct_end) : '';
   s.wattsStart = fmtNum(d.power_w_start); s.wattsEnd = d.power_w_end !== d.power_w_start ? fmtNum(d.power_w_end) : '';
@@ -66,6 +68,11 @@ export async function mount(view, { args }) {
       o[k1] = v1; o[k2] = v2 == null ? v1 : v2;
     };
     if (s.speedMode === 'pace_pct') pair(s.pStart, s.pEnd, 'Tempo (% der Pace)', 'pace_pct_start', 'pace_pct_end');
+    else if (s.speedMode === 'pace_absolute') {
+      const start = parsePace(s.paceStart), end = parsePace(s.paceEnd);
+      if (start == null || Number.isNaN(start) || Number.isNaN(end)) throw new Error(`${where}: Pace als min:ss zwischen 2:24 und 75:00 min/km (0,8–25 km/h) angeben`);
+      o.pace_s_per_km_start = start; o.pace_s_per_km_end = end == null ? start : end;
+    }
     else if (s.speedMode === 'absolute') pair(s.kStart, s.kEnd, 'Tempo (km/h)', 'speed_kmh_start', 'speed_kmh_end');
     else if (s.speedMode === 'power_pct') pair(s.powerStart, s.powerEnd, 'Leistung (% FTP)', 'power_pct_start', 'power_pct_end');
     else if (s.speedMode === 'power_absolute') pair(s.wattsStart, s.wattsEnd, 'Leistung (W)', 'power_w_start', 'power_w_end');
@@ -132,10 +139,12 @@ export async function mount(view, { args }) {
     if (model.sport === 'run') f.push(field('Länge', select([['time', 'Dauer'], ['dist', 'Distanz']], s.durMode, (v) => { s.durMode = v; }, true)));
     f.push(s.durMode === 'time' ? field('Dauer (mm:ss)', input(s.duration, (v) => { s.duration = v; }, { inputmode: 'numeric', placeholder: '5:00' }))
       : field('Distanz (m)', input(s.distance, (v) => { s.distance = v; }, { inputmode: 'decimal', placeholder: '1000' })));
-    f.push(field(model.sport === 'bike' ? 'Leistungsart' : 'Tempo-Art', select(model.sport === 'bike' ? [['power_pct', '% FTP'], ['power_absolute', 'Watt'], ['hold', 'halten']] : [['pace_pct', '% der Pace'], ['absolute', 'km/h'], ['hold', 'halten']], s.speedMode, (v) => { s.speedMode = v; }, true)));
+    f.push(field(model.sport === 'bike' ? 'Leistungsart' : 'Tempo-Art', select(model.sport === 'bike' ? [['power_pct', '% FTP'], ['power_absolute', 'Watt'], ['hold', 'halten']] : [['pace_pct', '% der Pace'], ['pace_absolute', 'Pace (min/km)'], ['absolute', 'km/h'], ['hold', 'halten']], s.speedMode, (v) => { s.speedMode = v; }, true)));
     if (s.speedMode === 'pace_pct') {
       f.push(field('Start %', input(s.pStart, (v) => { s.pStart = v; }, { inputmode: 'decimal' })), field('Ende % (Rampe)', input(s.pEnd, (v) => { s.pEnd = v; }, { inputmode: 'decimal', placeholder: 'wie Start' })));
       f.push(field('Referenz', select(REFS, s.reference, (v) => { s.reference = v; })));
+    } else if (s.speedMode === 'pace_absolute') {
+      f.push(field('Start Pace (min/km)', input(s.paceStart, (v) => { s.paceStart = v; }, { inputmode: 'text', placeholder: '5:00' })), field('Ende Pace (min/km)', input(s.paceEnd, (v) => { s.paceEnd = v; }, { inputmode: 'text', placeholder: 'wie Start' })));
     } else if (s.speedMode === 'absolute') {
       f.push(field('Start km/h', input(s.kStart, (v) => { s.kStart = v; }, { inputmode: 'decimal' })), field('Ende km/h (Rampe)', input(s.kEnd, (v) => { s.kEnd = v; }, { inputmode: 'decimal', placeholder: 'wie Start' })));
     }

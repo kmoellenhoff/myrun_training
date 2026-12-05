@@ -54,6 +54,10 @@ try {
     await page.goto(`${base}/#/editor`);
     await page.getByRole('heading', { name: 'Neues Workout' }).waitFor();
     await page.locator('input[placeholder="z. B. Intervalle 4×4"]').fill(`Editor ${label}`);
+    const firstSeg = page.locator('.blk.seg').first();
+    await firstSeg.locator('select').filter({ has: page.locator('option[value="pace_absolute"]') }).selectOption('pace_absolute');
+    await firstSeg.locator('.fields > div').filter({ hasText: 'Start Pace (min/km)' }).locator('input').fill('5:30');
+    await firstSeg.locator('.fields > div').filter({ hasText: 'Ende Pace (min/km)' }).locator('input').fill('4:45');
     await page.getByRole('button', { name: '+ Wiederholung', exact: true }).click();
     let outer = page.locator('.blk.rep').first();
     await outer.getByRole('button', { name: '+ Wiederholung in Wiederholung', exact: true }).click();
@@ -69,6 +73,10 @@ try {
     assert.equal(await outer.locator('.blk.rep').count(), 2);
     await outer.locator('.blk.rep').last().locator(':scope > header').getByRole('button', { name: 'Entfernen' }).click();
     assert.equal(await page.locator('.blk.rep').count(), 2);
+    const nestedSegment = page.locator('.blk.rep .blk.rep .blk.seg').first();
+    await nestedSegment.locator('select').filter({ has: page.locator('option[value="pace_absolute"]') }).selectOption('pace_absolute');
+    await nestedSegment.locator('.fields > div').filter({ hasText: 'Start Pace (min/km)' }).locator('input').fill('5:30');
+    await nestedSegment.locator('.fields > div').filter({ hasText: 'Ende Pace (min/km)' }).locator('input').fill('4:45');
     // Ganze Wiederholung kopieren und die Kopie ändern: das Original muss unabhängig bleiben.
     outer = page.locator('.blk.rep').first();
     await outer.locator(':scope > header').getByRole('button', { name: 'Duplizieren' }).click();
@@ -81,7 +89,11 @@ try {
     const widths = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }));
     assert.ok(widths.scroll <= widths.client, `${label}: horizontaler Überlauf ${JSON.stringify(widths)}`);
     if (shotDir) {
-      await page.locator('.blk.rep').first().scrollIntoViewIfNeeded();
+      if (label === 'desktop') {
+        await page.locator('.blk.rep .blk.rep').first().evaluate(el => window.scrollTo(0, window.scrollY + el.getBoundingClientRect().top - 100));
+      } else {
+        await page.locator('.blk.rep').first().scrollIntoViewIfNeeded();
+      }
       await page.screenshot({ path: path.join(shotDir, `editor_${label}.png`) });
     }
     const saved = page.waitForResponse(r => r.url().endsWith('/api/workouts') && r.request().method() === 'POST');
@@ -93,10 +105,18 @@ try {
     await card.getByRole('link', { name: 'Bearbeiten' }).click();
     await page.getByRole('heading', { name: 'Workout bearbeiten' }).waitFor();
     assert.equal(await page.locator('.blk.rep').count(), 5, 'Verschachtelung, Kopie und Baustein beim Öffnen erhalten');
+    const reopened = page.locator('.blk.seg').first();
+    assert.equal(await reopened.locator('.fields > div').filter({ hasText: 'Start Pace (min/km)' }).locator('input').inputValue(), '5:30');
+    assert.equal(await reopened.locator('.fields > div').filter({ hasText: 'Ende Pace (min/km)' }).locator('input').inputValue(), '4:45');
+    await page.getByRole('button', { name: 'Speichern', exact: true }).click();
+    await page.waitForURL('**/#/bibliothek');
     const list = await api('/api/workouts');
     const id = list.find(w => w.name === `Editor ${label}`)?.id;
     assert.ok(id, 'Gespeichertes Workout in Bibliothek');
     const workout = await api(`/api/workouts/${encodeURIComponent(id)}`);
+    assert.equal(workout.blocks[0].speed_mode, 'pace_absolute');
+    assert.equal(workout.blocks[0].pace_s_per_km_start, 330);
+    assert.equal(workout.blocks[0].pace_s_per_km_end, 285);
     assert.equal(workout.blocks[2].segments.filter(b => b.type === 'repeat').length, 1);
     assert.notEqual(workout.blocks[2].segments.find(b => b.type === 'repeat').segments[0].label, 'Nur Kopie');
     assert.equal(workout.blocks[3].segments.find(b => b.type === 'repeat').segments[0].label, 'Nur Kopie');

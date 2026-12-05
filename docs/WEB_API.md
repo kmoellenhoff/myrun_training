@@ -258,6 +258,9 @@ curl -o out.zwo "$B/api/workouts/einlaufen-20min/export.zwo?user=anna"
 ```
 
 Das Workout-JSON bleibt Version 1: `repeat.segments` darf Segmente und weitere Wiederholungen enthalten.
+Laufsegmente können mit `speed_mode: "pace_absolute"` die Werte `pace_s_per_km_start` und
+`pace_s_per_km_end` in Sekunden pro Kilometer angeben. Ohne Endwert gilt der Startwert.
+Der zulässige Bereich ist 144 bis 4500 Sekunden pro Kilometer. Die Auflösung rundet auf 0,1 km/h.
 Es sind höchstens drei Wiederholungsebenen und 1000 aufgelöste Schritte erlaubt. In den aufgelösten `steps`
 identifiziert `block_index` den ursprünglichen obersten Block (ab 1); `repeat_index` und `repeat_count`
 bezeichnen die innerste Wiederholung. `repeat_path` enthält die Ebenen von außen nach innen als

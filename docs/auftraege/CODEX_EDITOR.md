@@ -93,3 +93,9 @@ offen, nächster Schritt, Testergebnis, Abweichungen). Bei Push-Fehler:
   sechs bearbeitbare Bausteine bereit. Die Sportwahl wird beim Anlegen festgelegt. Für Rad-Workouts stehen relative
   FTP-Ziele, Watt-Ziele und „halten“ mit Leistungsvorschau zur Verfügung. 99 gezielte pytest- und 143 Node-Tests
   grün. Playwright hat Kopien sowie Lauf- und Rad-Bausteine geprüft. Als Nächstes folgt absolute Pace.
+- Punkt 3: Laufworkouts speichern absolute Pace als Start- und optionalen Endwert in ganzen Sekunden pro Kilometer.
+  Die Vorschau und Ausführung verwenden die nach Prüfung gegen den bestehenden Tempobereich gerundeten km/h.
+  ZWO hält die Pace im MyRun-Rückimport exakt fest und gibt anderen Programmen relative `Power` mit Warnung mit.
+  52 gezielte Modell- und ZWO-Tests grün. Playwright hat die Pace-Rampe auf Desktop und Smartphone angelegt,
+  gespeichert, geöffnet und im Simulator geladen. Beide Screenshots liegen in `docs/img/`. Als Nächstes folgen
+  Rad-Bezeichnungen und die abschließenden Prüfungen.

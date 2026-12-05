@@ -11,12 +11,12 @@ import re
 from dataclasses import dataclass, field
 
 from ..errors import MyRunError
-from ..users import REFERENCE_KEYS, REFERENCE_NAMES, SLUG_RE, UserProfile
+from ..users import REFERENCE_KEYS, REFERENCE_NAMES, SLUG_RE, UserProfile, format_pace, pace_to_speed_kmh
 
 FORMAT = "myrun_training.workout"
 VERSION = 1
 
-SPEED_MODES = ("pace_pct", "absolute", "hold", "power_pct", "power_absolute")
+SPEED_MODES = ("pace_pct", "pace_absolute", "absolute", "hold", "power_pct", "power_absolute")
 POWER_PCT_RANGE = (0.0, 1000.0)
 PACE_PCT_RANGE = (30.0, 200.0)
 SPEED_RANGE = (0.8, 25.0)
@@ -64,9 +64,14 @@ class Segment:
     power_w_start: float | None = None
     power_w_end: float | None = None
 
+    pace_s_per_km_start: float | None = None
+    pace_s_per_km_end: float | None = None
+
     def __post_init__(self):
         if self.pace_pct_end is None:
             self.pace_pct_end = self.pace_pct_start
+        if self.pace_s_per_km_end is None:
+            self.pace_s_per_km_end = self.pace_s_per_km_start
         if self.speed_kmh_end is None:
             self.speed_kmh_end = self.speed_kmh_start
         if self.power_pct_end is None:
@@ -105,6 +110,20 @@ class Segment:
                 self.pace_pct_end = self.pace_pct_start
             num(self.pace_pct_start, "pace_pct_start", *PACE_PCT_RANGE, unit=" %")
             num(self.pace_pct_end, "pace_pct_end", *PACE_PCT_RANGE, unit=" %")
+        elif self.speed_mode == "pace_absolute":
+            if self.pace_s_per_km_start is None:
+                bad("pace_s_per_km_start fehlt")
+            for name in ("pace_s_per_km_start", "pace_s_per_km_end"):
+                pace = getattr(self, name)
+                num(pace, name)
+                if pace % 1:
+                    bad(f"{name} muss aus ganzen Sekunden bestehen (min:ss)")
+                if pace <= 0:
+                    bad(f"{name} muss größer als 0 sein")
+                speed = pace_to_speed_kmh(pace)
+                if not math.isfinite(speed) or not SPEED_RANGE[0] <= speed <= SPEED_RANGE[1]:
+                    bad(f"{name} ({format_pace(pace)} min/km; {speed:g} km/h) außerhalb des erlaubten Tempobereichs "
+                        f"{SPEED_RANGE[0]:g}–{SPEED_RANGE[1]:g} km/h")
         elif self.speed_mode == "absolute":
             if self.speed_kmh_start is None:
                 bad("speed_kmh_start fehlt")
@@ -141,6 +160,8 @@ class Segment:
         d["speed_mode"] = self.speed_mode
         if self.speed_mode == "pace_pct":
             d["pace_pct_start"], d["pace_pct_end"] = self.pace_pct_start, self.pace_pct_end
+        elif self.speed_mode == "pace_absolute":
+            d["pace_s_per_km_start"], d["pace_s_per_km_end"] = self.pace_s_per_km_start, self.pace_s_per_km_end
         elif self.speed_mode == "absolute":
             d["speed_kmh_start"], d["speed_kmh_end"] = self.speed_kmh_start, self.speed_kmh_end
         elif self.speed_mode == "power_pct":
@@ -168,6 +189,7 @@ class Segment:
         seg = cls(label=d.get("label", ""), duration_s=d.get("duration_s"), distance_m=d.get("distance_m"),
                   speed_mode=d.get("speed_mode", "pace_pct"),
                   pace_pct_start=d.get("pace_pct_start"), pace_pct_end=d.get("pace_pct_end"),
+                  pace_s_per_km_start=d.get("pace_s_per_km_start"), pace_s_per_km_end=d.get("pace_s_per_km_end"),
                   speed_kmh_start=d.get("speed_kmh_start"), speed_kmh_end=d.get("speed_kmh_end"),
                   power_pct_start=d.get("power_pct_start"), power_pct_end=d.get("power_pct_end"),
                   power_w_start=d.get("power_w_start"), power_w_end=d.get("power_w_end"),
@@ -275,7 +297,7 @@ class Workout:
                 if self.sport == "bike":
                     if seg.speed_mode not in ("power_pct", "power_absolute", "hold"):
                         raise WorkoutError(f"Block {i}: Radworkouts erlauben nur power_pct, power_absolute oder hold")
-                    if any(v is not None for v in (seg.pace_pct_start, seg.pace_pct_end, seg.speed_kmh_start, seg.speed_kmh_end)):
+                    if any(v is not None for v in (seg.pace_pct_start, seg.pace_pct_end, seg.speed_kmh_start, seg.speed_kmh_end, seg.pace_s_per_km_start, seg.pace_s_per_km_end)):
                         raise WorkoutError(f"Block {i}: Tempovorgaben sind für Radworkouts nicht erlaubt")
                     if seg.speed_mode == "hold" and (seg.power_pct_start is not None or seg.power_pct_end is not None):
                         raise WorkoutError(f"Block {i}: hold darf keine Leistungsvorgabe enthalten")
@@ -391,6 +413,9 @@ def resolve(workout: Workout, user: UserProfile, use_reference_keys: bool = Fals
         ref = user.reference_speed_kmh(key)
         if seg.speed_mode == "pace_pct":
             s0, s1 = ref * seg.pace_pct_start / 100.0, ref * seg.pace_pct_end / 100.0
+        elif seg.speed_mode == "pace_absolute":
+            seg.validate()
+            s0, s1 = round(pace_to_speed_kmh(seg.pace_s_per_km_start), 1), round(pace_to_speed_kmh(seg.pace_s_per_km_end), 1)
         elif seg.speed_mode == "absolute":
             s0, s1 = seg.speed_kmh_start, seg.speed_kmh_end
         else:

@@ -115,3 +115,32 @@ def test_profile_points_and_incline_summary():
 def test_slugify():
     assert slugify("Größe 5×3 min!") == "groesse-5-3-min"
     assert slugify("???") == "workout"
+
+
+def test_absolute_pace_roundtrip_resolution_and_boundaries():
+    w = Workout(id="pace", name="Pace", blocks=[Segment(duration_s=120, speed_mode="pace_absolute",
+                pace_s_per_km_start=301, pace_s_per_km_end=400)])
+    w = Workout.from_dict(w.to_dict())
+    step = resolve(w, user())[0]
+    assert (step.speed_start_kmh, step.speed_end_kmh) == (12.0, 9.0)
+    assert w.to_dict()["blocks"][0]["pace_s_per_km_start"] == 301
+    for pace in (144, 4500):
+        Segment(duration_s=1, speed_mode="pace_absolute", pace_s_per_km_start=pace).validate()
+
+
+@pytest.mark.parametrize("pace", [None, True, 0, -1, 143, 4501, float("nan"), float("inf"), 300.5, "300"])
+def test_absolute_pace_rejects_bad_values(pace):
+    with pytest.raises(WorkoutError, match="pace_s_per_km_start"):
+        Segment(duration_s=1, speed_mode="pace_absolute", pace_s_per_km_start=pace).validate()
+
+
+def test_absolute_pace_forbidden_on_bike_even_as_hidden_field():
+    for seg in (Segment(duration_s=1, speed_mode="pace_absolute", pace_s_per_km_start=300),
+                Segment(duration_s=1, speed_mode="hold", pace_s_per_km_start=300)):
+        with pytest.raises(WorkoutError):
+            Workout(id="bike", name="Bike", sport="bike", blocks=[seg]).validate()
+
+
+def test_absolute_pace_range_error_shows_pace_and_speed():
+    with pytest.raises(WorkoutError, match=r"2:23 min/km; 25\.1748[0-9]* km/h"):
+        Segment(duration_s=1, speed_mode="pace_absolute", pace_s_per_km_start=143).validate()

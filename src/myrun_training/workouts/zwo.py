@@ -11,10 +11,12 @@ import xml.etree.ElementTree as ET     # nur zum Schreiben; Lesen fremder Dateie
 from defusedxml import ElementTree as DET
 from defusedxml.common import DefusedXmlException
 
-from ..users import UserProfile
+from ..users import UserProfile, pace_to_speed_kmh
 from .model import (PACE_PCT_RANGE, POWER_PCT_RANGE, Message, Repeat, Segment, Workout, WorkoutError,
                     expanded_step_count, iter_segments, slugify)
 
+MYRUN_PACE_START = "myrun_pace_s_per_km_start"
+MYRUN_PACE_END = "myrun_pace_s_per_km_end"
 MAX_BYTES = 1_000_000
 PACE_INDEX = {0: "mile", 1: "5k", 2: "10k", 3: "half", 4: "marathon"}
 PACE_INDEX_REV = {v: k for k, v in PACE_INDEX.items()}
@@ -119,6 +121,13 @@ def _import_element(node, ctx: _Ctx) -> Segment | Repeat | None:
     base = {"reference": ref, "messages": msgs}
 
     def target(start, end):
+        keys = (MYRUN_PACE_START, MYRUN_PACE_END)
+        if any(k in a for k in keys):
+            if ctx.sport != "run" or not all(k in a for k in keys):
+                raise ZwoError(f"Element {el}: ungültige MyRun-Pace-Erweiterung")
+            return {"speed_mode": "pace_absolute",
+                    "pace_s_per_km_start": _float(a, MYRUN_PACE_START, el),
+                    "pace_s_per_km_end": _float(a, MYRUN_PACE_END, el)}
         if ctx.sport == "bike":
             return {"speed_mode": "power_pct", "power_pct_start": start, "power_pct_end": end}
         return {"speed_mode": "pace_pct", "pace_pct_start": start, "pace_pct_end": end}
@@ -129,11 +138,11 @@ def _import_element(node, ctx: _Ctx) -> Segment | Repeat | None:
             return None
         _dur(base, d, ctx)
     if name == "steadystate":
-        _warn_unknown(node, {"duration", "power", "pace"}, ctx, el)
+        _warn_unknown(node, {"duration", "power", "pace", MYRUN_PACE_START, MYRUN_PACE_END}, ctx, el)
         p = _power_pct(_float(a, "power", el), el, ctx)
         return Segment(label="Gleichmäßig", **target(p, p), **base)
     if name in ("warmup", "cooldown", "ramp"):
-        _warn_unknown(node, {"duration", "powerlow", "powerhigh", "power", "pace"}, ctx, el)
+        _warn_unknown(node, {"duration", "powerlow", "powerhigh", "power", "pace", MYRUN_PACE_START, MYRUN_PACE_END}, ctx, el)
         if "powerlow" in a or "powerhigh" in a:
             lo = _float(a, "powerlow", el)
             hi = _float(a, "powerhigh", el)
@@ -254,6 +263,9 @@ def _pct_range(seg: Segment, user: UserProfile | None, what: str) -> tuple[float
         raise ZwoError(f"{what}: absolutes Tempo lässt sich ohne Nutzer (Referenzpace) nicht als Power "
                        f"ausdrücken - bitte einen Nutzer angeben")
     ref = user.reference_speed_kmh(_ref_key(seg, user))
+    if seg.speed_mode == "pace_absolute":
+        seg.validate(what)
+        return round(pace_to_speed_kmh(seg.pace_s_per_km_start), 1) / ref * 100.0, round(pace_to_speed_kmh(seg.pace_s_per_km_end), 1) / ref * 100.0
     return seg.speed_kmh_start / ref * 100.0, seg.speed_kmh_end / ref * 100.0
 
 
@@ -319,11 +331,15 @@ def export_zwo(workout: Workout, user: UserProfile | None = None) -> tuple[str, 
                 tag = "Cooldown"
             el = ET.SubElement(wo, tag, {"Duration": str(dur), "PowerLow": _p(pr[0]), "PowerHigh": _p(pr[1]),
                                          **pace_attr(seg)})
+        if seg.speed_mode == "pace_absolute":
+            el.set(MYRUN_PACE_START, str(seg.pace_s_per_km_start))
+            el.set(MYRUN_PACE_END, str(seg.pace_s_per_km_end))
+            warns.append("Absolute Pace als relative Power exportiert; außerhalb von MyRun hängt das Tempo von der Referenzpace ab")
         _add_messages(el, seg)
 
     def constant(seg: Segment, what: str):
         pr = _pct_range(seg, user, what)
-        return pr is not None and abs(pr[0] - pr[1]) < 1e-9 and not seg.messages
+        return seg.speed_mode != "pace_absolute" and pr is not None and abs(pr[0] - pr[1]) < 1e-9 and not seg.messages
 
     n = len(workout.blocks)
     for bi, b in enumerate(workout.blocks, 1):
