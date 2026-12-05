@@ -751,3 +751,14 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   automatisches Übernehmen bis 15 s), FIT-Timer bei „nur beobachten“ korrigiert (`listen_only` zählt als aktiv, keine
   Timer-Lücken), keine „Konsole“-Runden mehr, Auto-Lap im Nutzerprofil (Opt-in, Lauf 1 km / Rad 5 km, nur freies
   Training, FIT `lap_trigger` distance). Geprüft: pytest 1730 grün, Node 148, alle Playwright-Prüfungen grün.
+- 05.12.2026: **Gemergt nach `main`:** `claude/status-auto` (veralteter Status 15 s + automatisches Übernehmen, FIT-Timer
+  bei „nur beobachten“, keine „Konsole“-Runden, Auto-Lap im Profil) und `gemini/trainingswerte` (auf
+  `codex/trainingswerte` aufbauend: Rest-km der Standardroute, Höhenmeter live, Ø-Pace/-Tempo/-Leistung und Ø-HF gesamt
+  sowie letzter km bzw. Segment, Anzeige im 3D-HUD und Live). Beim Zusammenführen: Konflikt in `_account` gelöst;
+  Höhenmeter (live, Summary, 3D-Höhe) zählen wie der FIT-Export auch in `listen_only` (`ACTIVE_SAMPLE_STATES`). Am
+  Smartphone 740×360 ohne Vollbild tritt die Statistikzeile zurück, solange die Kreuzungswahl sichtbar ist.
+  Geprüft: pytest 1749 grün, Node 156, alle Playwright-Prüfungen grün.
+- 05.12.2026: Ausblick (Diskussion mit dem Nutzer): Plattform-Version in neuem, privatem Repo unter neuem Namen
+  (Vorschlag „Archipace“), TypeScript-Kern, PWA zuerst, dann Server, Desktop (Electron, Entwickler-Ausgabe mit Garmin
+  für den Nutzer), später Store-Apps. Plan wird im neuen Repo abgelegt, nicht hier (Repo ist öffentlich).
+
