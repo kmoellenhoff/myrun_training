@@ -136,7 +136,7 @@ Stand 05.12.2026 (aufgeräumt). Im Code ist nichts halb fertig; alle Aufträge s
 5. **Geräteprüfung** nach [GERAETETEST.md](GERAETETEST.md) (echte FPS, Hörprobe Musik, iOS/Android, NoSleep).
 
 **Entscheidungen/Kleinigkeiten:**
-6. FIT-GPS bei der Fähre (Klaus Island ↔ Vulkaninsel): Linie von ≈ 17 km bei 20 m Distanz – Optionen beim Nutzer.
+6. ✔ FIT-GPS bei der Fähre: bleibt wie es ist (gerade Linie ≈ 17 km übers Wasser, Distanz korrekt) – Entscheidung des Nutzers 05.12.2026.
 7. Kosmetik: Minikarten zeigen die Lagune als Land; Delfine nur aus der Ferne; Boot in der Überfahrt klein.
 8. Simulator-Schalter (Entwicklung) später wieder entfernen.
 9. Von der Engine festgelegt, ggf. anpassen: 3 abgelehnte Befehle in Folge → Abbruch mit STOP; Rückgabewerte
