@@ -77,4 +77,28 @@ Fortschritt vermerken. `docs/STAND.md` nicht ändern, `uv.lock` nie committen.
 
 ## Fortschritt (vom Bearbeiter bei jedem Commit gepflegt)
 
-- (noch nichts)
+- Punkt 1 umgesetzt. Der Startablauf merkt Auswahl und Schritt je Tab. Der Rückweg aus den Einstellungen
+  stellt den Entwurf wieder her. „Neu beginnen“ setzt auf Schritt 1 zurück. Der Ablauf prüft veraltete
+  Auswahlen, Trainingsende und eine fremde `load_id`. Beim Wiederherstellen erfolgen nur Lesezugriffe.
+  Die Sicherheitsbestätigung muss neu gesetzt werden. Node-Prüfungen und der Playwright-Startablauf
+  mit altem sowie mit neuem Menü bestanden. Die gezielte Python-Prüfung mit dem vorbereiteten Menü
+  meldete 84 bestandene Tests. Vier zeitabhängige Simulator-Tests bestanden im gezielten Nachlauf.
+  Die Vollsuite läuft zum Zeitpunkt dieses Zwischenstands noch.
+  Als Nächstes folgt das schlankere Hauptmenü.
+- Punkt 2 umgesetzt. Das Hauptmenü setzt Training und Historie je nach Trainingszustand direkt in die Leiste
+  oder unter „Mehr“. Live und Strecke 3D erscheinen mit geladenem Training. Die Browserprüfung bestätigt die
+  Menüzustände, Tastaturbedienung und den freien STOP-Knopf am Desktop sowie am Smartphone hoch und quer.
+  Die Browserprüfungen behalten ihre bisherigen Anforderungen. Für die ausblendende 3D-Leiste wecken sie
+  die Bedienelemente vor einem Klick. Der Radtest synchronisiert die im Simulator angezeigte Leistung vor
+  dem ERG-Wechsel mit dem erwarteten Messwert. Alle acht Playwright-Prüfungen und alle 19 Node-Testdateien
+  bestanden. Die Python-Vollsuite für das Menü meldete 1671 bestanden, 2 übersprungen und 4 Zeitfehler.
+  Alle zwölf betroffenen Fälle aus Baseline und Zwischenständen bestanden im gemeinsamen Nachlauf ohne
+  parallelen Browser. Die serielle Python-Abnahme läuft noch. Als Nächstes folgen Doku und Screenshots.
+- Punkt 3 abgeschlossen. Bedienungs- und Oberflächendoku beschreiben Menü, Rückweg und Wiederherstellung.
+  Menü und Rückweg sind am Desktop (1280 × 800) und Smartphone (390 × 844) mit Testprofilen abgebildet.
+  Die vorhandenen acht Bilder des Startablaufs wurden erneuert. Relative Links und PNG-Dateien sind geprüft.
+- Abschlussprüfung: Serielle Python-Vollsuite mit `dev` und `garmin` bestanden (1675 grün, 2 optional
+  übersprungen). Alle 19 Node-Testdateien und acht Playwright-Prüfungen im Chromium-Simulator sind grün.
+  Für die lokale Python-Testumgebung wurde die zu FastAPI passende OpenTelemetry-API 1.45.0 installiert.
+  Die temporären Garmin-Testdaten lagen unter dem Workspace, damit `platformdirs` das Verzeichnis akzeptiert.
+  Die Quelländerungen betreffen ausschließlich die Weboberfläche. [Menü und Bilder](../WEB_UI.md#seiten)

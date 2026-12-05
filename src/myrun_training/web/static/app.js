@@ -8,6 +8,7 @@ import { mountObserve } from './observe.js';
 import { createAuto3d } from './auto-3d.js';
 import { resolveRoute } from './start-flow.js';
 import { isBikeSnap, bikeHeaderLimits } from './bike-ui-model.js';
+import { navigationMenu, navigationRoute } from './navigation-menu.js';
 import { h, clear, num, ACTIVE_STATES } from './util.js';
 
 const ROUTES = {
@@ -21,10 +22,8 @@ const ROUTES = {
   karte: () => import('./pages/karte.js'),
   einstellungen: () => import('./pages/settings.js'),
 };
-const NAV = [
-  ['start', 'Start'], ['live', 'Live'], ['3d', 'Strecke 3D'], ['historie', 'Historie'],
-  ['kalender', 'Kalender'], ['bibliothek', 'Bibliothek'], ['karte', 'Inselkarte'], ['einstellungen', 'Einstellungen'],
-];
+const NAV = { start: 'Training', live: 'Live', '3d': 'Strecke 3D', historie: 'Historie',
+  bibliothek: 'Bibliothek', kalender: 'Kalender', karte: 'Inselkarte', einstellungen: 'Einstellungen' };
 
 const $ = (id) => document.getElementById(id);
 let current = null, navToken = 0, defaultPending = false;
@@ -41,14 +40,55 @@ ctx.notify = (text, kind = 'info') => {
 };
 
 // ------------------------------------------------------------------ Kopf, Navigation
-function buildHeader() {
+let navSignature = '';
+function closeMore(focus = false) {
+  const button = $('nav-more');
+  const panel = $('nav-more-panel');
+  if (!button || !panel || panel.hidden) return;
+  panel.hidden = true;
+  button.setAttribute('aria-expanded', 'false');
+  if (focus) button.focus();
+}
+
+function renderNavigation() {
   const nav = $('nav');
-  for (const [id, label] of NAV) nav.append(h('a', { href: `#/${id}`, 'data-route': id, class: 'navlink' }, label));
-  $('menu').addEventListener('click', () => {
-    const open = nav.classList.toggle('open');
-    $('menu').setAttribute('aria-expanded', open ? 'true' : 'false');
+  const { primary, more } = navigationMenu(ctx.snap?.state, wasActive());
+  const route = navigationRoute(parseHash().route);
+  const signature = JSON.stringify([primary, more, route]);
+  if (signature === navSignature) return;
+  navSignature = signature;
+  const hadFocus = nav.contains(document.activeElement);
+  clear(nav);
+  const link = (id) => h('a', { href: `#/${id}`, 'data-route': id,
+    class: `navlink${route === id ? ' active' : ''}`, ...(route === id ? { 'aria-current': 'page' } : {}) }, NAV[id]);
+  for (const id of primary) nav.append(link(id));
+  const button = h('button', { id: 'nav-more', type: 'button', class: `navlink nav-more${more.includes(route) ? ' active' : ''}`,
+    'aria-expanded': 'false', 'aria-controls': 'nav-more-panel' }, '⋮ Mehr');
+  const panel = h('div', { id: 'nav-more-panel', class: 'nav-more-panel', hidden: true });
+  for (const id of more) panel.append(link(id));
+  const wrapper = h('div', { class: 'nav-more-wrap' }, button, panel);
+  nav.append(wrapper);
+  button.addEventListener('click', () => {
+    if (!panel.hidden) { closeMore(); return; }
+    // Der Inhalt endet immer oberhalb der festen STOP-Leiste, auch im Querformat.
+    const stopTop = document.querySelector('.stopbar').getBoundingClientRect().top;
+    panel.style.maxHeight = `${Math.max(0, stopTop - button.getBoundingClientRect().bottom - 8)}px`;
+    panel.hidden = false;
+    button.setAttribute('aria-expanded', 'true');
   });
-  nav.addEventListener('click', () => { nav.classList.remove('open'); $('menu').setAttribute('aria-expanded', 'false'); });
+  panel.addEventListener('click', (event) => { if (event.target.closest('a')) closeMore(); });
+  if (hadFocus) button.focus();
+}
+
+function buildHeader() {
+  renderNavigation();
+  document.addEventListener('click', (event) => { if (!$('nav').contains(event.target)) closeMore(); });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && $('nav-more')?.getAttribute('aria-expanded') === 'true') {
+      event.preventDefault(); closeMore(true);
+    }
+  });
+  window.addEventListener('resize', () => closeMore());
   const snd = $('sound');
   const paint = () => { snd.textContent = sound.muted ? 'Ton aus' : 'Ton an'; snd.classList.toggle('off', sound.muted); snd.setAttribute('aria-pressed', sound.muted ? 'true' : 'false'); };
   snd.addEventListener('click', () => { sound.setMuted(!sound.muted); if (!sound.muted) sound.test(); paint(); });
@@ -178,7 +218,7 @@ async function route() {
   current = null;
   const view = $('view');
   clear(view);
-  for (const a of document.querySelectorAll('.navlink')) a.classList.toggle('active', a.dataset.route === name || (name === 'editor' && a.dataset.route === 'bibliothek'));
+  renderNavigation();
   window.scrollTo(0, 0);
   try {
     const mod = await loader();
@@ -200,7 +240,7 @@ function start() {
   buildHeader();
   buildStop();
   mountObserve($('observe'));
-  ctx.on(() => { renderLimits(); renderBanners(); wake.sync(); });
+  ctx.on(() => { renderLimits(); renderBanners(); renderNavigation(); wake.sync(); });
   ctx.on((c) => {
     if (defaultPending && c.snap) {
       defaultPending = false;

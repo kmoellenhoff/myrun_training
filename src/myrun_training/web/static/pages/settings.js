@@ -9,12 +9,13 @@ const TABS = [
 export function mount(view, { args = [], query = new URLSearchParams() } = {}) {
   const activeId = args[0] === 'geraete' ? 'geraete' : 'nutzer';
   const activeTab = TABS.find((t) => t.id === activeId) || TABS[0];
+  const fromStart = query.get('from') === 'start';
 
   const tabs = h('nav', { class: 'settings-tabs row', role: 'tablist', 'aria-label': 'Einstellungsbereiche' },
     TABS.map((t) => {
       const selected = t.id === activeTab.id;
       return h('a', {
-        href: t.href,
+        href: t.href + (fromStart ? '?from=start' : ''),
         role: 'tab',
         'aria-selected': selected ? 'true' : 'false',
         class: selected ? 'btn primary settings-tab active' : 'btn settings-tab',
@@ -23,6 +24,7 @@ export function mount(view, { args = [], query = new URLSearchParams() } = {}) {
   );
 
   const panel = h('div', { class: 'settings-panel', role: 'tabpanel' });
+  if (fromStart) view.append(h('a', { href: '#/start', class: 'btn' }, '← Zurück zum Training'));
   view.append(h('h1', null, 'Einstellungen'), tabs, panel);
 
   let destroyed = false;

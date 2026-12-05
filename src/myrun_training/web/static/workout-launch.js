@@ -101,7 +101,7 @@ export function workoutLaunch({ preview, loadBox = null, ready = null, getUser, 
       h('p', { class: 'num' }, `Dauer ca. ${dur(sm.total_est_duration_s)}${ftp ? ` · FTP ${Math.round(ftp)} W` : ''}`));
     if (!ftp && steps.some((s) => s.power_w_start == null)) {
       box.append(h('div', { class: 'banner warn bike-ftp-missing' }, 'FTP fehlt im Profil – %-FTP-Ziele lassen sich nicht in Watt umrechnen. ',
-        h('a', { href: '#/einstellungen/nutzer' }, 'FTP im Profil eintragen')));
+        h('a', { href: wizard ? '#/einstellungen/nutzer?from=start' : '#/einstellungen/nutzer' }, 'FTP im Profil eintragen')));
     }
     if (res.warnings?.length) box.append(h('ul', { class: 'banner warn workout-warnings' }, res.warnings.map((w) => h('li', null, w))));
     const chartBox = h('div');
@@ -265,6 +265,9 @@ export function workoutLaunch({ preview, loadBox = null, ready = null, getUser, 
   drawReady();
   return {
     choices, select,
+    reset() { select(null); restoredUser = undefined; },
+    snapshot() { return { course: course3d.snapshot(), ghost: ghost.snapshot() }; },
+    applySnapshot(value) { if (value) { course3d.applySnapshot(value.course); ghost.applySnapshot(value.ghost); } },
     canProceed() {
       return Boolean(selection && previewResult && !course3d.unavailableReason());
     },

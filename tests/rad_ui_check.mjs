@@ -411,7 +411,7 @@ try {
   await page.locator('[data-step="2"] .start-nav button', { hasText: 'Weiter' }).click();
   await page.waitForSelector('[data-step="3"]', { timeout: 10000 });
   await page.locator('[data-what="library"]').click();
-  await page.waitForSelector('.bike-ftp-missing a[href="#/einstellungen/nutzer"]', { timeout: 15000 });
+  await page.waitForSelector('.bike-ftp-missing a[href="#/einstellungen/nutzer?from=start"]', { timeout: 15000 });
   assert.ok(await page.locator('#start-to-device').isDisabled(), 'Ohne FTP und ohne wählbares Workout muss #start-to-device gesperrt sein');
 
   await page.locator('[data-what="walk"]').click();
@@ -708,6 +708,10 @@ try {
   await pmIdle(phone);
   await phone.locator('.s3d-box .pm-minus').tap();
   await waitSnapshot((s) => s.bike?.gear === gear0, 'phone Gang − (Fläche)');
+  // Das Gelände verändert die simulierte Leistung laufend. Den Messwert unmittelbar vor
+  // dem Moduswechsel setzen und die Übernahme durch den Trainer abwarten.
+  await api('/api/sim/trainer/console', { power_w: 160, cadence_rpm: 82 });
+  await waitSnapshot((s) => s.telemetry?.power_w === 160, 'phone gemessene Leistung 160 W');
   await phone.locator('.s3d-tools .bike-ctrl .bike-mode button', { hasText: 'ERG' }).click();
   // Wechsel nach ERG übernimmt die gemessene Leistung (160 W, auf 5 W gerundet)
   await waitSnapshot((s) => s.bike?.mode === 'erg' && s.bike?.target_power_w === 160, 'phone ERG-Startziel = gemessene Leistung');

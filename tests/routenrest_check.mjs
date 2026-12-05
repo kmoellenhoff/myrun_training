@@ -221,7 +221,11 @@ try {
   assert.equal(await rectOf(ph, '.s3d-hud-profile'), null, 'Smartphone ohne Vollbild: Höhenprofil müsste ausgeblendet sein');
   await ph.screenshot({ path: path.join(data, 'phone_kopfzeile.png') });
   // 2b. Vollbild (so wird das Smartphone quer im Training genutzt): darf nichts überlappen
-  await ph.locator('.s3d-tools button', { hasText: 'Vollbild' }).click();
+  // Das Screenshot-Rendering kann die Leiste zwischenzeitlich ausblenden.
+  await ph.keyboard.press('Shift');
+  const fullscreenBtn = ph.locator('.s3d-tools button', { hasText: 'Vollbild' });
+  await fullscreenBtn.hover();
+  await fullscreenBtn.click();
   await ph.waitForFunction(() => document.body.classList.contains('s3d-full'));
   await delay(900);
   const full = await phoneOverlapList();

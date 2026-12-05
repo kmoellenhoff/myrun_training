@@ -112,6 +112,19 @@ export function createGhostChooser(getUser, getCourse, getWorkout, opts = {}) {
   sync();
   return {
     box, restore, refresh: sync,
+    snapshot() {
+      const pace = parsePaceInput(paceInput.value);
+      return { mode: select.value, pace: pace === null ? DEFAULT_PACE : formatPace(pace), variant: variantSelect.value };
+    },
+    applySnapshot(value) {
+      if (!value || typeof value !== 'object') return;
+      select.value = GHOST_MODES.some(([v]) => v === value.mode) ? value.mode : 'off';
+      paceInput.value = parsePaceInput(value.pace) ? value.pace : DEFAULT_PACE;
+      // The variant list arrives asynchronously; retain its ID until refreshed.
+      if (typeof value.variant === 'string' && value.variant) variantSelect.append(h('option', { value: value.variant }, value.variant));
+      variantSelect.value = typeof value.variant === 'string' ? value.variant : '';
+      sync();
+    },
     // Wert für POST /api/training/load oder null (aus bzw. ungültige Pace)
     value() {
       if (select.value === 'off') return null;

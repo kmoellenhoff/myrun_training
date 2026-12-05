@@ -13,11 +13,12 @@ Im Browser `http://<hostname>.local:<port>` öffnen (Standard `http://myrun.loca
 Port). Funktioniert `.local` nicht, nimm die IP-Adresse des Pi (im Router nachsehen). Das geht am iPhone, iPad,
 Laptop und Handy; die Seite lässt sich auch als Lesezeichen oder „Zum Home-Bildschirm“ ablegen.
 
-Oben stehen die Menüpunkte **Start, Live, Strecke 3D, Historie, Kalender, Bibliothek, Inselkarte, Einstellungen**
-(am Telefon hinter dem Menü-Knopf oben rechts), darunter der Hinweis zum Not-Stopp-Schlüssel und die **aktiven Grenzen**
-(Tempo, Steigung, Quelle). Beim Öffnen ohne aktive Einheit startet die App auf **Start** (läuft bereits ein Training,
-auf **Live**). Unter **Einstellungen** liegen die beiden Reiter **Nutzer** und **Geräte** (Laufband und Software-Update).
-Am unteren Rand jeder Seite sitzt der **rote STOP-Knopf** („STOP / Pause“). Er ist nie hinter einer Rückfrage und nie gesperrt.
+Oben stehen **Training** und **Historie**. **Live** und **Strecke 3D** erscheinen, sobald ein Training geladen ist oder läuft. Unter **⋮ Mehr** findest du **Bibliothek**, **Kalender**, **Inselkarte** und **Einstellungen**. Während eines aktiven Trainings zeigt die Leiste direkt nur **Live**, **Strecke 3D** und **⋮ Mehr**. Die anderen Seiten erreichst du dann über **Mehr**. Die dort gewählte Seite wird am Knopf markiert. Das Menü lässt sich auch mit der Tastatur bedienen und schließt bei Auswahl, Escape oder einem Klick daneben.
+
+Am Smartphone bleibt die Leiste einzeilig. Darunter stehen der Hinweis zum Not-Stopp-Schlüssel und die **aktiven Grenzen** für Tempo und Steigung. Beim Öffnen ohne aktive Einheit startet die App auf **Training**, bei laufendem Training auf **Live**. Unter **Einstellungen** liegen die Reiter **Nutzer** und **Geräte**. Am unteren Rand jeder Seite bleibt die **STOP-Leiste** mit dem roten Knopf „STOP / Pause“ sichtbar und bedienbar. Der Knopf ist nie hinter einer Rückfrage und nie gesperrt.
+
+![Navigation am Desktop](img/navigation_desktop.png)
+![Navigation am Smartphone](img/navigation_smartphone.png)
 
 ## 1. Laufband verbinden
 
@@ -62,7 +63,7 @@ Eine Seite, die vor dem Update geladen wurde, bitte neu laden.
 - **Anzeige → „Beim Trainingsstart automatisch zur 3D-Ansicht“** (Standard aus): Sobald ein Training mit 3D-Kurs wirklich läuft
   (Workout mit Insel-/3D-Kurs oder „Strecke ablaufen“, auch bei Start an der Konsole), wechselt die Oberfläche **einmal** zur
   3D-Ansicht. Nicht nach Pause/Weiter, nicht bei Trainings ohne 3D-Kurs, nicht nach einem Neuladen mitten im Lauf und nur, wenn
-  gerade **Live** oder **Start** offen ist (wer in dem Moment Editor, Einstellungen, Historie usw. bedient, wird nicht
+  gerade **Live** oder **Training** offen ist (wer in dem Moment Editor, Einstellungen, Historie usw. bedient, wird nicht
   weggeschaltet). Reine Anzeige; die STOP-Leiste bleibt sichtbar.
 
 Nach dem Speichern erscheinen die Abschnitte für den Brustgurt und für Garmin.
@@ -112,9 +113,9 @@ Hinweis: Die Steigung wird erst gesendet, wenn das Band wirklich läuft.
    Das Training lässt sich direkt aus dem Kalender laden. **In Bibliothek übernehmen** speichert bei Bedarf
    eine lokale Kopie, die du später bearbeiten kannst.
 
-Unter **Heute geplant** findest du die Läufe für den heutigen Tag im Startablauf (**Start**, Schritt 3 „Training“) sowie in **Live** vor dem
+Unter **Heute geplant** findest du die Läufe für den heutigen Tag im Startablauf (**Training**, Schritt 3 „Training“) sowie in **Live** vor dem
 Laden oder nach dem Ende eines Trainings. Auf **Live** führt **Im Kalender prüfen** direkt zur Vorschau des
-Termins. Auf **Start** öffnest du die Vorschau direkt im Schritt „Training“.
+Termins. Auf **Training** öffnest du die Vorschau direkt im Schritt „Training“.
 
 In dieser Ansicht stehen geplante Läufe aus dem verbundenen Intervals.icu-Kalender. Pushing Limits und
 Intervals.icu bleiben für die Planung zuständig. Wenn Intervals.icu für eine Einheit keine FIT-Datei liefert,
@@ -123,9 +124,15 @@ Für TrainingPeaks stehen der [Dateiimport und das Kalenderabo](TRAININGPEAKS.md
 
 ## 5. Training starten
 
-**Start** (die Startseite beim Öffnen) führt dich in fünf Schritten durch den Startablauf; über „Zurück“ und die
-Schrittanzeige oben kannst du jederzeit zu einem früheren Schritt springen, ohne deine Wahl zu verlieren. Läuft bereits
-ein Training, zeigt **Start** stattdessen „Training läuft“ mit Knöpfen für **Zur 3D-Ansicht** und **Live**.
+**Training** führt dich in fünf Schritten durch den Startablauf. Über „Zurück“ und die Schrittanzeige oben kannst du zu einem früheren Schritt springen, ohne deine Wahl zu verlieren. Läuft bereits ein Training, zeigt die Seite „Training läuft“ mit Knöpfen für **Zur 3D-Ansicht** und **Live**.
+
+Der Ablauf merkt sich im jeweiligen Browser-Tab den zuletzt offenen Schritt sowie Nutzer, Sportart, Trainingsart und deine Auswahl von Workout oder freiem Training, Insel, Route, Modus, Geist und Startoptionen. Ohne gespeicherten Stand gelten die üblichen Vorgaben. Laufen ist vorausgewählt und ein einzelner Nutzer wird automatisch übernommen. Ist der Sitzungsspeicher nicht verfügbar, läuft die Bedienung ohne Wiederherstellung weiter.
+
+Führt dich ein Link aus dem Ablauf in die Einstellungen, bringt dich **„← Zurück zum Training“** mit deiner Auswahl zum gemerkten Schritt zurück. Ist eine Auswahl inzwischen ungültig, zum Beispiel weil ein Nutzer oder Workout gelöscht wurde oder eine Sportart nicht mehr verfügbar ist, zeigt die App einen Hinweis und öffnet den ersten betroffenen Schritt. Mit **„Neu beginnen“** setzt du den Ablauf auf Schritt 1 zurück. Nach einem erkannten Ende oder Abbruch verfällt der Stand. Hat ein anderes Fenster oder Gerät ein anderes Training geladen, übernimmt die App dessen aktuellen Zustand.
+
+Die Wiederherstellung füllt nur deine Auswahl vor. Sie lädt, verbindet oder startet nichts selbst. Wenn du Schritt 4 bewusst betrittst, lädt und verbindet die App wie gewohnt. Bei der Rückkehr zu Schritt 4 oder 5 kann ein bereits bereites Training mit derselben Ladekennung weiterverwendet werden. Ist die Bereitschaft abgelaufen, ist eine ausdrückliche Aktion nötig. Das Sicherheits-Häkchen in Schritt 5 wird nie gemerkt und muss erneut gesetzt werden.
+
+[Rückweg am Desktop](img/navigation_rueckweg_desktop.png) · [Rückweg am Smartphone](img/navigation_rueckweg_smartphone.png)
 
 1. **Nutzer:** Nutzer wählen (gibt es nur einen Nutzer, wird er automatisch genommen und der Schritt übersprungen; die
    letzte Wahl wird gemerkt).
@@ -301,7 +308,7 @@ am Gerät noch zu prüfen.
 
 ### Klaus Island und Vulkaninsel: Route, Insel-Modus und Gelände (3D-Strecke)
 
-Beim Wählen eines Trainings (**Start**, Schritt 3 „Training“, sowie im **Kalender**) wählst du die **3D-Strecke** in drei Schritten (anklickbare Karten, je Nutzer gemerkt):
+Beim Wählen eines Trainings (**Training**, Schritt 3 „Training“, sowie im **Kalender**) wählst du die **3D-Strecke** in drei Schritten (anklickbare Karten, je Nutzer gemerkt):
 
 1. **Strecke:** *Klaus Island* (Standard) oder *Vulkaninsel* (H16b, Routen Aschenküste, Lavafeldweg, Serpentinen zum Gipfel, Kraterrunde, Große Vulkanrunde, siehe [VULKANINSEL.md](VULKANINSEL.md)) mit der **Route** (Küstenrunde 10 km, Dorfrunde, Leuchtturmschleife, Gipfelrunde,
    Wrackstrand-Runde, Große Inselrunde oder **Stadion (400-m-Bahn)**, jeweils mit Länge) | *Workout-Strecke* (die Hügel folgen dem
@@ -360,7 +367,7 @@ Die **Höhe in der FIT-Datei** kommt immer aus der tatsächlichen Bandsteigung, 
 
 ### Strecke ablaufen (Start per App, Tempo an App oder Konsole)
 
-Auf der Seite **Start** (Schritt 3 „Training“) gibt es unter **„Freies Training“** die Wahl **„Strecke ablaufen“**: kein Workout, sondern Insel und Route
+Auf der Seite **Training** (Schritt 3 „Training“) gibt es unter **„Freies Training“** die Wahl **„Strecke ablaufen“**: kein Workout, sondern Insel und Route
 (z. B. Klaus Island, Gipfelrunde), optional ein Geist. Die Steigung kommt immer aus dem Gelände der Route (Stärke-Regler);
 das Band startest du **mit „Start“ in der App**, das Tempo stellst du danach in der App **oder** an der Konsole ein.
 (Grund, Gerätetest 01.12.2026: Sobald sich die App als Fernsteuerung angemeldet hat, ignoriert die Konsole des MyRun die
@@ -405,7 +412,7 @@ Trainingsende, Historie, Einstellungen → Geräte, Beobachten, CLI `history sho
 
 ### Geister-Läufer (Tempomacher)
 
-Beim Wählen einer Einheit unter **Start** (Schritt 3 „Training“) oder im **Kalender** kannst du den **Geister-Läufer** wählen. *Bester Lauf* und
+Beim Wählen einer Einheit unter **Training** (Schritt 3 „Training“) oder im **Kalender** kannst du den **Geister-Läufer** wählen. *Bester Lauf* und
 *Letzter Lauf* vergleichen frühere Läufe desselben Nutzers auf derselben 3D-Strecke ab 500 m. *Feste Pace* (mm:ss,
 2:30 bis 15:00 min/km) geht auch ohne 3D-Strecke. Die Auswahl wird je Nutzer gemerkt. Unter dem Feld steht, welcher
 frühere Lauf gemeint ist. Gibt es noch keinen passenden Lauf, zeigt die App einen Hinweis und lädt das Training ohne Geist.

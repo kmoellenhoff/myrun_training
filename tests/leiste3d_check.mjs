@@ -196,6 +196,10 @@ try {
   }
 
   // 1d. Insel-Umschalter aufgeklappt bedienbar und hält Leiste sichtbar
+  // Screenshots und Rendering können länger als die Ausblendzeit dauern.
+  // Eine echte Tasteneingabe weckt die Leiste; Hover hält sie beim Klicken offen.
+  await page.keyboard.press('Shift');
+  await page.locator('.s3d-tools .s3d-island summary').hover();
   await page.locator('.s3d-tools .s3d-island summary').click();
   await delay(200);
   const islandPanelBox = await rectOf(page, '.s3d-island-panel');
@@ -258,6 +262,8 @@ try {
 
   // 1g. ERG ausschalten (sofort) und einschalten (nur mit Rückfrage!)
   const ergBtn = page.locator('.s3d-tools .s3d-erg-btn');
+  await page.keyboard.press('Shift');
+  await ergBtn.hover();
   await ergBtn.click();
   await page.waitForFunction(() => document.querySelector('.s3d-tools .s3d-erg-btn')?.textContent === 'ERG: aus', null, { timeout: 5000 });
   let srv = await api('/api/training');
@@ -287,6 +293,8 @@ try {
 
   // 1h. Minikarte aus- und wieder einschalten + Persistenz in localStorage
   const mapBtn = page.locator('.s3d-tools button', { hasText: 'Karte' });
+  await page.keyboard.press('Shift');
+  await mapBtn.hover();
   await mapBtn.click();
   await delay(100);
   assert.equal(await page.evaluate(() => document.querySelector('.s3d-minimap').classList.contains('hidden')), true, 'Minikarte muss ausblendbar sein');

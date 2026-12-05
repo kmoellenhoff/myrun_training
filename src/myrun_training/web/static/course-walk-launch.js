@@ -113,6 +113,8 @@ export function courseWalkLaunch({ getUser, wizard = false, onStateChange = null
   return {
     el,
     restore() { course.restore(); ghost.restore(); drawLoad(); notifyChange(); },
+    snapshot() { return { course: course.snapshot(), ghost: ghost.snapshot() }; },
+    applySnapshot(value) { if (value) { course.applySnapshot(value.course); ghost.applySnapshot(value.ghost); } },
     canProceed() {
       return Boolean(getUser() && course.choice() && !course.unavailableReason());
     },
