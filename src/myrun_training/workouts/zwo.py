@@ -13,7 +13,7 @@ from defusedxml.common import DefusedXmlException
 
 from ..users import UserProfile
 from .model import (PACE_PCT_RANGE, POWER_PCT_RANGE, Message, Repeat, Segment, Workout, WorkoutError,
-                    slugify)
+                    expanded_step_count, iter_segments, slugify)
 
 MAX_BYTES = 1_000_000
 PACE_INDEX = {0: "mile", 1: "5k", 2: "10k", 3: "half", 4: "marathon"}
@@ -279,7 +279,12 @@ def _add_messages(el: ET.Element, seg: Segment):
 
 
 def export_zwo(workout: Workout, user: UserProfile | None = None) -> tuple[str, list[str]]:
-    if workout.sport == "bike":
+    def has_nested(block):
+        return isinstance(block, Repeat) and any(isinstance(child, Repeat) for child in block.segments)
+
+    expanded_step_count(workout.blocks)
+    nested = any(has_nested(block) for block in workout.blocks)
+    if workout.sport == "bike" or nested:
         workout.validate()
     warns: list[str] = []
     root = ET.Element("workout_file")
@@ -325,7 +330,19 @@ def export_zwo(workout: Workout, user: UserProfile | None = None) -> tuple[str, 
         what = f"Block {bi}"
         if isinstance(b, Repeat):
             segs = b.segments
-            if (len(segs) == 2 and all(constant(s, what) for s in segs) and segs[0].reference == segs[1].reference):
+            if has_nested(b):
+                warns.append("Verschachtelte Wiederholungen für ZWO ausgerollt")
+
+                def emit_nested(block):
+                    if isinstance(block, Repeat):
+                        for _ in range(block.count):
+                            for child in block.segments:
+                                emit_nested(child)
+                    else:
+                        emit(block, what, False, False)
+
+                emit_nested(b)
+            elif (len(segs) == 2 and all(constant(s, what) for s in segs) and segs[0].reference == segs[1].reference):
                 on, off = segs
                 ET.SubElement(wo, "IntervalsT", {
                     "Repeat": str(b.count), "OnDuration": str(_seconds(on, user, what, warns)),
@@ -338,7 +355,7 @@ def export_zwo(workout: Workout, user: UserProfile | None = None) -> tuple[str, 
                         emit(s, f"{what} (Wdh. {r + 1})", False, False)
         else:
             emit(b, what, bi == 1, bi == n)
-    allsegs = [s for b in workout.blocks for s in (b.segments if isinstance(b, Repeat) else [b])]
+    allsegs = [s for b in workout.blocks for s in iter_segments(b)]
     if any(s.incline_pct_start != 0 or s.incline_pct_end != 0 for s in allsegs):
         warns.append("ZWO kennt keine Steigung - geht verloren")
     ET.indent(root)

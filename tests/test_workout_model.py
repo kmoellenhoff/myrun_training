@@ -59,7 +59,7 @@ def test_repeat_and_nesting_rules():
         Repeat(101, [seg()]).validate()
     d = Workout(id="t", name="T", blocks=[Repeat(2, [seg()])]).to_dict()
     d["blocks"][0]["segments"].append({"type": "repeat", "count": 2, "segments": []})
-    with pytest.raises(WorkoutError, match="verschachtelt"):
+    with pytest.raises(WorkoutError, match="mindestens ein Segment"):
         Workout.from_dict(d)
     with pytest.raises(WorkoutError, match="Workout-ID"):
         Workout(id="A B", name="x", blocks=[seg()]).validate()

@@ -10,7 +10,7 @@ from pathlib import Path
 
 from ..users import SLUG_RE, UserProfile
 from .fit import import_fit
-from .model import Repeat, Workout, WorkoutError, resolve, summary
+from .model import Workout, WorkoutError, expanded_step_count, resolve, summary
 from .zwo import MAX_BYTES, ZwoError, export_zwo, import_zwo
 
 
@@ -90,7 +90,7 @@ class WorkoutLibrary:
                 continue
             entry = {"id": w.id, "name": w.name, "tags": list(w.tags), "sport": w.sport,
                      "blocks": len(w.blocks),
-                     "segments": sum(len(b.segments) * b.count if isinstance(b, Repeat) else 1 for b in w.blocks),
+                     "segments": expanded_step_count(w.blocks),
                      "est_duration_s": None, "est_distance_m": None}
             if user is not None:
                 try:

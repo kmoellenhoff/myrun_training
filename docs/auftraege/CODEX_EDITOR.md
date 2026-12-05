@@ -80,4 +80,7 @@ offen, nächster Schritt, Testergebnis, Abweichungen). Bei Push-Fehler:
 
 ## Fortschritt (vom Bearbeiter bei jedem Commit gepflegt)
 
-- (noch nichts)
+- Punkt 1a: Das Trainingsmodell erlaubt drei Wiederholungsebenen und höchstens 1.000 aufgelöste Schritte.
+  Bibliothek und Zusammenfassung zählen verschachtelte Segmente. Der ZWO-Export rollt sie mit Warnung aus,
+  der FIT-Import prüft geschachtelte Schrittbereiche. Der Intervals.icu-Kalender nutzt denselben FIT-Import.
+  Gezielte Prüfung: 76 pytest- und 137 Node-Tests grün. Als Nächstes folgen Editor und Schrittanzeige.
