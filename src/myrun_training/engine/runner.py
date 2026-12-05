@@ -2503,6 +2503,8 @@ class TrainingEngine:
             "course_walk": self._cw_info(),
             "can_finish": self._can_finish(),     # „Training beenden“ (alle Modi; auch bei verlorener Verbindung)
         }
+        if self.sport != "bike" or self.recorder.live_ascent.has_grade:
+            out["ascent_m"] = int(round(self.recorder.live_ascent.ascent))
         if workout_remaining is not None:
             out["workout_remaining"] = workout_remaining
         ghost = self._ghost_state()

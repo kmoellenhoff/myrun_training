@@ -283,6 +283,10 @@ Server → Client (JSON):
 
 - Zusätzliche Snapshot-Felder (Verbindungsverlust, [ENGINE.md](ENGINE.md)): `listen_reason`, `can_take_control`, `takeover`,
   `reconnect`; app-weit `service_observe`. Zustand `listen_only` = „nur beobachten“.
+- `ascent_m` auf oberster Ebene des Trainings-Snapshots: bisheriger Anstieg in ganzen Metern. Er wird inkrementell
+  aus den aufgezeichneten Samples im Zustand `running` berechnet, mit demselben Steigungs-Ausreißerfilter und derselben
+  Rundung wie in der Endabrechnung. Gemessene Steigung hat Vorrang vor der Sollsteigung. Beim Radtraining fehlt das Feld,
+  solange keine Steigung vorliegt.
 - Snapshot-Felder für Workout-Schritte und Gesamt-Restdauer ([ENGINE.md](ENGINE.md#snapshot-und-aufzeichnung)):
   `workout_remaining` (`{s, m, basis: "time"|"distance"|"mixed", approx}`) und `upcoming_steps` (bis zu 3
   kommende Schritte inkl. `repeat_index`/`repeat_count` bei Wiederholungen). Bei verschachtelten Wiederholungen

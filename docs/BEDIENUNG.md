@@ -212,6 +212,9 @@ stehen auch in der **3D-Ansicht** (auf dem Smartphone im Querformat kompakt nur 
 Inselkurses mit Wegenetz, sonst „offen“) sowie in der
 3D-Ansicht unten links das mitlaufende Höhenprofil mit Vorschau.
 
+Die bisherigen Höhenmeter werden während des Trainings aus Strecke und Steigung der aufgezeichneten Messwerte
+berechnet und auf ganze Meter gerundet. Beim Radfahren stehen sie zur Verfügung, wenn eine Steigung vorliegt.
+
 | Knopf | Wirkung |
 |---|---|
 | **Pause** | Das Band **wird gestoppt** (STOP). Zeit und Plan stehen still. |

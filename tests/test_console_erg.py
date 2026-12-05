@@ -241,6 +241,7 @@ async def test_summary_contains_ascent_and_descent(er):
     await er.until(S.finished, timeout=20)
     t = er.history_summary()["totals"]
     assert t["ascent_m"] > 0 and t["descent_m"] == 0
+    assert abs(er.engine.snapshot()["ascent_m"] - t["ascent_m"]) <= 1
 
 
 # --------------------------------------------------------------------------- Web-API

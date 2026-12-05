@@ -10,6 +10,17 @@ from myrun_training.web.trainer_state import TrainerService
 from myrun_training.workouts.model import Segment, Workout
 
 
+def test_bike_live_ascent_requires_simulated_grade(tmp_path):
+    service = TrainerService(tmp_path, sim=True)
+    engine = BikeTrainingEngine(service, TrainerConfig())
+    assert 'ascent_m' not in engine.snapshot()
+    for elapsed, distance, grade in [(0, 0, 5), (1, 100, 5), (2, 200, 49), (5, 300, 10)]:
+        engine.recorder.add_sample(state='running', elapsed_s=elapsed, distance_m=distance,
+                                   incline_meas_pct=grade)
+    assert engine.snapshot()['ascent_m'] == 20
+    assert abs(engine.snapshot()['ascent_m'] - engine.build_summary()['totals']['ascent_m']) <= 1
+
+
 @pytest.mark.asyncio
 async def test_bike_sim_control_off_and_disconnect(tmp_path):
     service = TrainerService(tmp_path, sim=True)

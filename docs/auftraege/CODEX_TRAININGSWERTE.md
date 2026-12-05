@@ -73,3 +73,7 @@ Commit lauffähig, Tests grün. Abschnitt „Fortschritt“ unten bei jedem Comm
   Implizite Routenkennung und damit Kurswahl, Historie und Geistervergleich bleiben kompatibel.
   115 gezielte pytest- und 148 Node-Tests bestanden. `routenrest_check` zeigt ohne Routenwahl „noch … km“ in 3D
   und Live. Als Nächstes folgen die bisherigen Höhenmeter im Snapshot.
+- Punkt 2: Der Recorder zählt `ascent_m` aus denselben Messwerten wie die Endabrechnung inkrementell.
+  Beim Rad erscheint der Wert, sobald Steigung vorliegt. Acht gezielte Tests bestanden, darunter der Vergleich
+  mit der Endabrechnung bei Lauf und Rad sowie Fälle mit Ausreißern und Pause. Als Nächstes folgen die
+  Durchschnitte für Tempo und Leistung.
