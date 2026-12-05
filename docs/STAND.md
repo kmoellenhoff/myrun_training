@@ -732,3 +732,15 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   getestet (pytest 1710, Node 148, 9 Playwright-Prüfungen), nach dem Merge Node 148 und Workout-Tests grün.
 - 05.12.2026: FEHLERSUCHE.md: WLAN abschalten, wenn der Pi am LAN hängt (`nmcli radio wifi off` bzw.
   `dtoverlay=disable-wifi`), gegen Bluetooth-Abbrüche (Nutzer meldet wiederholte BLE-Abbrüche).
+- 05.12.2026: **Pi-Bluetooth defekt/gestört:** Am Pi kommt keine `@STATUS#`-Antwort vollständig an (abgeschnitten nach
+  ca. 150–180 Zeichen, einzelne Zeichen fehlen); Dienststart bleibt in „Zustand unbekannt“, Laden gesperrt (richtig).
+  Reboot, Band stromlos, WLAN aus (`nmcli radio wifi off`), kürzeres Verbindungsintervall (debugfs 6/12) helfen nicht;
+  `dmesg` ohne Fehler. Gleiches Band am Fedora-Notebook: `status` geht. Empfehlung: USB-Bluetooth-Stick am Pi. Der
+  Nutzer trainiert vorerst am Notebook.
+- 05.12.2026: **Branch `claude/status-auto`** (dbbd6f0, Entscheidung des Nutzers): `status_stale` erst nach 15 s
+  (`[treadmill] status_stale_s`), automatisches „Steuerung übernehmen“, wenn der Status binnen 15 s nach dem Alarm
+  zurückkommt (`stale_auto_resume_s`, 0 = aus; gleiche Prüfungen wie der Knopf). Verbindungsverlust unverändert.
+  Von Claude geprüft (Code, gezielte Tests 89 grün; Agent: pytest 1715, Node 148). Wartet auf OK für `main`.
+- 05.12.2026: Auftrag [CODEX_TRAININGSWERTE.md](auftraege/CODEX_TRAININGSWERTE.md) (`codex/trainingswerte`): Routenrest
+  auch für die Standardroute (Fehler: `stateToChoice` lässt `route_id` der Standardroute weg → „offen“), Höhenmeter live,
+  Ø-Pace und Ø-HF gesamt sowie letzter km rollierend bzw. aktuelles Segment im Workout, Anzeige in 3D-HUD und Live.

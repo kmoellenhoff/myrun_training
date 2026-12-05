@@ -1,0 +1,71 @@
+# Auftrag für Codex: Trainingswerte im 3D-HUD und Live (Rest-km, Höhenmeter, Ø-Pace, Ø-HF)
+
+**Branch:** `codex/trainingswerte` (vom aktuellen `main`). Gemeinsame Regeln: [BRANCHES_0312.md](BRANCHES_0312.md) – bitte
+zuerst lesen –, ebenso [CLAUDE.md](../../CLAUDE.md), [AGENTS.md](../../AGENTS.md), [docs/STAND.md](../STAND.md),
+[docs/BEDIENUNG.md](../BEDIENUNG.md), [docs/WEB_API.md](../WEB_API.md), [GEMINI_ROUTENREST.md](GEMINI_ROUTENREST.md) und
+[CODEX_ZWEISEITIGE_WEGE.md](CODEX_ZWEISEITIGE_WEGE.md) (Routenrest). Umfang ca. 1 Tag. Claude prüft und führt nach OK des
+Nutzers nach `main` zusammen.
+
+Hintergrund (Rückmeldung des Nutzers 05.12.2026, beim Lauf „Strecke ablaufen“ auf Klaus Island, Küstenrunde): Im 3D-HUD
+steht „offen · 2,96 km“ statt der Rest-km der Route, und es fehlen bisherige Höhenmeter, Durchschnittspace und
+Durchschnitts-HF.
+
+## Sehr oft committen und pushen
+
+Nach jedem Punkt committen und sofort `git push -u origin codex/trainingswerte`, spätestens alle 15–20 Minuten. Jeder
+Commit lauffähig, Tests grün. Abschnitt „Fortschritt“ unten bei jedem Commit pflegen. Bei Push-Fehler:
+`git bundle create ../codex-trainingswerte.bundle origin/main..HEAD` und im Fortschritt vermerken. `docs/STAND.md` nicht
+ändern, `uv.lock` nie committen.
+
+## Sicherheit (verbindlich)
+
+- Reine Anzeige: keine neuen Befehle an Laufband oder Rolle, keine Änderung an Ablauf, Grenzen, Verbindungsverhalten,
+  Geist-/Historienschlüsseln (`ghost_course_key`) oder gespeicherten Daten früherer Läufe.
+- STOP-Leiste, Kreuzungswahl, Minikarte, +/−-Tasten und Geist-Feld bleiben frei (bestehende Playwright-Prüfungen).
+
+## Punkte
+
+1. **Routenrest auch für die Standardroute** (Fehler): `course-choice.js` `stateToChoice` lässt `route_id` weg, wenn die
+   Standardroute der Insel gewählt ist (z. B. Küstenrunde auf Klaus Island). Dann liefert `RouteTracker.route_progress`
+   `None`, und HUD/Live zeigen „offen“. Korrektur **serverseitig nur für die Anzeige**: Ohne `route_id` auf einem
+   Inselkurs mit Wegenetz den Routenfortschritt gegen die Standardroute der Insel berechnen (Name, total, done,
+   remaining, state on/off/done wie bei benannten Routen; auch Archipel-Startinsel). `route_id` in `course3d`,
+   Historie und Geist-Schlüssel bleiben unverändert (sonst passen alte Läufe nicht mehr zum Geist). Prüfen, ob die
+   Kreuzungs-Vorgabe ohne `route_id` bereits der Standardroute folgt, und Routenfortschritt daran ausrichten. Biegt der
+   Nutzer ab, „abseits der Route“ wie bisher.
+2. **Bisherige Höhenmeter live:** Snapshot-Feld (z. B. `ascent_m`, ganze Meter) aus der tatsächlichen Steigung wie in
+   summary/FIT (`elevation.py`, gleiche Glättung/Ausreißerfilter wie am Trainingsende, damit live und Ende zusammenpassen);
+   effizient (nicht bei jedem Snapshot alles neu berechnen). Beim Rad entsprechend aus der simulierten Steigung, falls
+   vorhanden, sonst weglassen.
+3. **Ø-Pace:** gesamt und
+   - im Workout: im **aktuellen Segment** (Schritt),
+   - sonst (Strecke ablaufen, freier Lauf): **letzter km rollierend** (über die letzten 1000 m Distanz; solange weniger
+     als 1000 m gelaufen sind, über die bisherige Strecke).
+   Pausen/Stillstand zählen nicht (wie die bestehende Zeit-/Distanzbuchung der Engine). Rad: statt Pace Ø-Tempo km/h
+   und Ø-Leistung (gesamt und aktuelles Segment bzw. letzter km).
+4. **Ø-HF:** gesamt (vorhanden: `avg_hr_bpm` am Ende – live verfügbar machen) und aktuelles Segment bzw. letzter km
+   rollierend, wie bei Punkt 3. Ohne HF-Gurt weglassen, nicht „0“.
+5. **Anzeige:**
+   - 3D-HUD (Laufen und Rad): kompakt, z. B. kleine zweite Kachelreihe oder eine Zeile unter Pace/Steigung/Puls:
+     „Hm ↑ 42 · Ø 6:05 (km 6:11) · Ø HF 158 (km 171)“ bzw. im Workout „(Segment …)“. Am Smartphone quer (844×390,
+     740×360) nichts überdecken; bei Platzmangel die zweite Reihe einklappbar oder auf die wichtigsten Werte kürzen.
+   - Live-Seite: eigene Felder.
+   - Rest-km aus Punkt 1 erscheinen dort, wo heute „offen · … km“ steht („noch 7,0 km“).
+   - Historie/Trainingsende bleiben unverändert.
+
+## Tests
+
+- pytest: Routenfortschritt ohne `route_id` (Standardroute, abbiegen → abseits, Archipel), Ghost-Schlüssel unverändert,
+  Höhenmeter live = Wert am Ende (Toleranz 1 m), Ø-Werte (rollierender km, Segmentwechsel, Pause zählt nicht, ohne HF).
+- Node-Tests für reine Formatierung (z. B. `training-stats.js`).
+- Playwright: `routenrest_check` um Standardroute erweitern (Klaus Island ohne Routenwahl → „noch … km“),
+  `leiste3d_check`/`rad_ui_check`/`plusminus_check` für die neue HUD-Zeile ohne Überdeckung.
+- Alle bestehenden Prüfungen grün: `navigation_check`, `editor_check`, `rad_ui_check`, `startablauf_check`,
+  `leiste3d_check`, `workout_rest_check`, `routenrest_check`, `devsim_check`, `plusminus_check`.
+- Läufe: `uv run --extra dev --extra garmin python -m pytest -q -p no:cacheprovider`, `node --test tests/*.test.mjs`,
+  Playwright: `NODE_PATH=$(npm root -g) CHROMIUM=/opt/pw-browsers/chromium MYRUN_CLI=$PWD/.venv/bin/myrun-training node tests/<x>.mjs <tmpdir>`.
+- Doku: docs/BEDIENUNG.md (HUD/Live), docs/WEB_API.md (neue Snapshot-Felder), Screenshots in `docs/img/`.
+
+## Fortschritt (vom Bearbeiter bei jedem Commit gepflegt)
+
+- (noch nichts)
