@@ -68,4 +68,45 @@ Commit lauffähig, Tests grün. Abschnitt „Fortschritt“ unten bei jedem Comm
 
 ## Fortschritt (vom Bearbeiter bei jedem Commit gepflegt)
 
-- (noch nichts)
+- Punkt 1: Der Anzeige-Fortschritt nutzt bei fehlender `route_id` die vorhandene Standard-Kantenfolge.
+  Für alle vier Archipel-Startinseln stimmen die bisherigen Kreuzungsvorgaben mit dieser Folge überein.
+  Implizite Routenkennung und damit Kurswahl, Historie und Geistervergleich bleiben kompatibel.
+  115 gezielte pytest- und 148 Node-Tests bestanden. `routenrest_check` zeigt ohne Routenwahl „noch … km“ in 3D
+  und Live. Als Nächstes folgen die bisherigen Höhenmeter im Snapshot.
+- Punkt 2: Der Recorder zählt `ascent_m` aus denselben Messwerten wie die Endabrechnung inkrementell.
+  Beim Rad erscheint der Wert, sobald Steigung vorliegt. Acht gezielte Tests bestanden, darunter der Vergleich
+  mit der Endabrechnung bei Lauf und Rad sowie Fälle mit Ausreißern und Pause. Als Nächstes folgen die
+  Durchschnitte für Tempo und Leistung.
+- Gemini: Punkte 3 & 4 (Server) umgesetzt (`engine/stats.py` mit inkrementellem `LiveStats`, in `runner.py`
+  und `bike.py` an `_account`/`_credit`/`_begin_step` angebunden, Snapshot-Feld `stats: {window, total, current}`).
+  Pausen und Stillstand zählen nicht; ohne HF-Gurt bleiben `avg_hr_bpm` auf `None`; Rad liefert `avg_speed_kmh`
+  und `avg_power_w` statt Pace. 80 gezielte pytest-Tests (`test_live_stats`, `test_engine`, `test_bike_engine`,
+  `test_console_erg`, `test_elevation`) bestanden. Als Nächstes folgt die reine JS-Formatierung (`training-stats.js`)
+  mit Node- und pytest-Tests, danach 3D-HUD und Live-Seite.
+- Gemini: Reines Formatierungsmodul `web/static/training-stats.js` mit `tests/training_stats.test.mjs` und
+  `tests/test_training_stats.py` erstellt (Laufen/Rad, `km`/`Segment`, mit/ohne HF, mit/ohne Höhenmeter,
+  HUD voll & kompakt sowie Live-Kacheln). 155 Node-Tests und 9 gezielte pytest-Tests bestanden. Als Nächstes
+  folgt Punkt 5: Einbindung im 3D-HUD (`3d/hud.js`, `3d/hud.css`) und auf der Live-Seite (`pages/live.js`, `style.css`).
+- Gemini: Punkt 5 umgesetzt — kompakte Statistikzeile `.s3d-hud-stats` im 3D-HUD (`3d/hud.js`, `3d/hud.css`,
+  am Smartphone quer einzeilig gekürzt) sowie eigene Stat-Kacheln (`Höhenmeter ↑ m`, `Ø Pace`/`Ø Tempo`,
+  `Ø Leistung W` beim Rad, `Ø HF bpm` nur mit HF-Daten) auf der Live-Seite (`pages/live.js`, `style.css`).
+  155 Node-Tests und 94 gezielte pytest-Tests bestanden. Als Nächstes folgen die Playwright-Erweiterungen
+  (`leiste3d_check`, `rad_ui_check`, `plusminus_check`), alle 9 Playwright-Prüfungen mit Simulator,
+  Screenshots in `docs/img/` sowie Doku (`BEDIENUNG.md`, `WEB_API.md`).
+- Gemini: `leiste3d_check`, `plusminus_check` und `rad_ui_check` um Prüfungen der Statistikzeile (3D-HUD)
+  und Live-Stat-Kacheln erweitert; auf `740×360` ohne Vollbild tritt `.s3d-hud-stats` beim Laufen bei
+  offener Kreuzungswahl zurück (`3d/hud.css`), damit die Kreuzungswahl komplett frei bleibt.
+  `leiste3d_check`, `plusminus_check`, `rad_ui_check` und `routenrest_check` bestanden; 8 Screenshots in
+  `docs/img/` aktualisiert und visuell geprüft; `docs/BEDIENUNG.md` und `docs/WEB_API.md` ergänzt (Links/Anker
+  geprüft). Als Nächstes laufen die restlichen 5 Playwright-Prüfungen, das unabhängige Review und der
+  vollständige Testlauf (`uv run --extra dev --extra garmin python -m pytest -q -p no:cacheprovider`,
+  `node --test tests/*.test.mjs`).
+- Gemini: Abschluss (Punkte 3, 4 und 5 vollständig erledigt, bereit zur Prüfung durch Claude).
+  Unabhängiges Branch-Review ohne Sicherheits- oder Logikbefunde; zwei kleine Verbesserungen übernommen:
+  Übergangszustände `pausing`/`resuming`/`finishing` in `training-stats.js` gegen kurzes Ausblenden ergänzt
+  und Sichtbarkeit von `.s3d-hud-stats` in `rad_ui_check.mjs` explizit abgesichert.
+  Abschluss-Tests grün: alle 114 pytest-Dateien (`uv run --extra dev --extra garmin`, in zwei Hälften wegen
+  10-Minuten-Befehlslimit der VM: 929 passed, 2 skipped + 800 passed = **1729 passed, 2 skipped, 0 failed**),
+  `node --test tests/*.test.mjs` (**156 passed, 0 failed**), alle 9 Playwright-Prüfungen (`navigation_check`,
+  `editor_check`, `rad_ui_check`, `startablauf_check`, `leiste3d_check`, `workout_rest_check`,
+  `routenrest_check`, `devsim_check`, `plusminus_check`) bestanden. `docs/STAND.md` unverändert, kein `uv.lock`.

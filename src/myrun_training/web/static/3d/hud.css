@@ -69,6 +69,14 @@
 .s3d-hud [data-metric="hr"] .s3d-hud-value,
 .s3d-hud .s3d-hud-zone { color: var(--hud-zone, inherit); }
 .s3d-hud .s3d-hud-zone { font-size: .78em; }
+.s3d-hud .s3d-hud-stats {
+  padding: 5px 8px;
+  font-size: .78em;
+  line-height: 1.25;
+  color: var(--hud-muted);
+  overflow-wrap: break-word;
+}
+.s3d-hud .s3d-hud-stats-compact { display: none; }
 
 .s3d-hud .s3d-hud-badges { display: flex; min-width: 0; flex-wrap: wrap; gap: 4px; }
 .s3d-hud .s3d-hud-links { justify-content: flex-end; }
@@ -267,6 +275,16 @@
   .s3d-hud [data-metric="hr"] .s3d-hud-value,
   .s3d-hud .s3d-hud-zone:not([hidden]) { display: inline-block; }
   .s3d-hud .s3d-hud-zone { margin-left: .35em; }
+  .s3d-hud .s3d-hud-stats {
+    padding: 2px 5px;
+    font-size: .78em;
+    line-height: 1.15;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .s3d-hud .s3d-hud-stats-full { display: none; }
+  .s3d-hud .s3d-hud-stats-compact { display: inline; }
   .s3d-hud .s3d-hud-progress { margin-top: 3px; }
   .s3d-hud .s3d-hud-next { margin-top: 3px; }
   .s3d-hud .s3d-hud-upcoming { margin-top: 3px; padding-top: 3px; }
@@ -281,6 +299,11 @@
   .s3d-box .s3d-junc-btn { min-height: 32px; padding: 2px 5px; column-gap: 4px; border-width: 1px; border-radius: 6px; }
   .s3d-box .s3d-junc-arrow { font-size: 1.25rem; }
   .s3d-box .s3d-junc-hint, .s3d-box .s3d-junc-tag, .s3d-box .s3d-junc-turn { display: none; }   /* Umkehren dann nur in der Leiste */
+}
+
+@media (orientation: landscape) and (max-height: 430px) and (max-width: 759px) {
+  /* Ohne Vollbild unter 760 px Breite steht die Kreuzungswahl beim Laufen direkt unter den Vitals: Statistikzeile tritt dann zurück. */
+  body:not(.s3d-full) .s3d-box:not(.s3d-bike):has(.s3d-junc:not([hidden])) .s3d-hud-stats { display: none; }
 }
 
 @media (orientation: landscape) and (max-height: 430px) and (min-width: 760px) {

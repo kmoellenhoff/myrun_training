@@ -14,6 +14,7 @@ import {
   resolveElevationData,
 } from '../route-progress.js';
 import { formatPower, formatCadence, formatGear, formatGrade, isBikeSnap, effectiveBikeMode, isFreeSection, FREE_SECTION_HINT, formatOffsetPct } from '../bike-ui-model.js';
+import { formatTrainingStats } from '../training-stats.js';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const firstNumber = (...values) => values.find(Number.isFinite);
@@ -133,10 +134,19 @@ export function createHud(container, { onStop, showStop = false } = {}) {
   const zone = h('div', { class: 's3d-hud-zone', hidden: true });
   hr.node.append(zone);
 
+  const statsFull = h('span', { class: 's3d-hud-stats-full' });
+  const statsCompact = h('span', { class: 's3d-hud-stats-compact' });
+  const statsPanel = h('div', {
+    class: 's3d-hud-panel s3d-hud-stats',
+    hidden: true,
+    'aria-label': 'Durchschnittswerte und Höhenmeter',
+  }, statsFull, statsCompact);
+
   const erg = h('span', { class: 's3d-hud-badge s3d-hud-erg', hidden: true });
   const offsets = h('span', { class: 's3d-hud-badge s3d-hud-offsets', hidden: true });
   const left = h('div', { class: 's3d-hud-left' }, speed.node,
     h('div', { class: 's3d-hud-vitals' }, paceMetric.node, incline.node, gearMetric.node, hr.node),
+    statsPanel,
     h('div', { class: 's3d-hud-badges' }, erg, offsets));
 
   const step = h('div', { class: 's3d-hud-label' });
@@ -231,6 +241,11 @@ export function createHud(container, { onStop, showStop = false } = {}) {
     hr.node.dataset.zone = haveZone ? String(z) : '';
     zone.hidden = !haveZone;
     zone.textContent = haveZone ? `Zone ${z}` : '';
+
+    const stSummary = formatTrainingStats(s);
+    statsPanel.hidden = !stSummary.visible;
+    statsFull.textContent = stSummary.hudFull;
+    statsCompact.textContent = stSummary.hudCompact;
 
     const current = s.current_step;
     const target = current?.target_speed?.kmh;

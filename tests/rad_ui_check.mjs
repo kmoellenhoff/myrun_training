@@ -183,7 +183,7 @@ async function assertPhoneBikeLayout(p, label, { withGhost = false, withJunc = f
   if (withJunc) assert.ok(juncBox, `${label}: Kreuzungsauswahl (.s3d-junc) nicht sichtbar`);
   if (withGhost) assert.ok(ghostBox, `${label}: Geist-Feld (.s3d-ghost-badge) nicht sichtbar`);
 
-  for (const metricSel of ['[data-metric="speed"]', '[data-metric="pace"]', '[data-metric="incline"]', '[data-metric="gear"]', '[data-metric="hr"]']) {
+  for (const metricSel of ['[data-metric="speed"]', '[data-metric="pace"]', '[data-metric="incline"]', '[data-metric="gear"]', '[data-metric="hr"]', '.s3d-hud-stats']) {
     const tile = await rectOf(p, `.s3d-hud-left ${metricSel}`);
     if (!tile) continue;
     assert.ok(tile.right <= leftBox.right + 1.5, `${label}: Kachel ${metricSel} ragt aus .s3d-hud-left heraus (${tile.right} > ${leftBox.right})`);
@@ -191,6 +191,12 @@ async function assertPhoneBikeLayout(p, label, { withGhost = false, withJunc = f
     assertNoOverlap(label, metricSel, tile, '.s3d-tools', rTools);
     assertNoOverlap(label, metricSel, tile, '.stopbar', stopBox);
   }
+  const rStats = await rectOf(p, '.s3d-hud-stats');
+  assert.ok(rStats, `${label}: Statistikzeile (.s3d-hud-stats) muss am Rad-Smartphone sichtbar sein`);
+  assert.ok(rStats.height <= 26, `${label}: Statistikzeile am Smartphone quer muss einzeilig sein (height=${rStats.height})`);
+  const compact = (await p.locator('.s3d-hud-stats-compact').textContent()) || '';
+  assert.match(compact, /Ø /, `${label}: Rad-Statistikzeile erwartet Ø-Wert (${compact})`);
+  assert.doesNotMatch(compact, /HF 0|min\/km/, `${label}: unerwarteter Inhalt in Rad-Statistikzeile (${compact})`);
   assertNoOverlap(label, '.s3d-hud-left', leftBox, '.s3d-junc', juncBox);
   assertNoOverlap(label, '.s3d-hud-right', rightBox, '.s3d-junc', juncBox);
   assertNoOverlap(label, '.s3d-tools', rTools, '.s3d-junc', juncBox);
@@ -587,6 +593,12 @@ try {
   await delay(300);
   await wakeTools(page);
   await assertBikeLimitsHeader(page, 'tablet-rad-3d-sim');
+  const radStatsBox = await rectOf(page, '.s3d-hud-stats');
+  assert.ok(radStatsBox, 'Rad 3D: Statistikzeile (.s3d-hud-stats) muss sichtbar sein');
+  const radStatsText = (await page.locator('.s3d-hud-stats-full').textContent()) || '';
+  assert.match(radStatsText, /Ø \d+,\d km\/h/, `Rad 3D: Ø-Tempo fehlt (${radStatsText})`);
+  assert.match(radStatsText, /Ø \d+ W/, `Rad 3D: Ø-Leistung fehlt (${radStatsText})`);
+  assert.doesNotMatch(radStatsText, /HF|min\/km/, `Rad 3D: kein HF ohne Gurt und keine Lauf-Pace (${radStatsText})`);
   await saveShot(page, 'rad_3d_sim.png');
   // Tablet (1024×768): Flächen etwas kleiner, aber ohne Überdeckung
   await page.setViewportSize({ width: 1024, height: 768 });
@@ -619,6 +631,10 @@ try {
   await page.waitForSelector('.navlink[data-route="live"].active', { timeout: 15000 });
   await page.waitForFunction(() => document.querySelector('.values')?.textContent?.includes('Leistung W'), null, { timeout: 10000 });
   await assertBikeLimitsHeader(page, 'tablet-rad-live');
+  const liveStatLabels = await page.locator('.val.statcell:not(.hidden) .k').allTextContents();
+  assert.ok(liveStatLabels.includes('Ø Tempo km/h'), `Rad Live: Ø Tempo fehlt (${JSON.stringify(liveStatLabels)})`);
+  assert.ok(liveStatLabels.includes('Ø Leistung W'), `Rad Live: Ø Leistung fehlt (${JSON.stringify(liveStatLabels)})`);
+  assert.ok(!liveStatLabels.includes('Ø HF bpm'), `Rad Live: ohne Gurt darf Ø HF nicht erscheinen (${JSON.stringify(liveStatLabels)})`);
   assert.ok(await page.locator('.bike-ctrl').isVisible(), 'Live-Seite muss Rad-Bedienung zeigen');
   const botsNote = page.locator('.bots-card .bots-note');
   assert.match(await page.locator('.bots-card > summary').innerText(), /Mitfahrer \(Bots\)/);

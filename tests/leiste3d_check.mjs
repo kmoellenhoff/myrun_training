@@ -184,6 +184,19 @@ try {
   const rStop = await rectOf(page, '.stopbar');
   const rGhost = await rectOf(page, '.s3d-ghost-badge');
   const rRight = await rectOf(page, '.s3d-hud-right');
+  const rStats = await rectOf(page, '.s3d-hud-stats');
+  const rVitals = await rectOf(page, '.s3d-hud-vitals');
+  const rBottom = await rectOf(page, '.s3d-hud-bottom');
+  assert.ok(rStats, 'Desktop: Statistikzeile (.s3d-hud-stats) muss im laufenden Training sichtbar sein');
+  const statsText = (await page.locator('.s3d-hud-stats-full').textContent()) || '';
+  assert.match(statsText, /Hm ↑ \d+/, `Desktop: Höhenmeter fehlen in HUD-Zeile (${statsText})`);
+  assert.match(statsText, /Ø \d+:\d{2} \(Segment \d+:\d{2}\)/, `Desktop: Ø-Pace (Segment) fehlt (${statsText})`);
+  assert.doesNotMatch(statsText, /HF/, `Desktop: ohne HF-Gurt kein Ø HF anzeigen (${statsText})`);
+  assert.ok(!overlaps(rStats, rVitals), 'Statistikzeile darf Vitals nicht überdecken');
+  assert.ok(!overlaps(rStats, rBottom), 'Statistikzeile darf unteres HUD nicht überdecken');
+  assert.ok(!overlaps(rStats, rTools), 'Statistikzeile darf Werkzeugleiste nicht überdecken');
+  assert.ok(!overlaps(rStats, rGhost), 'Statistikzeile darf Geist-Feld nicht überdecken');
+  assert.ok(!overlaps(rStats, rStop), 'Statistikzeile darf STOP-Leiste nicht überdecken');
   assert.ok(!overlaps(rMap, rTools), 'Minikarte darf Werkzeugleiste nicht überdecken');
   assert.ok(!overlaps(rMap, rStop), 'Minikarte darf STOP-Leiste nicht überdecken');
   assert.ok(!overlaps(rMap, rGhost), 'Minikarte darf Geist-Feld nicht überdecken');
@@ -348,6 +361,12 @@ try {
   const rLeftPh = await rectOf(phonePage, '.s3d-hud-left');
   const rRightPh = await rectOf(phonePage, '.s3d-hud-right');
   const rJuncPh = await rectOf(phonePage, '.s3d-junc');
+  const rStatsPh = await rectOf(phonePage, '.s3d-hud-stats');
+  assert.ok(rStatsPh && rStatsPh.height <= 26, `Smartphone quer: kompakte Statistikzeile erwartet (${JSON.stringify(rStatsPh)})`);
+  const phStatsText = (await phonePage.locator('.s3d-hud-stats-compact').textContent()) || '';
+  assert.match(phStatsText, /↑ \d+ m · Ø \d+:\d{2}/, `Smartphone quer: kompakter Text unerwartet (${phStatsText})`);
+  assert.ok(!overlaps(rStatsPh, rToolsPh) && !overlaps(rStatsPh, rJuncPh) && !overlaps(rStatsPh, rGhostPh) && !overlaps(rStatsPh, rStopPh),
+    `Smartphone-Statistikzeile überlappt: ${JSON.stringify({ rStatsPh, rToolsPh, rJuncPh, rGhostPh, rStopPh })}`);
   assert.ok(rMapPh && rMapPh.width <= 104, `Smartphone-Minikarte zu groß: ${JSON.stringify(rMapPh)}`);
   assert.ok(!overlaps(rMapPh, rStopPh) && !overlaps(rMapPh, rGhostPh) && !overlaps(rMapPh, rRightPh)
     && !overlaps(rMapPh, rToolsPh) && !overlaps(rMapPh, rJuncPh),

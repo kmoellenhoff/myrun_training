@@ -23,6 +23,7 @@ import { createBotsCard } from '../bots-ui.js';      // Mitläufer (Bots)
 import { ensureCss as ensureTreasureCss, loadTreasure, newBadgesBox } from '../treasure-ui.js';      // H14
 import { formatStepAmount, formatStepLabel, formatUpcomingStep, formatWorkoutRemaining, selectUpcomingSteps } from '../workout-steps.js';
 import { formatRouteProgress } from '../route-progress.js';
+import { formatTrainingStats } from '../training-stats.js';
 
 const firstDefined = (...v) => v.find((x) => x != null);
 const sg = (v, d = 1) => (v > 0 ? '+' : '') + num(v, d);   // Zahl mit Vorzeichen (+0,4)
@@ -70,7 +71,11 @@ export function mount(view) {
   const values = h('div', { class: 'values' },
     cell('speed', 'Tempo km/h', 'wide speed'), cell('pace', 'Pace min/km', 'mmss'), cell('incline', 'Steigung %'),
     cell('hr', 'Herzfrequenz', 'hr'), cell('remain', 'Restzeit Intervall', 'mmss'), cell('dist', 'Distanz km', 'span'),
-    cell('ghost', 'Geist', 'span ghostcell hidden'));      // H12: nur mit Geist sichtbar
+    cell('ghost', 'Geist', 'span ghostcell hidden'),      // H12: nur mit Geist sichtbar
+    cell('ascent', 'Höhenmeter ↑ m', 'statcell hidden'),
+    cell('avgPrimary', 'Ø Pace min/km', 'mmss statcell hidden'),
+    cell('avgPower', 'Ø Leistung W', 'statcell hidden'),
+    cell('avgHr', 'Ø HF bpm', 'statcell hidden'));
   R.stepcur = h('div', { class: 'cur' }, '');
   R.steprem = h('span', { class: 'steprem num hidden' }, '');
   R.workoutrem = h('div', { class: 'workout-rem num hidden' });
@@ -397,6 +402,22 @@ export function mount(view) {
     R.hr.textContent = hv.value;
     R.hr.className = 'v num' + (hv.zone ? ` zone${hv.zone}` : '');
     R.hrs.textContent = hv.sub;
+
+    const liveStats = formatTrainingStats(s).live;
+    for (const [id, item] of [
+      ['ascent', liveStats.ascent],
+      ['avgPrimary', liveStats.avgPrimary],
+      ['avgPower', liveStats.avgPower],
+      ['avgHr', liveStats.avgHr],
+    ]) {
+      const box = R[id].parentElement;
+      box.classList.toggle('hidden', !item.show);
+      if (item.show) {
+        box.querySelector('.k').textContent = item.label;
+        R[id].textContent = item.value;
+        R[id + 's'].textContent = item.sub;
+      }
+    }
 
     // Schritte
     clear(R.steplist);

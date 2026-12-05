@@ -203,6 +203,10 @@ try {
   await pmIdle(page);
   await page.keyboard.press('Minus');
   await waitSnapshot((s) => s.manual_offsets?.speed_pct === 0, 'Live 0 via Minus');
+  const liveStatLabels = await page.locator('.val.statcell:not(.hidden) .k').allTextContents();
+  assert.ok(liveStatLabels.includes('Höhenmeter ↑ m'), `Live: Höhenmeter-Kachel fehlt (${JSON.stringify(liveStatLabels)})`);
+  assert.ok(liveStatLabels.includes('Ø Pace min/km'), `Live: Ø-Pace-Kachel fehlt (${JSON.stringify(liveStatLabels)})`);
+  assert.ok(!liveStatLabels.includes('Ø HF bpm'), `Live: ohne HF-Gurt darf Ø HF nicht sichtbar sein (${JSON.stringify(liveStatLabels)})`);
   await shot(page, 'plusminus_live_lauf.png');
   // Eingabefelder: Tippen von „+“ darf nichts verstellen
   await page.evaluate(() => { const i = document.createElement('input'); i.id = 'pm-probe'; document.body.append(i); i.focus(); });
@@ -247,6 +251,9 @@ try {
   await ready3d(wp);
   await wp.waitForSelector('.s3d-box .pm:not([hidden])', { timeout: 20000 });
   assert.match(await wp.locator('.s3d-box .pm-val').innerText(), /^10,0 km\/h$/);
+  await wp.waitForSelector('.s3d-hud-stats:not([hidden])', { timeout: 10000 });
+  const walkStatsFull = (await wp.locator('.s3d-hud-stats-full').textContent()) || '';
+  assert.match(walkStatsFull, /Hm ↑ \d+ · Ø \d+:\d{2} \(km \d+:\d{2}\)/, `Strecke Desktop: Statistikzeile unerwartet (${walkStatsFull})`);
   await assertPmClear(wp, 'desktop-walk');
   const t0 = (await api('/api/training')).telemetry.speed_set_kmh;
   await pmIdle(wp);
@@ -301,6 +308,16 @@ try {
     await pp2.waitForSelector('.s3d-box .pm:not([hidden])', { timeout: 20000 });
     await pp2.waitForSelector('.s3d-junc:not([hidden])', { timeout: 20000 });
     await delay(700);
+    const rSt = await rectOf(pp2, '.s3d-hud-stats');
+    const phStText = (await pp2.locator('.s3d-hud-stats-compact').textContent()) || '';
+    assert.match(phStText, /↑ \d+ m · Ø \d+:\d{2}/, `phone-${w}x${h}-lauf: Kompakttext unerwartet (${phStText})`);
+    if (w >= 760) {
+      assert.ok(rSt && rSt.height <= 26, `phone-${w}x${h}-lauf: kompakte Statistikzeile erwartet (${JSON.stringify(rSt)})`);
+    }
+    if (rSt) {
+      assert.ok(!overlaps(rSt, await rectOf(pp2, '.s3d-tools')), `phone-${w}x${h}-lauf: Statistikzeile überlappt Werkzeugleiste`);
+      assert.ok(!overlaps(rSt, await rectOf(pp2, '.s3d-junc')), `phone-${w}x${h}-lauf: Statistikzeile überlappt Kreuzungswahl`);
+    }
     await assertPmClear(pp2, `phone-${w}x${h}-lauf`);
     await pmIdle(pp2);
     await pp2.locator('.s3d-box .pm-plus').tap();

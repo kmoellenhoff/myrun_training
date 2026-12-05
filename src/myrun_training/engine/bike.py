@@ -188,6 +188,9 @@ class BikeTrainingEngine(TrainingEngine):
         values = self.trainer.measurements()
         return values['power_w'], values['cadence_rpm']
 
+    def _live_power_w(self) -> float | None:
+        return self._measurements()[0]
+
     def _account(self):
         now = self._clock()
         if self.state == S.running and self._last_acct is not None:

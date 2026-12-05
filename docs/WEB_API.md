@@ -223,8 +223,10 @@ Darstellung enthalten. An Kreuzungen ist die direkte Gegenkante der Ankunft kein
 
 Zusätzlich liefert `scene3d` im Wegenetz (reine Anzeige, keine Befehle ans Laufband):
 
-- `route_progress` (`{route_id, name, done_m, total_m, remaining_m, state: "on"|"off"|"done"}`): nur bei gewählter
-  Route; bei `"off"` sind `done_m` und `remaining_m` `null`.
+- `route_progress` (`{route_id, name, done_m, total_m, remaining_m, state: "on"|"off"|"done"}`): Fortschritt der
+  gewählten Route; ohne `route_id` auf einem Inselkurs mit Wegenetz der Standardroute der Startinsel. In diesem Fall
+  bleibt `route_progress.route_id` `null`; auch `course3d.route_id`, Historie und Geist-Schlüssel bleiben unverändert.
+  Bei `"off"` sind `done_m` und `remaining_m` `null`.
 - `route_profile` (`[[distanz_m, höhe_m], …]`): höchstens 200 Punkte in Trainingsdistanz, gecacht; nur im Wegenetz mit
   festem Höhenprofil (nicht bei `follow_incline`).
 
@@ -282,6 +284,17 @@ Server → Client (JSON):
 
 - Zusätzliche Snapshot-Felder (Verbindungsverlust, [ENGINE.md](ENGINE.md)): `listen_reason`, `can_take_control`, `takeover`,
   `reconnect`; app-weit `service_observe`. Zustand `listen_only` = „nur beobachten“.
+- `ascent_m` auf oberster Ebene des Trainings-Snapshots: bisheriger Anstieg in ganzen Metern. Er wird inkrementell
+  aus den aufgezeichneten Samples im Zustand `running` berechnet, mit demselben Steigungs-Ausreißerfilter und derselben
+  Rundung wie in der Endabrechnung. Gemessene Steigung hat Vorrang vor der Sollsteigung. Beim Radtraining fehlt das Feld,
+  solange keine Steigung vorliegt.
+- `stats` auf oberster Ebene des Trainings-Snapshots: inkrementell berechnete Live-Durchschnitte
+  `{window: "segment"|"km", total: {avg_speed_kmh, avg_hr_bpm, avg_pace_s_per_km|avg_power_w}, current: {…, distance_m}}`.
+  In Workouts ist `window` gleich `"segment"` (aktueller Schritt, wird bei jedem Schrittwechsel zurückgesetzt), bei
+  „Strecke ablaufen“ / „Freies Fahren“ gleich `"km"` (rollierend über die letzten 1000 m Distanz bzw. über die bisherige
+  Strecke unter 1000 m). Pausen und Stillstand zählen nicht; ohne HF-Gurt bleibt `avg_hr_bpm` immer `null` (nie `0`).
+  Beim Radtraining ersetzt `avg_power_w` das Feld `avg_pace_s_per_km`. Reine Anzeige ohne Einfluss auf Ablauf, Grenzen
+  oder gespeicherte Historie.
 - Snapshot-Felder für Workout-Schritte und Gesamt-Restdauer ([ENGINE.md](ENGINE.md#snapshot-und-aufzeichnung)):
   `workout_remaining` (`{s, m, basis: "time"|"distance"|"mixed", approx}`) und `upcoming_steps` (bis zu 3
   kommende Schritte inkl. `repeat_index`/`repeat_count` bei Wiederholungen). Bei verschachtelten Wiederholungen

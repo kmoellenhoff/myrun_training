@@ -175,6 +175,8 @@ class RouteTracker:
         self.route_name: str | None = None
         self._route_edges = list(network.default_route)
         self._route_cum: list[float] = []               # kumulative Startdistanzen je Routenkante (Ende = Gesamtlänge)
+        default_route = next((r for r in network.routes if r.get("edges") == self._route_edges), None)
+        self._progress_name = str((default_route or {}).get("name") or "Standardroute")
         self._prefer: dict[str, str] = {}               # Knoten -> bevorzugte Ausgangskante der gewählten Route
         self._seq_turns = 0
         self._seq: list[str] | None = None              # H16a: Archipel-Route (Kante für Kante, Knoten dürfen mehrfach vorkommen)
@@ -184,17 +186,18 @@ class RouteTracker:
             if route is None or not route.get("edges"):
                 raise RouteChoiceError("Unbekannte Route")
             self.route_name = str(route.get("name") or route_id)
+            self._progress_name = self.route_name
             self._route_edges = list(route["edges"])
-            cum = [0.0]
-            for eid in self._route_edges:
-                cum.append(cum[-1] + network.length(eid))
-            self._route_cum = cum
             if route.get("sequence"):
                 self._seq = list(route["edges"])
             else:
                 for edge_id in route["edges"]:
                     self._prefer.setdefault(network.edges[edge_id]["from"], edge_id)
             first = route["edges"][0]
+        cum = [0.0]
+        for eid in self._route_edges:
+            cum.append(cum[-1] + network.length(eid))
+        self._route_cum = cum
         self.segments: list[Segment] = [Segment(first, 0.0, network.length(first))]
         self.pending: dict[str, str] = {}               # Knoten -> gewählte Kante (für die nächste Passage)
         self.taken: list[dict] = []                     # tatsächlich verwendete Wahlen
@@ -394,11 +397,11 @@ class RouteTracker:
                 "choices": list(self.taken), "deviates": self.deviates, "route_id": self.route_id}
 
     def route_progress(self, distance_m: float) -> dict | None:
-        """Fortschritt entlang der gewählten benannten Route (reine Anzeige; ohne Route `None`).
+        """Fortschritt entlang der gewählten oder der Standardroute (reine Anzeige).
 
         Liefert `{route_id, name, total_m, done_m, remaining_m, state}` mit `state` in `"on"`, `"off"`, `"done"`.
         Funktioniert für normale Routen und Archipel-Folgen (`sequence`), auch bei mehrfach besuchten Knoten/Kanten."""
-        if self.route_id is None or not self._route_edges:
+        if not self._route_edges:
             return None
         d = max(0.0, float(distance_m))
         cur = self.segment_at(d)
@@ -454,7 +457,7 @@ class RouteTracker:
                         on_route = False
                 else:
                     on_route = False
-        base = {"route_id": self.route_id, "name": self.route_name, "total_m": round(total, 1)}
+        base = {"route_id": self.route_id, "name": self._progress_name, "total_m": round(total, 1)}
         if completed:
             return {**base, "done_m": round(total, 1), "remaining_m": 0.0, "state": "done"}
         if on_route and pos < len(route):
