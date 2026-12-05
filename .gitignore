@@ -17,3 +17,6 @@ local_config.toml
 
 # Demo-Daten (lokal)
 .myrun-demo/
+
+# Lokale Sperrdatei von uv, wird nicht versioniert
+uv.lock
