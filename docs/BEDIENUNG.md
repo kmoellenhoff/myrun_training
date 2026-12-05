@@ -87,10 +87,18 @@ Unter **Bibliothek** liegen die Workouts. Beispiele sind schon vorhanden (z. B. 
   Steigungszielen und unbekannten Tempozonen meldet der Import, welche Ziele das Laufband nicht übernehmen kann.
   MyRun-JSON (`format: myrun_training.workout`, `version: 1`) übernimmt auch die Steigung in Prozent und Rampen.
   Siehe [ZWO.md](ZWO.md) und [Beispiel für MyRun-JSON](../src/myrun_training/examples/workouts/intervalle_5x3min.json).
-- **Selbst erstellen:** „Neues Workout“ öffnet den **Editor**: Blöcke und Segmente anlegen, verschieben,
-  löschen; Wiederholungsblöcke für Intervalle, auch innerhalb einer Wiederholung; Dauer als `mm:ss` oder Distanz in Metern; Tempo als Prozent der
-  Pace, als km/h oder „halten“ (mit Rampe); Steigung in Prozent. Die Vorschau zeigt Profil und Fehlermeldungen
-  an der betreffenden Stelle. Danach „Speichern“.
+- **Selbst erstellen:** „Neues Workout“ öffnet den **Editor**. Wähle zunächst Laufen oder Radfahren; bei einem
+  bestehenden Workout lässt sich die Sportart nicht ändern. Ein Wechsel bei einem neuen Workout ersetzt nach
+  Bestätigung den bisherigen Ablauf. Segmente und Wiederholungen lassen sich anlegen, verschieben, löschen und
+  **duplizieren**; die Kopie steht direkt darunter. Wiederholungen können weitere Wiederholungen enthalten.
+- **Bausteine:** Wähle einen Vorschlag für die gewählte Sportart und klicke auf „Baustein einfügen“. Es gibt
+  beispielsweise Einlaufen und Intervalle fürs Laufen oder Sweet Spot und VO2max fürs Radfahren. Die eingefügten
+  Abschnitte kannst du frei bearbeiten. Laufbausteine verwenden Prozent der Referenz-Pace, Radbausteine Prozent FTP.
+- **Ziele und Vorschau:** Beim Laufen sind Dauer (`mm:ss`) oder Distanz sowie Tempo als Prozent der Pace, km/h oder
+  „halten“ und Steigung einstellbar. Radabschnitte haben eine Dauer und Leistung als Prozent FTP, Watt oder „halten“;
+  für Prozent FTP braucht das ausgewählte Nutzerprofil einen FTP-Wert. Start- und Endwerte erlauben Rampen. Wähle
+  einen Nutzer für die Vorschau: Sie zeigt beim Laufen Tempo und Steigung, beim Radfahren Leistung in Watt sowie
+  Dauer und Fehlermeldungen. Danach „Speichern“.
 - **Exportieren:** „Export ZWO“ lädt das Workout als Datei herunter.
 
 Wiederholungen dürfen höchstens drei Ebenen tief verschachtelt sein. Ein Workout darf nach dem Auflösen

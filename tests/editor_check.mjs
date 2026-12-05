@@ -42,7 +42,7 @@ try {
     await delay(100);
   }
   assert.ok(await fetch(base + '/api/info').then(r => r.ok, () => false), 'Simulator nicht erreichbar');
-  await api('/api/users', { id: 'editor-demo', name: 'Simulator-Demo', ref_paces: { '10k': '6:00' }, photos: { enabled: false } });
+  await api('/api/users', { id: 'editor-demo', name: 'Simulator-Demo', ref_paces: { '10k': '6:00' }, ftp_w: 220, photos: { enabled: false } });
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM || '/usr/bin/chromium', args: ['--no-sandbox', '--disable-dev-shm-usage'] });
   const shotDir = process.argv[2];
   if (shotDir) await fs.mkdir(shotDir, { recursive: true });
@@ -69,6 +69,15 @@ try {
     assert.equal(await outer.locator('.blk.rep').count(), 2);
     await outer.locator('.blk.rep').last().locator(':scope > header').getByRole('button', { name: 'Entfernen' }).click();
     assert.equal(await page.locator('.blk.rep').count(), 2);
+    // Ganze Wiederholung kopieren und die Kopie ändern: das Original muss unabhängig bleiben.
+    outer = page.locator('.blk.rep').first();
+    await outer.locator(':scope > header').getByRole('button', { name: 'Duplizieren' }).click();
+    const topRepeats = page.locator('.blk.rep').filter({ hasText: 'Ebene 1' });
+    assert.equal(await topRepeats.count(), 2);
+    const copiedLabel = topRepeats.nth(1).locator('.blk.rep .blk.seg input').first();
+    await copiedLabel.fill('Nur Kopie');
+    await page.getByLabel('Baustein', { exact: true }).selectOption({ label: 'Intervalle 5 × (3 min schnell / 2 min locker)' });
+    await page.getByRole('button', { name: 'Baustein einfügen' }).click();
     const widths = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }));
     assert.ok(widths.scroll <= widths.client, `${label}: horizontaler Überlauf ${JSON.stringify(widths)}`);
     if (shotDir) {
@@ -83,17 +92,53 @@ try {
     const card = page.locator('.card').filter({ hasText: `Editor ${label}` });
     await card.getByRole('link', { name: 'Bearbeiten' }).click();
     await page.getByRole('heading', { name: 'Workout bearbeiten' }).waitFor();
-    assert.equal(await page.locator('.blk.rep').count(), 2, 'Verschachtelung beim Öffnen erhalten');
+    assert.equal(await page.locator('.blk.rep').count(), 5, 'Verschachtelung, Kopie und Baustein beim Öffnen erhalten');
     const list = await api('/api/workouts');
     const id = list.find(w => w.name === `Editor ${label}`)?.id;
     assert.ok(id, 'Gespeichertes Workout in Bibliothek');
     const workout = await api(`/api/workouts/${encodeURIComponent(id)}`);
     assert.equal(workout.blocks[2].segments.filter(b => b.type === 'repeat').length, 1);
+    assert.notEqual(workout.blocks[2].segments.find(b => b.type === 'repeat').segments[0].label, 'Nur Kopie');
+    assert.equal(workout.blocks[3].segments.find(b => b.type === 'repeat').segments[0].label, 'Nur Kopie');
+    assert.equal(workout.blocks[4].count, 5, 'Intervall-Baustein gespeichert');
     const loaded = await api('/api/training/load', { user: 'editor-demo', workout: id, course3d: { kind: 'island_fixed' } });
     assert.ok(loaded.snapshot?.load_id, 'Workout im Simulator geladen');
     assert.deepEqual(pageErrors, [], `JavaScript-Fehler (${label})`);
     await context.close();
   }
+  // Rad-Baustein und weitere Leistungsarten auch nach erneutem Speichern erhalten.
+  const bikeContext = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'de-DE' });
+  const bike = await bikeContext.newPage();
+  bike.once('dialog', dialog => dialog.accept());
+  await bike.goto(`${base}/#/editor`);
+  await bike.getByRole('heading', { name: 'Neues Workout' }).waitFor();
+  await bike.locator('input[placeholder="z. B. Intervalle 4×4"]').fill('Editor Rad');
+  await bike.getByLabel('Sportart', { exact: true }).selectOption('bike');
+  await bike.getByLabel('Baustein', { exact: true }).selectOption({ label: 'Sweet Spot 3 × 10 min' });
+  await bike.getByRole('button', { name: 'Baustein einfügen' }).click();
+  const bikeSegs = bike.locator('.blk.seg');
+  await bikeSegs.nth(0).locator('select').filter({ has: bike.locator('option[value="power_absolute"]') }).selectOption('power_absolute');
+  const fields = bikeSegs.nth(0).locator('.fields > div');
+  await fields.filter({ hasText: 'Start W' }).locator('input').fill('160');
+  await fields.filter({ hasText: 'Ende W' }).locator('input').fill('200');
+  await bikeSegs.nth(1).locator('select').filter({ has: bike.locator('option[value="hold"]') }).selectOption('hold');
+  await bike.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await bike.waitForURL('**/#/bibliothek');
+  await bike.locator('.card').filter({ hasText: 'Editor Rad' }).getByRole('link', { name: 'Bearbeiten' }).click();
+  await bike.getByRole('heading', { name: 'Workout bearbeiten' }).waitFor();
+  await bike.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await bike.waitForURL('**/#/bibliothek');
+  const bikeId = (await api('/api/workouts')).find(w => w.name === 'Editor Rad')?.id;
+  assert.ok(bikeId);
+  const bikeWorkout = await api(`/api/workouts/${encodeURIComponent(bikeId)}`);
+  assert.equal(bikeWorkout.sport, 'bike');
+  assert.equal(bikeWorkout.blocks[0].speed_mode, 'power_absolute');
+  assert.equal(bikeWorkout.blocks[0].power_w_start, 160);
+  assert.equal(bikeWorkout.blocks[0].power_w_end, 200);
+  assert.equal(bikeWorkout.blocks[1].speed_mode, 'hold');
+  assert.equal(bikeWorkout.blocks[2].count, 3);
+  assert.equal(bikeWorkout.blocks[2].segments[0].speed_mode, 'power_pct');
+  await bikeContext.close();
   console.log('OK: Editor Desktop und Smartphone');
 } catch (error) {
   console.error(logs);

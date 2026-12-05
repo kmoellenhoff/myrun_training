@@ -497,3 +497,4 @@ button.start-step.done:focus-visible { outline: 2px solid var(--accent); outline
   .blk .inner { margin-left: 2px; padding-left: 4px; }
   .blk .fields { grid-template-columns: minmax(0, 1fr); }
 }
+.blk .tools { flex-wrap: wrap; }

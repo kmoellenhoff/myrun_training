@@ -89,3 +89,7 @@ offen, nächster Schritt, Testergebnis, Abweichungen). Bei Push-Fehler:
   erkennt FTP-Ziele auch in inneren Wiederholungen. Gezielte Prüfung: 88 pytest- und 141 Node-Tests grün.
   Im Simulator auf 1280 × 800 und 390 × 844 angelegt, verschoben, gespeichert, geöffnet und geladen.
   Als Nächstes folgen Duplizieren und Bausteine.
+- Punkt 2: Duplizieren kopiert auch verschachtelte Wiederholungen vollständig. Für Laufen und Radfahren stehen je
+  sechs bearbeitbare Bausteine bereit. Die Sportwahl wird beim Anlegen festgelegt. Für Rad-Workouts stehen relative
+  FTP-Ziele, Watt-Ziele und „halten“ mit Leistungsvorschau zur Verfügung. 99 gezielte pytest- und 143 Node-Tests
+  grün. Playwright hat Kopien sowie Lauf- und Rad-Bausteine geprüft. Als Nächstes folgt absolute Pace.
