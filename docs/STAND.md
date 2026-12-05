@@ -717,3 +717,8 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   versuchen“, Fehlerfall unverändert), in BEDIENUNG.md beschrieben. pytest 1675, Node 137, alle 8 Playwright-Prüfungen OK.
   Hinweis für Workouts mit 3D-Insel: Steigung „aus dem Workout“ + Darstellung „Weg folgt Band“ lässt das Gelände zur
   Workout-Steigung passen.
+- 05.12.2026: Auftrag [CODEX_EDITOR.md](auftraege/CODEX_EDITOR.md) (`codex/editor`): Wiederholung in Wiederholung,
+  Duplizieren und feste Bausteine im Editor, absolute Pace als eigene Tempo-Art `pace_absolute` (Entscheidung des Nutzers:
+  gespeichert als Pace, beim Laden km/h auf 0,1 gerundet, gleiche Grenzen), Rad-Texte statt „Lauf“ in der Oberfläche.
+  Antwort an den Nutzer: Die Höhe in der FIT-Datei kommt immer aus der tatsächlichen Bandsteigung × Strecke
+  (`fit/export.py`, `elevation.py`), nie aus dem Inselprofil – bei „feste Kulisse“ also die Workout-Steigung.
