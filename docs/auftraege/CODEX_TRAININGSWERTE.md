@@ -77,3 +77,9 @@ Commit lauffähig, Tests grün. Abschnitt „Fortschritt“ unten bei jedem Comm
   Beim Rad erscheint der Wert, sobald Steigung vorliegt. Acht gezielte Tests bestanden, darunter der Vergleich
   mit der Endabrechnung bei Lauf und Rad sowie Fälle mit Ausreißern und Pause. Als Nächstes folgen die
   Durchschnitte für Tempo und Leistung.
+- Gemini: Punkte 3 & 4 (Server) umgesetzt (`engine/stats.py` mit inkrementellem `LiveStats`, in `runner.py`
+  und `bike.py` an `_account`/`_credit`/`_begin_step` angebunden, Snapshot-Feld `stats: {window, total, current}`).
+  Pausen und Stillstand zählen nicht; ohne HF-Gurt bleiben `avg_hr_bpm` auf `None`; Rad liefert `avg_speed_kmh`
+  und `avg_power_w` statt Pace. 80 gezielte pytest-Tests (`test_live_stats`, `test_engine`, `test_bike_engine`,
+  `test_console_erg`, `test_elevation`) bestanden. Als Nächstes folgt die reine JS-Formatierung (`training-stats.js`)
+  mit Node- und pytest-Tests, danach 3D-HUD und Live-Seite.

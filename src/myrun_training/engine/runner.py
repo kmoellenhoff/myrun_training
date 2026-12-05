@@ -38,6 +38,7 @@ from ..safety import SafetyGuard, de
 from ..users import UserProfile, format_pace, speed_to_pace
 from ..workouts.model import ResolvedStep, Workout, profile_points, resolve
 from .recorder import Recorder, utc_now_iso
+from .stats import LiveStats
 
 if TYPE_CHECKING:
     from ..history import HistoryStore
@@ -241,6 +242,7 @@ class TrainingEngine:
     # ------------------------------------------------------------------ Zustand
     def _reset_run(self) -> None:
         self.recorder = Recorder()
+        self._live_stats = LiveStats(sport=self.sport)
         self.alarms: list[dict] = []
         self.hints: list[str] = []
         self.prepare_report: PrepareReport | None = None
@@ -1022,11 +1024,18 @@ class TrainingEngine:
                 self._hint("Herzfrequenz: kein Signal (Gurt prüfen) - das Training läuft normal weiter")
                 self._event("Herzfrequenz: Signal verloren")
 
+    def _live_power_w(self) -> float | None:
+        """Aktuelle Leistung in Watt für Live-Durchschnitte (nur Radtraining)."""
+        return None
+
     def _account(self) -> None:
         """Rechnet die seit dem letzten Aufruf vergangene Zeit dem Training zu - nur im Zustand running."""
         now = self._clock()
         if self._state == S.running and self._last_acct is not None:
             dt = (now - self._last_acct) * self.time_scale
+            dist_before = self._distance
+            speed = 0.0
+            bpm: int | None = None
             if dt > 0:
                 speed = self.tm.telemetry.speed_meas_kmh or 0.0
                 bpm = self._hr_bpm()
@@ -1037,6 +1046,10 @@ class TrainingEngine:
                 self._dist_integral += speed / 3.6 * dt
                 self.recorder.accumulate(dt, speed, bpm)
             self._update_distance()
+            if dt > 0:
+                dd = max(0.0, self._distance - dist_before)
+                self._live_stats.add(dt, dd, speed_kmh=speed, hr_bpm=bpm,
+                                     power_w=self._live_power_w(), in_segment=True)
         elif self._state == S.listen_only and self._last_acct is not None:
             dt = (now - self._last_acct) * self.time_scale
             if dt > 0:
@@ -1055,6 +1068,9 @@ class TrainingEngine:
         self.recorder.accumulate(dt, speed, bpm)
         before = self._distance
         self._update_distance()
+        dd = max(0.0, self._distance - before)
+        self._live_stats.add(dt, dd, speed_kmh=speed, hr_bpm=bpm,
+                             power_w=self._live_power_w(), in_segment=step)
         if not step:
             self._step_dist0 += self._distance - before
 
@@ -1087,6 +1103,7 @@ class TrainingEngine:
         self._gen += 1
         self._step_elapsed = carry_s
         self._step_dist0 = self._distance
+        self._live_stats.reset_segment()
         self._msg_seen = set()
         # Der Handversatz bleibt über Schrittwechsel erhalten. hold: Plantempo des Vorgängers (ohne Versatz)
         self._hold_base = hold_base
@@ -2505,6 +2522,8 @@ class TrainingEngine:
         }
         if self.sport != "bike" or self.recorder.live_ascent.has_grade:
             out["ascent_m"] = int(round(self.recorder.live_ascent.ascent))
+        stats_window = "segment" if (self.steps and not self._course_walk) else "km"
+        out["stats"] = self._live_stats.snapshot(window=stats_window)
         if workout_remaining is not None:
             out["workout_remaining"] = workout_remaining
         ghost = self._ghost_state()
