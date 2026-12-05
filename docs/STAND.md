@@ -744,3 +744,6 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
 - 05.12.2026: Auftrag [CODEX_TRAININGSWERTE.md](auftraege/CODEX_TRAININGSWERTE.md) (`codex/trainingswerte`): Routenrest
   auch für die Standardroute (Fehler: `stateToChoice` lässt `route_id` der Standardroute weg → „offen“), Höhenmeter live,
   Ø-Pace und Ø-HF gesamt sowie letzter km rollierend bzw. aktuelles Segment im Workout, Anzeige in 3D-HUD und Live.
+- 05.12.2026: `codex/trainingswerte` bei 0bf3bf5 (Punkte 1–2: Routenrest Standardroute, `ascent_m` live) wegen Codex-Limit
+  angehalten; unfertige lokale Änderungen von Codex werden nicht gepusht. Gemini setzt auf `gemini/trainingswerte` (ab
+  0bf3bf5) mit Punkten 3–5 fort (Ø-Pace/-Tempo/-Leistung, Ø-HF, HUD/Live).
