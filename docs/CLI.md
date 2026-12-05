@@ -252,7 +252,7 @@ Not-Stopp-Schlüssel ziehen**).
 
 Bei bestehender Verbindung, aber ausbleibenden oder unbrauchbaren `@STATUS#`-Antworten (z. B. hängender
 Textkanal) meldet die Software `status_stale` (ALARM), sobald der letzte gültige Status älter als
-3 × `status_interval_s` ist (mindestens 6 s); einmal je Episode. Kommen wieder gültige Antworten, folgt
+`status_stale_s` (Standard 15 s) bzw. 3 × `status_interval_s` ist (das Größere gilt); einmal je Episode. Kommen wieder gültige Antworten, folgt
 `status_ok`. Das Alter steht als `status_age_s` in der Telemetrie (`None`, solange noch nie ein Status
 vorlag). STOP bleibt möglich, weil der FTMS-Kanal unabhängig vom Textkanal arbeitet. Das Ereignis ist die
 Grundlage für die Reaktion der Training-Engine (Standard `on_status_stale = "observe"`: „nur beobachten“ statt

@@ -17,7 +17,10 @@ from ..elevation import relative_altitudes
 from ..errors import MyRunError
 
 SERIAL_MIN, SERIAL_MAX = 1_000_000_000, 4_294_967_295
-RECORD_STATES = ("running",)            # Zustände, in denen die Trainingszeit läuft (Timer an)
+# Zustände, in denen die Trainingszeit läuft und das Band läuft (Timer an, Records). `listen_only` (nur beobachten, z. B.
+# nach veraltetem Status) gehört dazu: Das Band läuft weiter, die Engine zählt Trainingszeit und schreibt Samples.
+# `connection_lost` nicht: dort zählt die Engine keine Trainingszeit (sie wird erst bei Weiterlaufen gutgeschrieben).
+RECORD_STATES = ("running", "listen_only")
 SUB_SPORTS = ("treadmill", "indoor_running", "virtual_activity")
 MIN_STEP_S = 1.0                        # FIT-Zeitstempel haben Sekundenauflösung: streng aufsteigend
 
@@ -186,6 +189,17 @@ def build_fit(summary: dict, samples: list[dict], *, serial_number: int | None =
         st = max(seg[0].ts - max(seg[0].elapsed_s - prev_el, 0.0), prev_end_ts, 0.0)
         seg_start.append(min(st, seg[0].ts))
         prev_el, prev_end_ts = seg[-1].elapsed_s, seg[-1].ts
+    # Defensiv: Beginnt ein Abschnitt (nach Sekundenrundung) nicht nach dem Ende des vorigen, läuft der Timer durch:
+    # Abschnitte zusammenlegen, sonst stünde START vor STOP_ALL mit gleichem Zeitstempel (Garmin wertet den Timer dann als gestoppt).
+    m_segs: list[list[_Point]] = []
+    m_starts: list[float] = []
+    for seg, st in zip(segments, seg_start):
+        if m_segs and round(st) <= round(m_segs[-1][-1].ts):
+            m_segs[-1] = m_segs[-1] + seg
+        else:
+            m_segs.append(seg)
+            m_starts.append(st)
+    segments, seg_start = m_segs, m_starts
     timer_s = sum(seg[-1].ts - st for seg, st in zip(segments, seg_start))
     first_ts, last_ts = seg_start[0], active[-1].ts
 
@@ -364,9 +378,12 @@ def build_fit(summary: dict, samples: list[dict], *, serial_number: int | None =
         lm.start_time = ms(l_start)
         lm.event, lm.event_type = Event.LAP, EventType.STOP
         lm.sport, lm.sub_sport = sport_enum, sub_sport_enum
-        lm.total_elapsed_time = round(l_end - l_start, 3)
         dur = _float(lp, "duration_s")
         lm.total_timer_time = round(dur if dur is not None else l_end - l_start, 3)
+        lm.total_elapsed_time = round(max(l_end - l_start, lm.total_timer_time), 3)     # Wanduhrzeit ≥ Timerzeit
+        if l_end - l_start < lm.total_timer_time:       # Rundenbeginn passend zur Dauer zurücksetzen (nie vor den Lauf-Anfang)
+            l_start = max(first_ts, l_end - lm.total_timer_time)
+            lm.start_time = ms(l_start)
         dist = _float(lp, "distance_m")
         lm.total_distance = round(dist if dist is not None else 0.0, 2)
         avg = _float(lp, "avg_speed_kmh")
@@ -393,6 +410,8 @@ def build_fit(summary: dict, samples: list[dict], *, serial_number: int | None =
             lm.lap_trigger = LapTrigger.SESSION_END
         elif result.startswith("übersprungen"):
             lm.lap_trigger = LapTrigger.MANUAL
+        elif result == "Auto-Lap":
+            lm.lap_trigger = LapTrigger.DISTANCE
         elif step and step.get("distance_m") and not step.get("duration_s"):
             lm.lap_trigger = LapTrigger.DISTANCE
         else:

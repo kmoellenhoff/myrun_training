@@ -168,6 +168,8 @@ Die Datei gehört nur auf den Pi, **nie in ein Repository** (sie enthält die Ad
 | `resume_window_s` | `10` | Bis zu dieser Trennungsdauer (1 bis 30 s) läuft das Training bei `resume_if_short` weiter. |
 | `on_service_start_running` | `"observe"` | Band läuft beim Dienststart (oder Zustand unlesbar): `observe` (nur beobachten, Alarm und Popup mit STOP) oder `stop` (altes Verhalten). |
 | `on_status_stale` | `"observe"` | Band antwortet im Training nicht mehr auf Statusabfragen: `observe` (nur beobachten, Popup mit STOP) oder `stop` (Watchdog-STOP, altes Verhalten). |
+| `status_stale_s` | `15.0` | Sekunden ohne gültigen Status bis `status_stale` (6 bis 60); mindestens 3 × `status_interval_s`. Entscheidung des Nutzers 05.12.2026. |
+| `stale_auto_resume_s` | `15.0` | Kommt der Status höchstens so viele Sekunden (0 bis 60) nach dem Wechsel in „nur beobachten“ zurück, übernimmt die Engine die Steuerung automatisch (wie „Steuerung übernehmen“, alle Prüfungen bleiben). `0` = aus. |
 
 ### `[limits]`
 

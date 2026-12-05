@@ -102,7 +102,7 @@ wird nur im Zustand `running` angerechnet; `summary.json` weist `elapsed_s` (Tra
 | `reconnect_failed` | Alarm bleibt aktiv („Band physisch prüfen, Not-Stopp-Schlüssel“); die Wiederverbindungsversuche laufen weiter |
 | `status_stale` | in `running`: Standard (`on_status_stale = "observe"`) **kein STOP**, sondern Zustand `listen_only` mit Grund `status_stale` (keine Befehle mehr, Schrittfortschritt eingefroren) und Alarm; mit `on_status_stale = "stop"` und in `resuming`: Watchdog – Zeit anhalten, `treadmill.stop()` (FTMS arbeitet unabhängig vom Textkanal), Zustand `paused`, Alarm |
 | Alarmstufe im Leerlauf | `status_stale`, `connection_lost`, `reconnect_failed`, `safety_key`, `fault`, die in `idle`/`ready`/`finished`/`aborted` auftreten, erscheinen im Snapshot nur als ruhiger Hinweis (`level` `info`, sachlicher Text, kein Ton); gespeichert und aufgezeichnet bleibt die ursprüngliche Stufe. In `ACTIVE`-Zuständen (und beim Beenden) bleibt alles kritisch, auch nach einem Abbruch. Entscheidung des Nutzers, 01.12.2026 |
-| `status_ok` | löscht nur den Alarm `status_stale`; ein Zustand `listen_only` bleibt bestehen, „Steuerung übernehmen“ wird wieder möglich (`can_take_control`) |
+| `status_ok` | löscht den Alarm `status_stale`; ein Zustand `listen_only` (Grund `status_stale`) wird aufgehoben, wenn der Status höchstens `stale_auto_resume_s` (Standard 15 s, Trainingszeit seit dem Eintritt) nach dem Wechsel zurückkommt: dann läuft automatisch `take_control()` (bei Fehlschlag Warnung im Log, Zustand bleibt). Sonst bleibt `listen_only`, „Steuerung übernehmen“ wird wieder möglich (`can_take_control`). `status_stale` selbst kommt nach `status_stale_s` (Standard 15 s, mindestens 3 × `status_interval_s`). Entscheidung des Nutzers 05.12.2026 |
 | `limited`, `auto_stop`, `stop_failed` | Hinweis bzw. Alarm im Snapshot |
 | Ausnahme in der Engine-Schleife | `treadmill.stop()`, `aborted`, Fehler im Log und im Alarm |
 | STOP nicht bestätigt (Pause, Ende) | Alarm `stop_unconfirmed`, bei der Pause Abbruch; die Historie vermerkt `stop_confirmed: false` |
@@ -128,18 +128,23 @@ Bei `reconnected` im Zustand `connection_lost` entscheidet die Engine der Reihe 
 5. Band läuft sonst (Fenster überschritten, Richtlinie `listen_only`, Zustand vorher nicht `running`):
    **`listen_only`** mit Alarm `listen_only` (kritisch).
 
+**Auto-Lap (freies Training):** Nur im Modus `_course_walk` (Strecke ablaufen / Freies Fahren) und bei aktivem
+`user.auto_lap` schließt `_maybe_auto_lap()` (am Ende von `_account()`, gilt für Lauf und Rad, auch in `listen_only`) die offene
+Runde, sobald die Distanz seit Rundenbeginn den Abstand (`run_km`/`bike_km`) erreicht, Ergebnis `Auto-Lap`, und beginnt sofort die
+nächste mit demselben Schritt-Index („Runde N“). Höchstens eine Runde je Tick, nie eine Runde mit 0 m; kein Schrittwechsel, kein
+`_gen`-Wechsel, keine Befehle an Band oder Rolle, ein Ereignis je Auto-Lap, kein Hinweis. Im Workout (kein `_course_walk`) greift es nie.
+
 **`listen_only`:** keine Tempo-/Steigungsbefehle, `@STATUS#` wird weiter gelesen. Die Aufzeichnung läuft weiter
 (Samples, Distanz, Trainingszeit inkl. der Trennungsdauer), der Schrittfortschritt ist eingefroren
-(`_step_elapsed`; bei Distanz-Schritten wird der Startpunkt mitgeführt). Eine eigene Runde „Konsole“ nimmt die Daten
-auf; die Runde des Schritts wird mit Ergebnis „unterbrochen“ geschlossen und bei „Steuerung übernehmen“ (oder
-Pause) als neue Runde desselben Schritts fortgesetzt. Läuft das Band aus (`QSStopping*`/`QSWaitForStart*` oder
+(`_step_elapsed`; bei Distanz-Schritten wird der Startpunkt mitgeführt). Es gibt keine eigene Runde: die laufende
+Runde läuft weiter (Entscheidung des Nutzers 05.12.2026, „Keine Extra-Runden“). Läuft das Band aus (`QSStopping*`/`QSWaitForStart*` oder
 Ist-Tempo ≤ 0,2 km/h über drei Takte), wechselt die Engine nach `paused` mit Hinweis. Bricht die Verbindung erneut
 ab, gilt wieder `connection_lost`; nach der Wiederverbindung läuft die Entscheidung erneut (Band läuft: wieder
 `listen_only`).
 
 - `take_control()` (nur aus `listen_only`, REST `POST /api/training/take_control` mit `{"confirm": true}`, CLI
   `c`): liest einen frischen Status; bei Grund `status_stale` zusätzlich erst möglich, wenn wieder ein gültiger
-  Status vorliegt. Band läuft: Runde „Konsole“ schließen, Workout am eingefrorenen Schritt fortsetzen, Soll-Werte
+  Status vorliegt. Band läuft: Workout am eingefrorenen Schritt fortsetzen, Soll-Werte
   senden, Zustand `running`. Band steht: `paused` und `EngineError`. Hardwarefehler: `EngineError`.
 - `stop()` aus `listen_only` sendet STOP und pausiert (`paused`, wie `pause()`); beendet wird über `finish()`.
 - **Aufgestaute Befehle werden nie nachgeholt.** Ein während der Trennung angeforderter STOP wird nach der

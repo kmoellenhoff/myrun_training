@@ -43,6 +43,11 @@ class TreadmillConfig:
     on_service_start_running: str = "observe"
     # Status veraltet während des Trainings: "observe" (Standard, nur beobachten + Popup) | "stop" (Watchdog-STOP).
     on_status_stale: str = "observe"
+    # Sekunden ohne gültigen Status bis `status_stale` (mindestens 3 × status_interval_s). Entscheidung 05.12.2026.
+    status_stale_s: float = 15.0
+    # Kommt der Status höchstens so viele Sekunden (Trainingszeit) nach dem Wechsel in „nur beobachten“ (Grund
+    # status_stale) zurück, wird die Steuerung automatisch übernommen. 0 = aus (nur Knopf). Entscheidung 05.12.2026.
+    stale_auto_resume_s: float = 15.0
 
 
 ON_RECONNECT_POLICIES = ("resume_if_short", "listen_only", "stop")
@@ -229,6 +234,8 @@ def validate(cfg: Config) -> None:
          f"[treadmill] on_service_start_running muss \"observe\" oder \"stop\" sein (gefunden {t.on_service_start_running!r})")
     need(t.on_status_stale in OBSERVE_STOP_POLICIES,
          f"[treadmill] on_status_stale muss \"observe\" oder \"stop\" sein (gefunden {t.on_status_stale!r})")
+    need(6 <= t.status_stale_s <= 60, "[treadmill] status_stale_s muss zwischen 6 und 60 s liegen")
+    need(0 <= t.stale_auto_resume_s <= 60, "[treadmill] stale_auto_resume_s muss zwischen 0 und 60 s liegen (0 = aus)")
     need(5 <= t.idle_disconnect_s <= 600, "[treadmill] idle_disconnect_s muss zwischen 5 und 600 s liegen")
     need(30 <= t.prestart_disconnect_s <= 1800, "[treadmill] prestart_disconnect_s muss zwischen 30 und 1800 s liegen")
     need(1 <= t.resume_window_s <= 30, "[treadmill] resume_window_s muss zwischen 1 und 30 s liegen")

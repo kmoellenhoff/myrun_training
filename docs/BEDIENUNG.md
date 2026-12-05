@@ -66,6 +66,13 @@ Eine Seite, die vor dem Update geladen wurde, bitte neu laden.
   gerade **Live** oder **Training** offen ist (wer in dem Moment Editor, Einstellungen, Historie usw. bedient, wird nicht
   weggeschaltet). Reine Anzeige; die STOP-Leiste bleibt sichtbar.
 
+- **Auto-Lap → „Auto-Lap beim freien Training“** (Standard aus, Opt-in) mit den Abständen **Laufen (km)** (Standard 1, erlaubt 0,2–10)
+  und **Rad (km)** (Standard 5, erlaubt 1–50): Nur beim freien Training ohne Workout („Strecke ablaufen“ bzw. „Freies Fahren“)
+  beginnt nach jeweils so vielen Kilometern automatisch eine neue Runde („Runde 1“, „Runde 2“ …; Ereignis „Auto-Lap: Runde 3 (1,00 km, 5:42)“).
+  Die Runden erscheinen in Historie, Zusammenfassung und in der FIT-Datei bzw. bei Garmin Connect als Runden. Reine Aufzeichnung:
+  Tempo, Steigung und Leistung bleiben unberührt. Im Workout sind die Runden wie bisher die Workout-Schritte. Das Profil lässt sich
+  während des Trainings nicht ändern; die Einstellung gilt ab dem nächsten Training.
+
 Nach dem Speichern erscheinen die Abschnitte für den Brustgurt und für Garmin.
 
 ## 3. Herzfrequenz-Gurt koppeln (optional)
@@ -299,8 +306,9 @@ trainieren. Sobald ein Training startet, gelten die lauten Regeln. Typische Alar
   Hinweis: Das Band stoppt von selbst nur, wenn es einen leeren Lauf erkennt (ab 3 km/h). Bei Tempo unter 3 km/h
   ist das nicht sicher – der Not-Stopp-Schlüssel bleibt die Sicherung.
 - **Status veraltet** – das Band antwortet nicht mehr auf Statusabfragen (kritisch). Die Software steuert dann
-  nicht mehr (Popup „nur beobachten“, keine automatische STOP-Aktion); „Steuerung übernehmen“ geht erst, wenn das
-  Band wieder antwortet. **STOP** wirkt trotzdem.
+  nicht mehr (Popup „nur beobachten“, keine automatische STOP-Aktion); Antwortet das Band nach höchstens 15 s wieder,
+  übernimmt die Software die Steuerung automatisch („Status nach x s wieder da“); danach „Steuerung übernehmen“
+  erst, wenn das Band wieder antwortet. **STOP** wirkt trotzdem.
 - **Hardwarefehler / Sicherheitsschlüssel gezogen** – Training wird abgebrochen.
 - **„Verbindung zum Pi unterbrochen“** – dein Browser (nicht das Band) hat den Kontakt zum Pi verloren; das
   Training auf dem Pi läuft weiter, die angezeigten Werte sind nicht aktuell. Im Zweifel Band mit dem

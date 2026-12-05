@@ -89,6 +89,14 @@ export function mount(view) {
     const displayBox = h('div', { class: 'card' }, h('h3', null, 'Anzeige'),
       h('label', { class: 'switch', for: 'auto-3d-on-start' }, auto3d, h('span', null, 'Beim Trainingsstart automatisch zur 3D-Ansicht')),
       h('p', { class: 'muted' }, 'Sobald ein Training mit 3D-Kurs läuft, öffnet sich einmal die 3D-Ansicht (nicht nach einer Pause, nur auf der Live- bzw. Trainingsseite). Reine Anzeige; die STOP-Leiste bleibt sichtbar.'));
+    const al = u.auto_lap || { enabled: false, run_km: 1, bike_km: 5 };
+    const lapOn = h('input', { type: 'checkbox', id: 'auto-lap-enabled', checked: al.enabled === true });
+    const lapRun = h('input', { type: 'number', id: 'auto-lap-run-km', min: '0.2', max: '10', step: '0.1', value: String(al.run_km ?? 1) });
+    const lapBike = h('input', { type: 'number', id: 'auto-lap-bike-km', min: '1', max: '50', step: '0.1', value: String(al.bike_km ?? 5) });
+    const lapBox = h('div', { class: 'card' }, h('h3', null, 'Auto-Lap'),
+      h('label', { class: 'switch', for: 'auto-lap-enabled' }, lapOn, h('span', null, 'Auto-Lap beim freien Training')),
+      h('div', { class: 'grid2' }, L('Laufen (km)', lapRun), L('Rad (km)', lapBike)),
+      h('p', { class: 'muted' }, 'Gilt nur ohne Workout („Strecke ablaufen“ / „Freies Fahren“): nach jeweils so vielen Kilometern beginnt automatisch eine neue Runde (auch in der Garmin-Aktivität). Im Workout sind die Runden die Workout-Schritte.'));
     const preview = createFigurePreview(u.avatar);
     figurePreview = preview;
     form.append(h('div', { class: 'card' },
@@ -99,7 +107,7 @@ export function mount(view) {
       h('div', { class: 'grid2' }, L('Höchsttempo km/h', f.maxv), L('Höchststeigung %', f.maxi)),
       L('Maximalpuls (optional, für die Zonen)', f.hrmax),
       bikeBox,
-      hrBox, garminBox, stravaBox, courseBox.el, photoBox.el, displayBox,
+      hrBox, garminBox, stravaBox, courseBox.el, photoBox.el, lapBox, displayBox,
       h('div', { class: 'row' }, h('button', { class: 'btn go', type: 'button', onclick: save }, 'Speichern'),
         h('button', { class: 'btn', type: 'button', onclick: closeForm }, 'Abbrechen'))));
     f.name.scrollIntoView?.({ block: 'center' });
@@ -118,7 +126,8 @@ export function mount(view) {
           max_speed_kmh: numOrNull(f.maxv, 'Höchsttempo'), max_incline_pct: numOrNull(f.maxi, 'Höchststeigung'),
           hr_max: f.hrmax.value.trim() ? Math.round(numOrNull(f.hrmax, 'Maximalpuls')) : null,
           ftp_w: numOrNull(f.ftp, 'FTP (W)'), weight_kg: numOrNull(f.weight, 'Gewicht (kg)'),
-          virtual_course: courseBox.value(), photos: photoBox.value(), avatar: preview.value(), auto_3d_on_start: auto3d.checked };
+          virtual_course: courseBox.value(), photos: photoBox.value(), avatar: preview.value(), auto_3d_on_start: auto3d.checked,
+          auto_lap: { enabled: lapOn.checked, run_km: numOrNull(lapRun, 'Auto-Lap Laufen'), bike_km: numOrNull(lapBike, 'Auto-Lap Rad') } };
         delete body.ref_paces_s_per_km; delete body.ref_speeds_kmh;
         if (id) await api.userSave(id, body); else await api.userCreate(body);
         ctx.notify('Nutzer gespeichert.', 'ok');

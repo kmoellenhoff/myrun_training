@@ -33,11 +33,11 @@ Training läuft weiter) – **ohne** dessen Nachholen aufgestauter Befehle. Sieh
      (Stufe warning: „Verbindung nach X s wiederhergestellt – Training läuft weiter“), Ereignis in der Historie.
   4. Band läuft, sonst (Fenster überschritten oder Richtlinie `listen_only`) → `listen_only`: **keine
      Tempo-/Steigungsbefehle**, Status weiter lesen, Aufzeichnung läuft weiter (Samples, Distanz, Zeit als
-     Trainingszeit), Schrittfortschritt des Workouts **eingefroren**, eigene Runde „Konsole“ öffnen; Alarm
+     Trainingszeit), Schrittfortschritt des Workouts **eingefroren**, keine eigene Runde (Entscheidung des Nutzers 05.12.2026; frühere Fassung: Runde „Konsole“); Alarm
      `listen_only` (critical): „Verbindung war X s unterbrochen. Das Band läuft weiter und wird nur beobachtet –
      Steuerung über die Konsole des Laufbands. „Steuerung übernehmen“ oder STOP.“
   5. Richtlinie `stop` → altes Verhalten (Laufband-Schicht stoppt, Engine `paused`).
-- `take_control()` (nur aus `listen_only`): Band muss laufen (frischer Status); Runde „Konsole“ schließen,
+- `take_control()` (nur aus `listen_only`): Band muss laufen (frischer Status);
   Workout am eingefrorenen Schritt fortsetzen (Restzeit/-distanz wie beim Einfrieren), Soll-Werte senden,
   Zustand `running`, Alarm löschen, Ereignis. Steht das Band → `paused` mit Meldung.
 - `stop()` aus `listen_only` → Ende wie gewohnt (STOP, Historie). `pause()` aus `listen_only` = STOP → `paused`.

@@ -95,6 +95,19 @@ class VirtualCourseSettings:
     start_offset_m: float = 0.0       # Startpunkt auf dem Kurs: Strecke ab Kursanfang
 
 
+@dataclass
+class AutoLapSettings:
+    """Auto-Lap beim freien Training (Strecke ablaufen / Freies Fahren): nach jeweils so vielen km eine neue Runde.
+    Reine Aufzeichnung, im Workout gelten die Workout-Schritte als Runden."""
+    enabled: bool = False
+    run_km: float = 1.0
+    bike_km: float = 5.0
+
+
+AUTO_LAP_RUN_KM = (0.2, 10.0)
+AUTO_LAP_BIKE_KM = (1.0, 50.0)
+
+
 def _num(value, what: str) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
         raise UserError(f"{what}: Zahl erwartet, gefunden {value!r}")
@@ -113,6 +126,7 @@ class UserProfile:
     strava: StravaSettings = field(default_factory=StravaSettings)
     hr_sensor: HrSensorSettings = field(default_factory=HrSensorSettings)
     virtual_course: VirtualCourseSettings = field(default_factory=VirtualCourseSettings)
+    auto_lap: AutoLapSettings = field(default_factory=AutoLapSettings)
     avatar: str = DEFAULT_AVATAR
     photos: PhotoSettings = field(default_factory=PhotoSettings)
     bots: str = "off"                # Mitläufer (Bots) in der 3D-Ansicht: off/few/medium/many (reine Anzeige)
@@ -172,6 +186,12 @@ class UserProfile:
             raise UserError(f"virtual_course.course: unbekannter Kurs {v.course!r} (vorhanden: {', '.join(course_ids())})")
         if not 0 <= _num(v.start_offset_m, "virtual_course.start_offset_m") <= MAX_OFFSET_M:
             raise UserError(f"virtual_course.start_offset_m muss zwischen 0 und {MAX_OFFSET_M:g} m liegen")
+        al = self.auto_lap
+        if not isinstance(al.enabled, bool):
+            raise UserError("auto_lap.enabled muss true/false sein")
+        for key, (low, high) in (("run_km", AUTO_LAP_RUN_KM), ("bike_km", AUTO_LAP_BIKE_KM)):
+            if not low <= _num(getattr(al, key), f"auto_lap.{key}") <= high:
+                raise UserError(f"auto_lap.{key} (Auto-Lap-Abstand) muss zwischen {low:g} und {high:g} km liegen")
         if self.hr_max is not None:
             if isinstance(self.hr_max, bool) or not isinstance(self.hr_max, int) or not 100 <= self.hr_max <= 230:
                 raise UserError("Maximalpuls muss eine ganze Zahl zwischen 100 und 230 sein")
@@ -198,6 +218,8 @@ class UserProfile:
             "hr_sensor": {"address": self.hr_sensor.address, "name": self.hr_sensor.name},
             "virtual_course": {"enabled": self.virtual_course.enabled, "course": self.virtual_course.course,
                                "start_offset_m": self.virtual_course.start_offset_m},
+            "auto_lap": {"enabled": self.auto_lap.enabled, "run_km": self.auto_lap.run_km,
+                         "bike_km": self.auto_lap.bike_km},
         }
 
     @classmethod
@@ -207,6 +229,9 @@ class UserProfile:
         g, h, vc = d.get("garmin") or {}, d.get("hr_sensor") or {}, d.get("virtual_course") or {}
         if not isinstance(g, dict) or not isinstance(h, dict) or not isinstance(vc, dict):
             raise UserError("garmin/hr_sensor/virtual_course müssen Objekte sein")
+        al = d.get("auto_lap") or {}
+        if not isinstance(al, dict):
+            raise UserError("auto_lap muss ein Objekt sein")
         sv = d.get("strava") or {}
         if not isinstance(sv, dict):
             raise UserError("strava muss ein Objekt sein")
@@ -227,7 +252,8 @@ class UserProfile:
                                      photos.get("upload_garmin", True)),
                 hr_sensor=HrSensorSettings(str(h.get("address", "")), str(h.get("name", ""))),
                 virtual_course=VirtualCourseSettings(vc.get("enabled", False), vc.get("course", DEFAULT_COURSE),
-                                                     vc.get("start_offset_m", 0.0)))
+                                                     vc.get("start_offset_m", 0.0)),
+                auto_lap=AutoLapSettings(al.get("enabled", False), al.get("run_km", 1.0), al.get("bike_km", 5.0)))
         p.validate()
         return p
 
