@@ -280,17 +280,20 @@ try {
   assert.ok(profOff, 'Nach Wenden: Höhenprofil nicht sichtbar');
   await liveCtx.close();
 
-  // ---------------------------------------------------------------- 5. Gegenprobe: ohne route_id
+  // ---------------------------------------------------------------- 5. Standardroute: Klaus Island ohne route_id
   await stopAndFinish();
   const loaded2 = await api('/api/training/load_course', {
     user: 'route-demo',
     course3d: { kind: 'island_terrain', island: 'klaus_island', terrain_strength_pct: 100 },
   });
   await api('/api/training/start', { confirm: true, load_id: loaded2.snapshot.load_id });
-  await waitSnapshot((s) => s.state === 'running' && !!s.course_walk, 'course_walk (ohne Route) running');
+  await waitSnapshot((s) => s.state === 'running' && !!s.course_walk, 'course_walk (Standardroute) running');
   await api('/api/sim/console', { speed_kmh: 9 });
-  const s5 = await waitSnapshot((s) => s.distance_m > 150, 'Distanz ohne Route');
-  assert.ok(!('route_progress' in s5.scene3d) || s5.scene3d.route_progress == null, `route_progress trotz fehlender Route: ${JSON.stringify(s5.scene3d.route_progress)}`);
+  const s5 = await waitSnapshot((s) => s.distance_m > 150, 'Distanz Standardroute');
+  assert.equal(s5.scene3d.route_progress?.route_id, null, 'route_id bleibt bei der Standardroute unverändert');
+  assert.equal(s5.scene3d.route_progress?.name, 'Küstenrunde 10 km', 'Standardroute fehlt');
+  assert.equal(s5.scene3d.route_progress?.state, 'on');
+  assert.ok(s5.scene3d.route_progress?.remaining_m > 0, 'Restdistanz der Standardroute fehlt');
   console.log('ohne-route route_profile Punkte:', Array.isArray(s5.scene3d.route_profile) ? s5.scene3d.route_profile.length : s5.scene3d.route_profile,
     '| course.elevation:', JSON.stringify(Object.keys(s5.scene3d)));
   const ctx5 = await browser.newContext({ viewport: { width: 1280, height: 720 }, locale: 'de-DE' });
@@ -303,18 +306,20 @@ try {
   await delay(1500);
   const txt5 = await hudText(p5, '.s3d-hud-interval');
   console.log('3d-ohne-route', txt5);
-  assert.ok(/offen/.test(txt5) && !/noch [\d,.]+ km/.test(txt5), `Ohne Route muss „offen“ stehen: ${txt5}`);
+  assert.ok(/noch [\d,.]+ km/.test(txt5), `Standardroute: „noch … km“ fehlt: ${txt5}`);
+  await p5.screenshot({ path: path.join(shotDir, 'trainingswerte_standardroute.png') });
   const prof5 = await rectOf(p5, '.s3d-hud-profile');
   console.log('ohne-route Profil sichtbar:', !!prof5);
   assert.ok(prof5, 'Ohne Route: Höhenprofil nicht sichtbar');
   const live5 = await ctx5.newPage();
   attachErrorWatch(live5, 'live5');
   await live5.goto(`${base}/#/live`);
-  await live5.waitForFunction(() => document.querySelector('.stepbox .cur')?.textContent.includes('Strecke ablaufen'), null, { timeout: 30000 });
+  await live5.waitForFunction(() => /Küstenrunde 10 km/.test(document.querySelector('.stepbox')?.textContent || '')
+    && /noch [\d,.]+ km/.test(document.querySelector('.stepbox')?.textContent || ''), null, { timeout: 30000 });
   await delay(1200);
   const tile5 = await live5.evaluate(() => [...document.querySelectorAll('.k')].find((e) => e.textContent === 'Restdistanz')?.parentElement?.textContent ?? '');
   console.log('live-ohne-route', tile5);
-  assert.ok(tile5.includes('offen'), `Live ohne Route: „offen“ erwartet: ${tile5}`);
+  assert.ok(/noch [\d,.]+ km/.test(tile5 + await hudText(live5, '.stepbox')), `Live Standardroute: „noch … km“ fehlt: ${tile5}`);
   await ctx5.close();
 
   assert.deepEqual(errors, [], `Browserfehler: ${JSON.stringify(errors)}`);

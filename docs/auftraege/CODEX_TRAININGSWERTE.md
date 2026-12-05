@@ -68,4 +68,8 @@ Commit lauffähig, Tests grün. Abschnitt „Fortschritt“ unten bei jedem Comm
 
 ## Fortschritt (vom Bearbeiter bei jedem Commit gepflegt)
 
-- (noch nichts)
+- Punkt 1: Der Anzeige-Fortschritt nutzt bei fehlender `route_id` die vorhandene Standard-Kantenfolge.
+  Für alle vier Archipel-Startinseln stimmen die bisherigen Kreuzungsvorgaben mit dieser Folge überein.
+  Implizite Routenkennung und damit Kurswahl, Historie und Geistervergleich bleiben kompatibel.
+  115 gezielte pytest- und 148 Node-Tests bestanden. `routenrest_check` zeigt ohne Routenwahl „noch … km“ in 3D
+  und Live. Als Nächstes folgen die bisherigen Höhenmeter im Snapshot.

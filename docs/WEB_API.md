@@ -222,8 +222,10 @@ Darstellung enthalten. An Kreuzungen ist die direkte Gegenkante der Ankunft kein
 
 Zusätzlich liefert `scene3d` im Wegenetz (reine Anzeige, keine Befehle ans Laufband):
 
-- `route_progress` (`{route_id, name, done_m, total_m, remaining_m, state: "on"|"off"|"done"}`): nur bei gewählter
-  Route; bei `"off"` sind `done_m` und `remaining_m` `null`.
+- `route_progress` (`{route_id, name, done_m, total_m, remaining_m, state: "on"|"off"|"done"}`): Fortschritt der
+  gewählten Route; ohne `route_id` auf einem Inselkurs mit Wegenetz der Standardroute der Startinsel. In diesem Fall
+  bleibt `route_progress.route_id` `null`; auch `course3d.route_id`, Historie und Geist-Schlüssel bleiben unverändert.
+  Bei `"off"` sind `done_m` und `remaining_m` `null`.
 - `route_profile` (`[[distanz_m, höhe_m], …]`): höchstens 200 Punkte in Trainingsdistanz, gecacht; nur im Wegenetz mit
   festem Höhenprofil (nicht bei `follow_incline`).
 

@@ -16,6 +16,7 @@ from myrun_training.courses.catalog import get_course
 from myrun_training.courses.generate import generate_workout_course
 from myrun_training.courses.network import Network, RouteTracker, bidirectional_network
 from myrun_training.courses.scene3d import height_at
+from myrun_training.history import ghost_course_key
 from myrun_training.web.api import course_walk_workout
 
 
@@ -55,15 +56,41 @@ def _synthetic_repeated_network() -> Network:
 
 
 # ------------------------------------------------------------------ Ohne Route
-def test_without_route_returns_none(klaus_net):
+def test_without_route_tracks_default_without_changing_choice(klaus_net):
     tracker = RouteTracker(klaus_net)
-    assert tracker.route_name is None
-    assert tracker.route_progress(0.0) is None
-    assert tracker.route_progress(500.0) is None
+    assert tracker.route_id is None and tracker.route_name is None
+    assert tracker.route_progress(0.0) == {
+        "route_id": None, "name": "Küstenrunde 10 km", "total_m": 10000.0,
+        "done_m": 0.0, "remaining_m": 10000.0, "state": "on",
+    }
+    assert tracker.default_edge("n_dorf_ab") == "kueste_2"
+    assert tracker.route_progress(500.0)["remaining_m"] == 9500.0
+    assert tracker.route_progress(10000.0)["state"] == "done"
+    assert tracker.summary(10000.0)["route_id"] is None
 
-    arch = build_run(get_course("klaus_island_archipel"), None, "scenery", get_course).tracker
-    assert arch.route_progress(0.0) is None
-    assert arch.route_progress(250.0) is None
+
+def test_default_route_deviation_and_rejoin(klaus_net):
+    tracker = RouteTracker(klaus_net)
+    tracker.choose(150.0, "n_dorf_ab", "dorf_a")
+    assert tracker.route_progress(260.0)["state"] == "off"
+    assert tracker.route_progress(1500.0)["state"] == "on"
+
+
+@pytest.mark.parametrize("island,name,total", [("klaus_island", "Küstenrunde 10 km", 10000.0),
+                                                   ("vulkaninsel", "Aschenküste 7 km", 7000.0),
+                                                   ("lagunen_atoll", "Atollring 7 km", 7000.0),
+                                                   ("nebelinsel", "Nebelküste 9 km", 9000.0)])
+def test_archipelago_default_progress_uses_start_island(island, name, total):
+    tracker = build_run(get_course(island + "_archipel"), None, "scenery", get_course).tracker
+    for edge_id in tracker.net.default_route:
+        assert tracker.default_edge(tracker.net.edges[edge_id]["from"]) == edge_id
+    progress = tracker.route_progress(250.0)
+    assert progress["name"] == name
+    assert progress["route_id"] is None
+    assert progress["state"] == "on"
+    assert progress["done_m"] == 250.0
+    assert progress["remaining_m"] == total - 250.0
+    assert tracker.summary(250.0)["route_id"] is None
 
 
 # ------------------------------------------------------------------ Benannte Inselroute
@@ -595,16 +622,17 @@ async def test_engine_snapshot_course_walk_without_route(er):
     er.engine.load(wk, USER)
     er.engine.set_course3d(island, choice, incline_source="terrain", terrain_strength_pct=100.0)
     er.engine.set_course_walk()
-    await er.rig.tm.connect()
-    rep = await er.engine.prepare()
-    assert rep.ready
-    await er.engine.start()
-    await er.until(S.running)
-
     snap = er.engine.snapshot()
     json.dumps(snap)
     sc = snap["scene3d"]
-    assert "route_progress" not in sc
+    assert sc["route_progress"]["name"] == "Küstenrunde 10 km"
+    assert sc["route_progress"]["route_id"] is None
+    assert sc["route_progress"]["state"] == "on"
+    course = er.engine.course3d_choice
+    assert not course.get("route_id")
+    historical_course = {**course, "id": "klaus_island"}
+    assert ghost_course_key(historical_course, wk.id)["route_id"] is None
+    assert ghost_course_key(historical_course, wk.id) != ghost_course_key({**historical_course, "route_id": "kuestenrunde"}, wk.id)
     assert isinstance(sc["route_profile"], list) and 2 <= len(sc["route_profile"]) <= 200
     er.assert_whitelist()
 
