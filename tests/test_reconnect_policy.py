@@ -168,14 +168,15 @@ async def test_long_loss_listen_only_no_commands_then_take_control(er):
     assert er.sim.running
     assert e._step_elapsed == step_el                   # Fortschritt eingefroren
     assert e._elapsed > el and len(e.recorder.samples) > ns and e._distance > dist
-    assert e.recorder.open_lap.label == "Konsole"
+    lap_before = e.recorder.open_lap
+    assert lap_before is not None and lap_before.label != "Konsole"   # keine Extra-Runde (Entscheidung 05.12.2026)
     # Übernehmen
     await e.take_control()
     assert e.state == S.running
     await wait_until(lambda: P.speed_payload(4.0) in er.sim.ftms_writes[n:]
                      and P.incline_payload(1.0) in er.sim.ftms_writes[n:], what="Sollwerte gesendet")
     assert P.start_payload() not in er.sim.ftms_writes[n:]
-    assert e.recorder.open_lap.label != "Konsole"
+    assert e.recorder.open_lap is lap_before                # dieselbe Runde läuft weiter
     assert not any(a["active"] for a in e.snapshot()["alarms"] if a["kind"] == "listen_only")
     await wait_until(lambda: e._step_elapsed > step_el, what="Schritt läuft weiter")
     assert e._step_elapsed - step_el < e._elapsed - el  # der Konsolenabschnitt zählte nicht zum Schritt
@@ -184,7 +185,7 @@ async def test_long_loss_listen_only_no_commands_then_take_control(er):
     await wait_until(lambda: e.snapshot()["can_finish"], what="Band steht")
     assert await e.finish() is True
     sm = er.history_summary()
-    assert "Konsole" in [lap["label"] for lap in sm["laps"]]
+    assert "Konsole" not in [lap["label"] for lap in sm["laps"]]
     er.assert_whitelist()
 
 

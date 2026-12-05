@@ -50,7 +50,7 @@ Davor (immer, unabhängig von Garmin) erzeugt das Training `overview.png` und `c
   die aus der Steigung. Details: [3D.md](3D.md#h10--gps-für-3d-strecken).
 - **Zeitbasis:** Startzeit aus `summary.json`; danach läuft die Zeit mit der Trainingszeit (`elapsed_s`), in
   Pausen mit der Wanduhr (im Simulator-Zeitraffer mal `time_scale`). Zeitstempel sind streng aufsteigend
-  (FIT kennt nur Sekunden). In Pausen gibt es keine Records.
+  (FIT kennt nur Sekunden). In Pausen gibt es keine Records; „nur beobachten“ (`listen_only`) zählt wie „läuft“ (Band läuft, Timer an, Records), ohne Timer-Lücke. Läuft ein Abschnitt nahtlos weiter (gleicher Zeitstempel), werden Abschnitte zusammengelegt, nie steht START vor STOP_ALL.
 - Fehler beim Erzeugen stehen in `summary.json` unter `fit` (`state: failed`, `message`); der Lauf bleibt
   gespeichert. Nachträglich: `myrun-training fit export --user ID RUN_ID` oder `POST /api/history/{user}/{run}/fit`.
 - **Fit File Faker** (`build_garmin_fit`): schreibt `activity.fit` nach `activity_garmin.fit` um (Hersteller

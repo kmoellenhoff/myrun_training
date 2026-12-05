@@ -130,16 +130,15 @@ Bei `reconnected` im Zustand `connection_lost` entscheidet die Engine der Reihe 
 
 **`listen_only`:** keine Tempo-/Steigungsbefehle, `@STATUS#` wird weiter gelesen. Die Aufzeichnung läuft weiter
 (Samples, Distanz, Trainingszeit inkl. der Trennungsdauer), der Schrittfortschritt ist eingefroren
-(`_step_elapsed`; bei Distanz-Schritten wird der Startpunkt mitgeführt). Eine eigene Runde „Konsole“ nimmt die Daten
-auf; die Runde des Schritts wird mit Ergebnis „unterbrochen“ geschlossen und bei „Steuerung übernehmen“ (oder
-Pause) als neue Runde desselben Schritts fortgesetzt. Läuft das Band aus (`QSStopping*`/`QSWaitForStart*` oder
+(`_step_elapsed`; bei Distanz-Schritten wird der Startpunkt mitgeführt). Es gibt keine eigene Runde: die laufende
+Runde läuft weiter (Entscheidung des Nutzers 05.12.2026, „Keine Extra-Runden“). Läuft das Band aus (`QSStopping*`/`QSWaitForStart*` oder
 Ist-Tempo ≤ 0,2 km/h über drei Takte), wechselt die Engine nach `paused` mit Hinweis. Bricht die Verbindung erneut
 ab, gilt wieder `connection_lost`; nach der Wiederverbindung läuft die Entscheidung erneut (Band läuft: wieder
 `listen_only`).
 
 - `take_control()` (nur aus `listen_only`, REST `POST /api/training/take_control` mit `{"confirm": true}`, CLI
   `c`): liest einen frischen Status; bei Grund `status_stale` zusätzlich erst möglich, wenn wieder ein gültiger
-  Status vorliegt. Band läuft: Runde „Konsole“ schließen, Workout am eingefrorenen Schritt fortsetzen, Soll-Werte
+  Status vorliegt. Band läuft: Workout am eingefrorenen Schritt fortsetzen, Soll-Werte
   senden, Zustand `running`. Band steht: `paused` und `EngineError`. Hardwarefehler: `EngineError`.
 - `stop()` aus `listen_only` sendet STOP und pausiert (`paused`, wie `pause()`); beendet wird über `finish()`.
 - **Aufgestaute Befehle werden nie nachgeholt.** Ein während der Trennung angeforderter STOP wird nach der

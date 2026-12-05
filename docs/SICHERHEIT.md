@@ -185,7 +185,7 @@ Konfiguration `[treadmill] on_reconnect` (Standard `resume_if_short`) und `resum
 | Band steht (nicht mehr `QSRunning*`, Ist-Tempo ≤ 0,2 km/h) | Training **pausiert**; Fortsetzen über START (Bedienung, Bestätigung) |
 | Richtlinie `stop` | altes Verhalten: Laufband-Schicht sendet STOP, Training pausiert |
 | Band läuft, `resume_if_short`, Trennung ≤ `resume_window_s` | Training **läuft weiter**: Trennungsdauer zählt zur Trainingszeit, aktuelle Soll-Werte werden neu gesendet, Warnung „Verbindung nach X s wiederhergestellt – Training läuft weiter“ |
-| Band läuft, sonst (länger, oder Richtlinie `listen_only`) | **nur beobachten** (`listen_only`): keine Tempo-/Steigungsbefehle, Aufzeichnung läuft weiter, Schrittfortschritt eingefroren, Popup „Steuerung übernehmen“ / „STOP / Pause (Training pausieren)“, kritischer Alarm mit Warnton |
+| Band läuft, sonst (länger, oder Richtlinie `listen_only`) | **nur beobachten** (`listen_only`): keine Tempo-/Steigungsbefehle, Aufzeichnung läuft weiter (ohne eigene Runde, Entscheidung des Nutzers 05.12.2026; im FIT zählt `listen_only` wie `running`), Schrittfortschritt eingefroren, Popup „Steuerung übernehmen“ / „STOP / Pause (Training pausieren)“, kritischer Alarm mit Warnton |
 
 Dazu gilt immer:
 

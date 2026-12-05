@@ -101,6 +101,49 @@ def test_time_scale_scales_only_the_pause():
     assert (ev[2] - ev[1]).total_seconds() == pytest.approx(20 * 30, abs=40)
 
 
+def _listen_only_run(listen_s=20):
+    """running 60 s -> listen_only (Trainingszeit läuft weiter) -> running 60 s; Runde 2 reicht über den Übergang."""
+    summary, samples = synthetic_run(pause_s=0)
+    for row in samples[61:61 + listen_s]:       # ersten listen_s Samples des zweiten Abschnitts: nur beobachten
+        row["state"] = "listen_only"
+    summary["laps"][1]["start_elapsed_s"] = 30.0     # Runde 1 bis 30 s, Runde 2 danach (über den Übergang hinweg)
+    summary["laps"][0]["end_elapsed_s"] = 30.0
+    return summary, samples
+
+
+def test_listen_only_counts_like_running_no_gap_and_ordered_timer():
+    summary, samples = _listen_only_run()
+    f = frames(build_fit(summary, samples))
+    recs = [r["timestamp"] for r in f["record"]]
+    assert len(recs) >= 119 and all((b - a).total_seconds() <= 1.5 for a, b in zip(recs, recs[1:]))   # keine Lücke
+    timer = [e for e in f["event"] if e["event"] == "timer"]
+    assert [e["event_type"] for e in timer] == ["start", "stop_all"]       # Timer läuft durch
+    assert f["session"][0]["total_timer_time"] == pytest.approx(120, abs=2)
+    for lap in f["lap"]:
+        assert lap["total_elapsed_time"] >= lap["total_timer_time"] - 1e-6 and lap["total_elapsed_time"] > 0
+
+
+def test_pause_timer_events_ordered_stop_before_start():
+    summary, samples = synthetic_run()
+    ev = [(e["timestamp"], e["event_type"]) for e in frames(build_fit(summary, samples))["event"] if e["event"] == "timer"]
+    assert [t for _, t in ev] == ["start", "stop_all", "start", "stop_all"]
+    assert all(a[0] <= b[0] for a, b in zip(ev, ev[1:]))
+
+
+def test_adjacent_segments_never_start_before_stop():
+    """Gleicher Zeitstempel von STOP_ALL und folgendem START: Abschnitte werden zusammengelegt (Timer läuft durch)."""
+    summary, samples = synthetic_run(pause_s=1)
+    for row in samples:
+        if row["state"] == "paused":
+            row["elapsed_s"] = 60.0 + 1.0       # Trainingszeit läuft im „Pausen“-Sample weiter, Wanduhr nur 1 s
+    f = frames(build_fit(summary, samples))
+    timer = [e for e in f["event"] if e["event"] == "timer"]
+    types = [e["event_type"] for e in timer]
+    assert types[0] == "start" and types[-1] == "stop_all"
+    for a, b in zip(timer, timer[1:]):
+        assert not (a["event_type"] == "start" and b["event_type"] == "stop_all" and a is not timer[0] and a["timestamp"] == b["timestamp"])
+
+
 def test_no_running_samples_raises():
     summary, samples = synthetic_run()
     for s in samples:

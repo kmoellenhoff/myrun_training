@@ -60,7 +60,6 @@ MAX_HINTS = 5
 HR_LOSS_NOTICE_S = 10.0         # Trainingszeit ohne HF-Wert, ab der ein Hinweis erscheint
 RESUMED_ALARM_S = 15.0          # Trainingszeit, nach der der Hinweis „Training läuft weiter“ verschwindet
 LISTEN_IDLE_TICKS = 3           # so viele Ticks in Folge ohne laufendes Band: aus listen_only wird paused
-CONSOLE_LAP = "Konsole"
 OFFSET_SOURCES = ("App", "CLI", "Konsole")
 GHOST_MODES = ("best", "last", "pace")      # H12: Geister-Tempomacher (bester/letzter Lauf, feste Pace); sonst aus
 GHOST_PACE_MIN_S, GHOST_PACE_MAX_S = 150.0, 900.0      # 2:30 bis 15:00 min/km
@@ -299,7 +298,6 @@ class TrainingEngine:
         self._lost_prev: EngineState | None = None     # Zustand vor connection_lost
         self._lost_acc = 0.0                # Zeit in connection_lost (wird nur bei Weiterlaufen gutgeschrieben)
         self._reconnect: dict | None = None
-        self._console_lap = False           # Runde „Konsole“ (listen_only) ist offen
         self._listen_idle = 0
         self._listen_reason: str | None = None      # reconnect_long | status_stale
         self._stale_since: float | None = None      # Uhr beim Wechsel in listen_only mit Grund status_stale
@@ -331,8 +329,6 @@ class TrainingEngine:
             self._lost_prev, self._lost_acc = old, 0.0
         if new != S.listen_only:
             self._clear_alarm("listen_only")
-            if self._console_lap and new != S.connection_lost and new not in ENDED:
-                self._reopen_step_lap()
         self._state = new
         if new == S.paused and self._course_walk:       # Strecke ablaufen: Weiter erst, wenn das Band einmal stand
             self._cw_seen_stopped, self._cw_run_ticks = not self._belt_running_now(), 0
@@ -1059,14 +1055,6 @@ class TrainingEngine:
         if not step:
             self._step_dist0 += self._distance - before
 
-    def _reopen_step_lap(self) -> None:
-        """Runde „Konsole“ schließen und die Runde des (eingefrorenen) Schritts fortsetzen."""
-        self._console_lap = False
-        self.recorder.end_lap("beendet", self._elapsed, self._distance)
-        if self.steps and self._state not in ENDED:
-            s = self._step()
-            self.recorder.begin_lap(s.index, s.label, self._elapsed, self._distance)
-
     def _update_distance(self) -> None:
         """Distanz = Integral des Ist-Tempos, bei jedem neuen Gerätewert auf dessen Zuwachs korrigiert."""
         d = self.tm.telemetry.distance_m
@@ -1471,11 +1459,8 @@ class TrainingEngine:
     # ------------------------------------------------------------------ nur beobachten (listen_only)
     def _enter_listen_only(self, disconnected_s: float, reason: str = "reconnect_long") -> None:
         """Band läuft, Steuerung bleibt bei der Konsole: keine Tempo-/Steigungsbefehle, Aufzeichnung läuft weiter,
-        Schrittfortschritt eingefroren, eigene Runde „Konsole“."""
-        if not self._console_lap and self.steps:
-            self.recorder.end_lap("unterbrochen", self._elapsed, self._distance)
-            self.recorder.begin_lap(0, CONSOLE_LAP, self._elapsed, self._distance)
-            self._console_lap = True
+        Schrittfortschritt eingefroren. Keine eigene Runde (Entscheidung des Nutzers 05.12.2026): die laufende Runde
+        läuft weiter."""
         lost = self._lost_acc
         self._set_state(S.listen_only)
         lost, self._lost_acc = max(lost, self._lost_acc), 0.0
@@ -1549,7 +1534,7 @@ class TrainingEngine:
                 self._hint("Das Band steht: Steuerung nicht übernommen, Training pausiert (Fortsetzen über START).")
                 self._set_state(S.paused)
                 raise EngineError("Das Band steht - Training pausiert; Fortsetzen über START")
-            self._set_state(S.running)          # schließt die Runde „Konsole“, setzt die Schritt-Runde fort
+            self._set_state(S.running)          # Schrittfortschritt läuft wieder
             self._last_acct = self._clock()
             if not self._erg:
                 self._erg_on()                  # „Steuerung übernehmen“ schaltet ERG an
