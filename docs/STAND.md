@@ -722,3 +722,9 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   gespeichert als Pace, beim Laden km/h auf 0,1 gerundet, gleiche Grenzen), Rad-Texte statt „Lauf“ in der Oberfläche.
   Antwort an den Nutzer: Die Höhe in der FIT-Datei kommt immer aus der tatsächlichen Bandsteigung × Strecke
   (`fit/export.py`, `elevation.py`), nie aus dem Inselprofil – bei „feste Kulisse“ also die Workout-Steigung.
+- 05.12.2026: **Prüfung `codex/editor`** (de54b7c) durch Claude: verschachtelte Wiederholungen (max. 3 Ebenen,
+  max. 1000 aufgelöste Schritte, FIT-Import, ZWO-Export ausgerollt), Duplizieren, Bausteine Lauf/Rad, Tempo-Art
+  `pace_absolute` (nur Laufen, gleiche Grenze `SPEED_RANGE`, beim Auflösen km/h auf 0,1 gerundet; danach wie bisher
+  Nutzer-/globale Grenze), Rad-Texte über `sport-words.js`. Stichproben: 2:00 min/km und 76:40 min/km abgelehnt, Tiefe 4
+  und 10 000 Schritte abgelehnt. pytest 1710, Node 148, alle 9 Playwright-Prüfungen OK (neu `editor_check`), Links OK.
+  Wartet auf OK des Nutzers für `main`.
