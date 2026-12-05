@@ -175,10 +175,11 @@ th { color: var(--muted); font-weight: 600; }
 }
 
 .val.mmss .v { font-size: clamp(2.4rem, 12vw, 4.4rem); }
+.val.statcell .v { font-size: clamp(1.9rem, 8.5vw, 3rem); }
 @media (max-width: 599px) { .keynote .long { display: none; } .top { padding-top: 4px; } }
-@media (min-width: 600px) { .val.mmss .v { font-size: clamp(2.4rem, 8vw, 4.4rem); } }
-@media (min-width: 700px) and (orientation: landscape) { .val.mmss .v { font-size: clamp(2rem, 4.2vw, 3.2rem); } }
-@media (max-height: 460px) and (orientation: landscape) { .val.mmss .v { font-size: clamp(2rem, 8vh, 3rem); } }
+@media (min-width: 600px) { .val.mmss .v { font-size: clamp(2.4rem, 8vw, 4.4rem); } .val.statcell .v { font-size: clamp(2rem, 6vw, 3rem); } }
+@media (min-width: 700px) and (orientation: landscape) { .val.mmss .v { font-size: clamp(2rem, 4.2vw, 3.2rem); } .val.statcell .v { font-size: clamp(1.7rem, 3.6vw, 2.6rem); } }
+@media (max-height: 460px) and (orientation: landscape) { .val.mmss .v { font-size: clamp(2rem, 8vh, 3rem); } .val.statcell .v { font-size: clamp(1.6rem, 6.5vh, 2.4rem); } }
 
 /* HF-Gurt koppeln */
 .hrbox h3 { margin-top: 0; }

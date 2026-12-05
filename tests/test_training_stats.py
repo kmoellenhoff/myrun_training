@@ -29,3 +29,23 @@ def test_training_stats_node_tests():
     res = subprocess.run([node, "--test", str(ROOT / "tests" / "training_stats.test.mjs")],
                          capture_output=True, text=True, check=False)
     assert res.returncode == 0, res.stdout + res.stderr
+
+
+def test_hud_and_live_wire_training_stats():
+    hud_js = (STATIC / "3d" / "hud.js").read_text(encoding="utf-8")
+    assert "../training-stats.js" in hud_js
+    assert "formatTrainingStats" in hud_js
+    assert "s3d-hud-stats" in hud_js
+    assert "s3d-hud-stats-compact" in hud_js
+
+    hud_css = (STATIC / "3d" / "hud.css").read_text(encoding="utf-8")
+    assert ".s3d-hud-stats" in hud_css
+    assert ".s3d-hud-stats-compact" in hud_css
+
+    live_js = (STATIC / "pages" / "live.js").read_text(encoding="utf-8")
+    assert "../training-stats.js" in live_js
+    assert "formatTrainingStats" in live_js
+    assert "statcell" in live_js
+
+    style_css = (STATIC / "style.css").read_text(encoding="utf-8")
+    assert ".val.statcell" in style_css

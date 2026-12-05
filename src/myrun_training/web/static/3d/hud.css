@@ -69,6 +69,14 @@
 .s3d-hud [data-metric="hr"] .s3d-hud-value,
 .s3d-hud .s3d-hud-zone { color: var(--hud-zone, inherit); }
 .s3d-hud .s3d-hud-zone { font-size: .78em; }
+.s3d-hud .s3d-hud-stats {
+  padding: 5px 8px;
+  font-size: .78em;
+  line-height: 1.25;
+  color: var(--hud-muted);
+  overflow-wrap: break-word;
+}
+.s3d-hud .s3d-hud-stats-compact { display: none; }
 
 .s3d-hud .s3d-hud-badges { display: flex; min-width: 0; flex-wrap: wrap; gap: 4px; }
 .s3d-hud .s3d-hud-links { justify-content: flex-end; }
@@ -267,6 +275,16 @@
   .s3d-hud [data-metric="hr"] .s3d-hud-value,
   .s3d-hud .s3d-hud-zone:not([hidden]) { display: inline-block; }
   .s3d-hud .s3d-hud-zone { margin-left: .35em; }
+  .s3d-hud .s3d-hud-stats {
+    padding: 2px 5px;
+    font-size: .78em;
+    line-height: 1.15;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .s3d-hud .s3d-hud-stats-full { display: none; }
+  .s3d-hud .s3d-hud-stats-compact { display: inline; }
   .s3d-hud .s3d-hud-progress { margin-top: 3px; }
   .s3d-hud .s3d-hud-next { margin-top: 3px; }
   .s3d-hud .s3d-hud-upcoming { margin-top: 3px; padding-top: 3px; }

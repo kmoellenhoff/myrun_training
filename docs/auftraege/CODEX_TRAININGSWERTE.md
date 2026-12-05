@@ -87,3 +87,9 @@ Commit lauffähig, Tests grün. Abschnitt „Fortschritt“ unten bei jedem Comm
   `tests/test_training_stats.py` erstellt (Laufen/Rad, `km`/`Segment`, mit/ohne HF, mit/ohne Höhenmeter,
   HUD voll & kompakt sowie Live-Kacheln). 155 Node-Tests und 9 gezielte pytest-Tests bestanden. Als Nächstes
   folgt Punkt 5: Einbindung im 3D-HUD (`3d/hud.js`, `3d/hud.css`) und auf der Live-Seite (`pages/live.js`, `style.css`).
+- Gemini: Punkt 5 umgesetzt — kompakte Statistikzeile `.s3d-hud-stats` im 3D-HUD (`3d/hud.js`, `3d/hud.css`,
+  am Smartphone quer einzeilig gekürzt) sowie eigene Stat-Kacheln (`Höhenmeter ↑ m`, `Ø Pace`/`Ø Tempo`,
+  `Ø Leistung W` beim Rad, `Ø HF bpm` nur mit HF-Daten) auf der Live-Seite (`pages/live.js`, `style.css`).
+  155 Node-Tests und 94 gezielte pytest-Tests bestanden. Als Nächstes folgen die Playwright-Erweiterungen
+  (`leiste3d_check`, `rad_ui_check`, `plusminus_check`), alle 9 Playwright-Prüfungen mit Simulator,
+  Screenshots in `docs/img/` sowie Doku (`BEDIENUNG.md`, `WEB_API.md`).
