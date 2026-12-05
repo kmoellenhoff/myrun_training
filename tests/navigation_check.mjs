@@ -52,7 +52,9 @@ async function checkMenu(page, primary, more, shot) {
   await button.click(); await page.locator('#nav-more-panel a[data-route="einstellungen"]').click();
   await page.waitForURL('**/#/einstellungen');
   assert.equal(await page.locator('#nav-more').getAttribute('aria-expanded'), 'false');
-  assert.ok(await page.locator('#nav-more').evaluate(el => el.classList.contains('active')), 'Aktive Seite hinter Mehr markieren');
+  // Der Seitenwechsel (hashchange) kommt nach der URL-Änderung; auf die Markierung warten statt sofort zu prüfen.
+  const marked = await page.waitForFunction(() => document.querySelector('#nav-more')?.classList.contains('active'), null, { timeout: 5000 }).then(() => true, () => false);
+  assert.ok(marked, 'Aktive Seite hinter Mehr markieren');
 }
 let browser;
 try {

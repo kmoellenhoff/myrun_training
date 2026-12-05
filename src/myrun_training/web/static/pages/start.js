@@ -866,7 +866,7 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
           class: 'btn primary',
           id: 'start-device-retry',
           onclick: () => connectForDevice(),
-        }, 'Erneut versuchen'),
+        }, 'Verbinden'),
       ),
     );
   }

@@ -712,3 +712,8 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   einmal rot, einzeln grün), Node 137, 7 von 8 Playwright-Prüfungen OK; `navigation_check` scheitert an einer Zeitfrage im
   Test (prüft die Markierung „Mehr“ vor dem Seitenwechsel) – mit Warten grün, Korrektur beim Merge. Links OK.
   Wartet auf OK des Nutzers für `main`.
+- 05.12.2026: **`codex/navigation` in `main`** (OK des Nutzers). Beim Merge korrigiert: `navigation_check` wartet auf die
+  Markierung „Mehr“ nach dem Seitenwechsel; Knopf in Schritt 4 nach Rückkehr heißt „Verbinden“ (statt „Erneut
+  versuchen“, Fehlerfall unverändert), in BEDIENUNG.md beschrieben. pytest 1675, Node 137, alle 8 Playwright-Prüfungen OK.
+  Hinweis für Workouts mit 3D-Insel: Steigung „aus dem Workout“ + Darstellung „Weg folgt Band“ lässt das Gelände zur
+  Workout-Steigung passen.
