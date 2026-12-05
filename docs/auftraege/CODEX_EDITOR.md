@@ -80,4 +80,40 @@ offen, nächster Schritt, Testergebnis, Abweichungen). Bei Push-Fehler:
 
 ## Fortschritt (vom Bearbeiter bei jedem Commit gepflegt)
 
-- (noch nichts)
+- Punkt 1a: Das Trainingsmodell erlaubt drei Wiederholungsebenen und höchstens 1.000 aufgelöste Schritte.
+  Bibliothek und Zusammenfassung zählen verschachtelte Segmente. Der ZWO-Export rollt sie mit Warnung aus,
+  der FIT-Import prüft geschachtelte Schrittbereiche. Der Intervals.icu-Kalender nutzt denselben FIT-Import.
+  Gezielte Prüfung: 76 pytest- und 137 Node-Tests grün. Als Nächstes folgen Editor und Schrittanzeige.
+- Punkt 1b: Im Editor lassen sich innere Wiederholungen anlegen, verschieben und entfernen.
+  Live und 3D zeigen bei verschachtelten Intervallen die Folge der Wiederholungsnummern. Die Rad-Vorschau
+  erkennt FTP-Ziele auch in inneren Wiederholungen. Gezielte Prüfung: 88 pytest- und 141 Node-Tests grün.
+  Im Simulator auf 1280 × 800 und 390 × 844 angelegt, verschoben, gespeichert, geöffnet und geladen.
+  Als Nächstes folgen Duplizieren und Bausteine.
+- Punkt 2: Duplizieren kopiert auch verschachtelte Wiederholungen vollständig. Für Laufen und Radfahren stehen je
+  sechs bearbeitbare Bausteine bereit. Die Sportwahl wird beim Anlegen festgelegt. Für Rad-Workouts stehen relative
+  FTP-Ziele, Watt-Ziele und „halten“ mit Leistungsvorschau zur Verfügung. 99 gezielte pytest- und 143 Node-Tests
+  grün. Playwright hat Kopien sowie Lauf- und Rad-Bausteine geprüft. Als Nächstes folgt absolute Pace.
+- Punkt 3: Laufworkouts speichern absolute Pace als Start- und optionalen Endwert in ganzen Sekunden pro Kilometer.
+  Die Vorschau und Ausführung verwenden die nach Prüfung gegen den bestehenden Tempobereich gerundeten km/h.
+  ZWO hält die Pace im MyRun-Rückimport exakt fest und gibt anderen Programmen relative `Power` mit Warnung mit.
+  52 gezielte Modell- und ZWO-Tests grün. Playwright hat die Pace-Rampe auf Desktop und Smartphone angelegt,
+  gespeichert, geöffnet und im Simulator geladen. Beide Screenshots liegen in `docs/img/`. Als Nächstes folgen
+  Rad-Bezeichnungen und die abschließenden Prüfungen.
+- Punkt 4: Start, Geist-Auswahl, Live, 3D und Historie verwenden für Radfahrten passende Begriffe. Auch Hinweise
+  und Sprüche in der Fahrt, Mitfahrer, die Schatzkarte und die Beenden-Rückfrage sind angepasst. Ansichten ohne
+  bekannte Sportart können neutral formulieren. Die Sportart „Laufen“, Laufband- und Sicherheitshinweise, reine
+  Laufoptionen, Eigennamen von Bots und Orten sowie technische Bezeichner behalten ihre Bedeutung.
+  Gezielte pytest-Prüfung der Web-Oberfläche und Rad-Playwright mit Lauf-Gegenprobe bestanden.
+- Abschlussprüfung: Beim Sportwechsel aktualisiert sich die Spruchanzeige und räumt den letzten Spruch der
+  vorigen Sportart ab. Die absolute Pace wird durch dieselben wirksamen Nutzer- und globalen Tempogrenzen geführt
+  wie absolute km/h. Im Engine-Diff steht ausschließlich das Anzeigefeld `repeat_path` in `_step_brief`.
+  Vollständiger pytest-Lauf: 1710 bestanden, 2 übersprungen. Für die Spruchanzeige und Rad-Oberfläche
+  nach dem letzten Frontend-Feinschliff: 14 gezielte pytest-Prüfungen und 148 Node-Tests bestanden.
+  Playwright im Simulator: `editor_check` (1280 × 800 und 390 × 844), `rad_ui_check`, `navigation_check`,
+  `startablauf_check`, `leiste3d_check`, `workout_rest_check`, `routenrest_check`, `devsim_check` und
+  `plusminus_check`. Der Editor-Check bedient Speichern und Wiederöffnen im Browser und lädt über die
+  Trainings-API im Simulator. Die lokale Testumgebung verwendete `opentelemetry-api==1.45.0` wegen
+  einer Inkompatibilität zwischen FastAPI und dem neueren OpenTelemetry. Das Paket bleibt eine lokale
+  Testeinstellung. Im Basislauf auf `e73c279` hatten `test_training_flow` und `test_manual_upload_endpoint`
+  Simulator-Zeitüberschreitungen. Beide bestanden isoliert auf der Basis sowie im vollständigen Branch-Lauf.
+  Die Abnahme des Branches steht an.

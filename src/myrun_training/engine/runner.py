@@ -2382,6 +2382,8 @@ class TrainingEngine:
         if s.repeat_index is not None and s.repeat_count is not None:
             out["repeat_index"] = s.repeat_index
             out["repeat_count"] = s.repeat_count
+        if len(s.repeat_path) > 1:
+            out["repeat_path"] = s.repeat_path
         return out
 
     def _step_fallback_speed(self, step: ResolvedStep) -> float:

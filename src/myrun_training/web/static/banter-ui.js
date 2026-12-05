@@ -1,3 +1,4 @@
+import { bikeBanter, banterPlaceholder } from './sport-words.js';
 // H13: Oberfläche für Sprüche und Laufduell (gemeinsamer Zustand für 3D-Ansicht und Live-Seite). Reine Anzeige: liest nur
 // die Snapshots aus ctx, sendet nichts. Einstellungen je Browser (localStorage, über store() mit try/catch).
 // Die Logik steckt in 3d/banter.js, die Texte in 3d/sprueche.js (= sprueche.json). Keine Sprachausgabe (Ton kommt mit H15).
@@ -17,6 +18,7 @@ function loadSettings() {
 }
 
 let settings = loadSettings(), banter = null, off = null, users = 0, latest = null, seedKey = null;
+let lastSport = null;
 const msgListeners = new Set(), setListeners = new Set();
 
 export const getSettings = () => ({ ...settings });
@@ -33,10 +35,17 @@ export function onSettings(fn) { setListeners.add(fn); return () => setListeners
 
 function feed(snap) {
   if (!snap) return;
+  const sport = snap.sport === 'bike' || snap.sport === 'run' ? snap.sport : null;
+  if (sport !== lastSport) {
+    latest = null;
+    for (const fn of [...msgListeners]) fn(null);
+  }
+  lastSport = sport;
   if (!banter) banter = createBanter({ seed: 'lauf', settings });
   const key = snap.run_id || (snap.workout && snap.workout.id) || '';
   if (key !== seedKey) { seedKey = key; banter.reseed(`${key}`); }      // fester Seed je Lauf
   const m = banter.onSnapshot(snap, Date.now());
+  if (m && snap.sport === 'bike') m.text = bikeBanter(m.text);
   if (m) { latest = m; for (const fn of [...msgListeners]) fn(m); }
 }
 // Beim Öffnen einer Seite abonnieren; der erste Snapshot setzt nur den Stand (kein Nachholen nach Seitenwechsel/Neuladen)
@@ -143,7 +152,7 @@ export function createLine() {
     el.classList.toggle('empty', !m);
     if (!m) {
       icon.replaceChildren(speakerIcon('papagei')); who.textContent = 'Papagei';
-      text.textContent = s.enabled ? 'Sprüche erscheinen beim Laufen.' : 'Sprüche sind ausgeschaltet.';
+      text.textContent = s.enabled ? banterPlaceholder(ctx.snap?.sport) : 'Sprüche sind ausgeschaltet.';
       return;
     }
     icon.replaceChildren(speakerIcon(m.speaker));

@@ -280,14 +280,11 @@ export function workoutNeedsFtp(workout) {
   if (!workout || typeof workout !== 'object' || workout.sport !== 'bike') return false;
   if (typeof workout.error === 'string' && workout.error.toUpperCase().includes('FTP')) return true;
   if (!Array.isArray(workout.blocks)) return false;
-  for (const block of workout.blocks) {
-    if (!block || typeof block !== 'object') continue;
-    if (block.speed_mode === 'power_pct') return true;
-    if (Array.isArray(block.segments) && block.segments.some((seg) => seg?.speed_mode === 'power_pct')) {
-      return true;
-    }
-  }
-  return false;
+  const needsFtp = (block) => block && typeof block === 'object' && (
+    block.speed_mode === 'power_pct' ||
+    (Array.isArray(block.segments) && block.segments.some(needsFtp))
+  );
+  return workout.blocks.some(needsFtp);
 }
 
 /**

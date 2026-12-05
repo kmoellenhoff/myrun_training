@@ -59,11 +59,24 @@ schützt vor Entity-Expansion/XXE); Dateien über 1 MB werden abgelehnt.
 | sonstige Rampe | `Ramp` |
 | Wiederholung mit genau 2 konstanten Segmenten (gleiche Referenz, ohne Meldungen) | `IntervalsT` |
 | andere Wiederholungen | ausgerollt |
+| verschachtelte Wiederholungen | vollständig ausgerollt, mit Warnung |
 | absolutes Tempo | `Power` = Tempo / Referenzgeschwindigkeit des Nutzers (ohne Nutzer: Fehler) |
+| absolute Pace | relative `Power` plus MyRun-Attribute für Start und Ende; Nutzerreferenz erforderlich |
 | Distanz-Segment | Dauer über das mittlere Tempo, Warnung „Distanz in Zeit umgerechnet“ |
 | `hold` | `FreeRide` |
 | Meldungen | `textevent` |
 | `reference` | `pace` |
+
+Zwift kennt keine verschachtelten Wiederholungen. Beim Export werden betroffene Wiederholungsblöcke in
+ihre einzelnen Schritte aufgelöst; die Reihenfolge bleibt erhalten, die Verschachtelung selbst geht verloren.
+Die Warnung erscheint beim Export und wird über die Web-API im Header `X-Warnings` übermittelt.
+
+Für eine absolute Lauf-Pace schreibt MyRun die Erweiterungsattribute `myrun_pace_s_per_km_start` und
+`myrun_pace_s_per_km_end` in Sekunden pro Kilometer. Beim erneuten Import in MyRun wird die Pace daraus
+wiederhergestellt. Zusätzlich enthält die Datei eine aus der Referenzgeschwindigkeit des ausgewählten Nutzers
+berechnete relative `Power`. Deshalb benötigt der Export einen Nutzer mit Referenz-Pace. Andere Programme können
+die MyRun-Attribute ignorieren und verwenden dann diese relative Power. Deren tatsächliches Tempo hängt dort von
+der jeweiligen Referenz ab. MyRun gibt beim Export eine entsprechende Warnung aus.
 
 ## Was verloren geht
 

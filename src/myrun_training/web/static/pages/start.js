@@ -242,7 +242,7 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
   function step3Reason() {
     if (what === 'walk') return walk.unavailableReason();
     if (what === 'today') {
-      if (!selectedEventKey) return 'Bitte zuerst einen geplanten Lauf wählen.';
+      if (!selectedEventKey) return sport === 'bike' ? 'Bitte zuerst eine geplante Fahrt wählen.' : 'Bitte zuerst einen geplanten Lauf wählen.';
       return launch.unavailableReason();
     }
     if (what === 'library') {
@@ -720,7 +720,7 @@ export function mount(view, { query = new URLSearchParams() } = {}) {
           ),
           h('a', { class: 'start-card start-link-card', href: '#/kalender' },
             h('strong', { class: 'start-card-title' }, 'Kalender'),
-            h('span', { class: 'start-card-sub muted' }, 'Geplante Läufe im Kalender ansehen'),
+            h('span', { class: 'start-card-sub muted' }, sport === 'bike' ? 'Geplante Fahrten im Kalender ansehen' : 'Geplante Läufe im Kalender ansehen'),
           ),
         ),
       );

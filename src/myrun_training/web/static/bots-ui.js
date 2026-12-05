@@ -1,3 +1,4 @@
+import { sportWords } from './sport-words.js';
 // Oberfläche für „Mitläufer (Bots)“: ausklappbare Karte auf der Live-Seite, Menü in der 3D-Werkzeugleiste, Hinweis bei Reduzierung.
 // Die Stufe liegt im Nutzerprofil (Server, PUT /api/users/{id}/bots, auch im Training erlaubt). Reine Anzeige: steuert nichts am Band.
 import { api } from './api.js';
@@ -7,8 +8,7 @@ import { ensureCss as ensureBanterCss } from './banter-ui.js';
 import { LEVEL_NAMES, LEVEL_LABEL, normalizeLevel, botPlan, botGap, gapText, themeKeyFor } from './3d/bots_model.js';
 
 const KEY_OPEN = 'myrun.bots.open';
-const NOTE = 'Reine Anzeige in der 3D-Ansicht; die Bots laufen ungefähr dein Tempo mit langsamen Schwankungen. '
-  + 'Wenige folgen deiner Route, bei Mittel und Viele laufen weitere frei über die Insel.';
+const noteText = () => ctx.snap?.sport === 'bike' ? 'Reine Anzeige in der 3D-Ansicht; die Bots fahren ungefähr dein Tempo mit langsamen Schwankungen. Wenige folgen deiner Route, bei Mittel und Viele fahren weitere frei über die Insel.' : 'Reine Anzeige in der 3D-Ansicht; die Bots laufen ungefähr dein Tempo mit langsamen Schwankungen. Wenige folgen deiner Route, bei Mittel und Viele laufen weitere frei über die Insel.';
 
 let cssDone = false;
 export function ensureBotsCss() {
@@ -62,13 +62,19 @@ export function createBotsCard() {
   const picker = levelPicker('bots-card');
   const list = h('ul', { class: 'bots-list' });
   const listTitle = h('h3', null, 'Folger');
-  const el = h('details', { class: 'card bots-card hidden' }, h('summary', null, 'Mitläufer (Bots) ', cur),
-    picker.el, h('p', { class: 'muted bots-note' }, NOTE), listTitle, list);
+  const note = h('p', { class: 'muted bots-note' }, noteText());
+  const title = h('span');
+  const el = h('details', { class: 'card bots-card hidden' }, h('summary', null, title, ' ', cur),
+    picker.el, note, listTitle, list);
   el.open = store(KEY_OPEN) === '1';
   el.addEventListener('toggle', () => store(KEY_OPEN, el.open ? '1' : '0'));
   let listKey = '';
   function paint() {
     const s = ctx.snap, user = s && s.user;
+    const companions = sportWords(s?.sport || 'run').companions;
+    note.textContent = noteText();
+    title.textContent = `${companions} (Bots)`;
+    picker.el.setAttribute('aria-label', `Anzahl der ${companions}`);
     el.classList.toggle('hidden', !user);
     if (!user) return;
     const level = currentLevel();
@@ -94,10 +100,20 @@ export function createBotsCard() {
 export function botsMenu({ up = false } = {}) {
   ensureBanterCss(); ensureBotsCss();
   const picker = levelPicker('bots-menu');
-  const panel = h('div', { class: 'banter-panel bots-panel' }, picker.el, h('p', { class: 'banter-note' }, NOTE));
+  const note = h('p', { class: 'banter-note' }, noteText());
+  const summary = h('summary', { class: 'btn small' });
+  const panel = h('div', { class: 'banter-panel bots-panel' }, picker.el, note);
   const el = h('details', { class: `banter-menu bots-menu${up ? ' up' : ''}` },
-    h('summary', { class: 'btn small', 'aria-label': 'Einstellungen für Mitläufer' }, 'Mitläufer'), panel);
-  const paint = () => { el.classList.toggle('hidden', !(ctx.snap && ctx.snap.user)); if (!panel.contains(document.activeElement)) picker.set(currentLevel()); };
+    summary, panel);
+  const paint = () => {
+    const companions = sportWords(ctx.snap?.sport || 'run').companions;
+    note.textContent = noteText();
+    summary.textContent = companions;
+    summary.setAttribute('aria-label', `Einstellungen für ${companions}`);
+    picker.el.setAttribute('aria-label', `Anzahl der ${companions}`);
+    el.classList.toggle('hidden', !(ctx.snap && ctx.snap.user));
+    if (!panel.contains(document.activeElement)) picker.set(currentLevel());
+  };
   const off = ctx.on(paint);
   paint();
   return { el, dispose() { off(); el.remove(); } };
@@ -111,7 +127,7 @@ export function createBotsNotice(host) {
   let timer = null;
   return {
     el,
-    show() { el.classList.add('show'); clearTimeout(timer); timer = setTimeout(() => el.classList.remove('show'), 5000); },
+    show() { el.textContent = `${sportWords(ctx.snap?.sport || 'run').companions} auf ‚Wenige‘ reduziert (Bildrate)`; el.classList.add('show'); clearTimeout(timer); timer = setTimeout(() => el.classList.remove('show'), 5000); },
     dispose() { clearTimeout(timer); el.remove(); },
   };
 }

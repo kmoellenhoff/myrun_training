@@ -82,16 +82,34 @@ Unter **Bibliothek** liegen die Workouts. Beispiele sind schon vorhanden (z. B. 
 5×3 min“, „Distanz-Test 3 km“).
 
 - **Importieren:** „ZWO, FIT oder JSON importieren“ lädt eine Datei in die Bibliothek. ZWO übernimmt Zwift-Laufworkouts
-  einschließlich relativer Tempovorgaben. FIT übernimmt geplante Laufeinheiten mit Zeit, Distanz und einfachen
-  Wiederholungen. Einen konkreten Tempobereich übernimmt der Import als mittleres Tempo. Bei Herzfrequenz- oder
+  einschließlich relativer Tempovorgaben. FIT übernimmt geplante Laufeinheiten mit Zeit, Distanz und
+  Wiederholungen, auch verschachtelte. Einen konkreten Tempobereich übernimmt der Import als mittleres Tempo. Bei Herzfrequenz- oder
   Steigungszielen und unbekannten Tempozonen meldet der Import, welche Ziele das Laufband nicht übernehmen kann.
   MyRun-JSON (`format: myrun_training.workout`, `version: 1`) übernimmt auch die Steigung in Prozent und Rampen.
   Siehe [ZWO.md](ZWO.md) und [Beispiel für MyRun-JSON](../src/myrun_training/examples/workouts/intervalle_5x3min.json).
-- **Selbst erstellen:** „Neues Workout“ öffnet den **Editor**: Blöcke und Segmente anlegen, verschieben,
-  löschen; Wiederholungsblöcke für Intervalle; Dauer als `mm:ss` oder Distanz in Metern; Tempo als Prozent der
-  Pace, als km/h oder „halten“ (mit Rampe); Steigung in Prozent. Die Vorschau zeigt Profil und Fehlermeldungen
-  an der betreffenden Stelle. Danach „Speichern“.
+- **Selbst erstellen:** „Neues Workout“ öffnet den **Editor**. Wähle zunächst Laufen oder Radfahren; bei einem
+  bestehenden Workout lässt sich die Sportart nicht ändern. Ein Wechsel bei einem neuen Workout ersetzt nach
+  Bestätigung den bisherigen Ablauf. Segmente und Wiederholungen lassen sich anlegen, verschieben, löschen und
+  **duplizieren**; die Kopie steht direkt darunter. Wiederholungen können weitere Wiederholungen enthalten.
+- **Bausteine:** Wähle einen Vorschlag für die gewählte Sportart und klicke auf „Baustein einfügen“. Es gibt
+  beispielsweise Einlaufen und Intervalle fürs Laufen oder Sweet Spot und VO2max fürs Radfahren. Die eingefügten
+  Abschnitte kannst du frei bearbeiten. Laufbausteine verwenden Prozent der Referenz-Pace, Radbausteine Prozent FTP.
+- **Ziele und Vorschau:** Beim Laufen sind Dauer (`mm:ss`) oder Distanz sowie Tempo als Prozent der Pace, km/h oder
+  „halten“ und Steigung einstellbar. Mit „Pace (min/km)“ lässt sich die Laufpace direkt als `min:ss` eingeben,
+  zum Beispiel `5:30`. Der erlaubte Bereich ist `2:24` bis `75:00` min/km. Start und Ende können für eine Rampe
+  unterschiedlich sein. Die Pace wird zur Ausführung in km/h umgerechnet und auf 0,1 km/h gerundet.
+  Radabschnitte haben eine Dauer und Leistung als Prozent FTP, Watt oder „halten“.
+  Für Prozent FTP braucht das ausgewählte Nutzerprofil einen FTP-Wert. Start- und Endwerte erlauben Rampen. Wähle
+  einen Nutzer für die Vorschau: Sie zeigt beim Laufen Tempo und Steigung, beim Radfahren Leistung in Watt sowie
+  Dauer und Fehlermeldungen. Danach „Speichern“.
 - **Exportieren:** „Export ZWO“ lädt das Workout als Datei herunter.
+
+Wiederholungen dürfen höchstens drei Ebenen tief verschachtelt sein. Ein Workout darf nach dem Auflösen
+höchstens 1000 Schritte enthalten; bei Überschreitung zeigt die Prüfung einen Fehler. Im MyRun-JSON bleibt das
+Format Version 1: Ein Wiederholungsblock enthält unter `segments` Segmente oder weitere Wiederholungsblöcke.
+Bestehende Dateien müssen nicht umgewandelt werden. Ein Laufsegment mit direkter Pace verwendet
+`speed_mode: "pace_absolute"` und `pace_s_per_km_start`/`pace_s_per_km_end` in Sekunden pro Kilometer.
+Fehlt der Endwert, gilt der Startwert. Diese Tempo-Art ist nur für Laufworkouts verfügbar.
 
 Hinweis: Die Steigung wird erst gesendet, wenn das Band wirklich läuft.
 
@@ -174,10 +192,14 @@ Workout in ERG) zwischen **ERG** (feste Zielleistung in Watt) und **Steigung**
 Anzeige „Gang 13/24 · +3,5 %“), im ERG eines Workouts die **Intensität** („Intensität +10 %“, Wattziel für den Rest des Workouts in
 5-%-Schritten, −50 % bis +50 %), im freien Fahren in ERG die **Zielleistung** (±5 %, „160 W“). Freie Abschnitte (ZWO FreeRide) laufen automatisch im Steigungsmodus („Freier Abschnitt – Widerstand nach Strecke“) und danach wieder in ERG. Im
 **Smartphone-Querformat** bleibt die 3D-Werkzeugleiste einzeilig (seltenere Optionen wie Kamera,
-Qualität, Mitläufer, Klang, Sprüche und „3D aus“ liegen im Menü **Mehr**), und die Kreuzungswahl bleibt frei von
+Qualität, Mitfahrer, Klang, Sprüche und „3D aus“ liegen im Menü **Mehr**), und die Kreuzungswahl bleibt frei von
 HUD-Kacheln, Geist-Feld, Minikarte und STOP-Leiste. **Bibliothek**, **Kalender**, **Historie** (mit
 Leistungs-/Trittfrequenzwerten ohne Lauf-Pace) und **Inselkarte** lassen sich nach Laufen und Radfahren filtern. Alle
 Details und Screenshots stehen in [RAD.md](RAD.md#bedienung-in-der-oberfläche).
+
+Beim Radtraining wählst du als Geist **Beste Fahrt** oder **Letzte Fahrt**. Hinweise in der Live- und 3D-Ansicht
+sprechen von Mitfahrern und Fahren. In der Beenden-Rückfrage wählst du zwischen dem Speichern der Fahrt und
+**Weiterfahren**.
 
 ## 6. Live-Ansicht
 

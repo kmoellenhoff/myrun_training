@@ -1,3 +1,4 @@
+import { sportWords } from '../sport-words.js';
 // Live-Seite: große Werte, Intervall, Profil mit Fortschrittsmarke, Bedienung.
 import { api } from '../api.js';
 import { ctx } from '../ctx.js';
@@ -134,15 +135,16 @@ export function mount(view) {
     const canFinish = s.can_finish === true && !busy;
     if (!askFinish) {
       return [h('button', { class: 'btn danger', type: 'button', id: 'walk-finish', disabled: !canFinish, onclick: () => { askFinish = true; paint(); } }, 'Training beenden'),
-        ...(!canFinish && s.state !== 'connection_lost' ? [h('p', { class: 'muted' }, 'Das Band läuft noch aus – gleich möglich.')] : [])];
+        ...(!canFinish && s.state !== 'connection_lost' ? [h('p', { class: 'muted' }, s.sport === 'bike' ? 'Das Training wird angehalten – gleich möglich.' : 'Das Band läuft noch aus – gleich möglich.')] : [])];
     }
     return [h('div', { class: 'card', role: 'alertdialog', 'aria-label': 'Training beenden' },
-      h('p', null, h('strong', null, 'Training wirklich beenden?'), ' Der Lauf wird gespeichert (Historie, FIT, Garmin) und kann danach nicht fortgesetzt werden.'),
+      h('p', null, h('strong', null, 'Training wirklich beenden?'), ` ${sportWords(s.sport || 'run').saved} wird gespeichert (Historie, FIT, Garmin) und kann danach nicht fortgesetzt werden.`),
       h('div', { class: 'row' },
         h('button', { class: 'btn danger', type: 'button', id: 'walk-finish-yes', disabled: !canFinish, onclick: () => { askFinish = false; run(async () => (await api.finish()).snapshot); } }, 'Ja, beenden'),
-        h('button', { class: 'btn', type: 'button', id: 'walk-finish-no', onclick: () => { askFinish = false; paint(); } }, 'Weiter laufen')))];
+        h('button', { class: 'btn', type: 'button', id: 'walk-finish-no', onclick: () => { askFinish = false; paint(); } }, sportWords(s.sport || 'run').continue)))];
   }
   function paintWalk(s, st, rp) {
+    R.walkbox.setAttribute('aria-label', s?.sport === 'bike' ? 'Freies Fahren' : 'Strecke ablaufen');
     const cw = !!(s && s.course_walk);
     const bike = isBikeSnap(s);
     const hasRoute = !!(cw && rp && rp.hasRoute);
@@ -271,7 +273,7 @@ export function mount(view) {
       const { events } = await todayRuns(user.id, day);
       if (destroyed || day !== shownDay) return;
       clear(R.today);
-      if (!events.length) R.today.append(h('p', { class: 'muted' }, 'Heute ist kein Lauf geplant.'));
+      if (!events.length) R.today.append(h('p', { class: 'muted' }, 'Heute ist kein Training geplant.'));
       for (const event of events) {
         R.today.append(plannedRun(event, h('a', { class: 'btn small primary', href: calendarRunUrl(user.id, event) }, 'Im Kalender prüfen')));
       }
@@ -475,7 +477,7 @@ export function mount(view) {
       R.end.append(...[h('strong', null, OUTCOME[st] || s.state_text), s.reason ? h('p', null, s.reason) : null,
         up ? h('p', null, 'Garmin-Upload: ', h('span', { class: `upstate ${up.state}` }, UPLOAD_TEXT[up.state] || up.state), up.message ? h('span', { class: 'muted' }, ` ${up.message}`) : null) : null,
         up && up.images ? h('p', null, 'Garmin-Bilder: ', h('span', { class: `upstate ${up.images.state}` }, IMAGE_TEXT[up.images.state] || up.images.state), up.images.message ? h('span', { class: 'muted' }, ` ${up.images.message}`) : null) : null,
-        s.user && s.run_id ? h('a', { class: 'btn primary', href: `#/historie/${encodeURIComponent(s.user.id)}/${encodeURIComponent(s.run_id)}` }, 'Lauf in der Historie ansehen') : null].filter(Boolean));
+        s.user && s.run_id ? h('a', { class: 'btn primary', href: `#/historie/${encodeURIComponent(s.user.id)}/${encodeURIComponent(s.run_id)}` }, sportWords(s.sport || 'run').history) : null].filter(Boolean));
     }
 
     // Übersicht mit allen Werten und Bild (einmal je Lauf laden, nicht bei jedem Telemetrie-Takt)
@@ -501,7 +503,7 @@ export function mount(view) {
     const canAdj = st === 'running';
     const waiting = busy || resuming || st === 'resuming' || st === 'starting' || st === 'pausing';
     R.pause.disabled = !(st === 'running' || st === 'paused') || (busy && !resuming) || resuming || st === 'resuming';
-    R.pause.textContent = (resuming || st === 'resuming') ? 'Band läuft an …' : st === 'paused' ? 'Fortsetzen' : 'Pause';
+    R.pause.textContent = (resuming || st === 'resuming') ? (bike ? 'Training wird fortgesetzt …' : 'Band läuft an …') : st === 'paused' ? 'Fortsetzen' : 'Pause';
     R.pause.classList.toggle('go', st === 'paused' || resuming || st === 'resuming');
     for (const b of [R.im, R.ip, R.skip, R.reset]) b.disabled = !canAdj || waiting || !connected;
     for (const b of [R.im, R.ip]) if (!ergOn) b.disabled = true;

@@ -1,6 +1,7 @@
 // H14: Oberfläche für Schatzkarte und Abzeichen (Symbole, Abzeichen-Übersicht, „Neue Abzeichen“, Einblendungen im Lauf).
 // Reine Anzeige: liest nur GET /api/users/<id>/treasure; die verbindliche Auswertung macht der Server beim Speichern des Laufs.
 // Logik und Symbolformen stecken in 3d/treasure.js. Eigene schlichte SVG-Symbole.
+import { ctx } from './ctx.js';
 import { api } from './api.js';
 import { h, clear } from './util.js';
 import { iconOf, groupBadges, earnedCount, badgeTitle, dateDe } from './3d/treasure.js';
@@ -71,7 +72,7 @@ export const pickBadges = (treasure, ids) => (treasure ? (ids || []).map((id) =>
 export function duckToast(host, { first = true } = {}) {
   ensureCss();
   const box = h('div', { class: 'tr-toast tr-duck', role: 'status' }, icon('ente', 46), h('div', null, h('strong', null, 'Gummiente gefunden!'),
-    h('span', null, first ? 'Das Abzeichen kommt nach dem Lauf.' : 'Alte Bekannte am Wegrand.')));
+    h('span', null, first ? (ctx.snap?.sport === 'bike' ? 'Das Abzeichen kommt nach der Fahrt.' : 'Das Abzeichen kommt nach dem Lauf.') : 'Alte Bekannte am Wegrand.')));
   host.append(box);
   const t = setTimeout(() => box.remove(), 6000);
   return { dispose() { clearTimeout(t); box.remove(); } };

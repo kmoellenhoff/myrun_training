@@ -88,7 +88,9 @@ def import_fit(data: bytes, filename: str = "", *, workout_id: str | None = None
         raise WorkoutError("FIT-Workout enthält ungültige oder doppelte Schrittindizes.")
 
     warnings: list[str] = []
-    blocks: dict[int, Block] = {}
+    # Schlüssel ist der erste FIT-Schritt des Blocks; der Endindex umfasst
+    # auch den zugehörigen Wiederholungsschritt.
+    blocks: dict[int, tuple[int, Block]] = {}
     for step in sorted(steps, key=lambda item: item["message_index"]):
         index = step["message_index"]
         if step.get("duration_type") == "repeat_until_steps_cmplt":
@@ -96,16 +98,24 @@ def import_fit(data: bytes, filename: str = "", *, workout_id: str | None = None
             count = step.get("repeat_steps")
             if not isinstance(first, int) or not 0 <= first < index or not isinstance(count, int):
                 raise WorkoutError(f"FIT-Schritt {index + 1}: Ungültige Wiederholung.")
-            segments = [blocks.get(i) for i in range(first, index)]
-            if not all(isinstance(segment, Segment) for segment in segments):
-                raise WorkoutError(f"FIT-Schritt {index + 1}: Verschachtelte Wiederholung wird nicht unterstützt.")
-            for i in range(first, index):
+            # Ein Wiederholungsanfang muss eine Blockgrenze treffen. So werden
+            # überlappende, nicht korrekt geschachtelte FIT-Bereiche abgelehnt.
+            starts = [i for i in blocks if first <= i < index]
+            cursor = first
+            for start in starts:
+                if start != cursor:
+                    raise WorkoutError(f"FIT-Schritt {index + 1}: Ungültiger Beginn der Wiederholung.")
+                cursor = blocks[start][0] + 1
+            if cursor != index:
+                raise WorkoutError(f"FIT-Schritt {index + 1}: Ungültiger Beginn der Wiederholung.")
+            segments = [blocks[i][1] for i in starts]
+            for i in starts:
                 del blocks[i]
-            blocks[index] = Repeat(count, segments)
+            blocks[first] = (index, Repeat(count, segments))
         else:
-            blocks[index] = _fit_segment(step, index + 1, warnings, sport)
+            blocks[index] = (index, _fit_segment(step, index + 1, warnings, sport))
 
     name = (header.get("wkt_name") or filename.rsplit(".", 1)[0] or "FIT-Laufworkout").strip()
-    workout = Workout(id=workout_id or slugify(name), name=name, blocks=list(blocks.values()), source="fit", sport=sport)
+    workout = Workout(id=workout_id or slugify(name), name=name, blocks=[block for _, block in blocks.values()], source="fit", sport=sport)
     workout.validate()
     return workout, warnings

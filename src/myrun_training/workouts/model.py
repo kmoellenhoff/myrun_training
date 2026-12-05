@@ -11,17 +11,19 @@ import re
 from dataclasses import dataclass, field
 
 from ..errors import MyRunError
-from ..users import REFERENCE_KEYS, REFERENCE_NAMES, SLUG_RE, UserProfile
+from ..users import REFERENCE_KEYS, REFERENCE_NAMES, SLUG_RE, UserProfile, format_pace, pace_to_speed_kmh
 
 FORMAT = "myrun_training.workout"
 VERSION = 1
 
-SPEED_MODES = ("pace_pct", "absolute", "hold", "power_pct", "power_absolute")
+SPEED_MODES = ("pace_pct", "pace_absolute", "absolute", "hold", "power_pct", "power_absolute")
 POWER_PCT_RANGE = (0.0, 1000.0)
 PACE_PCT_RANGE = (30.0, 200.0)
 SPEED_RANGE = (0.8, 25.0)
 INCLINE_RANGE = (-3.0, 15.0)
 REPEAT_RANGE = (1, 100)
+MAX_REPEAT_DEPTH = 3
+MAX_EXPANDED_STEPS = 1000
 
 
 class WorkoutError(MyRunError):
@@ -62,9 +64,14 @@ class Segment:
     power_w_start: float | None = None
     power_w_end: float | None = None
 
+    pace_s_per_km_start: float | None = None
+    pace_s_per_km_end: float | None = None
+
     def __post_init__(self):
         if self.pace_pct_end is None:
             self.pace_pct_end = self.pace_pct_start
+        if self.pace_s_per_km_end is None:
+            self.pace_s_per_km_end = self.pace_s_per_km_start
         if self.speed_kmh_end is None:
             self.speed_kmh_end = self.speed_kmh_start
         if self.power_pct_end is None:
@@ -103,6 +110,20 @@ class Segment:
                 self.pace_pct_end = self.pace_pct_start
             num(self.pace_pct_start, "pace_pct_start", *PACE_PCT_RANGE, unit=" %")
             num(self.pace_pct_end, "pace_pct_end", *PACE_PCT_RANGE, unit=" %")
+        elif self.speed_mode == "pace_absolute":
+            if self.pace_s_per_km_start is None:
+                bad("pace_s_per_km_start fehlt")
+            for name in ("pace_s_per_km_start", "pace_s_per_km_end"):
+                pace = getattr(self, name)
+                num(pace, name)
+                if pace % 1:
+                    bad(f"{name} muss aus ganzen Sekunden bestehen (min:ss)")
+                if pace <= 0:
+                    bad(f"{name} muss größer als 0 sein")
+                speed = pace_to_speed_kmh(pace)
+                if not math.isfinite(speed) or not SPEED_RANGE[0] <= speed <= SPEED_RANGE[1]:
+                    bad(f"{name} ({format_pace(pace)} min/km; {speed:g} km/h) außerhalb des erlaubten Tempobereichs "
+                        f"{SPEED_RANGE[0]:g}–{SPEED_RANGE[1]:g} km/h")
         elif self.speed_mode == "absolute":
             if self.speed_kmh_start is None:
                 bad("speed_kmh_start fehlt")
@@ -139,6 +160,8 @@ class Segment:
         d["speed_mode"] = self.speed_mode
         if self.speed_mode == "pace_pct":
             d["pace_pct_start"], d["pace_pct_end"] = self.pace_pct_start, self.pace_pct_end
+        elif self.speed_mode == "pace_absolute":
+            d["pace_s_per_km_start"], d["pace_s_per_km_end"] = self.pace_s_per_km_start, self.pace_s_per_km_end
         elif self.speed_mode == "absolute":
             d["speed_kmh_start"], d["speed_kmh_end"] = self.speed_kmh_start, self.speed_kmh_end
         elif self.speed_mode == "power_pct":
@@ -166,6 +189,7 @@ class Segment:
         seg = cls(label=d.get("label", ""), duration_s=d.get("duration_s"), distance_m=d.get("distance_m"),
                   speed_mode=d.get("speed_mode", "pace_pct"),
                   pace_pct_start=d.get("pace_pct_start"), pace_pct_end=d.get("pace_pct_end"),
+                  pace_s_per_km_start=d.get("pace_s_per_km_start"), pace_s_per_km_end=d.get("pace_s_per_km_end"),
                   speed_kmh_start=d.get("speed_kmh_start"), speed_kmh_end=d.get("speed_kmh_end"),
                   power_pct_start=d.get("power_pct_start"), power_pct_end=d.get("power_pct_end"),
                   power_w_start=d.get("power_w_start"), power_w_end=d.get("power_w_end"),
@@ -178,24 +202,66 @@ class Segment:
 @dataclass
 class Repeat:
     count: int
-    segments: list[Segment] = field(default_factory=list)
+    segments: list[Segment | Repeat] = field(default_factory=list)
 
-    def validate(self, where: str = "Wiederholung") -> None:
-        if isinstance(self.count, bool) or not isinstance(self.count, int) or \
-                not REPEAT_RANGE[0] <= self.count <= REPEAT_RANGE[1]:
+    def validate(self, where: str = "Wiederholung", depth: int = 1) -> None:
+        if depth > MAX_REPEAT_DEPTH:
+            raise WorkoutError(f"{where}: höchstens {MAX_REPEAT_DEPTH} Ebenen von Wiederholungen erlaubt")
+        if isinstance(self.count, bool) or not isinstance(self.count, int) or not REPEAT_RANGE[0] <= self.count <= REPEAT_RANGE[1]:
             raise WorkoutError(f"{where}: count muss eine ganze Zahl zwischen 1 und 100 sein")
-        if not self.segments:
+        if not isinstance(self.segments, list) or not self.segments:
             raise WorkoutError(f"{where}: mindestens ein Segment erforderlich")
         for j, s in enumerate(self.segments, 1):
-            if not isinstance(s, Segment):
-                raise WorkoutError(f"{where}, Segment {j}: Segment erwartet")
-            s.validate(f"{where}, Segment {j}")
+            child_where = f"{where}, Segment {j}"
+            if isinstance(s, Repeat):
+                s.validate(child_where, depth + 1)
+            elif isinstance(s, Segment):
+                s.validate(child_where)
+            else:
+                raise WorkoutError(f"{child_where}: Segment oder Wiederholung erwartet")
 
     def to_dict(self) -> dict:
         return {"type": "repeat", "count": self.count, "segments": [s.to_dict() for s in self.segments]}
 
 
 Block = Segment | Repeat
+
+
+def iter_segments(block: Block):
+    """Liefert enthaltene Segmente einmal, ohne Wiederholungen auszurollen."""
+    if isinstance(block, Repeat):
+        for child in block.segments:
+            yield from iter_segments(child)
+    else:
+        yield block
+
+
+def expanded_step_count(blocks: list[Block]) -> int:
+    """Prüft Struktur und Obergrenze vor dem Ausrollen, auch bei direktem resolve()."""
+    def count(block: Block, depth: int) -> int:
+        if isinstance(block, Segment):
+            return 1
+        if not isinstance(block, Repeat):
+            raise WorkoutError("Segment oder Wiederholung erwartet")
+        if depth > MAX_REPEAT_DEPTH:
+            raise WorkoutError(f"Höchstens {MAX_REPEAT_DEPTH} Ebenen von Wiederholungen erlaubt")
+        if isinstance(block.count, bool) or not isinstance(block.count, int) or not REPEAT_RANGE[0] <= block.count <= REPEAT_RANGE[1]:
+            raise WorkoutError("count muss eine ganze Zahl zwischen 1 und 100 sein")
+        if not isinstance(block.segments, list) or not block.segments:
+            raise WorkoutError("Wiederholung: mindestens ein Segment erforderlich")
+        total = 0
+        for child in block.segments:
+            total += count(child, depth + 1)
+            if total * block.count > MAX_EXPANDED_STEPS:
+                raise WorkoutError(f"Workout enthält mehr als {MAX_EXPANDED_STEPS} aufgelöste Schritte")
+        return total * block.count
+
+    total = 0
+    for block in blocks:
+        total += count(block, 1)
+        if total > MAX_EXPANDED_STEPS:
+            raise WorkoutError(f"Workout enthält mehr als {MAX_EXPANDED_STEPS} aufgelöste Schritte")
+    return total
 
 
 @dataclass
@@ -220,17 +286,18 @@ class Workout:
             raise WorkoutError("sport muss run oder bike sein")
         if not isinstance(self.blocks, list) or not self.blocks:
             raise WorkoutError("Das Workout enthält keine Blöcke")
+        expanded_step_count(self.blocks)
         for i, b in enumerate(self.blocks, 1):
             if not isinstance(b, (Segment, Repeat)):
                 raise WorkoutError(f"Block {i}: Segment oder Wiederholung erwartet")
             b.validate(f"Block {i}")
-            for seg in b.segments if isinstance(b, Repeat) else [b]:
+            for seg in iter_segments(b):
                 if self.sport == "run" and seg.speed_mode in ("power_pct", "power_absolute"):
                     raise WorkoutError(f"Block {i}: power_pct ist nur für Radworkouts erlaubt")
                 if self.sport == "bike":
                     if seg.speed_mode not in ("power_pct", "power_absolute", "hold"):
                         raise WorkoutError(f"Block {i}: Radworkouts erlauben nur power_pct, power_absolute oder hold")
-                    if any(v is not None for v in (seg.pace_pct_start, seg.pace_pct_end, seg.speed_kmh_start, seg.speed_kmh_end)):
+                    if any(v is not None for v in (seg.pace_pct_start, seg.pace_pct_end, seg.speed_kmh_start, seg.speed_kmh_end, seg.pace_s_per_km_start, seg.pace_s_per_km_end)):
                         raise WorkoutError(f"Block {i}: Tempovorgaben sind für Radworkouts nicht erlaubt")
                     if seg.speed_mode == "hold" and (seg.power_pct_start is not None or seg.power_pct_end is not None):
                         raise WorkoutError(f"Block {i}: hold darf keine Leistungsvorgabe enthalten")
@@ -262,28 +329,24 @@ class Workout:
         raw_blocks = d.get("blocks")
         if not isinstance(raw_blocks, list) or not raw_blocks:
             raise WorkoutError("blocks muss eine nichtleere Liste sein")
-        blocks: list[Block] = []
-        for i, b in enumerate(raw_blocks, 1):
-            where = f"Block {i}"
+        def parse_block(b: dict, where: str, depth: int = 1) -> Block:
             if not isinstance(b, dict):
                 raise WorkoutError(f"{where}: Objekt erwartet")
             kind = b.get("type") or ("repeat" if "segments" in b else "segment")
             if kind == "repeat":
-                segs_raw = b.get("segments")
-                if not isinstance(segs_raw, list):
+                if depth > MAX_REPEAT_DEPTH:
+                    raise WorkoutError(f"{where}: höchstens {MAX_REPEAT_DEPTH} Ebenen von Wiederholungen erlaubt")
+                children = b.get("segments")
+                if not isinstance(children, list):
                     raise WorkoutError(f"{where}: segments muss eine Liste sein")
-                segs = []
-                for j, s in enumerate(segs_raw, 1):
-                    if isinstance(s, dict) and (s.get("type") == "repeat" or "segments" in s):
-                        raise WorkoutError(f"{where}, Segment {j}: verschachtelte Wiederholungen sind nicht erlaubt")
-                    segs.append(Segment.from_dict(s, f"{where}, Segment {j}"))
-                rep = Repeat(count=b.get("count", 1), segments=segs)
-                rep.validate(where)
-                blocks.append(rep)
-            elif kind == "segment":
-                blocks.append(Segment.from_dict(b, where))
-            else:
-                raise WorkoutError(f"{where}: unbekannter Typ „{kind}“")
+                return Repeat(count=b.get("count", 1), segments=[
+                    parse_block(child, f"{where}, Segment {j}", depth + 1)
+                    for j, child in enumerate(children, 1)])
+            if kind == "segment":
+                return Segment.from_dict(b, where)
+            raise WorkoutError(f"{where}: unbekannter Typ „{kind}“")
+
+        blocks = [parse_block(b, f"Block {i}") for i, b in enumerate(raw_blocks, 1)]
         w = cls(id=d.get("id", ""), name=d.get("name", ""), description=str(d.get("description", "")),
                 author=str(d.get("author", "")), tags=d.get("tags") or [], blocks=blocks,
                 source=str(d.get("source", "editor")), sport=d.get("sport", "run"))
@@ -312,20 +375,24 @@ class ResolvedStep:
     notes: list[str] = field(default_factory=list)
     power_w_start: float | None = None
     power_w_end: float | None = None
+    repeat_path: list[dict[str, int]] = field(default_factory=list)
 
 
 def resolve(workout: Workout, user: UserProfile, use_reference_keys: bool = False) -> list[ResolvedStep]:
     """Rollt Wiederholungen aus und rechnet Tempi für den Nutzer in km/h um."""
     steps: list[ResolvedStep] = []
+    expanded_step_count(workout.blocks)
     if workout.sport == "bike":
         workout.validate()
-        segments = [s for b in workout.blocks for s in (b.segments if isinstance(b, Repeat) else [b])]
+        segments = [s for b in workout.blocks for s in iter_segments(b)]
         if any(s.speed_mode == "power_pct" for s in segments):
             ftp = getattr(user, "ftp_w", None)
             if isinstance(ftp, bool) or not isinstance(ftp, (int, float)) or not math.isfinite(ftp) or not 1 <= ftp <= 2000:
                 raise WorkoutError("Für Radworkouts mit Leistungsziel muss FTP (ftp_w) im Profil gültig angegeben sein")
 
-    def one(seg: Segment, block_i: int, rep_i: int | None, rep_n: int | None) -> None:
+    def one(seg: Segment, block_i: int, path: list[dict[str, int]]) -> None:
+        rep_i = path[-1]["index"] if path else None
+        rep_n = path[-1]["count"] if path else None
         notes: list[str] = []
         if workout.sport == "bike":
             ftp = getattr(user, "ftp_w", None)
@@ -337,7 +404,7 @@ def resolve(workout: Workout, user: UserProfile, use_reference_keys: bool = Fals
                 repeat_index=rep_i, repeat_count=rep_n, duration_s=seg.duration_s, distance_m=None,
                 speed_start_kmh=None, speed_end_kmh=None, incline_start_pct=0.0, incline_end_pct=0.0,
                 messages=list(seg.messages), est_duration_s=seg.duration_s, est_distance_m=None,
-                power_w_start=p0, power_w_end=p1))
+                power_w_start=p0, power_w_end=p1, repeat_path=list(path)))
             return
         key = seg.reference if use_reference_keys else "10k"
         if key not in user.ref_paces_s_per_km:
@@ -346,6 +413,9 @@ def resolve(workout: Workout, user: UserProfile, use_reference_keys: bool = Fals
         ref = user.reference_speed_kmh(key)
         if seg.speed_mode == "pace_pct":
             s0, s1 = ref * seg.pace_pct_start / 100.0, ref * seg.pace_pct_end / 100.0
+        elif seg.speed_mode == "pace_absolute":
+            seg.validate()
+            s0, s1 = round(pace_to_speed_kmh(seg.pace_s_per_km_start), 1), round(pace_to_speed_kmh(seg.pace_s_per_km_end), 1)
         elif seg.speed_mode == "absolute":
             s0, s1 = seg.speed_kmh_start, seg.speed_kmh_end
         else:
@@ -362,15 +432,18 @@ def resolve(workout: Workout, user: UserProfile, use_reference_keys: bool = Fals
             duration_s=seg.duration_s, distance_m=seg.distance_m, speed_start_kmh=s0, speed_end_kmh=s1,
             incline_start_pct=seg.incline_pct_start, incline_end_pct=seg.incline_pct_end,
             messages=list(seg.messages), est_duration_s=est_t, est_distance_m=est_d, reference=key,
-            notes=notes))
+            notes=notes, repeat_path=list(path)))
+
+    def expand(block: Block, block_i: int, path: list[dict[str, int]]) -> None:
+        if isinstance(block, Repeat):
+            for i in range(1, block.count + 1):
+                for child in block.segments:
+                    expand(child, block_i, path + [{"index": i, "count": block.count}])
+        else:
+            one(block, block_i, path)
 
     for bi, b in enumerate(workout.blocks, 1):
-        if isinstance(b, Repeat):
-            for r in range(1, b.count + 1):
-                for s in b.segments:
-                    one(s, bi, r, b.count)
-        else:
-            one(b, bi, None, None)
+        expand(b, bi, [])
     return steps
 
 

@@ -78,9 +78,9 @@ export function edgeStyles(edgeIds, passes) {
 
 // ------------------------------------------------------------------ Texte
 export const fmtPct = (v) => `${(Math.round(Number(v) * 10) / 10).toFixed(1).replace('.', ',')} %`;
-export function coverageText(c) {
+export function coverageText(c, sport = 'run') {
   if (!c) return '';
-  return `${fmtPct(c.coverage_pct)} des Wegenetzes gelaufen`;
+  return `${fmtPct(c.coverage_pct)} des Wegenetzes ${sport === 'bike' ? 'gefahren' : 'gelaufen'}`;
 }
 export function dateDe(iso) {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''));
