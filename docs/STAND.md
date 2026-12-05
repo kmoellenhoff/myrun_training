@@ -759,6 +759,6 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
   Smartphone 740×360 ohne Vollbild tritt die Statistikzeile zurück, solange die Kreuzungswahl sichtbar ist.
   Geprüft: pytest 1749 grün, Node 156, alle Playwright-Prüfungen grün.
 - 05.12.2026: Ausblick (Diskussion mit dem Nutzer): Plattform-Version in neuem, privatem Repo unter neuem Namen
-  (Vorschlag „Archipace“), TypeScript-Kern, PWA zuerst, dann Server, Desktop (Electron, Entwickler-Ausgabe mit Garmin
+  (Arbeitsname festgelegt, Prüfung von Marke/Domain steht aus; Name steht im neuen Repo), TypeScript-Kern, PWA zuerst, dann Server, Desktop (Electron, Entwickler-Ausgabe mit Garmin
   für den Nutzer), später Store-Apps. Plan wird im neuen Repo abgelegt, nicht hier (Repo ist öffentlich).
 
