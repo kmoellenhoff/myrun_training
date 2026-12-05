@@ -3,7 +3,7 @@
 Diese Datei ist die Übergabe für jeden, der weiterarbeitet (Claude, Codex oder Mensch). Nach jedem
 Arbeitsschritt aktualisieren und mit committen.
 
-**Stand: 04.12.2026**
+**Stand: 05.12.2026**
 
 ## Überblick
 
@@ -121,25 +121,26 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
 
 ## Offene Punkte / Warten auf den Nutzer
 
-1. **Phase-0-Abbruchtest am Gerät.** QZ dokumentiert die Wiederverbindung aus Sicht der App. Ob und wann das
-   MyRun selbstständig stoppt, bleibt am Gerät zu messen. Bis zur Auswertung bleibt `phase0_lock = true`
-   (max. 3 km/h). Vorläufig gelten Wiederverbindung, dann STOP und kein automatisches Weiterlaufen. Nach der
-   Auswertung das Verhalten endgültig festlegen und PLAN.md Abschnitt 7 aktualisieren.
-   [Abbruchtest](PHASE0_BLE_ABBRUCHTEST.md) · [QZ-Kanäle](QZ_KANAELE.md)
-2. CLI-Test am echten Gerät (`status`, dann `run --speed 2 --duration 30`, Band leer).
-3. Modell des HF-Gurts; Stabilitätstest am Pi 5: `myrun-training stability --minutes 60 --hr-address <ADR>`
-   mit aktivem WLAN (kein START; Anleitung docs/HF.md), Ergebnis-Dateien weitergeben.
-4. Installation auf dem Pi 5 testen (`sudo install/install.sh`), dabei prüfen: BlueZ-Zugriff trotz Härtung der
-   systemd-Unit, Watchdog, Dienststart bei laufendem Band → STOP.
-5. Garmin mit echtem Konto testen (Anmeldung + MFA, Upload, Darstellung in Garmin Connect, Token-Laufzeit).
-6. Von der Engine festgelegt, ggf. anpassen: 3 abgelehnte Befehle in Folge → Abbruch mit STOP;
-   Rückgabewerte `train` 0/5/6/130 (docs/CLI.md).
-7. Kleinigkeit: Tempo-Schritt in der Weboberfläche ±0,2 km/h, in der CLI ±0,1 km/h – ggf. vereinheitlichen.
-   Hinweis zu Garmin: `fit-file-faker` 2.3.0 pinnt `openpyxl==2.5.12` und `bitstruct==8.11.1`.
-9. Kalender mit echten Konten prüfen. Einen Pushing-Limits-Lauf mit FIT über Intervals.icu abrufen und die
-   Vorschau prüfen. Bei TrainingPeaks Premium die Terminanzeige nach dem Kalenderabo in Intervals.icu und den
-   direkten FIT-Dateiimport prüfen. [Bedienung](BEDIENUNG.md#trainingskalender-mit-pushing-limits) ·
-   [TrainingPeaks](TRAININGPEAKS.md)
+Stand 05.12.2026 (aufgeräumt). Im Code ist nichts halb fertig; alle Aufträge sind gemergt.
+
+**Am Gerät (Nutzer):**
+1. **Phase-0-Abbruchtest** – Pflicht, solange diese Version das Band steuert. Die 3-km/h-Sperre ist auf Wunsch des
+   Nutzers entfernt (01.12.2026); nach dem Test das Verhalten bei Verbindungsverlust endgültig festlegen (PLAN.md
+   Abschnitt 7). [Abbruchtest](PHASE0_BLE_ABBRUCHTEST.md) · [QZ-Kanäle](QZ_KANAELE.md)
+2. **Pi 5:** USB-Bluetooth-Stick (internes BT aus: `dtoverlay=disable-bt`, `hciuart` deaktivieren, Stick an USB 2 mit
+   Verlängerung), Installation `sudo install/install.sh` (BlueZ-Zugriff trotz Härtung, Watchdog, Dienststart bei
+   laufendem Band → STOP), CLI-Test `status` / `run --speed 2 --duration 30` (Band leer).
+3. **HF-Gurt:** 60-Minuten-Stabilitätstest (`myrun-training stability --minutes 60 --hr-address <ADR>`, docs/HF.md).
+4. **Echte Konten:** Garmin (Anmeldung + MFA, Upload, Darstellung, Token-Laufzeit); Kalender über Intervals.icu und
+   TrainingPeaks. [Bedienung](BEDIENUNG.md#trainingskalender-mit-pushing-limits) · [TrainingPeaks](TRAININGPEAKS.md)
+5. **Geräteprüfung** nach [GERAETETEST.md](GERAETETEST.md) (echte FPS, Hörprobe Musik, iOS/Android, NoSleep).
+
+**Entscheidungen/Kleinigkeiten:**
+6. FIT-GPS bei der Fähre (Klaus Island ↔ Vulkaninsel): Linie von ≈ 17 km bei 20 m Distanz – Optionen beim Nutzer.
+7. Kosmetik: Minikarten zeigen die Lagune als Land; Delfine nur aus der Ferne; Boot in der Überfahrt klein.
+8. Simulator-Schalter (Entwicklung) später wieder entfernen.
+9. Von der Engine festgelegt, ggf. anpassen: 3 abgelehnte Befehle in Folge → Abbruch mit STOP; Rückgabewerte
+   `train` 0/5/6/130 (docs/CLI.md). Hinweis Garmin: `fit-file-faker` 2.3.0 pinnt `openpyxl==2.5.12` und `bitstruct==8.11.1`.
 
 ## Arbeitsweise (Kurzfassung, verbindlich: CLAUDE.md)
 
@@ -765,3 +766,5 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
 - 05.12.2026: Name für die Plattform-Version festgelegt (nach weiteren verworfenen Kandidaten) und privates Repo
   angelegt; Plan (Phasen A–G), Arbeitsregeln und Stand liegen dort. Name wird hier erst genannt, wenn Domains und
   Marke gesichert sind. Dieses Repo bleibt öffentlich (EUPL) und die Python-Version wird hier weiter gepflegt.
+- 05.12.2026: Aufgeräumt: Recherche Zwift-Schalttasten (`codex/rad-anzeige`) übernommen ([ZWIFT_SCHALTTASTEN.md](ZWIFT_SCHALTTASTEN.md)),
+  überholter Branch `wip-h5-h6` gelöscht, Liste „Offene Punkte“ aktualisiert (Sperre entfernt, Tempo-Schritt erledigt).
