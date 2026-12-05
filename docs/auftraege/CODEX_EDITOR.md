@@ -103,5 +103,17 @@ offen, nächster Schritt, Testergebnis, Abweichungen). Bei Push-Fehler:
   und Sprüche in der Fahrt, Mitfahrer, die Schatzkarte und die Beenden-Rückfrage sind angepasst. Ansichten ohne
   bekannte Sportart können neutral formulieren. Die Sportart „Laufen“, Laufband- und Sicherheitshinweise, reine
   Laufoptionen, Eigennamen von Bots und Orten sowie technische Bezeichner behalten ihre Bedeutung.
-  Gezielte pytest-Prüfung der Web-Oberfläche und Rad-Playwright mit Lauf-Gegenprobe bestanden. Der vollständige
-  pytest-Lauf und die Browser-Regressionsprüfungen werden im Abschluss ergänzt.
+  Gezielte pytest-Prüfung der Web-Oberfläche und Rad-Playwright mit Lauf-Gegenprobe bestanden.
+- Abschlussprüfung: Beim Sportwechsel aktualisiert sich die Spruchanzeige und räumt den letzten Spruch der
+  vorigen Sportart ab. Die absolute Pace wird durch dieselben wirksamen Nutzer- und globalen Tempogrenzen geführt
+  wie absolute km/h. Im Engine-Diff steht ausschließlich das Anzeigefeld `repeat_path` in `_step_brief`.
+  Vollständiger pytest-Lauf: 1710 bestanden, 2 übersprungen. Für die Spruchanzeige und Rad-Oberfläche
+  nach dem letzten Frontend-Feinschliff: 14 gezielte pytest-Prüfungen und 148 Node-Tests bestanden.
+  Playwright im Simulator: `editor_check` (1280 × 800 und 390 × 844), `rad_ui_check`, `navigation_check`,
+  `startablauf_check`, `leiste3d_check`, `workout_rest_check`, `routenrest_check`, `devsim_check` und
+  `plusminus_check`. Der Editor-Check bedient Speichern und Wiederöffnen im Browser und lädt über die
+  Trainings-API im Simulator. Die lokale Testumgebung verwendete `opentelemetry-api==1.45.0` wegen
+  einer Inkompatibilität zwischen FastAPI und dem neueren OpenTelemetry. Das Paket bleibt eine lokale
+  Testeinstellung. Im Basislauf auf `e73c279` hatten `test_training_flow` und `test_manual_upload_endpoint`
+  Simulator-Zeitüberschreitungen. Beide bestanden isoliert auf der Basis sowie im vollständigen Branch-Lauf.
+  Die Abnahme des Branches steht an.

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sportWords, bikeBanter } from '../src/myrun_training/web/static/sport-words.js';
+import { sportWords, bikeBanter, banterPlaceholder } from '../src/myrun_training/web/static/sport-words.js';
 import { coverageText } from '../src/myrun_training/web/static/3d/treasure.js';
 
 test('Sportwörter unterscheiden Rad, Laufen und unbekannte Sportart', () => {
@@ -23,4 +23,11 @@ test('Rad-Sprüche ersetzen feste Laufwörter und bewahren Groß- und Kleinschre
   assert.equal(bikeBanter('Gut gelaufen! 5 km gelaufen. Respekt, Läufer.'), 'Gut gefahren! 5 km gefahren. Respekt, Radfahrer.');
   assert.equal(bikeBanter('Langsam auslaufen und kräftig dehnen, Matrose.'), 'Langsam ausfahren und kräftig dehnen, Matrose.');
   assert.equal(bikeBanter('Der Horizont läuft nicht weg.'), 'Der Horizont läuft nicht weg.');
+});
+
+test('Spruch-Platzhalter folgt der Sportart und ist bei unbekannter Sportart neutral', () => {
+  assert.equal(banterPlaceholder('bike'), 'Sprüche erscheinen beim Fahren.');
+  assert.equal(banterPlaceholder('run'), 'Sprüche erscheinen beim Laufen.');
+  assert.equal(banterPlaceholder(null), 'Sprüche erscheinen beim Training.');
+  assert.equal(banterPlaceholder(undefined), 'Sprüche erscheinen beim Training.');
 });

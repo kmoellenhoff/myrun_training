@@ -45,3 +45,10 @@ const BIKE_BANTER = [
 export function bikeBanter(text) {
   return BIKE_BANTER.reduce((result, [from, to]) => result.replaceAll(from, to), text);
 }
+
+// Platzhalter für die Spruchzeile, bevor eine Nachricht vorliegt.
+export function banterPlaceholder(sport) {
+  if (sport === 'bike') return 'Sprüche erscheinen beim Fahren.';
+  if (sport === 'run') return 'Sprüche erscheinen beim Laufen.';
+  return 'Sprüche erscheinen beim Training.';
+}
