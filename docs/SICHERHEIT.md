@@ -39,7 +39,7 @@ wichtig – ihre **Grenzen**. Zurück zur [README](../README.md).
 | STOP hat Vorrang | unabhängig vom Textkanal, nie hinter anderen Befehlen | unten |
 | Wettlauf START/STOP | nach angefordertem STOP kein START/Tempo/Steigung mehr | unten |
 | Verbindungsverlust | kurz: weiter; lang: nur beobachten; Band steht: Pause; angeforderter STOP wird immer gesendet | unten |
-| Veralteter Status | nur beobachten, Popup mit STOP (kein automatischer STOP) | unten |
+| Veralteter Status | nach 15 s ohne Status nur beobachten, Popup mit STOP (kein automatischer STOP); Status binnen 15 s zurück: Steuerung wird automatisch übernommen | unten |
 | Hardwarefehler, Sicherheitsschlüssel | Abbruch | unten |
 | Verbindung nur beim Training | Band verbindet im Schritt „Gerät" (Rückfall: bei „Start"), trennt nach 5 min ohne Start bzw. ca. 30 s nach Trainingsende; nie automatisch (auch nicht nach Absturz) | unten |
 | Dienststart (nur `connect_on_start = true`) | laufendes Band wird nur beobachtet, ruhiger Hinweis mit STOP-Knopf (kein Alarmton) | unten |
@@ -214,14 +214,18 @@ Details: [CLI.md](CLI.md) (Abschnitt „Verhalten bei Verbindungsverlust“), [E
 ## Veralteter Status und Fehlerzustände
 
 - **Veralteter Status:** Kommen bei bestehender Verbindung keine gültigen `@STATUS#`-Antworten mehr
-  (Alter über 3 × `status_interval_s`, mindestens 6 s), meldet die Software `status_stale` (kritischer Alarm).
+  (Alter über `[treadmill] status_stale_s`, Standard 15 s, mindestens 3 × `status_interval_s`; Entscheidung des Nutzers 05.12.2026), meldet die Software `status_stale` (kritischer Alarm).
   Nach Entscheidung des Nutzers (29.11.2026) wird im laufenden Training **nicht mehr automatisch gestoppt**:
   Standard `[treadmill] on_status_stale = "observe"` schaltet in „nur beobachten“ (`listen_only`, Grund
   `status_stale`): keine Tempo-/Steigungsbefehle mehr, Schrittfortschritt eingefroren, Aufzeichnung soweit Daten
   da sind. Das Popup sagt „Das Laufband antwortet nicht auf Statusabfragen – es wird nicht mehr gesteuert.“ mit
   „Steuerung übernehmen“ (erst möglich, wenn wieder ein frischer Status vorliegt; `status_ok` hebt den Zustand
   **nicht** auf, sondern aktiviert nur den Knopf) und „STOP / Pause (Training pausieren)“ (der FTMS-Kanal arbeitet unabhängig
-  vom Textkanal). `on_status_stale = "stop"` stellt das alte Verhalten her (Watchdog-STOP, Zustand pausiert).
+  vom Textkanal). **Automatisch fortsetzen (Entscheidung des Nutzers 05.12.2026):** Kommt der Status höchstens
+  `[treadmill] stale_auto_resume_s` (Standard 15 s, Trainingszeit, gemessen ab dem Wechsel in „nur beobachten“)
+  nach dem Alarm zurück, führt die Engine genau die Logik von „Steuerung übernehmen“ aus (frischer Status, Band läuft,
+  kein Hardwarefehler; steht das Band, wird pausiert); schlägt sie fehl, bleibt es bei „nur beobachten“ mit Knopf. Danach
+  wie bisher nur per Knopf; `stale_auto_resume_s = 0` schaltet es ab. `on_status_stale = "stop"` stellt das alte Verhalten her (Watchdog-STOP, Zustand pausiert).
   Beim Fortsetzen (`resuming`) bleibt es beim Watchdog-STOP.
 - **Hardwarefehler** (`QSHardwareFault`) und **gezogener Sicherheitsschlüssel:** sofort STOP, Training wird
   abgebrochen, Alarm. Neue Einträge im Fehlerspeicher stehen danach in der Historie.

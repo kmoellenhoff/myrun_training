@@ -302,6 +302,7 @@ class TrainingEngine:
         self._console_lap = False           # Runde „Konsole“ (listen_only) ist offen
         self._listen_idle = 0
         self._listen_reason: str | None = None      # reconnect_long | status_stale
+        self._stale_since: float | None = None      # Uhr beim Wechsel in listen_only mit Grund status_stale
         self._resumed_at: float | None = None
         self._last_turn_time: float | None = None
         self._route_turn: dict | None = None
@@ -1483,6 +1484,7 @@ class TrainingEngine:
         self._last_acct = self._clock()
         self._listen_idle = 0
         self._listen_reason = reason
+        self._stale_since = self._clock() if reason == "status_stale" else None
         if reason == "status_stale":
             self._event("Nur beobachten: Status veraltet, keine Steuerung")
             self._alarm("listen_only", "Das Laufband antwortet nicht auf Statusabfragen – es wird nicht mehr "
@@ -2104,6 +2106,29 @@ class TrainingEngine:
         elif k == "status_ok":
             self._clear_alarm("status_stale")
             self._push_snapshot()           # „Steuerung übernehmen“ ist wieder möglich
+            self._maybe_auto_resume_after_stale()
+
+    def _maybe_auto_resume_after_stale(self) -> None:
+        """Status kam höchstens `stale_auto_resume_s` (Trainingszeit) nach dem Wechsel in „nur beobachten“ zurück:
+        Steuerung automatisch übernehmen (Entscheidung des Nutzers 05.12.2026). Genau die Logik von `take_control`."""
+        since, self._stale_since = self._stale_since, None      # nur ein Versuch je Episode
+        window = float(self.tm.config.stale_auto_resume_s)
+        if (since is None or window <= 0 or self._state != S.listen_only
+                or self._listen_reason != "status_stale"):
+            return
+        gap = (self._clock() - since) * self.time_scale
+        if gap > window:
+            return
+        self._spawn(self._auto_take_control(gap))
+
+    async def _auto_take_control(self, gap_s: float) -> None:
+        try:
+            await self.take_control()
+        except Exception as e:      # noqa: BLE001  (bleibt „nur beobachten“ bzw. pausiert, Knopf wie bisher)
+            log.warning("Automatisches Übernehmen nach veraltetem Status nicht möglich: %s: %s", type(e).__name__, e)
+            return
+        self._event(f"Status nach {gap_s:.0f} s wieder da – Steuerung automatisch übernommen")
+        self._hint(f"Status nach {gap_s:.0f} s wieder da – Steuerung automatisch übernommen.")
 
     def _on_reconnected(self, d: dict) -> None:
         """Entscheidung nach der Wiederverbindung (Richtlinie `on_reconnect`, docs/ENGINE.md)."""

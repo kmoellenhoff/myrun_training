@@ -299,8 +299,9 @@ trainieren. Sobald ein Training startet, gelten die lauten Regeln. Typische Alar
   Hinweis: Das Band stoppt von selbst nur, wenn es einen leeren Lauf erkennt (ab 3 km/h). Bei Tempo unter 3 km/h
   ist das nicht sicher – der Not-Stopp-Schlüssel bleibt die Sicherung.
 - **Status veraltet** – das Band antwortet nicht mehr auf Statusabfragen (kritisch). Die Software steuert dann
-  nicht mehr (Popup „nur beobachten“, keine automatische STOP-Aktion); „Steuerung übernehmen“ geht erst, wenn das
-  Band wieder antwortet. **STOP** wirkt trotzdem.
+  nicht mehr (Popup „nur beobachten“, keine automatische STOP-Aktion); Antwortet das Band nach höchstens 15 s wieder,
+  übernimmt die Software die Steuerung automatisch („Status nach x s wieder da“); danach „Steuerung übernehmen“
+  erst, wenn das Band wieder antwortet. **STOP** wirkt trotzdem.
 - **Hardwarefehler / Sicherheitsschlüssel gezogen** – Training wird abgebrochen.
 - **„Verbindung zum Pi unterbrochen“** – dein Browser (nicht das Band) hat den Kontakt zum Pi verloren; das
   Training auf dem Pi läuft weiter, die angezeigten Werte sind nicht aktuell. Im Zweifel Band mit dem

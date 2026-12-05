@@ -208,8 +208,9 @@ class MyRunTreadmill:
 
     @property
     def status_stale_after_s(self) -> float:
-        """Schwelle für `status_stale`: 3 x status_interval_s, mindestens 6 s (beides mit time_scale)."""
-        return max(6.0, 3.0 * self.config.status_interval_s) / self.time_scale
+        """Schwelle für `status_stale`: das Größere aus `status_stale_s` (Standard 15 s) und
+        3 x status_interval_s, jeweils mit time_scale (Entscheidung des Nutzers 05.12.2026)."""
+        return max(self.config.status_stale_s, 3.0 * self.config.status_interval_s) / self.time_scale
 
     @property
     def status_is_stale(self) -> bool:

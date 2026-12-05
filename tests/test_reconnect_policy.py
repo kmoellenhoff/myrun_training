@@ -330,8 +330,16 @@ def fast_text_timeout(monkeypatch):
     monkeypatch.setattr(T, "TEXT_TIMEOUT_S", 0.4)
 
 
-async def test_status_stale_goes_listen_only_no_commands_then_take_control(er, fast_text_timeout):
+async def test_status_stale_goes_listen_only_no_commands_then_take_control(tmp_path, fast_text_timeout):
     from myrun_training.engine import EngineError
+    er = ERig(tmp_path, tm_cfg={"stale_auto_resume_s": 0})       # Knopf-Pfad: automatisches Fortsetzen aus
+    try:
+        await _stale_button_flow(er, EngineError)
+    finally:
+        await er.close()
+
+
+async def _stale_button_flow(er, EngineError):
     await er.go(workout(seg("a", dur=600, v0=4)))
     await er.settled(4.0)
     e = er.engine
@@ -359,6 +367,89 @@ async def test_status_stale_goes_listen_only_no_commands_then_take_control(er, f
     er.assert_whitelist()
 
 
+async def _into_stale_listen_only(er):
+    await er.go(workout(seg("a", dur=600, v0=4)))
+    await er.settled(4.0)
+    er.sim.inject_text_silence(True)
+    await er.until(S.listen_only, timeout=8)
+    assert er.engine.snapshot()["listen_reason"] == "status_stale"
+
+
+async def test_stale_auto_resume_within_window(tmp_path, fast_text_timeout):
+    er = ERig(tmp_path, tm_cfg={"stale_auto_resume_s": 60})      # 60 s Trainingszeit = 2 s Echtzeit
+    try:
+        await _into_stale_listen_only(er)
+        n = len(er.sim.ftms_writes)
+        er.sim.inject_text_silence(False)
+        await er.until(S.running, timeout=10)
+        await wait_until(lambda: control_writes(er.sim, n), what="Soll-Werte gesendet")
+        await wait_until(lambda: any("automatisch übernommen" in h for h in er.engine.snapshot()["hints"]),
+                         what="Hinweis")
+        snap = er.engine.snapshot()
+        assert not any(a["kind"] == "listen_only" and a["active"] for a in snap["alarms"])
+        assert STOP not in er.sim.ftms_writes
+        assert await er.engine.stop() is True
+        er.assert_whitelist()
+    finally:
+        await er.close()
+
+
+async def test_stale_no_auto_resume_after_window(tmp_path, fast_text_timeout):
+    er = ERig(tmp_path, tm_cfg={"stale_auto_resume_s": 6})       # 6 s Trainingszeit = 0,2 s Echtzeit
+    try:
+        await _into_stale_listen_only(er)
+        await asyncio.sleep(0.8)                                  # deutlich länger als die Frist
+        n = len(er.sim.ftms_writes)
+        er.sim.inject_text_silence(False)
+        await wait_until(lambda: er.engine.snapshot()["can_take_control"], timeout=10, what="status_ok")
+        await asyncio.sleep(0.5)
+        assert er.engine.state == S.listen_only and control_writes(er.sim, n) == []
+        await er.engine.take_control()
+        assert er.engine.state == S.running
+        assert await er.engine.stop() is True
+    finally:
+        await er.close()
+
+
+async def test_stale_auto_resume_off_keeps_old_behaviour(tmp_path, fast_text_timeout):
+    er = ERig(tmp_path, tm_cfg={"stale_auto_resume_s": 0})
+    try:
+        await _into_stale_listen_only(er)
+        er.sim.inject_text_silence(False)
+        await wait_until(lambda: er.engine.snapshot()["can_take_control"], timeout=10, what="status_ok")
+        await asyncio.sleep(0.5)
+        assert er.engine.state == S.listen_only
+        assert await er.engine.stop() is True
+    finally:
+        await er.close()
+
+
+async def test_stale_auto_resume_belt_stopped_pauses(tmp_path, fast_text_timeout):
+    er = ERig(tmp_path, tm_cfg={"stale_auto_resume_s": 60})
+    try:
+        await _into_stale_listen_only(er)
+        er.sim.state, er.sim.speed_set, er.sim.meas_speed = "QSWaitForStartRC", 0.0, 0.0   # Band steht
+        er.sim.inject_text_silence(False)
+        await er.until(S.paused, timeout=10)
+        assert er.engine.state == S.paused
+    finally:
+        await er.close()
+
+
+def test_stale_threshold_default_15s_and_3x_interval():
+    r = Rig()
+    try:
+        assert r.tm.config.status_stale_s == 15.0
+        assert r.tm.status_stale_after_s == pytest.approx(15.0 / r.tm.time_scale)    # 3 x 2 s = 6 s < 15 s
+        r2 = Rig()
+        r2.cfg.status_interval_s = 10.0
+        assert r2.tm.status_stale_after_s == pytest.approx(30.0 / r2.tm.time_scale)  # 3 x 10 s > 15 s
+        r3 = Rig(tm_cfg={"status_stale_s": 6.0})
+        assert r3.tm.status_stale_after_s == pytest.approx(6.0 / r3.tm.time_scale)
+    finally:
+        pass
+
+
 async def test_stop_works_with_silent_text_channel_in_listen_only(er, fast_text_timeout):
     await er.go(workout(seg("a", dur=600, v0=4)))
     await er.settled(4.0)
@@ -380,6 +471,13 @@ def test_config_validation_messages():
     assert "resume_window_s" in bad(resume_window_s=31)
     assert "on_service_start_running" in bad(on_service_start_running="x")
     assert "on_status_stale" in bad(on_status_stale="x")
+    assert "status_stale_s" in bad(status_stale_s=5)
+    assert "status_stale_s" in bad(status_stale_s=61)
+    assert "stale_auto_resume_s" in bad(stale_auto_resume_s=-1)
+    assert "stale_auto_resume_s" in bad(stale_auto_resume_s=61)
+    validate(Config(treadmill=TreadmillConfig(status_stale_s=6, stale_auto_resume_s=0)))
+    validate(Config(treadmill=TreadmillConfig(status_stale_s=60, stale_auto_resume_s=60)))
+    assert TreadmillConfig().status_stale_s == 15.0 and TreadmillConfig().stale_auto_resume_s == 15.0
     validate(Config(treadmill=TreadmillConfig(on_reconnect="stop", resume_window_s=30,
                                               on_service_start_running="stop", on_status_stale="stop")))
     assert TreadmillConfig().on_reconnect == "resume_if_short" and TreadmillConfig().resume_window_s == 10

@@ -45,6 +45,12 @@ on_service_start_running = "observe"
 # Antwortet das Laufband während eines Trainings nicht mehr auf Statusabfragen (status_stale): "observe" (Standard)
 # friert das Training ein und beobachtet nur (Popup mit STOP); "stop" sendet STOP (altes Verhalten, Watchdog).
 on_status_stale = "observe"
+# Sekunden ohne gültigen Status bis "status_stale" gemeldet wird (6 bis 60; mindestens 3 × status_interval_s).
+# Entscheidung des Nutzers 05.12.2026: Standard 15 s (früher 6 s).
+status_stale_s = 15.0
+# Kommt der Status höchstens so viele Sekunden (0 bis 60) nach dem Wechsel in "nur beobachten" zurück, übernimmt die
+# Engine die Steuerung automatisch (wie der Knopf "Steuerung übernehmen", mit allen Prüfungen). 0 = aus (nur Knopf).
+stale_auto_resume_s = 15.0
 
 [limits]
 # Globale Obergrenzen (serverseitig erzwungen).
