@@ -83,3 +83,7 @@ Commit lauffähig, Tests grün. Abschnitt „Fortschritt“ unten bei jedem Comm
   und `avg_power_w` statt Pace. 80 gezielte pytest-Tests (`test_live_stats`, `test_engine`, `test_bike_engine`,
   `test_console_erg`, `test_elevation`) bestanden. Als Nächstes folgt die reine JS-Formatierung (`training-stats.js`)
   mit Node- und pytest-Tests, danach 3D-HUD und Live-Seite.
+- Gemini: Reines Formatierungsmodul `web/static/training-stats.js` mit `tests/training_stats.test.mjs` und
+  `tests/test_training_stats.py` erstellt (Laufen/Rad, `km`/`Segment`, mit/ohne HF, mit/ohne Höhenmeter,
+  HUD voll & kompakt sowie Live-Kacheln). 155 Node-Tests und 9 gezielte pytest-Tests bestanden. Als Nächstes
+  folgt Punkt 5: Einbindung im 3D-HUD (`3d/hud.js`, `3d/hud.css`) und auf der Live-Seite (`pages/live.js`, `style.css`).
