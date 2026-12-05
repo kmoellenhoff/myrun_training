@@ -706,3 +706,9 @@ myrun-training --sim run --speed 2.5 --duration 10 --yes
 - 04.12.2026: Auftrag [CODEX_NAVIGATION.md](auftraege/CODEX_NAVIGATION.md) (`codex/navigation`): Startablauf merkt sich
   seinen Stand (Rückweg aus den Einstellungen, „Neu beginnen“), Menü: Training · Live/3D (nur mit Training) · Historie ·
   „⋮ Mehr“ (Bibliothek, Kalender, Inselkarte, Einstellungen); während des Trainings nur Live/3D + Mehr.
+- 05.12.2026: **Prüfung `codex/navigation`** (27349f3) durch Claude: Sicherheit erfüllt (gemerkter Stand lädt/verbindet/
+  startet nie selbst – Schritt 4 nach Rückkehr ohne Automatik, Verbinden nur per Knopf; Sicherheits-Häkchen nie gemerkt;
+  „Mehr“-Menü endet oberhalb der STOP-Leiste; keine Server-Änderung). pytest 1674 grün (1 Garmin-Test nur im Gesamtlauf
+  einmal rot, einzeln grün), Node 137, 7 von 8 Playwright-Prüfungen OK; `navigation_check` scheitert an einer Zeitfrage im
+  Test (prüft die Markierung „Mehr“ vor dem Seitenwechsel) – mit Warten grün, Korrektur beim Merge. Links OK.
+  Wartet auf OK des Nutzers für `main`.
