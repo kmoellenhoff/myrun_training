@@ -82,16 +82,21 @@ Unter **Bibliothek** liegen die Workouts. Beispiele sind schon vorhanden (z. B. 
 5×3 min“, „Distanz-Test 3 km“).
 
 - **Importieren:** „ZWO, FIT oder JSON importieren“ lädt eine Datei in die Bibliothek. ZWO übernimmt Zwift-Laufworkouts
-  einschließlich relativer Tempovorgaben. FIT übernimmt geplante Laufeinheiten mit Zeit, Distanz und einfachen
-  Wiederholungen. Einen konkreten Tempobereich übernimmt der Import als mittleres Tempo. Bei Herzfrequenz- oder
+  einschließlich relativer Tempovorgaben. FIT übernimmt geplante Laufeinheiten mit Zeit, Distanz und
+  Wiederholungen, auch verschachtelte. Einen konkreten Tempobereich übernimmt der Import als mittleres Tempo. Bei Herzfrequenz- oder
   Steigungszielen und unbekannten Tempozonen meldet der Import, welche Ziele das Laufband nicht übernehmen kann.
   MyRun-JSON (`format: myrun_training.workout`, `version: 1`) übernimmt auch die Steigung in Prozent und Rampen.
   Siehe [ZWO.md](ZWO.md) und [Beispiel für MyRun-JSON](../src/myrun_training/examples/workouts/intervalle_5x3min.json).
 - **Selbst erstellen:** „Neues Workout“ öffnet den **Editor**: Blöcke und Segmente anlegen, verschieben,
-  löschen; Wiederholungsblöcke für Intervalle; Dauer als `mm:ss` oder Distanz in Metern; Tempo als Prozent der
+  löschen; Wiederholungsblöcke für Intervalle, auch innerhalb einer Wiederholung; Dauer als `mm:ss` oder Distanz in Metern; Tempo als Prozent der
   Pace, als km/h oder „halten“ (mit Rampe); Steigung in Prozent. Die Vorschau zeigt Profil und Fehlermeldungen
   an der betreffenden Stelle. Danach „Speichern“.
 - **Exportieren:** „Export ZWO“ lädt das Workout als Datei herunter.
+
+Wiederholungen dürfen höchstens drei Ebenen tief verschachtelt sein. Ein Workout darf nach dem Auflösen
+höchstens 1000 Schritte enthalten; bei Überschreitung zeigt die Prüfung einen Fehler. Im MyRun-JSON bleibt das
+Format Version 1: Ein Wiederholungsblock enthält unter `segments` Segmente oder weitere Wiederholungsblöcke.
+Bestehende Dateien müssen nicht umgewandelt werden.
 
 Hinweis: Die Steigung wird erst gesendet, wenn das Band wirklich läuft.
 

@@ -257,6 +257,14 @@ curl -F file=@lauf.zwo $B/api/workouts/import
 curl -o out.zwo "$B/api/workouts/einlaufen-20min/export.zwo?user=anna"
 ```
 
+Das Workout-JSON bleibt Version 1: `repeat.segments` darf Segmente und weitere Wiederholungen enthalten.
+Es sind höchstens drei Wiederholungsebenen und 1000 aufgelöste Schritte erlaubt. In den aufgelösten `steps`
+identifiziert `block_index` den ursprünglichen obersten Block (ab 1); `repeat_index` und `repeat_count`
+bezeichnen die innerste Wiederholung. `repeat_path` enthält die Ebenen von außen nach innen als
+`[{"index": 1, "count": 2}, {"index": 2, "count": 3}]` (Indizes ab 1); außerhalb einer Wiederholung ist die
+Liste leer.
+
+
 ## WebSocket `/ws`
 
 Server → Client (JSON):
@@ -272,7 +280,9 @@ Server → Client (JSON):
   `reconnect`; app-weit `service_observe`. Zustand `listen_only` = „nur beobachten“.
 - Snapshot-Felder für Workout-Schritte und Gesamt-Restdauer ([ENGINE.md](ENGINE.md#snapshot-und-aufzeichnung)):
   `workout_remaining` (`{s, m, basis: "time"|"distance"|"mixed", approx}`) und `upcoming_steps` (bis zu 3
-  kommende Schritte inkl. `repeat_index`/`repeat_count` bei Wiederholungen). Reine Anzeige; `workout_remaining`
+  kommende Schritte inkl. `repeat_index`/`repeat_count` bei Wiederholungen). Bei verschachtelten Wiederholungen
+  enthalten `current_step`, `next_step` und `upcoming_steps` zusätzlich `repeat_path` mit den Ebenen von außen
+  nach innen; `repeat_index`/`repeat_count` bezeichnen die innerste Ebene. Reine Anzeige; `workout_remaining`
   fehlt im Leerlauf, nach Trainingsende und bei „Strecke ablaufen“ (`course_walk`), `upcoming_steps` ist dort
   und am letzten Schritt leer (`[]`).
 - In Rad-Snapshots enthalten `current_step`, `next_step` und `upcoming_steps` die aufgelösten Ziele

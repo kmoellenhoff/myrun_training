@@ -235,6 +235,18 @@ test('workoutNeedsFtp prüft Listen- und Voll-Objekte inkl. Wiederholungen', () 
   assert.equal(workoutNeedsFtp(null), false);
 });
 
+test('workoutNeedsFtp erkennt FTP in verschachtelten Wiederholungen', () => {
+  const nested = (speed_mode) => ({
+    sport: 'bike',
+    blocks: [{ type: 'repeat', segments: [null, { type: 'repeat', segments: [
+      { type: 'repeat', segments: [{ speed_mode }] },
+    ] }] }],
+  });
+  assert.equal(workoutNeedsFtp(nested('power_pct')), true);
+  assert.equal(workoutNeedsFtp(nested('power_absolute')), false);
+  assert.equal(workoutNeedsFtp({ ...nested('power_pct'), sport: 'run' }), false);
+});
+
 test('computeBikeSampleStats berechnet Durchschnitt und Maximum inkl. 0-Werten und ignoriert Lücken', () => {
   const stats = computeBikeSampleStats([
     { power_w: 0, cadence_rpm: 0, speed_kmh: 20 },

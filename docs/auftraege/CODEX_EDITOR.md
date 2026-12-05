@@ -84,3 +84,8 @@ offen, nächster Schritt, Testergebnis, Abweichungen). Bei Push-Fehler:
   Bibliothek und Zusammenfassung zählen verschachtelte Segmente. Der ZWO-Export rollt sie mit Warnung aus,
   der FIT-Import prüft geschachtelte Schrittbereiche. Der Intervals.icu-Kalender nutzt denselben FIT-Import.
   Gezielte Prüfung: 76 pytest- und 137 Node-Tests grün. Als Nächstes folgen Editor und Schrittanzeige.
+- Punkt 1b: Im Editor lassen sich innere Wiederholungen anlegen, verschieben und entfernen.
+  Live und 3D zeigen bei verschachtelten Intervallen die Folge der Wiederholungsnummern. Die Rad-Vorschau
+  erkennt FTP-Ziele auch in inneren Wiederholungen. Gezielte Prüfung: 88 pytest- und 141 Node-Tests grün.
+  Im Simulator auf 1280 × 800 und 390 × 844 angelegt, verschoben, gespeichert, geöffnet und geladen.
+  Als Nächstes folgen Duplizieren und Bausteine.

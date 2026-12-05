@@ -1,5 +1,6 @@
 // Editor: Blöcke/Segmente, Wiederholungen, Vorschau über /api/workouts/validate, Speichern.
 import { api } from '../api.js';
+import { MAX_REPEAT_DEPTH, mapBlocks, moveBlock } from '../editor-model.js';
 import { ctx } from '../ctx.js';
 import { profileChart, legend } from '../chart.js';
 import { h, clear, num, dur, km, parseNum, parseDur, store } from '../util.js';
@@ -34,7 +35,7 @@ export async function mount(view, { args }) {
     try {
       const w = await api.workout(editId);
       model = { name: w.name, description: w.description || '', tags: (w.tags || []).join(', '), source: w.source || 'editor', author: w.author || '',
-        blocks: w.blocks.map((b) => (b.type === 'repeat' ? { type: 'repeat', count: String(b.count), segments: b.segments.map(segFromJson) } : segFromJson(b))) };
+        blocks: mapBlocks(w.blocks, segFromJson, (b, segments) => ({ type: 'repeat', count: String(b.count), segments })) };
     } catch (e) { ctx.notify(e.message, 'error'); view.append(h('p', { class: 'err' }, e.message), h('a', { class: 'btn', href: '#/bibliothek' }, 'Zur Bibliothek')); return {}; }
   }
   try { users = await api.users(); } catch (e) { ctx.notify(e.message, 'error'); }
@@ -67,13 +68,11 @@ export async function mount(view, { args }) {
   }
   function toJson() {
     const tags = model.tags.split(',').map((t) => t.trim()).filter(Boolean);
-    const blocks = model.blocks.map((b, i) => {
-      if (b.type === 'repeat') {
-        const c = parseNum(b.count);
-        if (c == null || Number.isNaN(c) || !Number.isInteger(c)) throw new Error(`Block ${i + 1}: Anzahl muss eine ganze Zahl sein`);
-        return { type: 'repeat', count: c, segments: b.segments.map((s, j) => segJson(s, `Block ${i + 1}, Segment ${j + 1}`)) };
-      }
-      return segJson(b, `Block ${i + 1}`);
+    const where = (path) => path.map((n, i) => `${i === 0 ? 'Block' : 'Abschnitt'} ${n}`).join(', ');
+    const blocks = mapBlocks(model.blocks, (s, path) => segJson(s, where(path)), (b, segments, path) => {
+      const c = parseNum(b.count);
+      if (c == null || Number.isNaN(c) || !Number.isInteger(c)) throw new Error(`${where(path)}: Anzahl muss eine ganze Zahl sein`);
+      return { type: 'repeat', count: c, segments };
     });
     return { name: model.name, description: model.description, author: model.author, tags, source: model.source, blocks };
   }
@@ -135,27 +134,33 @@ export async function mount(view, { args }) {
   }
 
   function tools(list, idx) {
-    const mv = (d) => () => { const j = idx + d; if (j < 0 || j >= list.length) return; [list[idx], list[j]] = [list[j], list[idx]]; draw(); schedule(); };
+    const mv = (d) => () => { if (!moveBlock(list, idx, d)) return; draw(); schedule(); };
     return h('div', { class: 'tools' },
       h('button', { class: 'btn small', type: 'button', 'aria-label': 'Nach oben', disabled: idx === 0, onclick: mv(-1) }, '↑'),
       h('button', { class: 'btn small', type: 'button', 'aria-label': 'Nach unten', disabled: idx === list.length - 1, onclick: mv(1) }, '↓'),
       h('button', { class: 'btn small danger', type: 'button', 'aria-label': 'Entfernen', onclick: () => { list.splice(idx, 1); draw(); schedule(); } }, '✕'));
   }
 
+  function newRepeat() { return { type: 'repeat', count: '3', segments: [newSeg('An'), newSeg('Aus')] }; }
+
+  function drawList(list, container, depth = 0) {
+    list.forEach((b, i) => {
+      const title = `${depth ? 'Abschnitt' : 'Block'} ${i + 1}: ${b.type === 'repeat' ? 'Wiederholung' : 'Segment'}`;
+      if (b.type !== 'repeat') { container.append(segCard(b, list, i, title)); return; }
+      const inner = h('div', { class: 'inner' });
+      drawList(b.segments, inner, depth + 1);
+      const additions = h('div', { class: 'editor-additions' },
+        h('button', { class: 'btn small', type: 'button', onclick: () => { b.segments.push(newSeg()); draw(); schedule(); } }, '+ Segment in Wiederholung'));
+      if (depth + 1 < MAX_REPEAT_DEPTH) additions.append(h('button', { class: 'btn small', type: 'button', onclick: () => { b.segments.push(newRepeat()); draw(); schedule(); } }, '+ Wiederholung in Wiederholung'));
+      inner.append(additions);
+      container.append(h('div', { class: 'blk rep' },
+        h('header', null, h('strong', null, `${title} (Ebene ${depth + 1})`), tools(list, i)),
+        field('Anzahl Wiederholungen', input(b.count, (v) => { b.count = v; }, { inputmode: 'numeric' })), inner));
+    });
+  }
   function draw() {
     clear(R.blocks);
-    model.blocks.forEach((b, i) => {
-      if (b.type === 'repeat') {
-        const inner = h('div', { class: 'inner' });
-        b.segments.forEach((s, j) => inner.append(segCard(s, b.segments, j, `Segment ${j + 1}`)));
-        inner.append(h('button', { class: 'btn small', type: 'button', onclick: () => { b.segments.push(newSeg()); draw(); schedule(); } }, '+ Segment in Wiederholung'));
-        R.blocks.append(h('div', { class: 'blk rep' },
-          h('header', null, h('strong', null, `Block ${i + 1}: Wiederholung`), tools(model.blocks, i)),
-          field('Anzahl Wiederholungen', input(b.count, (v) => { b.count = v; }, { inputmode: 'numeric' })), inner));
-      } else {
-        R.blocks.append(segCard(b, model.blocks, i, `Block ${i + 1}: Segment`));
-      }
-    });
+    drawList(model.blocks, R.blocks);
   }
 
   async function save() {
@@ -182,7 +187,7 @@ export async function mount(view, { args }) {
     h('h2', null, 'Ablauf'), R.blocks,
     h('div', { class: 'row' },
       h('button', { class: 'btn', type: 'button', onclick: () => { model.blocks.push(newSeg()); draw(); schedule(); } }, '+ Segment'),
-      h('button', { class: 'btn', type: 'button', onclick: () => { model.blocks.push({ type: 'repeat', count: '3', segments: [newSeg('An'), newSeg('Aus')] }); draw(); schedule(); } }, '+ Wiederholung')),
+      h('button', { class: 'btn', type: 'button', onclick: () => { model.blocks.push(newRepeat()); draw(); schedule(); } }, '+ Wiederholung')),
     h('h2', null, 'Vorschau'), field('Nutzer (für Tempo-Umrechnung)', userSel), R.prev,
     h('div', { class: 'row' },
       h('button', { class: 'btn go', type: 'button', style: 'min-height:60px', onclick: save }, 'Speichern'),

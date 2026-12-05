@@ -487,3 +487,13 @@ button.start-step.done:focus-visible { outline: 2px solid var(--accent); outline
   .s3d-box.pm-col.minimap-on .s3d-junc { left: 8px; transform: none; width: min(560px, calc(100% - var(--pm-w, 0px) - 220px)); }
 }
 @media (prefers-reduced-motion: reduce) { .pm-btn { transition: none; } }
+
+/* Verschachtelte Editor-Karten bleiben auch auf schmalen Bildschirmen bedienbar. */
+.editor-additions { display: flex; flex-wrap: wrap; gap: 6px; }
+.blk .fields > div { min-width: 0; }
+.blk input, .blk select { min-width: 0; max-width: 100%; }
+@media (max-width: 480px) {
+  .blk { padding: 6px; }
+  .blk .inner { margin-left: 2px; padding-left: 4px; }
+  .blk .fields { grid-template-columns: minmax(0, 1fr); }
+}

@@ -59,11 +59,16 @@ schützt vor Entity-Expansion/XXE); Dateien über 1 MB werden abgelehnt.
 | sonstige Rampe | `Ramp` |
 | Wiederholung mit genau 2 konstanten Segmenten (gleiche Referenz, ohne Meldungen) | `IntervalsT` |
 | andere Wiederholungen | ausgerollt |
+| verschachtelte Wiederholungen | vollständig ausgerollt, mit Warnung |
 | absolutes Tempo | `Power` = Tempo / Referenzgeschwindigkeit des Nutzers (ohne Nutzer: Fehler) |
 | Distanz-Segment | Dauer über das mittlere Tempo, Warnung „Distanz in Zeit umgerechnet“ |
 | `hold` | `FreeRide` |
 | Meldungen | `textevent` |
 | `reference` | `pace` |
+
+Zwift kennt keine verschachtelten Wiederholungen. Beim Export werden betroffene Wiederholungsblöcke in
+ihre einzelnen Schritte aufgelöst; die Reihenfolge bleibt erhalten, die Verschachtelung selbst geht verloren.
+Die Warnung erscheint beim Export und wird über die Web-API im Header `X-Warnings` übermittelt.
 
 ## Was verloren geht
 

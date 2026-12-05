@@ -19,6 +19,13 @@ export function formatWorkoutRemaining(rem) {
 export function formatStepLabel(step) {
   const raw = typeof step?.label === 'string' ? step.label.trim() : '';
   const base = raw || (Number.isFinite(step?.index) ? `Schritt ${step.index}` : 'Intervall');
+  const path = step?.repeat_path;
+  if (Array.isArray(path) && path.length > 1 && path.every((r) =>
+    Number.isInteger(r?.index) && Number.isInteger(r?.count) && r.count > 0)) {
+    const innerSuffix = ` (${path[path.length - 1].index}/${path[path.length - 1].count})`;
+    const label = base.endsWith(innerSuffix) ? base.slice(0, -innerSuffix.length) : base;
+    return `${label} (${path.map((r) => `${r.index}/${r.count}`).join(' · ')})`;
+  }
   if (
     Number.isInteger(step?.repeat_index) &&
     Number.isInteger(step?.repeat_count) &&
