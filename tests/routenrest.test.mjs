@@ -138,7 +138,7 @@ test('resolveElevationData: scene.route_profile hat Vorrang und unterstützt sta
       [5500, 45],
     ],
     route_distance_m: 3000,
-    route_progress: { name: 'Nordkap-Route' },
+    route_progress: { name: 'Nordkap-Route', state: 'on', done_m: 3000, total_m: 10800, remaining_m: 7800 },
   };
 
   const data = resolveElevationData(course, scene);
@@ -149,7 +149,7 @@ test('resolveElevationData: scene.route_profile hat Vorrang und unterstützt sta
     end: 5500,
     position: 3000,
     title: 'Höhenprofil · Nordkap-Route',
-    bounds: '3,0 km · +2,5 km voraus',
+    bounds: '3,0 km · noch 7,8 km',
   });
 
   // Ohne Positionsangabe und ohne Routennamen (Fallback auf Kursname)
@@ -160,6 +160,14 @@ test('resolveElevationData: scene.route_profile hat Vorrang und unterstützt sta
   assert.equal(noPos.position, null);
   assert.equal(noPos.title, 'Höhenprofil · Inselnetz');
   assert.equal(noPos.bounds, '2,0–5,5 km');
+
+  // Position, aber ohne Routenrest: nur die Position
+  const noRest = resolveElevationData(course, {
+    route_profile: [[2000, 10], [5500, 45]],
+    route_distance_m: 3000,
+    route_progress: { name: 'X' },
+  });
+  assert.equal(noRest.bounds, '3,0 km');
 });
 
 test('resolveElevationData: Fallback auf Kursprofil (Kurse ohne Wegenetz)', () => {
