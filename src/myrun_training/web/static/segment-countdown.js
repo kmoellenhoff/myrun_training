@@ -68,6 +68,14 @@ const CSS = `
   padding: .04em .22em; border-radius: .2em; background: rgba(11, 16, 24, .42);
   -webkit-text-stroke: 2px rgba(0, 0, 0, .55); paint-order: stroke fill;
   text-shadow: 0 2px 4px rgba(0, 0, 0, .9), 0 0 22px rgba(0, 0, 0, .75); animation: seg-cd-blink 1s ease-in-out infinite; }
+/* Läuft der Countdown, während die Kreuzungsauswahl sichtbar ist, steht die Zahl in deren Kopfzeile (der Titel „Weggabel …“
+   weicht für die paar Sekunden); das Panel wächst dadurch kaum, Knöpfe bleiben frei, +/− und HUD-Kacheln werden nicht überdeckt.
+   Die Zahl nimmt keine Klicks an. */
+.s3d-junc.seg-cd-has { --seg-h: 26px; padding-top: calc(var(--seg-h) + 5px) !important; }
+@media (min-width: 1000px) { .s3d-junc.seg-cd-has { --seg-h: 34px; } }
+.s3d-junc.seg-cd-has .s3d-junc-title { display: none; }
+.seg-cd-num.seg-cd-inj { position: absolute; left: 10px; top: 3px; z-index: 1; height: var(--seg-h); box-sizing: border-box; display: flex; align-items: center;
+  font: 900 calc(var(--seg-h) - 5px)/1 system-ui, sans-serif; padding: 0 7px; -webkit-text-stroke: 1px rgba(0, 0, 0, .55); pointer-events: none; }
 @keyframes seg-cd-blink { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .seg-cd-num { animation: none; } }
 .banners { position: relative; z-index: 35; }
@@ -97,11 +105,45 @@ export function mountSegmentCountdown(container, { fixed = false } = {}) {
   let snap = null, linkUp = true, atMs = 0, timer = null;
   const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
+  // 3D: Ist die Kreuzungsauswahl (.s3d-junc) sichtbar, wandert die Zahl in eine eigene Zeile oben in deren Panel (sonst überdeckt sie Panel/Knöpfe).
+  let host = null;
+  function placeNumber(active) {
+    if (fixed) return;
+    const juncs = container.parentElement ? Array.from(container.parentElement.querySelectorAll('.s3d-junc')) : [];
+    const want = active ? (juncs.find((j) => !j.hidden) || null) : null;
+    if (want === host) return;
+    if (host) host.classList.remove('seg-cd-has');
+    host = want;
+    if (host) { host.classList.add('seg-cd-has'); host.append(num); num.classList.add('seg-cd-inj'); }
+    else { num.classList.remove('seg-cd-inj'); num.style.left = ''; root.append(num); }
+  }
+
+  // Waagerechte Position in der oberen Zeile des Panels: möglichst mittig, aber nicht unter anderen HUD-Elementen (Kacheln, +/−, Minikarte).
+  function positionInHost() {
+    const pr = host.getBoundingClientRect();
+    const w = num.offsetWidth || 40, hgt = num.offsetHeight || 26;
+    const y0 = pr.top + 4, y1 = y0 + hgt;
+    const others = Array.from(container.parentElement.querySelectorAll('.s3d-hud-panel, .s3d-hud-badge, .pm-btn, .pm-val, .s3d-minimap, .s3d-tools, .s3d-walk-panel'))
+      .filter((el) => !host.contains(el) && !el.closest('[hidden]'))
+      .map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0 && r.top < y1 + 1 && r.bottom > y0 - 1);
+    const free = (x) => !others.some((r) => pr.left + x < r.right + 2 && pr.left + x + w > r.left - 2);
+    const mid = Math.max(10, (pr.width - w) / 2);
+    let best = mid, bestD = Infinity;
+    for (let x = 10; x <= pr.width - w - 10; x += 6) {
+      const d = Math.abs(x - mid);
+      if (d < bestD && free(x)) { best = x; bestD = d; }
+    }
+    num.style.left = `${Math.round(best)}px`;
+  }
+
   function render() {
     const c = segmentCountdown(snap, { elapsedS: (now() - atMs) / 1000, linkUp });
-    root.hidden = !c;
+    placeNumber(Boolean(c));
+    root.hidden = !c || host !== null;
+    num.hidden = !c;
     if (c) {
       if (num.textContent !== c.text) num.textContent = c.text;
+      if (host) positionInHost();
       root.dataset.kind = c.kind;
     } else {
       num.textContent = '';
@@ -119,6 +161,6 @@ export function mountSegmentCountdown(container, { fixed = false } = {}) {
       linkUp = opts.linkUp !== false;
       render();
     },
-    dispose() { if (timer) clearInterval(timer); timer = null; root.remove(); },
+    dispose() { if (timer) clearInterval(timer); timer = null; if (host) host.classList.remove('seg-cd-has'); num.remove(); root.remove(); },
   };
 }

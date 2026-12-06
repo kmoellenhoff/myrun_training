@@ -78,11 +78,12 @@ const watch = (p, tag) => {
 const cdState = (p) => p.evaluate(() => {
   const el = document.querySelector('[data-seg-countdown]');
   if (!el) return null;
-  const st = getComputedStyle(el);
-  const n = el.querySelector('.seg-cd-num');
-  const visible = !el.hidden && st.display !== 'none';
+  const n = el.querySelector('.seg-cd-num') || document.querySelector('.seg-cd-num');
+  const st = getComputedStyle(n);
   const r = n.getBoundingClientRect();
-  return { visible, kind: el.dataset.kind || '', text: n.textContent, pe: st.pointerEvents, fontSize: parseFloat(getComputedStyle(n).fontSize),
+  const visible = !n.hidden && !n.closest('[hidden]') && r.width > 0 && r.height > 0 && st.display !== 'none' && n.textContent !== '';
+  const hosted = Boolean(n.closest('.s3d-junc'));      // Kreuzungsauswahl sichtbar → Zahl in deren Titelzeile
+  return { visible, hosted, kind: el.dataset.kind || '', text: n.textContent, pe: st.pointerEvents, fontSize: parseFloat(st.fontSize),
     rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom }, vw: innerWidth, vh: innerHeight };
 });
 // Hit-Test: die Elemente (STOP, +/−) müssen an ihrem Mittelpunkt selbst getroffen werden, nicht der Countdown.
@@ -96,6 +97,62 @@ const hitOk = (p, selector, strict = true) => p.evaluate(([sel, strictHit]) => {
   if (!strictHit) return r.top + r.height / 2 >= innerHeight || r.top < 0 ? null : true;      // +/− kann auf der Live-Seite unter der Falz liegen
   return Boolean(hit && (hit === el || el.contains(hit)));
 }, [selector, strict]);
+// Kreuzungsauswahl (Abzweig-Panel) nachbilden und prüfen: Countdown sichtbar, nicht von Panel/Knöpfen/+−/HUD-Kacheln überdeckt,
+// Knöpfe bleiben klickbar. (Das echte Panel erscheint nur kurz vor einer Weggabel; hier mit denselben Klassen eingeblendet.)
+async function assertCountdownWithJunction(p, label) {
+  await p.evaluate(() => {
+    const box = document.querySelector('.s3d-box');
+    if (Array.from(document.querySelectorAll('.s3d-junc')).some((e) => !e.hidden)) return;      // echte Kreuzungsauswahl ist gerade sichtbar
+    const j = document.createElement('div');
+    j.className = 's3d-junc'; j.id = 'cd-junc-probe'; j.dataset.clicked = '0';
+    j.innerHTML = '<div class="s3d-junc-title">Weggabel Test – in 60 m</div><div class="s3d-junc-options">'
+      + '<button type="button" class="s3d-junc-btn"><span class="s3d-junc-name">Links</span><span class="s3d-junc-len">links · 200 m</span></button>'
+      + '<button type="button" class="s3d-junc-btn"><span class="s3d-junc-name">Geradeaus</span><span class="s3d-junc-len">geradeaus · 150 m</span></button></div>';
+    for (const b of j.querySelectorAll('button')) b.addEventListener('click', () => { j.dataset.clicked = String(Number(j.dataset.clicked) + 1); });
+    box.append(j);
+  });
+  try {
+    await p.waitForFunction(() => document.querySelector('.s3d-junc .seg-cd-num') !== null, null, { timeout: 4000 });
+    const r = await p.evaluate(() => {
+      const rc = (b) => ({ left: b.left, top: b.top, right: b.right, bottom: b.bottom, w: b.width, h: b.height });
+      const num = document.querySelector('.seg-cd-num');
+      const c = rc(num.getBoundingClientRect());
+      const vis = (el) => { const st = getComputedStyle(el); return !el.closest('[hidden]') && st.display !== 'none' && st.visibility !== 'hidden' && Number(st.opacity) > 0.05 && el.getBoundingClientRect().width > 0; };
+      const others = [];
+      const add = (name, rect) => others.push({ cls: name, ...rc(rect) });
+      for (const el of document.querySelectorAll('.s3d-junc button, .s3d-box .pm-plus, .s3d-box .pm-minus, .s3d-box .pm-val, .s3d-hud .s3d-hud-panel, .s3d-hud .s3d-hud-badge, .s3d-tools, .s3d-minimap, .stopbar')) {
+        if (!vis(el)) continue;
+        add(String(el.className).slice(0, 40), el.getBoundingClientRect());
+      }
+      for (const t of document.querySelectorAll('.s3d-junc-title')) {      // Titeltext der Weggabel (Textbereich, nicht die ganze Zeile)
+        const range = document.createRange(); range.selectNodeContents(t);
+        add('junc-title-text', range.getBoundingClientRect());
+      }
+      return { c, others, text: num.textContent, fs: parseFloat(getComputedStyle(num).fontSize), inProbe: Boolean(num.closest('.s3d-junc')),
+        pe: getComputedStyle(num).pointerEvents, shown: vis(num) };
+    });
+    assert.ok(r.shown && r.c.w > 0 && r.c.h > 0 && r.text, `${label}: Countdown mit Abzweig-Panel nicht sichtbar`);
+    assert.ok(r.inProbe, `${label}: Zahl liegt nicht im Panel der Kreuzungsauswahl`);
+    assert.equal(r.pe, 'none', `${label}: pointer-events muss none sein`);
+    assert.ok(r.fs >= 16, `${label}: Schrift mit Abzweig-Panel zu klein (${r.fs})`);
+    const ov = (a, b) => a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1;
+    for (const o of r.others) assert.ok(!ov(r.c, o), `${label}: Countdown überdeckt/überlappt ${o.cls} (${JSON.stringify(o)} / ${JSON.stringify(r.c)})`);
+    // Knöpfe klickbar (Hit-Test am Mittelpunkt + echter Klick)
+    const hits = await p.evaluate(() => Array.from(document.querySelectorAll('.s3d-junc:not([hidden]) .s3d-junc-btn')).map((b) => {
+      const r = b.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return Boolean(hit && b.contains(hit));
+    }));
+    assert.ok(hits.length >= 2 && hits.every(Boolean), `${label}: Abzweig-Knöpfe nicht erreichbar ${JSON.stringify(hits)}`);
+    if (await p.locator('#cd-junc-probe').count()) {      // Klick nur auf das Test-Panel (ein echter Klick würde die Route wählen)
+      await p.locator('#cd-junc-probe .s3d-junc-btn').first().click({ timeout: 3000 });
+      assert.equal(await p.locator('#cd-junc-probe').getAttribute('data-clicked'), '1', `${label}: Klick auf Abzweig-Knopf kam nicht an`);
+    }
+    await shot(p, `countdown_${label.replace(/[^a-z0-9]+/gi, '_')}_abzweig.png`);
+  } finally {
+    await p.evaluate(() => document.getElementById('cd-junc-probe')?.remove());
+  }
+}
 // Alarm-Banner einblenden: muss auch im Bereich der Bildschirmmitte über dem Countdown liegen.
 async function assertAlarmOnTop(p, label) {
   const ok = await p.evaluate(() => {
@@ -116,16 +173,17 @@ async function assertAlarmOnTop(p, label) {
 }
 async function checkCountdown(p, tag, { kind, live, label }) {
   const sel = kind === 'time' ? '[data-kind="time"]' : '[data-kind="distance"]';
-  await p.waitForSelector(`[data-seg-countdown]${sel}:not([hidden])`, { timeout: 60000 });
+  await p.waitForSelector(`[data-seg-countdown]${sel} .seg-cd-num:not([hidden]), .s3d-junc .seg-cd-num:not([hidden])`, { state: 'attached', timeout: 60000 });
+  await p.waitForFunction(() => { const n = document.querySelector('.seg-cd-num'); return n && n.textContent && n.getBoundingClientRect().width > 0; }, null, { timeout: 5000 });
   const c = await cdState(p);
   assert.ok(c.visible, `${label}: nicht sichtbar`);
   assert.equal(c.pe, 'none', `${label}: pointer-events muss none sein`);
   if (kind === 'time') assert.match(c.text, /^(10|[1-9])$/, `${label}: Text ${c.text}`);
   else assert.match(c.text, /^\d+ m$/, `${label}: Text ${c.text}`);
-  assert.ok(c.fontSize >= 48, `${label}: Schrift zu klein (${c.fontSize})`);
+  assert.ok(c.fontSize >= (c.hosted ? 16 : 48), `${label}: Schrift zu klein (${c.fontSize})`);
   assert.ok(c.rect.left >= 0 && c.rect.right <= c.vw, `${label}: Countdown ragt seitlich heraus ${JSON.stringify(c.rect)}`);
   const cx = (c.rect.left + c.rect.right) / 2;
-  assert.ok(Math.abs(cx - c.vw / 2) < 4, `${label}: nicht mittig (${cx} / ${c.vw})`);
+  if (!c.hosted) assert.ok(Math.abs(cx - c.vw / 2) < 4, `${label}: nicht mittig (${cx} / ${c.vw})`);
   assert.equal(await hitOk(p, '#stop'), true, `${label}: STOP-Knopf verdeckt`);
   for (const s of ['.s3d-box .pm-plus', '.s3d-box .pm-minus', '.pm-live .pm-plus', '.pm-live .pm-minus']) {
     const r = await hitOk(p, s, false);
@@ -210,6 +268,7 @@ try {
         await p.bringToFront();
         const c = await checkCountdown(p, `${sport}-${pg.name}-${view}`, { kind, live: view === 'live', label: `${sport}/${pg.name}/${view}/${label}` });
         phase.push(`${pg.name}/${view}/${label}:${c.text}`);
+        if (view === '3d' && kind === 'time' && sport === 'run') await assertCountdownWithJunction(p, `${sport}-${pg.name}-${label}`);
         await shot(p, `countdown_${sport}_${label.toLowerCase()}_${pg.name}_${view}.png`);
       }
     };
@@ -221,13 +280,14 @@ try {
     console.log(`  ${sport}: ${phase.join(' | ')}`);
     // Pause: Countdown weg
     await api('/api/stop', {});
-    await waitSnapshot((s) => s.state === 'paused', `${sport} pausiert`);
+    await waitSnapshot((s) => s.state === 'paused' && s.can_finish === true, `${sport} pausiert und Band/Rolle steht`);
     for (const pg of pages) {
       await pg.pl.waitForFunction(() => { const e = document.querySelector('[data-seg-countdown]'); return !e || e.hidden; }, null, { timeout: 10000 });
       await pg.p3.waitForFunction(() => { const e = document.querySelector('[data-seg-countdown]'); return !e || e.hidden; }, null, { timeout: 10000 });
     }
     await api('/api/training/finish', { confirm: true });
-    await waitSnapshot((s) => s.state === 'finished' || s.state === 'aborted', `${sport} beendet`);
+    await waitSnapshot((s) => (s.state === 'finished' || s.state === 'aborted')
+      && (sport === 'bike' || s.telemetry?.state === 'QSWaitForStartRC' || s.telemetry?.state === 'QSWaitForStart'), `${sport} beendet`);
     for (const pg of pages) await pg.c.close();
   }
 
