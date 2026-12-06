@@ -16,7 +16,9 @@ import { createLiveCorridor, applyLiveCorridor } from './static/3d/live_terrain.
 import { reverseEdgeModel } from './static/3d/edge-id.js';
 
 export const TOL = { branch: 0.35, ring: 0.35, figure: 0.8, camera: 1.0 };      // m: Gelände über der Weghöhe (Wegbett liegt 0,15 m darunter, Rest: Rasterung); Kamera mindestens so hoch über dem Gelände
-const PROFILES = { konstant2_5: () => 2.5, steil12: () => 12, wellig: (d) => 6 * Math.sin(d / 350), bergab: (d) => (d < 2500 ? 8 : -6) };
+const PROFILES = { konstant2_5: () => 2.5, steil12: () => 12, wellig: (d) => 6 * Math.sin(d / 350), bergab: (d) => (d < 2500 ? 8 : -6),
+  null0: () => 0,      // Band steht auf 0 %: Küstenrunde ohne Anstieg
+  huegel_dann_0: (d) => ((d % 500) < 150 && d < 4900 ? 5 : 0) };      // Intervall „Hügel/Locker“ (Hm ↑ ≈ 99 bei 4,9 km), an der Gabel 0 %
 const NEAR_M = 40, SAMPLE_M = 150;
 
 export function buildScene(course) {
