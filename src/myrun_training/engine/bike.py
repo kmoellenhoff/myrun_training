@@ -208,7 +208,8 @@ class BikeTrainingEngine(TrainingEngine):
             self._terrain_base = self._terrain_raw
 
     async def _tick(self):
-        if not self.trainer.connected and not self._switching_passive and self.state in (S.running, S.paused):
+        if (not self.trainer.connected and not self._switching_passive and self.state in (S.running, S.paused)
+                and not (self.state == S.paused and self.link_released)):     # gewolltes Trennen in der Pause: kein Verlust
             self._account()
             self.trainer.set_control_enabled(False)
             self._bike_epoch += 1
@@ -448,10 +449,11 @@ class BikeTrainingEngine(TrainingEngine):
             return False
         return True
 
-    async def finish(self):
+    async def finish(self, *, auto=False):
         if self.state not in (S.paused, S.connection_lost):
             raise EngineError('Zuerst pausieren')
-        return await self._end('finished' if self._course_walk else 'aborted', 'vom Nutzer beendet')
+        return await self._end('finished' if self._course_walk else 'aborted',
+                               self.AUTO_FINISH_REASON if auto else 'vom Nutzer beendet')
 
     async def _do_end(self, outcome, reason):
         self._bike_epoch += 1

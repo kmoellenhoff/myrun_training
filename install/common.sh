@@ -42,6 +42,26 @@ run() {
     fi
 }
 
+# Prüft eine beibehaltene Konfiguration (ändert NICHTS): `connect_on_start = true` hält das Laufband dauerhaft verbunden
+# (Leerzeichen und Zeilenende-Kommentar egal, Kommentarzeilen zählen nicht); fehlende neue Schlüssel nennen (es gelten die
+# Standardwerte).
+check_existing_config() {
+    local f="$1" key missing=""
+    [ -r "$f" ] || return 0
+    if grep -Eq '^[[:space:]]*connect_on_start[[:space:]]*=[[:space:]]*true[[:space:]]*(#.*)?$' "$f"; then
+        warn "In ${f} steht connect_on_start = true: Das Laufband bleibt dauerhaft verbunden, bis der Dienst beendet wird." \
+             "Dann kann niemand das Band ungestört an der Konsole oder mit einer anderen App nutzen." \
+             "Empfohlen: connect_on_start = false (Standard, siehe docs/INSTALLATION.md, \"Verbindung nur beim Training\")." \
+             "Die Datei wird nicht verändert."
+    fi
+    for key in idle_disconnect_s prestart_disconnect_s pause_disconnect_s pause_auto_finish_s; do
+        grep -Eq "^[[:space:]]*${key}[[:space:]]*=" "$f" || missing="${missing:+$missing, }${key}"
+    done
+    if [ -n "$missing" ]; then
+        info "Hinweis: In ${f} fehlen ${missing}; es gelten die Standardwerte (Vorlage: install/config.example.toml)."
+    fi
+}
+
 # Hinweis auf übersprungene Schritte (nur bei --dry-run sichtbar, sonst als Information).
 skip() { printf '# übersprungen: %s\n' "$*"; }
 

@@ -44,6 +44,27 @@ Steigung des aktuellen Schritts neu. Die Pausenzeit zählt nicht in die Training
 wird nur im Zustand `running` angerechnet; `summary.json` weist `elapsed_s` (Training) und `paused_s`
 (Pausen und Anlauf) getrennt aus.
 
+## Lange Pause: trennen, später beenden (06.12.2026)
+
+Entscheidung des Nutzers: Ein pausiertes, nie beendetes Training (STOP-Knopf, Browser zu) soll das Gerät nicht stundenlang
+verbunden halten. Die Engine merkt sich den Beginn der Pause (`paused_since`, Zähler `pause_episode`; jeder Wechsel aus
+`paused` setzt zurück). Die Überwachung liegt im Dienst (`web/state.py`, `_pause_watch`):
+
+- **Trennen** nach `pause_disconnect_s` (Laufband nur mit `connect_on_start = false`; Rolle immer): nur wenn die Engine
+  weiter `paused` ist und das Band nachweislich steht (`_belt_standing()`, bei veraltetem Status zuvor `refresh_status`),
+  sonst neue Prüfung nach derselben Zeit. Trennen ohne STOP über `drop_band()`. **Abgrenzung zum Verbindungsverlust:** zuerst
+  wird `engine.link_released = True` gesetzt; `MyRunTreadmill.disconnect()` setzt `_closing`, daher gibt es weder
+  `connection_lost` noch Wiederverbindungs-/Zuhör-Logik noch Alarm; die Rad-Engine ignoriert das fehlende Gerät in `paused`.
+  Der Snapshot trägt `pause` (`disconnected`, `disconnect_in_s`, `finish_in_s`) und einen ruhigen Hinweis (`kind
+  pause_disconnect`, Stufe `info`).
+- **Fortsetzen** (`POST /api/training/resume`): verbindet zuerst (`connect_band()` + `prepare_band()`, in der Pause erlaubt,
+  Fehlerspeicher-Basis bleibt; Rolle: `trainer_service.connect()`, die Rad-Engine fordert beim Start die Steuerung neu an), dann
+  das normale `resume()`. Scheitert das Verbinden: 503/409, Training bleibt pausiert, nichts gesendet. Aufgestaute Befehle gibt es nie.
+- **Automatisch beenden** nach `pause_auto_finish_s`: `finish(auto=True)`, derselbe Weg wie „Training beenden“, Grund
+  „automatisch nach langer Pause beendet“ (nur in Historie/Log). Ist das Gerät gewollt getrennt, wird nur gespeichert (kein
+  STOP, kein Alarm `stop_unconfirmed`, `stop_confirmed = true`: das Band stand vor dem Trennen nachweislich); sonst wie
+  gewohnt mit STOP. Läuft das Band, wird nicht beendet und nach `pause_recheck_s` erneut geprüft.
+
 ## Schritte, Sollwerte, Bedienung
 
 - **Zeit-Schritte** enden nach Trainingszeit, **Distanz-Schritte** nach Distanz seit Schrittbeginn.

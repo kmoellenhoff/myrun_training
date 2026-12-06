@@ -5,6 +5,9 @@ das MyRun ohnehin nach einigen Sekunden, wenn niemand mehr auf dem Band läuft (
 3,0 km/h laut myrun_diagnostics). Vorbild teilweise qdomyos-zwift (schnelle Wiederverbindung, Setup neu,
 Training läuft weiter) – **ohne** dessen Nachholen aufgestauter Befehle. Siehe docs/QZ_KANAELE.md.
 
+> **Abgrenzung (06.12.2026):** Das gewollte Trennen in einer langen Pause (`pause_disconnect_s`) ist **kein** Verbindungsverlust:
+> kein `connection_lost`, keine Wiederverbindung, kein „nur beobachten“, kein Alarm (siehe [ENGINE.md](../ENGINE.md#lange-pause-trennen-später-beenden-06122026)).
+
 ## Konfiguration
 - `[treadmill] on_reconnect = "resume_if_short"` (Standard) | `"listen_only"` | `"stop"` (altes Verhalten).
 - `[treadmill] resume_window_s = 10` (1–30 s erlaubt).

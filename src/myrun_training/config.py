@@ -35,6 +35,10 @@ class TreadmillConfig:
     idle_disconnect_s: float = 30   # Sekunden nach Trainingsende bis zum Trennen (nur bei connect_on_start = false)
     # Sekunden nach dem Verbinden (Schritt „Gerät“ / Seite „Laufband“) bis zum Trennen, wenn kein Training startet
     prestart_disconnect_s: float = 300
+    # Lange Pause trennt die Verbindung, sehr lange Pause beendet das Training (Entscheidung des Nutzers 06.12.2026; gilt für
+    # Laufband und Rolle). 0 = aus. `pause_disconnect_s` wirkt beim Laufband nur mit connect_on_start = false.
+    pause_disconnect_s: float = 600     # Sekunden Pause (Band steht) bis zum Trennen (60 bis 3600)
+    pause_auto_finish_s: float = 1800   # Sekunden Pause bis zum automatischen Beenden und Speichern (300 bis 14400)
     # Verhalten nach einem Verbindungsverlust (Entscheidung des Nutzers vom 29.11.2026, docs/SICHERHEIT.md):
     # "resume_if_short" (Standard), "listen_only" oder "stop" (altes Verhalten: STOP nach Wiederverbindung).
     on_reconnect: str = "resume_if_short"
@@ -238,6 +242,12 @@ def validate(cfg: Config) -> None:
     need(0 <= t.stale_auto_resume_s <= 60, "[treadmill] stale_auto_resume_s muss zwischen 0 und 60 s liegen (0 = aus)")
     need(5 <= t.idle_disconnect_s <= 600, "[treadmill] idle_disconnect_s muss zwischen 5 und 600 s liegen")
     need(30 <= t.prestart_disconnect_s <= 1800, "[treadmill] prestart_disconnect_s muss zwischen 30 und 1800 s liegen")
+    need(t.pause_disconnect_s == 0 or 60 <= t.pause_disconnect_s <= 3600,
+         "[treadmill] pause_disconnect_s muss 0 (aus) oder zwischen 60 und 3600 s liegen")
+    need(t.pause_auto_finish_s == 0 or 300 <= t.pause_auto_finish_s <= 14400,
+         "[treadmill] pause_auto_finish_s muss 0 (aus) oder zwischen 300 und 14400 s liegen")
+    need(not (t.pause_disconnect_s > 0 and t.pause_auto_finish_s > 0 and t.pause_auto_finish_s <= t.pause_disconnect_s),
+         "[treadmill] pause_auto_finish_s muss größer als pause_disconnect_s sein")
     need(1 <= t.resume_window_s <= 30, "[treadmill] resume_window_s muss zwischen 1 und 30 s liegen")
     need(0 < lim.max_speed_kmh <= 25, "[limits] max_speed_kmh muss > 0 und höchstens 25 sein")
     need(0 <= lim.max_incline_pct <= 15, "[limits] max_incline_pct muss zwischen 0 und 15 liegen")

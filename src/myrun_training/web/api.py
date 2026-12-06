@@ -1530,8 +1530,59 @@ async def training_pause(request: Request):
 @router.post("/training/resume")
 async def training_resume(request: Request):
     st = S(request)
-    await need_engine(st).resume()
+    eng = need_engine(st)
+    st._resume_busy += 1            # die Überwachung der langen Pause trennt währenddessen nicht
+    try:
+        await ensure_link_for_resume(st, eng)
+        await eng.resume()
+    finally:
+        st._resume_busy -= 1
     return snap(st)
+
+
+async def ensure_link_for_resume(st: AppState, eng) -> None:
+    """„Fortsetzen“ nach gewolltem Trennen in der langen Pause (Entscheidung des Nutzers 06.12.2026): zuerst verbinden und
+    vorbereiten (derselbe Weg wie beim Start: `connect_band()` + `prepare_band()` bzw. Rolle verbinden; die Rolle fordert beim
+    Fortsetzen die Steuerung wieder an), danach das normale Fortsetzen. Scheitert das Verbinden, bleibt das Training
+    pausiert (Verbindung sauber getrennt, nichts gesendet). Aufgestaute Befehle gibt es nicht."""
+    if eng.state != EngineState.paused:
+        return
+    if getattr(eng, "sport", "run") == "bike":
+        svc = st.trainer_service
+        if svc.status()["connected"]:
+            return
+        try:
+            await svc.connect()
+        except Exception as e:      # noqa: BLE001
+            await svc.disconnect()
+            log.warning("Fortsetzen: Verbindung zur Rolle fehlgeschlagen: %s: %s", type(e).__name__, e)
+            raise err(503, "Verbindung zur Rolle fehlgeschlagen "
+                           f"({str(e) or type(e).__name__}). Ist die Rolle eingeschaltet und in Reichweite? "
+                           "Das Training bleibt pausiert.") from e
+        return
+    tm = st.tm
+    if tm.connected:
+        return
+    if tm.link_recovering:
+        raise err(409, "Die Verbindung zum Laufband wird gerade wiederhergestellt - bitte kurz warten und erneut fortsetzen")
+    seq = tm.stop_seq
+    try:
+        await st.connect_band()
+        rep = await eng.prepare_band()
+    except EngineError:
+        raise
+    except Exception as e:      # noqa: BLE001
+        await st.release_link(eng)
+        log.warning("Fortsetzen: Verbindung/Vorbereitung des Laufbands fehlgeschlagen: %s: %s", type(e).__name__, e)
+        raise err(503, "Verbindung zum Laufband fehlgeschlagen "
+                       f"({str(e) or type(e).__name__}). Ist das Band eingeschaltet und in Reichweite, und nutzt keine "
+                       "andere App die Bluetooth-Verbindung? Das Training bleibt pausiert.") from e
+    if tm.stop_seq != seq:
+        raise err(409, "STOP wurde während des Verbindens ausgelöst - Fortsetzen abgebrochen. Zum Fortsetzen erneut drücken")
+    if tm.fault or not rep.ready:
+        why = "Hardwarefehler gemeldet" if tm.fault else ("; ".join(rep.messages) or "Laufband nicht startbereit")
+        await st.release_link(eng)
+        raise err(409, f"{why}. Das Training bleibt pausiert.")
 
 
 @router.post("/training/skip")

@@ -152,7 +152,12 @@ Rampen und Gerätebefehle liegen weiterhin vollständig beim Server.
 
 Der Dienst verbindet beim Start nicht automatisch. Ohne Trainingsstart wird eine explizit verbundene
 Rolle nach `prestart_disconnect_s` (Standard 300 s), nach Trainingsende nach `idle_disconnect_s`
-(Standard 30 s) getrennt, sofern kein Training aktiv ist. Die Adresse und der Name stehen lokal in
+(Standard 30 s) getrennt, sofern kein Training aktiv ist. **Lange Pause (06.12.2026):** In der Pause (STOP-Knopf, Browser zu) wird die
+Rolle nach `pause_disconnect_s` (Standard 600 s, 0 = aus) ohne weiteren Befehl getrennt (ruhiger Hinweis, kein
+Verbindungsverlust, die Rad-Engine bleibt `paused`). „Fortsetzen“ verbindet neu (scheitert das, bleibt das Training pausiert),
+die Rad-Engine fordert die Steuerung erneut an (nur FTMS 0x00, danach 0x07/0x08 und die Rampen 0x05/0x11 wie beim Start; in der Pause
+gehen keine Leistungs- und Steigungsbefehle raus). Nach `pause_auto_finish_s` (Standard 1800 s) wird das Training wie „Training
+beenden“ automatisch beendet und gespeichert („automatisch nach langer Pause beendet“). Die Adresse und der Name stehen lokal in
 `<data_dir>/trainer.json` mit Dateirechten 600; keine echten Geräteadressen oder Namen im Repository ablegen.
 Im Simulator (Simulator-Schalter oder `--sim`) gilt eine eigene Datei `<data_dir>/trainer-sim.json`; ohne gemerktes Gerät
 wird dort automatisch die simulierte Rolle verwendet (kein Suchen/Merken nötig). Die gemerkte echte Rolle bleibt

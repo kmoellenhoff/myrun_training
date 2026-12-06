@@ -27,6 +27,14 @@ idle_disconnect_s = 30
 # Sekunden nach dem Verbinden (Schritt „Gerät“ bzw. Seite „Laufband“) bis zum Trennen, wenn kein Training startet
 # (30 bis 1800); nur bei connect_on_start = false.
 prestart_disconnect_s = 300
+# Lange Pause trennt die Verbindung, sehr lange Pause beendet das Training (Entscheidung des Nutzers, 06.12.2026; gilt für
+# Laufband und Rolle). Sonst blockiert ein vergessenes Training (STOP gedrückt, Browser zu) das Gerät stundenlang.
+# Sekunden Pause (Band steht) bis zum Trennen ohne STOP (60 bis 3600, 0 = aus); beim Laufband nur mit
+# connect_on_start = false. „Fortsetzen“ verbindet neu.
+pause_disconnect_s = 600
+# Sekunden Pause bis zum automatischen Beenden und Speichern des Trainings (300 bis 14400, 0 = aus; wirkt immer).
+# Muss größer als pause_disconnect_s sein, wenn beide aktiv sind.
+pause_auto_finish_s = 1800
 
 # Verhalten nach einem Verbindungsverlust (Entscheidung des Nutzers vom 29.11.2026; Begründung: docs/SICHERHEIT.md).
 # Ein harter STOP mitten im Lauf gilt als gefährlicher als Weiterlaufen. Aufgestaute Befehle werden nie

@@ -287,3 +287,43 @@ def test_training_state_reads_top_level_state(tmp_path):
     assert r.stdout == "unknown"
     r = bash("-c", base + "training_state_active paused && echo ja; training_state_active idle || echo nein")
     assert r.stdout.split() == ["ja", "nein"]
+
+
+# ------------------------------------------------------------------ Warnung bei beibehaltener Konfiguration
+
+def check_config(tmp_path, content):
+    f = tmp_path / "config.toml"
+    f.write_text(content, encoding="utf-8")
+    r = bash("-c", f'. "{INSTALL}/common.sh"; check_existing_config "{f}"')
+    assert r.returncode == 0, r.stderr
+    assert f.read_text(encoding="utf-8") == content          # nichts wird verändert
+    return r
+
+
+@pytest.mark.parametrize("line", ["connect_on_start = true", "connect_on_start=true", "  connect_on_start   =   true  ",
+                                  "connect_on_start = true  # alt"])
+def test_existing_config_with_connect_on_start_true_warns(tmp_path, line):
+    r = check_config(tmp_path, f"[treadmill]\n{line}\n")
+    assert "WARNUNG" in r.stderr and "connect_on_start = true" in r.stderr
+    assert "connect_on_start = false" in r.stderr and "dauerhaft verbunden" in r.stderr
+
+
+@pytest.mark.parametrize("content", ["[treadmill]\nconnect_on_start = false\n",
+                                     "[treadmill]\n# connect_on_start = true\n",
+                                     "[treadmill]\n  # connect_on_start = true\n", "[treadmill]\n"])
+def test_existing_config_without_connect_on_start_true_is_quiet(tmp_path, content):
+    assert "WARNUNG" not in check_config(tmp_path, content).stderr
+
+
+def test_existing_config_names_missing_new_keys(tmp_path):
+    r = check_config(tmp_path, "[treadmill]\nconnect_on_start = false\nidle_disconnect_s = 30\n")
+    assert "prestart_disconnect_s, pause_disconnect_s, pause_auto_finish_s" in r.stdout
+    assert "idle_disconnect_s," not in r.stdout and "Standardwerte" in r.stdout
+    full = ("[treadmill]\nidle_disconnect_s = 30\nprestart_disconnect_s = 300\n"
+            "pause_disconnect_s = 600\npause_auto_finish_s = 1800\n")
+    assert "fehlen" not in check_config(tmp_path, full).stdout
+
+
+def test_install_calls_config_check_when_config_is_kept():
+    text = (INSTALL / "install.sh").read_text(encoding="utf-8")
+    assert 'check_existing_config "$CONF_DIR/config.toml"' in text
