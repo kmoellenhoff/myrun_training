@@ -99,6 +99,14 @@ class AppState:
         # Trennen ohne Start: nach Verbinden im Schritt „Gerät“ (oder Seite „Laufband“) ohne folgendes Training
         self._prestart_task: asyncio.Task | None = None
         self.prestart_disconnect_s = float(config.treadmill.prestart_disconnect_s)
+        # Lange Pause trennt, sehr lange Pause beendet (Entscheidung des Nutzers 06.12.2026; Laufband und Rolle)
+        self.pause_disconnect_s = float(config.treadmill.pause_disconnect_s)
+        self.pause_auto_finish_s = float(config.treadmill.pause_auto_finish_s)
+        self.pause_recheck_s = 300.0        # erneute Prüfung, wenn das Band beim Trennen/Beenden läuft oder unbekannt ist
+        self._pause_task: asyncio.Task | None = None
+        self._pause_ctx: dict | None = None
+        self._pause_bg: set[asyncio.Task] = set()
+        self._resume_busy = 0
         self._treasure_task: asyncio.Task | None = None     # C4: additive Neuberechnung der Schatzkarte beim Start
         self.treasure_wait_s = TREASURE_WAIT_S
         self.tm.add_listener(self._on_tm_event)
@@ -249,6 +257,9 @@ class AppState:
         if t is None or t.done():
             t = self._connect_task = asyncio.get_running_loop().create_task(self._connect_now())
         await asyncio.shield(t)
+        e = self.engine
+        if e is not None and getattr(e, "sport", "run") != "bike":
+            e.link_released = False         # wieder verbunden: das gewollte Trennen der Pause ist aufgehoben
 
     async def _connect_now(self) -> None:
         await asyncio.wait_for(self.tm.connect(), float(self.config.treadmill.connect_timeout_s) + 5.0)
@@ -328,6 +339,163 @@ class AppState:
         except Exception:       # noqa: BLE001
             log.warning("Trennen (%s) fehlgeschlagen", reason, exc_info=True)
 
+    # ------------------------------------------------------------------ Lange Pause: trennen, später beenden
+    # Entscheidung des Nutzers 06.12.2026: Der STOP-Knopf schickt ein Training in die Pause. Wird es nicht beendet (z. B.
+    # Browser zu), bliebe das Gerät stundenlang verbunden. Daher: nach `pause_disconnect_s` Pause trennen (ohne STOP;
+    # „Fortsetzen“ verbindet neu), nach `pause_auto_finish_s` Pause das Training wie „Training beenden“ beenden und speichern.
+    # Das gewollte Trennen ist KEIN Verbindungsverlust: `engine.link_released` kennzeichnet es, `tm.disconnect()` setzt
+    # `_closing` (kein `connection_lost`, keine Wiederverbindung); die Oberfläche zeigt nur einen ruhigen Hinweis.
+    def _pause_current(self, engine, episode: int) -> bool:
+        return (engine is self.engine and engine.state == EngineState.paused and engine.pause_episode == episode)
+
+    def _sync_pause_watch(self, engine) -> None:
+        """Pro Schnappschuss: bei „pausiert“ eine Überwachung je Pause starten, bei jedem anderen Zustand beenden."""
+        if engine is not self.engine:
+            return
+        ctx, t = self._pause_ctx, self._pause_task
+        if engine.state == EngineState.paused and engine.paused_since is not None:
+            if ctx is not None and ctx["engine"] is engine and ctx["episode"] == engine.pause_episode \
+                    and t is not None and not t.done():
+                return
+            self._cancel_pause_watch()
+            bike = getattr(engine, "sport", "run") == "bike"
+            dc = self.pause_disconnect_s if (self.pause_disconnect_s > 0 and
+                                             (bike or not self.config.treadmill.connect_on_start)) else 0.0
+            fin = self.pause_auto_finish_s
+            if dc <= 0 and fin <= 0:
+                return
+            since = engine.paused_since
+            self._pause_ctx = {"engine": engine, "episode": engine.pause_episode, "bike": bike,
+                               "disconnect_at": since + dc if dc > 0 else None,
+                               "finish_at": since + fin if fin > 0 else None}
+            self._pause_task = asyncio.get_running_loop().create_task(self._pause_watch(self._pause_ctx))
+        elif ctx is not None:
+            self._cancel_pause_watch()
+
+    def _cancel_pause_watch(self) -> None:
+        t, self._pause_task = self._pause_task, None
+        self._pause_ctx = None
+        if t is not None and not t.done() and t is not asyncio.current_task():
+            t.cancel()
+
+    async def _pause_watch(self, ctx: dict) -> None:
+        engine, episode = ctx["engine"], ctx["episode"]
+        try:
+            while self._pause_current(engine, episode):
+                due = [x for x in (ctx["disconnect_at"], ctx["finish_at"]) if x is not None]
+                if not due:
+                    return
+                await asyncio.sleep(max(0.0, min(due) - time.monotonic()))
+                if not self._pause_current(engine, episode):
+                    return
+                now = time.monotonic()
+                if ctx["disconnect_at"] is not None and now >= ctx["disconnect_at"]:
+                    await self._pause_try_disconnect(engine, episode)
+                    # Verbindung später (z. B. für STOP) neu aufgebaut: nach derselben Zeit wieder trennen; bleibt sie
+                    # (Band läuft/unbekannt), wird nach derselben Zeit erneut geprüft.
+                    ctx["disconnect_at"] = time.monotonic() + self.pause_disconnect_s
+                if ctx["finish_at"] is not None and time.monotonic() >= ctx["finish_at"]:
+                    if await self._pause_try_finish(engine, episode):
+                        return
+                    ctx["finish_at"] = time.monotonic() + max(1.0, min(self.pause_recheck_s, self.pause_auto_finish_s))
+        except asyncio.CancelledError:
+            raise
+        except Exception:       # noqa: BLE001
+            log.warning("Überwachung der Pause fehlgeschlagen", exc_info=True)
+
+    async def _fresh_belt_standing(self) -> bool:
+        if self.tm.telemetry.state is None or self.tm.status_is_stale:
+            try:
+                await asyncio.wait_for(self.tm.refresh_status(), 5.0)
+            except Exception:       # noqa: BLE001
+                log.debug("Status in der Pause nicht lesbar", exc_info=True)
+        return self._belt_standing()
+
+    async def release_link(self, engine) -> None:
+        """Verbindung in der Pause GEWOLLT trennen (ohne STOP): zuerst kennzeichnen, dann trennen."""
+        engine.link_released = True
+        if getattr(engine, "sport", "run") == "bike":
+            await self.trainer_service.disconnect()
+            self.broadcast({"type": "snapshot", "data": self.snapshot()})
+        else:
+            await self.drop_band()
+
+    def _link_up(self, engine) -> bool:
+        if getattr(engine, "sport", "run") == "bike":
+            return bool(self.trainer_service.status()["connected"])
+        return self.tm.connected
+
+    async def _pause_try_disconnect(self, engine, episode: int) -> None:
+        bike = getattr(engine, "sport", "run") == "bike"
+        if not self._link_up(engine) or self._resume_busy:
+            return
+        if not bike and not await self._fresh_belt_standing():
+            log.info("Pause: Band läuft oder Zustand unbekannt, bleibt verbunden")
+            return
+        async with self.lock:
+            if not self._pause_current(engine, episode) or not self._link_up(engine) or self._resume_busy:
+                return
+            if not bike and not self._belt_standing():
+                return
+            log.info("Lange Pause: Verbindung zum %s wird getrennt (kein STOP, kein Verbindungsverlust)",
+                     "Rolle" if bike else "Laufband")
+            await self.release_link(engine)
+
+    async def _pause_try_finish(self, engine, episode: int) -> bool:
+        """Beendet ein sehr lange pausiertes Training (genau der Weg von „Training beenden“). Läuft das Band oder ist es
+        unbekannt, wird nicht beendet. True, wenn das Ende ausgelöst wurde."""
+        bike = getattr(engine, "sport", "run") == "bike"
+        if self._resume_busy:
+            return False
+        if not bike:
+            if self.tm.connected:
+                if not await self._fresh_belt_standing():
+                    log.info("Pause: Band läuft oder Zustand unbekannt, Training wird nicht automatisch beendet")
+                    return False
+            elif not engine.link_released:
+                return False
+        if not self._pause_current(engine, episode):
+            return False
+        log.info("Sehr lange Pause: Training wird automatisch beendet und gespeichert")
+        task = asyncio.get_running_loop().create_task(engine.finish(auto=True))
+        self._pause_bg.add(task)
+        task.add_done_callback(self._pause_bg.discard)
+        try:
+            await asyncio.shield(task)
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:      # noqa: BLE001
+            log.warning("Automatisches Beenden nicht möglich: %s: %s", type(e).__name__, e)
+            return False
+        return True
+
+    def pause_info(self) -> dict | None:
+        """Zustand der langen Pause für Snapshot und Oberfläche (None, wenn nicht pausiert oder nichts geplant)."""
+        e, ctx = self.engine, self._pause_ctx
+        if e is None or ctx is None or ctx["engine"] is not e or not self._pause_current(e, ctx["episode"]):
+            return None
+        up = self._link_up(e)
+        now = time.monotonic()
+        left = lambda t: None if t is None else max(0, int(round(t - now)))     # noqa: E731
+        return {"disconnected": bool(e.link_released and not up),
+                "disconnect_in_s": left(ctx["disconnect_at"]) if up else None,
+                "finish_in_s": left(ctx["finish_at"])}
+
+    def _pause_alarm(self, info: dict, bike: bool) -> dict | None:
+        what = "Rolle" if bike else "Laufband"
+        if info["disconnected"]:
+            msg = f"{what} getrennt (lange Pause). „Fortsetzen“ verbindet neu."
+            if info["finish_in_s"] is not None and info["finish_in_s"] <= 300:
+                msg += f" Das Training wird in {max(1, -(-info['finish_in_s'] // 60))} min automatisch beendet."
+        elif info["disconnect_in_s"] is not None:
+            msg = f"{what} trennt in {max(1, -(-info['disconnect_in_s'] // 60))} min (lange Pause)."
+        elif info["finish_in_s"] is not None and info["finish_in_s"] <= 300:
+            msg = f"Das Training wird in {max(1, -(-info['finish_in_s'] // 60))} min automatisch beendet (lange Pause)."
+        else:
+            return None
+        return {"kind": "pause_disconnect", "message": msg, "level": "info", "t": 0.0, "active": True,
+                "wallclock": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+
     # ------------------------------------------------------------------ Beobachtungszustand (kein Training)
     def _begin_observe(self, reason: str, speed_kmh: float | None) -> None:
         """Band läuft (oder Zustand unbekannt) und niemand steuert es: nur beobachten, Popup mit STOP in der
@@ -395,6 +563,7 @@ class AppState:
         if it is not None:
             it.cancel()
         self.cancel_prestart_disconnect()
+        self._cancel_pause_watch()
         tt, self._treasure_task = self._treasure_task, None
         if tt is not None:
             tt.cancel()
@@ -408,7 +577,7 @@ class AppState:
         deadline = time.monotonic() + float(self.config.treadmill.reconnect_timeout_s)
         try:
             if (engine is not None and getattr(engine, "sport", "run") != "bike"
-                    and engine.state in ACTIVE and not tm.connected):
+                    and engine.state in ACTIVE and not tm.connected and not engine.link_released):
                 log.warning("Beenden ohne Verbindung zum Laufband: warte bis zu %.0f s auf Wiederverbindung "
                             "für STOP", self.config.treadmill.reconnect_timeout_s)
                 await self._wait_connected(max(0.0, deadline - time.monotonic()))
@@ -521,6 +690,7 @@ class AppState:
         if sport == "run":
             self._clear_service_alarm("restart_band_stopped")
             self._end_observe()
+        self._cancel_pause_watch()
         if self.engine is not None:
             previous_session = self.photo_session
             await self._stop_pump()
@@ -564,6 +734,7 @@ class AppState:
     async def _pump_loop(self, engine: TrainingEngine, q: asyncio.Queue) -> None:
         while True:
             snap = await q.get()
+            self._sync_pause_watch(engine)
             if snap.get("state") in ("finishing", "finished", "aborted"):
                 self._photo_begin_finish(engine)
             if snap.get("state") in ("finished", "aborted"):
@@ -724,6 +895,12 @@ class AppState:
         snap["service_observe"] = dict(self.service_observe) if self.service_observe else None
         if self.service_alarms:
             snap["alarms"] = [self._presented_service_alarm(a) for a in self.service_alarms] + list(snap.get("alarms") or [])
+        pause = self.pause_info() if e is not None else None
+        if pause is not None:
+            snap["pause"] = pause
+            alarm = self._pause_alarm(pause, is_bike)
+            if alarm is not None:
+                snap["alarms"] = list(snap.get("alarms") or []) + [alarm]
         snap["limits"] = limits_dict(self.guard.limits)
         if snap.get("hr") is None:
             snap["hr"] = self.hr_info()

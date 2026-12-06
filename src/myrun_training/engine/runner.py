@@ -297,6 +297,13 @@ class TrainingEngine:
         self._hr_seen = False               # überhaupt schon ein Wert in diesem Training
         self._hr_missing_s = 0.0            # Dauer ohne gültigen Wert seit dem letzten Wert
         self._hr_alerted = False
+        # Lange Pause (Entscheidung des Nutzers 06.12.2026): Beginn der aktuellen Pause (time.monotonic, echte Sekunden) und
+        # Zähler der Pausen; `link_released` = die Verbindung zum Gerät wurde in der Pause GEWOLLT getrennt (kein
+        # Verbindungsverlust, keine Wiederverbindung; gesetzt/gelöscht nur vom Dienst, siehe web/state.py).
+        self.paused_since: float | None = None
+        self.pause_episode = 0
+        self.link_released = False
+        self._skip_stop = False             # Ende ohne STOP-Befehl (Band stand nachweislich, Verbindung gewollt getrennt)
         self._lost_prev: EngineState | None = None     # Zustand vor connection_lost
         self._lost_acc = 0.0                # Zeit in connection_lost (wird nur bei Weiterlaufen gutgeschrieben)
         self._reconnect: dict | None = None
@@ -331,6 +338,10 @@ class TrainingEngine:
             self._lost_prev, self._lost_acc = old, 0.0
         if new != S.listen_only:
             self._clear_alarm("listen_only")
+        if new == S.paused:
+            self.paused_since, self.pause_episode = time.monotonic(), self.pause_episode + 1
+        elif old == S.paused:
+            self.paused_since, self.link_released = None, False     # jeder Wechsel aus der Pause setzt zurück
         self._state = new
         if new == S.paused and self._course_walk:       # Strecke ablaufen: Weiter erst, wenn das Band einmal stand
             self._cw_seen_stopped, self._cw_run_ticks = not self._belt_running_now(), 0
@@ -892,7 +903,18 @@ class TrainingEngine:
 
     async def prepare_band(self) -> PrepareReport:
         """Vorbereitung des (inzwischen verbundenen) Bandes nachholen: beim Start nach einem Laden ohne Bandkontakt
-        (`prepare(defer_band=True)`). Der Zustand bleibt „bereit“; `band_prepared` sagt, ob START möglich ist."""
+        (`prepare(defer_band=True)`). Der Zustand bleibt „bereit“; `band_prepared` sagt, ob START möglich ist.
+
+        Auch in der Pause (nach gewolltem Trennen, „Fortsetzen“ verbindet neu): dieselbe Vorbereitung (FTMS-Init, Status),
+        der Zustand bleibt „pausiert“, die Fehlerspeicher-Basis des Trainings bleibt erhalten."""
+        if self._state == S.paused:
+            baseline = list(self.tm.errorlog_at_start or [])
+            rep = await self.tm.prepare()
+            self.tm.errorlog_at_start = baseline
+            for m in rep.messages:
+                self._hint(m)
+            self.band_prepared = bool(rep.ready and not self.tm.fault)
+            return rep
         if self._state != S.ready:
             raise EngineError(f"Vorbereiten im Zustand „{STATE_TEXT[self._state]}“ nicht möglich")
         rep = await self.tm.prepare()
@@ -2062,10 +2084,16 @@ class TrainingEngine:
                 return await self._end("aborted", "STOP nicht bestätigt")
         return ok
 
-    async def finish(self) -> bool:
+    AUTO_FINISH_REASON = "automatisch nach langer Pause beendet"
+
+    async def finish(self, *, auto: bool = False) -> bool:
         """„Training beenden“ (nur in der Pause bei stehendem Band; die Rückfrage macht die Oberfläche, die API verlangt
         `confirm`). Strecke ablaufen: Ende „beendet“ (gespeichert). Normales Workout: Ende „abgebrochen“ (vom Nutzer
-        beendet, wie früher der STOP-Knopf), ebenfalls gespeichert."""
+        beendet, wie früher der STOP-Knopf), ebenfalls gespeichert.
+
+        `auto`: derselbe Weg nach sehr langer Pause (Entscheidung des Nutzers 06.12.2026), Grund im Lauf „automatisch nach
+        langer Pause beendet“. Wurde die Verbindung in der Pause gewollt getrennt (`link_released`), wird nichts mehr
+        gesendet (das Band stand nachweislich, nichts verbindet nur zum Beenden); das Training wird nur gespeichert."""
         if self._state == S.connection_lost:
             # Verbindung weg (z. B. kommt nie zurück): Beenden mit Bestätigung muss möglich bleiben, sonst lässt sich der
             # Lauf nie abschließen/speichern. Ein gemerkter STOP wird wie bisher gesendet, falls die Verbindung zurückkommt;
@@ -2074,11 +2102,13 @@ class TrainingEngine:
         if self._state != S.paused:
             raise EngineError(f"Beenden nur in der Pause möglich (aktuell: {STATE_TEXT[self._state]}) - "
                               "bei laufendem Band zuerst STOP / Pause")
-        if self._belt_running_now():
+        if self._belt_running_now() and self.tm.connected:
             raise EngineError("Das Band läuft noch - zuerst STOP / Pause, dann beenden")
+        self._skip_stop = bool(self.link_released and not self.tm.connected)
         if self._course_walk:
-            return await self._end("finished", "Strecke ablaufen beendet (vom Nutzer bestätigt)")
-        return await self._end("aborted", "vom Nutzer beendet")
+            return await self._end("finished", self.AUTO_FINISH_REASON if auto
+                                   else "Strecke ablaufen beendet (vom Nutzer bestätigt)")
+        return await self._end("aborted", self.AUTO_FINISH_REASON if auto else "vom Nutzer beendet")
 
     async def stop(self) -> bool:
         """Nutzer-STOP, jederzeit; sendet sofort STOP. Aktives Training: danach Pause, nie das Ende (das gibt es nur über
@@ -2231,7 +2261,10 @@ class TrainingEngine:
         try:
             if self.recorder.open_lap is not None:
                 self._close_lap("fertig" if outcome == "finished" else "abgebrochen")
-            ok = await self._safe_stop()
+            if self._skip_stop:             # gewollt getrennt, Band stand vorher nachweislich: kein STOP, kein Alarm
+                ok = True
+            else:
+                ok = await self._safe_stop()
             self._stop_confirmed = ok
             if not ok:
                 self._alarm("stop_unconfirmed",
@@ -2380,6 +2413,7 @@ class TrainingEngine:
     async def close(self) -> None:
         """Aufräumen: ein noch aktives Training wird mit STOP abgebrochen."""
         if self._state in ACTIVE:
+            self._skip_stop = bool(self.link_released and not self.tm.connected and self._state == S.paused)
             await self._end("aborted", "Engine beendet")
         elif self._end_task is not None:
             try:

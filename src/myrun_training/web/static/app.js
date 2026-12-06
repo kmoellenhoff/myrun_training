@@ -147,7 +147,10 @@ function renderBanners() {
     box.append(h('div', { class: cls, role: 'alert' }, kids));
   }
   if (ctx.link === 'up' && ctx.snap && ctx.snap.connected === false) {
-    if (wasActive()) {
+    if (ctx.snap.pause && ctx.snap.pause.disconnected) {
+      // Gewolltes Trennen in der langen Pause (Entscheidung des Nutzers, 06.12.2026): kein Verbindungsverlust, kein Alarm;
+      // der ruhige Hinweis kommt als Alarm der Stufe „info“ aus dem Snapshot.
+    } else if (wasActive()) {
       box.append(h('div', { class: 'banner critical blink', role: 'alert' },
         h('strong', null, 'Keine Verbindung vom Pi zum Laufband'),
         h('div', null, 'Der Pi versucht die Wiederverbindung. Band ggf. physisch prüfen, Not-Stopp-Schlüssel bereithalten.')));
