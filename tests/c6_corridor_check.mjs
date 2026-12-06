@@ -53,14 +53,20 @@ const at = (p, x, y) => { const o = {}; p.eval(x, -y, o); return o; };
 // 4) Wasser: unter Wasser nichts anheben (außer dicht am Weg), Strand nur gedämpft, Meeresspiegel bleibt
 {
   const waterY = 0, sea = { eval(x, z, o) { o.h = -3 + Math.max(0, 3 + (-z) * 0.0) * 0; o.ph = 0; o.l = 1; o.cape = 0; }, sea: -6.5 };
-  const under = applyLiveCorridor(sea, createLiveCorridor([road(0, 25)], { waterY }));
+  const under = applyLiveCorridor(sea, createLiveCorridor([road(0, 2.5)], { waterY }));      // kleine Anhebung (< shoreFreeLift): Ufer dämpft
   assert.equal(at(under, 150, 12).h, -3, 'Meeresboden bleibt (außerhalb Stützstreifen)');
   assert.equal(at(under, 150, 40).h, -3);
-  const beach = applyLiveCorridor({ eval(x, z, o) { o.h = 0.3; o.ph = 0.3; o.l = 1; o.cape = 0; }, sea: -6.5 }, createLiveCorridor([road(0, 25)], { waterY }));
+  const beach = applyLiveCorridor({ eval(x, z, o) { o.h = 0.3; o.ph = 0.3; o.l = 1; o.cape = 0; }, sea: -6.5 }, createLiveCorridor([road(0, 8)], { waterY }));
   const near = at(beach, 150, 3).h, farShore = at(beach, 150, 25).h;
-  assert.ok(near > 20, 'Weg ist gestützt');
-  assert.ok(farShore < 0.3 + 0.35 * 25, 'Strand wird gedämpft angehoben');
-  assert.ok(shoreFactor(-1, 10, 0, 50) === 0 || shoreFactor(-1, 10, 0, 50) < 1e-9, 'unter Wasser kein Anheben');
+  assert.ok(near > 7, 'Weg ist gestützt');
+  assert.ok(farShore < 0.3 + 0.35 * 8, 'Strand wird gedämpft angehoben');
+  // Höhenausgleich: bei großer Anhebung (≥ shoreFreeLift) dämpft das Ufer nicht mehr – der Hang läuft wie an Land bis ins Wasser aus
+  assert.equal(shoreFactor(-1, 60, 0, 50), 1, 'große Anhebung: kein Ufer-Dämpfen');
+  const big = applyLiveCorridor({ eval(x, z, o) { o.h = 0.3; o.ph = 0.3; o.l = 1; o.cape = 0; }, sea: -6.5 }, createLiveCorridor([road(0, 72)], { waterY }));
+  let steep = 0, pv = at(big, 150, 0).h;
+  for (let d = 2; d <= 240; d += 2) { const h = at(big, 150, d).h; steep = Math.max(steep, Math.atan((pv - h) / 2) * 180 / Math.PI); pv = h; }
+  assert.ok(steep < 30, `Hang am Strand ohne Steilwand: ${steep.toFixed(1)}°`);
+  assert.ok(shoreFactor(-1, 5, 0, 50) < 1e-9, 'unter Wasser kein Anheben');
   assert.equal(shoreFactor(3, -5, 0, 50), 1, 'Absenken ist nicht gedämpft');
 }
 

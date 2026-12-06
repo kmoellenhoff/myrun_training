@@ -101,14 +101,16 @@ export function createLiveNetwork({ net, model, stadiumData, onPlateau = () => {
         }
       }
     }
-    // Knoten angrenzender Kanten: Rampen laufen über die jeweils äußeren 80 m aus.
+    // Knoten angrenzender Kanten: Rampen laufen über die jeweils äußeren 80 m aus; bei großem Höhenunterschied (Höhenausgleich bis ~72 m)
+    // länger (6 m je m Höhe, höchstens 450 m), damit Weg und Abzweig am Knoten keine Steilwand bilden.
+    const rampSpan = (delta) => Math.min(450, Math.max(80, 6 * Math.abs(delta)));
     function ramp(e, fromStart, target) {
       const m = e.model, endIndex = fromStart ? 0 : m.count - 1, delta = target - m.hs[endIndex];
       if (Math.abs(delta) < 1e-5) return;
       const hold = stadiumIds.has(baseEdgeId(e.id)) && fromStart ? coreOffset(e, false) : 0;      // C6: auf der Stadionfläche bleibt der Weg auf Stadionebene
       for (let i = 0; i < m.count; i++) {
         const d = (fromStart ? i : m.count - 1 - i) * e.len / (m.count - 1);
-        const span = Math.min(80, e.len / 2);
+        const span = Math.min(rampSpan(delta), e.len / 2);
         if (d >= hold + span) continue;
         const t = Math.max(0, d - hold) / span, weight = 1 - t * t * (3 - 2 * t);
         write(e, i, m.hs[i] + delta * weight);

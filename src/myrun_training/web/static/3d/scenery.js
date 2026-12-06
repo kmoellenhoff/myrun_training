@@ -2,7 +2,7 @@ import { reverseEdgeModel, baseEdgeId } from './edge-id.js';
 import { createLiveNetwork } from './live_network.js';
 import { createGroundAnchors } from './ground_anchors.js';
 import { createHeightRelaxer } from './hoehenausgleich.js';
-import { liveTerrainEnabled, createLiveCorridor, applyLiveCorridor, REACH_M, PLATEAU_CORE_M, PLATEAU_MAX_BLEND_M } from './live_terrain.js';      // C6
+import { liveTerrainEnabled, createLiveCorridor, applyLiveCorridor, flatReferenceModel, REACH_M, PLATEAU_CORE_M, PLATEAU_MAX_BLEND_M } from './live_terrain.js';      // C6
 // Szenenaufbau aus einem course3d: Himmel, Licht, Meer, Gelände mit Weg-Band, Vegetation (instanziert), Marken, Tore,
 // Wahrzeichen (Bar „Zum Laufenden Fass“ an jeder Strecke), Stadion für track_400.
 // buildCourse(engine, course3d, props, opts) → { curve, heightAt, positionAt, tangentAt, groundAt, setLive, update, dispose }
@@ -233,16 +233,17 @@ export function buildCourse(engine, course, props, opts = {}) {
   // C6: bei „Weg folgt Band“ übernimmt der Korridor (live_terrain.js) das Anschmiegen an alle Wege; die Anbieter bekommen dann keinen Abzweig-Index
   const followTerrain = liveTerrainEnabled(model, { hasNetwork: !!net, mapView: opts.fineCell });
   const providerBranches = followTerrain ? null : branchIndex;
+  const groundModel = followTerrain ? flatReferenceModel(model) : model;      // Höhenausgleich: Anbieter sieht die Grundhöhe, der Korridor hebt an
   const bb = model.bbox, pad = 230;
   if (stadium) {
     bumps.push({ x: -150, z: -205, top: waterY + 6.5, sig: 16 });
     provider = applyBumps(createStadiumProvider(waterY), bumps);
     bounds = { x0: -300, x1: 300, z0: -300, z1: 300 };
   } else {
-    provider = volcanoData ? createVolcanoProvider(model, course, providerBranches, th)          // H16b
-      : lagoonData ? createLagoonProvider(model, course, providerBranches, th)          // Lagunen-Atoll
-      : nebelData ? createNebelProvider(model, course, providerBranches, th)          // Nebelinsel
-      : createIslandProvider(model, course, providerBranches, opts.fineCell ? Math.max(1, (model.maxY - waterY) / 90) : 1);      // Karte: Fels erst ab dem Vielfachen der Höhengrenzen
+    provider = volcanoData ? createVolcanoProvider(groundModel, course, providerBranches, th)          // H16b
+      : lagoonData ? createLagoonProvider(groundModel, course, providerBranches, th)          // Lagunen-Atoll
+      : nebelData ? createNebelProvider(groundModel, course, providerBranches, th)          // Nebelinsel
+      : createIslandProvider(groundModel, course, providerBranches, opts.fineCell ? Math.max(1, (model.maxY - waterY) / 90) : 1);      // Karte: Fels erst ab dem Vielfachen der Höhengrenzen
     if (stadiumData && net && net.edges.has(stadiumData.loop_edge)) {          // H11c: Fläche für das Stadion einebnen
       plateauLevel = net.edges.get(stadiumData.loop_edge).model.hs[0];
       plateau = createStadiumSite(stadiumData);

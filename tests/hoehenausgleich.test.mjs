@@ -89,3 +89,22 @@ test('Neustart (großer Streckensprung) setzt den Bezug neu; Stehen nimmt nur di
   assert.equal(r.step(5100, 0), 0);
   assert.equal(r.step(NaN, 1), 0);
 });
+
+// Korridor mit Höhenausgleich: ein bis zur Obergrenze angehobener Weg (auch an der Küste) darf keine Steilwand bilden
+import { createLiveCorridor, applyLiveCorridor, CORRIDOR } from '../src/myrun_training/web/static/3d/live_terrain.js';
+test('Korridor: 72 m angehobener Weg über Land und Küste ohne Steilwand (Böschung höchstens 30°)', () => {
+  const n = 101, xs = new Float64Array(n), ys = new Float64Array(n).fill(0), hs = new Float32Array(n).fill(CAP_M + 3);
+  for (let i = 0; i < n; i++) xs[i] = i * 3 - 150;
+  for (const [name, ground] of [['Land', () => 3], ['Küste', (z) => Math.max(-6.5, 3 - 0.12 * Math.max(0, z))]]) {
+    const p = { eval(x, z, o) { o.h = ground(z); o.ph = o.h; o.l = 1; o.cape = 0; }, sea: -6.5 };
+    applyLiveCorridor(p, createLiveCorridor([{ count: n, xs, ys, hs }], { waterY: 0 }));
+    const o = {}; let prev = null, steepest = 0;
+    for (let z = -300; z <= 300; z += 2) {
+      p.eval(0, z, o);
+      if (prev != null) steepest = Math.max(steepest, Math.atan(Math.abs(o.h - prev) / 2) * 180 / Math.PI);
+      prev = o.h;
+    }
+    p.eval(0, 0, o); assert.ok(Math.abs(o.h - (CAP_M + 3 - CORRIDOR.bed)) < 0.01, `${name}: Weg liegt auf Wegbett`);
+    assert.ok(steepest <= 30, `${name}: steilste Böschung ${steepest.toFixed(1)}°`);
+  }
+});
