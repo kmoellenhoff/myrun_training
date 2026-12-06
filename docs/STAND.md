@@ -20,6 +20,11 @@ Arbeitsschritt aktualisieren und mit committen.
 
 Plan und Architektur: [PLAN.md](PLAN.md). Entscheidungen des Nutzers: PLAN.md Abschnitt 7.
 
+## Höhenausgleich „Weg folgt Band“ (06.12.2026, Branch `claude/hoehenausgleich`)
+
+- Die dargestellte Zusatzhöhe des Wegs relaxiert zur Grundhöhe und ist auf ~72 m begrenzt; Korridor ohne Steilwand. Reine Anzeige, keine Änderung an Engine/BLE/Workout.
+  Technik und Konstanten: [3D.md](3D.md#höhenausgleich-bei-weg-folgt-band), Bedienung: [BEDIENUNG.md](BEDIENUNG.md). Tests: `tests/hoehenausgleich.test.mjs`, `tests/test_hoehe.py`, `tests/hoehe_browser_check.mjs`.
+
 ## Aktivitätsfotos (01.12.2026)
 
 - Fotoautomatik, lokale Ablage, separate Fotokarte, Galerie und Garmin-Anhänge sind umgesetzt; siehe

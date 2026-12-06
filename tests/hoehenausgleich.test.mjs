@@ -108,3 +108,14 @@ test('Korridor: 72 m angehobener Weg über Land und Küste ohne Steilwand (Bösc
     assert.ok(steepest <= 30, `${name}: steilste Böschung ${steepest.toFixed(1)}°`);
   }
 });
+
+test('rebase: setzt die Abweichung neu (feste Kante), der Anstieg läuft von dort weiter', () => {
+  const r = createHeightRelaxer();
+  r.step(0, 0); for (let d = 10; d <= 600; d += 10) r.step(d, d * 0.24);
+  assert.ok(r.d > KNEE_M, 'am Ende des Anstiegs nahe der Obergrenze');
+  r.rebase(0.3); assert.ok(Math.abs(r.d - 0.3) < 1e-9);
+  const d1 = r.step(610, 600 * 0.24 + 2.4), d2 = r.step(620, 600 * 0.24 + 4.8);
+  assert.ok(d2 - d1 > 2, `weiter bergauf von der festen Höhe aus: ${d1} → ${d2}`);
+  r.rebase(60); assert.ok(Math.abs(r.d - 60) < 1e-6, 'auch oberhalb des Knies exakt');
+  r.rebase(500); assert.ok(r.d <= CAP_M + 1e-9);
+});

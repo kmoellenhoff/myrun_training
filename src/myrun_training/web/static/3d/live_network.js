@@ -8,7 +8,7 @@ export function createLiveNetwork({ net, model, stadiumData, onPlateau = () => {
   let acc = 0;
   for (const id of net.data.default_route) { defStart.set(id, acc); acc += net.edges.get(id).len; }
   const relaxer = createHeightRelaxer();
-  let ring = null, lastU = null, lastH = 0, slope = 0, offset = 0, stadiumLevel = null, stadiumVisit = false;
+  let ring = null, lastU = null, lastH = 0, slope = 0, stadiumLevel = null, stadiumVisit = false;
   const loopId = stadiumData?.loop_edge;
   const stadiumIds = new Set(stadiumData?.edges || []);
   const loopEdge = net.edges.get(loopId);
@@ -53,9 +53,12 @@ export function createLiveNetwork({ net, model, stadiumData, onPlateau = () => {
   function setLive({dist, alt, incline}) {
     const segs = net.track.segments(), current = segs.find(s => dist >= s.u0 && dist < s.u1) || segs[segs.length - 1];
     if (!current) return;
-    const ce = net.edges.get(current.id), raw = Math.max(model.minY, model.heightOfAlt(0) + relaxer.step(dist, alt * model.factor));      // Höhenausgleich statt unbegrenzt aufsummierter Höhe
-    if (fixed(ce) || baseEdgeId(ce.id) === loopId) offset = raw - ce.model.at((current.offset || 0) + dist - current.u0).h;
-    const hNow = Math.max(model.minY, raw - offset);
+    const ce = net.edges.get(current.id), base0 = model.heightOfAlt(0);
+    let raw = Math.max(model.minY, base0 + relaxer.step(dist, alt * model.factor));      // Höhenausgleich statt unbegrenzt aufsummierter Höhe
+    // Auf festen Kanten (Steg, Überfahrt, Stadionrunde) gilt deren Höhe; der Ausgleich setzt dort neu auf, der Anstieg läuft danach von dieser Höhe weiter
+    const rebase = () => { relaxer.rebase(ce.model.at((current.offset || 0) + dist - current.u0).h - base0); raw = Math.max(model.minY, base0 + relaxer.d); };
+    if (fixed(ce) || baseEdgeId(ce.id) === loopId) rebase();
+    const hNow = raw;
     slope = lastU == null ? (incline || 0) : slope + ((incline || 0) - slope) * 0.5;
     function apply(lo, hi, fn, visited = new Map()) {
       for (const s of segs) {
@@ -147,8 +150,8 @@ export function createLiveNetwork({ net, model, stadiumData, onPlateau = () => {
         write(e, i, accessStart + (stadiumLevel - accessStart) * w);
       }
     }
-    if (ce.id === accessId && stadiumVisit) offset = raw - ce.model.at((current.offset || 0) + dist - current.u0).h;
-    lastU = dist; lastH = raw - offset;
+    if (ce.id === accessId && stadiumVisit) rebase();
+    lastU = dist; lastH = raw;
   }
   return { setLive, dirty, get ring() { return ring; }, clearDirty() { dirty.clear(); ring = null; }, get stadiumLevel() { return stadiumLevel; } };
 }

@@ -149,7 +149,7 @@ export function createMotion({ engine, course, avatar, camera, ghost = null, bot
         bots: bots && bots.mapPositions ? bots.mapPositions() : [],
       };
     },
-    debug() { return { ghost: ghost ? ghost.debug() : null, bots: bots ? bots.debug() : null, mode, progress: p, target: tgt, vProg, moving, speedKmh, x: figure.x, y: figure.y, z: figure.z, yaw, network: useNet, edge: useNet ? net.edgeAt(p) : null }; },
+    debug() { return { ghost: ghost ? ghost.debug() : null, bots: bots ? bots.debug() : null, mode, progress: p, target: tgt, vProg, moving, speedKmh, x: figure.x, y: figure.y, z: figure.z, ground: course.groundAt ? course.groundAt(figure.x, figure.z) : null, camY: engine.camera.position.y, camGround: course.groundAt ? course.groundAt(engine.camera.position.x, engine.camera.position.z) : null, yaw, network: useNet, edge: useNet ? net.edgeAt(p) : null }; },
     dispose() { /* nichts freizugeben: Figur und Kamera gehören view.js */ },
   };
 }

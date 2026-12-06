@@ -57,5 +57,10 @@ export function createHeightRelaxer({ lambda = LAMBDA_M, maxRate = MAX_RELAX_RAT
   }
   // Dargestellte Steigung (Höhe je m) voraus, wenn das Band `perM` (dargestellt, Höhe je m) liefert
   const aheadSlope = (perM) => softCapSlope(u, knee, cap) * (perM - rate());
-  return { step, aheadSlope, get u() { return u; }, get d() { return softCap(u, knee, cap); }, reset() { u = 0; lastDist = null; lastRise = 0; } };
+  // Setzt die Abweichung auf den dargestellten Wert d (z. B. nach festen Kanten wie Steg oder Stadionrunde, deren Höhe gilt)
+  function rebase(d) {
+    const a = Math.abs(d);
+    u = a <= knee ? d : Math.sign(d) * Math.min(uMax, knee + (cap - knee) * Math.atanh(Math.min(0.999, (a - knee) / (cap - knee))));
+  }
+  return { step, aheadSlope, rebase, get u() { return u; }, get d() { return softCap(u, knee, cap); }, reset() { u = 0; lastDist = null; lastRise = 0; } };
 }
