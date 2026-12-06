@@ -774,3 +774,6 @@ Stand 05.12.2026 (aufgeräumt). Im Code ist nichts halb fertig; alle Aufträge s
   `pause_disconnect_s` (600 s) ohne STOP und ohne Verbindungsverlust-Logik, „Fortsetzen“ verbindet und bereitet neu vor;
   nach `pause_auto_finish_s` (1800 s) automatisch beenden und speichern wie „Training beenden“; Laufband und Rolle.
   `install.sh` warnt bei `connect_on_start = true`. Prüfung durch Claude: 1777 pytest, 156 Node, 9 Playwright grün.
+- 06.12.2026: **Gemergt nach `main`:** `claude/stop-ohne-absenken` (Entscheidung und OK des Nutzers): STOP sendet nur noch
+  `08 01`, vorher kein Steigungsbefehl mehr; die Steigung bleibt (gilt für jeden STOP, auch Workout-Ende). Tests und Doku
+  (BEDIENUNG, SICHERHEIT, CLI, ENGINE, PLAN) angepasst. Prüfung durch Claude: 1777 pytest, 156 Node, 9 Playwright grün.
