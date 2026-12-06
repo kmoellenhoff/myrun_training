@@ -777,3 +777,8 @@ Stand 05.12.2026 (aufgeräumt). Im Code ist nichts halb fertig; alle Aufträge s
 - 06.12.2026: **Gemergt nach `main`:** `claude/stop-ohne-absenken` (Entscheidung und OK des Nutzers): STOP sendet nur noch
   `08 01`, vorher kein Steigungsbefehl mehr; die Steigung bleibt (gilt für jeden STOP, auch Workout-Ende). Tests und Doku
   (BEDIENUNG, SICHERHEIT, CLI, ENGINE, PLAN) angepasst. Prüfung durch Claude: 1777 pytest, 156 Node, 9 Playwright grün.
+- 06.12.2026: **Gemergt nach `main`:** `claude/fix-weggabel-gelaende` (OK des Nutzers): Abzweige ragen in der 3D-Ansicht
+  nicht mehr als Kamm ins Gelände der eigenen Route (Hauptweg zählt im Korridor mit, Kantenenden und Wegband-Abtastung
+  korrigiert, Kamera mindestens 1 m über Grund). Neue Prüfung `tests/weggabel_gelaende_check.mjs` (6312 Messpunkte).
+  Prüfung durch Claude: 1779 pytest, 156 Node, 9 Playwright grün. In Arbeit: Countdown-Nachbesserung (Desktop: Zahl groß
+  über dem Abzweig-Panel) und Höhenausgleich bei „Weg folgt Band“ (Wunsch des Nutzers).
