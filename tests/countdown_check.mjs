@@ -1,0 +1,257 @@
+// Sichtprüfung des Countdowns am Segmentende (Live-Seite und 3D-Ansicht) mit Simulator und Chromium (Playwright):
+// Zeitschritt (letzte 10 s) und Distanzschritt (Restmeter bei ≤ 10 s Restzeit), Laufen und Rad, Desktop und
+// Smartphone quer (844×390, 740×360). Prüft: Countdown sichtbar, pointer-events: none, STOP-Knopf und +/− bleiben
+// bedienbar (Hit-Test), ein Alarm-Banner liegt über dem Countdown, nach Pause/ohne Schritte kein Countdown.
+// Startet nur einen lokalen Simulator mit temporären synthetischen Daten.
+// Aufruf: NODE_PATH=$(npm root -g) CHROMIUM=... MYRUN_CLI=... node tests/countdown_check.mjs [Zielverzeichnis-für-Screenshots]
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs/promises';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+
+const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE || 'playwright');
+const delay = (ms) => new Promise((r) => setTimeout(r, ms));
+const root = path.resolve(new URL('..', import.meta.url).pathname);
+const cli = process.env.MYRUN_CLI || path.join(root, '.venv/bin/myrun-training');
+const shotDir = process.argv[2] ? path.resolve(process.argv[2]) : null;
+const exe = process.env.CHROMIUM
+  || (await fs.stat('/usr/bin/chromium').then(() => '/usr/bin/chromium', () => null))
+  || (await fs.stat('/usr/bin/google-chrome').then(() => '/usr/bin/google-chrome', () => undefined));
+
+const port = await new Promise((res) => {
+  const l = net.createServer().listen(0, '127.0.0.1', () => { const p = l.address().port; l.close(() => res(p)); });
+});
+const data = await fs.mkdtemp(path.join(os.tmpdir(), 'myrun-countdown-'));
+const config = path.join(data, 'config.toml');
+await fs.writeFile(config, `[paths]\ndata_dir = ${JSON.stringify(path.join(data, 'data'))}\n`);
+const sim = spawn(cli, ['--config', config, '--sim', '--time-scale', '1', 'serve', '--host', '127.0.0.1', '--port', String(port)],
+  { cwd: root, env: { ...process.env, PYTHONPATH: path.join(root, 'src') }, stdio: ['ignore', 'ignore', 'pipe'] });
+let logs = '';
+sim.stderr.on('data', (c) => { logs += c; });
+const base = `http://127.0.0.1:${port}`;
+
+async function api(endpoint, body, method) {
+  const r = await fetch(base + endpoint, body === undefined
+    ? {}
+    : { method: method || 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  assert.ok(r.ok, `${endpoint}: ${r.status} ${JSON.stringify(j)}`);
+  return j;
+}
+async function waitSnapshot(predicate, what, timeoutMs = 60000) {
+  const deadline = Date.now() + timeoutMs;
+  let last = null;
+  while (Date.now() < deadline) {
+    last = await api('/api/training');
+    if (predicate(last)) return last;
+    await delay(150);
+  }
+  throw new Error(`Timeout beim Warten auf ${what}: Stand=${JSON.stringify({ state: last?.state, step: last?.step_index, cur: last?.current_step && { s: last.current_step.remaining_s, m: last.current_step.remaining_m }, t: last?.telemetry?.speed_meas_kmh })}`);
+}
+const rectOf = (p, selector) => p.evaluate((sel) => {
+  const el = document.querySelector(sel);
+  if (!el) return null;
+  const st = getComputedStyle(el);
+  if (st.display === 'none' || st.visibility === 'hidden' || el.hidden) return null;
+  const r = el.getBoundingClientRect();
+  return r.width && r.height ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : null;
+}, selector);
+async function stopAndFinish(sport = 'run') {
+  await api('/api/stop', {});
+  await waitSnapshot((s) => s.state === 'paused' && s.can_finish === true, 'paused + can_finish');
+  await api('/api/training/finish', { confirm: true });
+  await waitSnapshot((s) => (s.state === 'finished' || s.state === 'aborted')
+    && (sport === 'bike' || s.telemetry?.state === 'QSWaitForStartRC' || s.telemetry?.state === 'QSWaitForStart'), 'finished/aborted');
+}
+async function shot(p, name) { if (shotDir) await p.screenshot({ path: path.join(shotDir, name), fullPage: false }); }
+const ready3d = (p) => p.waitForFunction(() => window.__ready === true && Boolean(document.querySelector('.s3d-hud')), null, { timeout: 90000 });
+const errors = [];
+const watch = (p, tag) => {
+  p.on('pageerror', (e) => errors.push(`[${tag}] ${String(e)}`));
+  p.on('console', (m) => {
+    if (m.type() === 'error' && !/favicon|Wake Lock|\/api\/calendar|\/api\/garmin/.test(m.location().url + m.text())) errors.push(`[${tag}] ${m.text()}`);
+  });
+};
+const cdState = (p) => p.evaluate(() => {
+  const el = document.querySelector('[data-seg-countdown]');
+  if (!el) return null;
+  const st = getComputedStyle(el);
+  const n = el.querySelector('.seg-cd-num');
+  const visible = !el.hidden && st.display !== 'none';
+  const r = n.getBoundingClientRect();
+  return { visible, kind: el.dataset.kind || '', text: n.textContent, pe: st.pointerEvents, fontSize: parseFloat(getComputedStyle(n).fontSize),
+    rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom }, vw: innerWidth, vh: innerHeight };
+});
+// Hit-Test: die Elemente (STOP, +/−) müssen an ihrem Mittelpunkt selbst getroffen werden, nicht der Countdown.
+const hitOk = (p, selector, strict = true) => p.evaluate(([sel, strictHit]) => {
+  const el = document.querySelector(sel);
+  if (!el) return null;
+  const r = el.getBoundingClientRect();
+  if (!r.width || !r.height) return null;
+  const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  if (hit && hit.closest('[data-seg-countdown]')) return false;
+  if (!strictHit) return r.top + r.height / 2 >= innerHeight || r.top < 0 ? null : true;      // +/− kann auf der Live-Seite unter der Falz liegen
+  return Boolean(hit && (hit === el || el.contains(hit)));
+}, [selector, strict]);
+// Alarm-Banner einblenden: muss auch im Bereich der Bildschirmmitte über dem Countdown liegen.
+async function assertAlarmOnTop(p, label) {
+  const ok = await p.evaluate(() => {
+    const box = document.getElementById('banners');
+    const b = document.createElement('div');
+    b.className = 'banner critical';
+    b.id = 'cd-probe';
+    b.style.minHeight = `${Math.round(innerHeight * 0.9)}px`;
+    b.textContent = 'ALARM-Test';
+    box.append(b);
+    const r = b.getBoundingClientRect();
+    const hit = document.elementFromPoint(innerWidth / 2, Math.min(innerHeight / 2, r.bottom - 2));
+    const res = Boolean(hit && (hit === b || b.contains(hit)));
+    b.remove();
+    return res;
+  });
+  assert.ok(ok, `${label}: Alarm-Banner liegt nicht über dem Countdown`);
+}
+async function checkCountdown(p, tag, { kind, live, label }) {
+  const sel = kind === 'time' ? '[data-kind="time"]' : '[data-kind="distance"]';
+  await p.waitForSelector(`[data-seg-countdown]${sel}:not([hidden])`, { timeout: 60000 });
+  const c = await cdState(p);
+  assert.ok(c.visible, `${label}: nicht sichtbar`);
+  assert.equal(c.pe, 'none', `${label}: pointer-events muss none sein`);
+  if (kind === 'time') assert.match(c.text, /^(10|[1-9])$/, `${label}: Text ${c.text}`);
+  else assert.match(c.text, /^\d+ m$/, `${label}: Text ${c.text}`);
+  assert.ok(c.fontSize >= 48, `${label}: Schrift zu klein (${c.fontSize})`);
+  assert.ok(c.rect.left >= 0 && c.rect.right <= c.vw, `${label}: Countdown ragt seitlich heraus ${JSON.stringify(c.rect)}`);
+  const cx = (c.rect.left + c.rect.right) / 2;
+  assert.ok(Math.abs(cx - c.vw / 2) < 4, `${label}: nicht mittig (${cx} / ${c.vw})`);
+  assert.equal(await hitOk(p, '#stop'), true, `${label}: STOP-Knopf verdeckt`);
+  for (const s of ['.s3d-box .pm-plus', '.s3d-box .pm-minus', '.pm-live .pm-plus', '.pm-live .pm-minus']) {
+    const r = await hitOk(p, s, false);
+    if (r !== null) assert.equal(r, true, `${label}: ${s} verdeckt`);
+  }
+  const stop = await rectOf(p, '.stopbar');
+  assert.ok(!stop || c.rect.bottom <= stop.top + 1, `${label}: Countdown überlappt die STOP-Leiste`);
+  await assertAlarmOnTop(p, label);
+  return c;
+}
+
+let browser;
+try {
+  for (let i = 0; i < 100; i++) {
+    if (await fetch(base + '/api/info').then((r) => r.ok, () => false)) break;
+    await delay(100);
+  }
+  if (shotDir) await fs.mkdir(shotDir, { recursive: true });
+  await api('/api/users', { id: 'cd-lauf', name: 'Simulator-Demo', ref_paces: { '10k': '6:00' }, ftp_w: 200, photos: { enabled: false } });
+  const seg = (extra) => ({ type: 'segment', label: 'S', incline_pct_start: 0, incline_pct_end: 0, messages: [], ...extra });
+  const run = (extra) => seg({ speed_mode: 'absolute', speed_kmh_start: 12, speed_kmh_end: 12, reference: '10k', ...extra });
+  const bikeSeg = (extra) => seg({ speed_mode: 'power_absolute', power_w_start: 120, power_w_end: 120, ...extra });
+  const wk = (id, sport, blocks) => api('/api/workouts', {
+    format: 'myrun_training.workout', version: 1, id, name: id, sport, description: '', author: '', tags: [], source: 'editor', blocks,
+  });
+  // Je Ansicht-Größe ein eigener Zeit- und Distanzschritt (das Fenster dauert nur ~10 s); Laufen: der letzte Schritt ist ein Distanzschritt, Rad: nur Zeitschritte (Radworkouts kennen keine Distanz).
+  await wk('cd-lauf-w', 'run', [run({ duration_s: 25 }), run({ duration_s: 25 }), run({ duration_s: 25 }), run({ distance_m: 70 }), run({ distance_m: 70 }), run({ distance_m: 70 })]);
+  await wk('cd-rad-w', 'bike', [bikeSeg({ duration_s: 25 }), bikeSeg({ duration_s: 25 }), bikeSeg({ duration_s: 25 })]);
+  browser = await chromium.launch({ executablePath: exe, args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  const mkCtx = (vp, phone = false) => browser.newContext({ viewport: vp, deviceScaleFactor: 1, isMobile: phone, hasTouch: phone, locale: 'de-DE' });
+  const init = (c) => c.addInitScript(() => { localStorage.setItem('myrun3d.quality', 'niedrig'); localStorage.setItem('myrun3d.phone_active', '1'); });
+
+  const viewports = [['desktop', { width: 1280, height: 800 }, false], ['phone844', { width: 844, height: 390 }, true], ['phone740', { width: 740, height: 360 }, true]];
+
+  async function scenario(sport, workoutId, tag) {
+    const pages = [];
+    for (const [name, vp, phone] of viewports) {
+      const c = await mkCtx(vp, phone);
+      await init(c);
+      const p3 = await c.newPage(); watch(p3, `${tag}-${name}-3d`);
+      await p3.goto(`${base}/#/3d`);
+      const pl = await c.newPage(); watch(pl, `${tag}-${name}-live`);
+      await pl.goto(`${base}/#/live`);
+      pages.push({ name, c, p3, pl });
+    }
+    // Die 3D-Seiten sind nur im Vordergrund aktiv; jede Seite eigener Kontext, daher alle bereit abwarten.
+    for (const pg of pages) {
+      await pg.p3.bringToFront();
+      await ready3d(pg.p3);
+    }
+    return pages;
+  }
+
+  for (const sport of ['run', 'bike']) {
+    const tag = sport;
+    const wid = sport === 'run' ? 'cd-lauf-w' : 'cd-rad-w';
+    // Vor dem Start laden (Seiten zeigen dann 3D/Live des geladenen Trainings)
+    if (sport === 'bike') {
+      await api('/api/trainer/known', { address: 'SIM-BIKE-00-01', name: 'Simulator' }, 'PUT');
+    }
+    const ld = await api('/api/training/load', sport === 'bike'
+      ? { user: 'cd-lauf', workout: wid, sport: 'bike', course3d: { kind: 'island_terrain', route_id: 'kuestenrunde', strength: 1 } }
+      : { user: 'cd-lauf', workout: wid, course3d: { kind: 'island_terrain', route_id: 'kuestenrunde', strength: 1 } });
+    const pages = await scenario(sport, wid, tag);
+    if (sport === 'bike') {
+      await api('/api/training/connect', {});
+      await api('/api/sim/trainer/console', { power_w: 120, cadence_rpm: 85, speed_kmh: 18 });
+    }
+    // Vor dem Start darf kein Countdown stehen
+    for (const pg of pages) assert.equal((await cdState(pg.pl))?.visible ?? false, false, 'Countdown vor dem Start');
+    await api('/api/training/start', { confirm: true, load_id: ld.snapshot.load_id });
+    await waitSnapshot((s) => s.state === 'running' && s.step_index === 1, `${sport} läuft Schritt 1`);
+
+    // Zu Beginn kein Countdown
+    for (const pg of pages) {
+      const c = await cdState(pg.pl);
+      assert.ok(!c || !c.visible, `${sport}/${pg.name}: Countdown zu früh sichtbar`);
+    }
+    const phase = [];
+    const both = async (pg, kind, label) => {
+      for (const [view, p] of [['live', pg.pl], ['3d', pg.p3]]) {
+        await p.bringToFront();
+        const c = await checkCountdown(p, `${sport}-${pg.name}-${view}`, { kind, live: view === 'live', label: `${sport}/${pg.name}/${view}/${label}` });
+        phase.push(`${pg.name}/${view}/${label}:${c.text}`);
+        await shot(p, `countdown_${sport}_${label.toLowerCase()}_${pg.name}_${view}.png`);
+      }
+    };
+    for (let i = 0; i < 3; i++) await both(pages[i], 'time', 'Zeit');     // Schritte 1–3
+    for (let i = 0; i < 3 && sport === 'run'; i++) {                      // Schritte 4–6 (Rad: nur Zeitschritte), letzter = Workout-Ende
+      await waitSnapshot((s) => s.step_index === 4 + i, `${sport} Schritt ${4 + i}`, 90000);
+      await both(pages[i], 'distance', 'Distanz');
+    }
+    console.log(`  ${sport}: ${phase.join(' | ')}`);
+    // Pause: Countdown weg
+    await api('/api/stop', {});
+    await waitSnapshot((s) => s.state === 'paused', `${sport} pausiert`);
+    for (const pg of pages) {
+      await pg.pl.waitForFunction(() => { const e = document.querySelector('[data-seg-countdown]'); return !e || e.hidden; }, null, { timeout: 10000 });
+      await pg.p3.waitForFunction(() => { const e = document.querySelector('[data-seg-countdown]'); return !e || e.hidden; }, null, { timeout: 10000 });
+    }
+    await api('/api/training/finish', { confirm: true });
+    await waitSnapshot((s) => s.state === 'finished' || s.state === 'aborted', `${sport} beendet`);
+    for (const pg of pages) await pg.c.close();
+  }
+
+  // Strecke ablaufen (ohne Schritte): nie Countdown
+  const lw = await api('/api/training/load_course', { user: 'cd-lauf', course3d: { kind: 'island_terrain', island: 'klaus_island', route_id: 'kuestenrunde', terrain_strength_pct: 100 } });
+  await api('/api/training/start', { confirm: true, load_id: lw.snapshot.load_id });
+  await waitSnapshot((s) => s.state === 'running' && Boolean(s.course_walk), 'Strecke läuft');
+  await api('/api/sim/console', { speed_kmh: 10 });
+  const wc = await mkCtx({ width: 1280, height: 800 });
+  const wp = await wc.newPage(); watch(wp, 'walk');
+  await wp.goto(`${base}/#/live`);
+  await wp.waitForSelector('.values', { timeout: 20000 });
+  await delay(3000);
+  assert.equal((await cdState(wp))?.visible ?? false, false, 'Strecke ablaufen: kein Countdown');
+  await wc.close();
+  await stopAndFinish('run');
+
+  assert.deepEqual(errors, [], `Konsolenfehler: ${errors.join('\n')}`);
+  console.log('countdown_check: OK');
+} catch (e) {
+  console.error(e.stack || e);
+  console.error('Serverlog (Ende):', logs.slice(-1500));
+  process.exitCode = 1;
+} finally {
+  if (browser) await browser.close().catch(() => {});
+  sim.kill('SIGTERM');
+}
