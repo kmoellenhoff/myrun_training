@@ -27,6 +27,9 @@ Trainingsende wird nach `idle_disconnect_s` (Standard 30 s) ohne STOP getrennt, 
 und das Band steht. Dasselbe Trennen nach `prestart_disconnect_s` gilt für das Verbinden über **Einstellungen → Geräte** (Weiterleitung von `#/laufband`, `POST /api/treadmill/connect`). Ohne Training bricht eine Verbindung nicht automatisch wieder auf. Der Snapshot trägt `connected` und
 `band_connect` (`"on_start"` | `"always"`) sowie `band_ready` (`true`, wenn das Band für das geladene Training verbunden **und** vorbereitet ist, also START ohne weiteres Verbinden möglich; ohne geladenes Training `false`); die Oberfläche zeigt ohne Training neutral „Laufband: verbindet beim Start“.
 `POST /api/training/load` liefert in diesem Modus `prepare: {ready: true, …}` ohne Bandkontakt.
+**Lange Pause (06.12.2026):** In der Pause trägt der Snapshot `pause: {disconnected, disconnect_in_s, finish_in_s}` (sonst fehlt das Feld) und einen
+ruhigen Alarm `pause_disconnect` (Stufe `info`). Nach `pause_disconnect_s` wird ohne STOP getrennt (kein Verbindungsverlust), `POST /api/training/resume`
+verbindet dann zuerst (503/409 mit Meldung, Training bleibt pausiert), nach `pause_auto_finish_s` beendet der Dienst das Training wie `/api/training/finish`.
 
 **Zustand beim Start** (nur mit `[treadmill] connect_on_start = true`, altes Verhalten): im Hintergrund wird das Band
 verbunden, initialisiert und `@STATUS#` gelesen (nie START). Läuft es, wird es nach Entscheidung des Nutzers

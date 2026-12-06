@@ -164,6 +164,8 @@ Die Datei gehört nur auf den Pi, **nie in ein Repository** (sie enthält die Ad
 | `connect_on_start` | `false` | **Standard (Entscheidung des Nutzers, 03.12.2026):** Das Band wird nur beim Druck auf „Start“ eines Trainings verbunden und ca. `idle_disconnect_s` nach Trainingsende getrennt; der Dienst verbindet nie von selbst, auch nicht nach einem Absturz oder Watchdog-Neustart. `true` = altes Verhalten: beim Dienststart verbinden, Zustand lesen (siehe unten), immer verbunden bleiben. |
 | `prestart_disconnect_s` | `300` | Wartezeit (30 bis 1800 s), nach der ohne Trainingsstart wieder getrennt wird, wenn im Schritt „Gerät“ (`POST /api/training/connect`) oder unter **Einstellungen → Geräte** (Weiterleitung von `#/laufband`) verbunden wurde (nur bei `connect_on_start = false`). Getrennt wird ohne STOP nur, wenn keine Engine aktiv ist und das Band steht; sonst Prüfung nach derselben Zeit erneut. |
 | `idle_disconnect_s` | `30` | Wartezeit (5 bis 600 s) nach Trainingsende bis zum Trennen (nur bei `connect_on_start = false`). Getrennt wird nur, wenn kein neues Training geladen/gestartet wurde und das Band steht (kein STOP beim Trennen); läuft es noch, bleibt die Verbindung und wird später erneut geprüft. |
+| `pause_disconnect_s` | `600` | **Lange Pause trennt (Entscheidung des Nutzers, 06.12.2026; Laufband und Rolle).** Nach so vielen Sekunden Pause (60 bis 3600, `0` = aus) wird die Verbindung ohne STOP getrennt, damit ein vergessenes Training (STOP gedrückt, Browser zu) das Gerät nicht stundenlang blockiert. Beim Laufband nur mit `connect_on_start = false`, und nur wenn das Band nachweislich steht (sonst Prüfung nach derselben Zeit erneut). Das ist **kein Verbindungsverlust** (kein Alarm, keine Wiederverbindung); „Fortsetzen“ verbindet neu. |
+| `pause_auto_finish_s` | `1800` | **Sehr lange Pause beendet.** Nach so vielen Sekunden Pause (300 bis 14400, `0` = aus; wirkt immer, auch mit `connect_on_start = true`) wird das Training wie „Training beenden“ beendet und gespeichert (Grund „automatisch nach langer Pause beendet“). Läuft das Band (z. B. an der Konsole), wird nicht beendet und später erneut geprüft. Muss größer als `pause_disconnect_s` sein, wenn beide aktiv sind. |
 | `on_reconnect` | `"resume_if_short"` | Verhalten nach Verbindungsverlust: `resume_if_short` (kurze Trennung: Training läuft weiter, länger: nur beobachten), `listen_only` (immer nur beobachten), `stop` (altes Verhalten, STOP). Steht das Band, wird immer pausiert. Details: [SICHERHEIT.md](SICHERHEIT.md). |
 | `resume_window_s` | `10` | Bis zu dieser Trennungsdauer (1 bis 30 s) läuft das Training bei `resume_if_short` weiter. |
 | `on_service_start_running` | `"observe"` | Band läuft beim Dienststart (oder Zustand unlesbar): `observe` (nur beobachten, Alarm und Popup mit STOP) oder `stop` (altes Verhalten). |
@@ -299,7 +301,13 @@ es wurde nichts gestartet. Nach Trainingsende (fertig, abgebrochen, beendet) tre
 Ohne Training ist „nicht verbunden“ der Normalzustand (neutrale Anzeige „Laufband: verbindet beim Start“, kein Alarm).
 Ein von Hand unter **Einstellungen → Geräte** hergestelltes Verbinden wird ohne Training nach `prestart_disconnect_s` getrennt; bricht
 es ohne Training ab, wird nicht automatisch wiederverbunden. Ein gedrückter STOP verbindet bei Bedarf (bewusste
-Nutzeraktion). **Folge:** Nach einem Absturz mitten im Training verbindet sich der Dienst nicht von selbst; das Band über
+Nutzeraktion). **Lange Pause (06.12.2026):** Geht ein Training in die Pause (z. B. STOP-Knopf) und wird nicht beendet, trennt der Dienst
+nach `pause_disconnect_s` (600 s) ohne STOP und nur bei stehendem Band; die Oberfläche zeigt ruhig „Laufband getrennt (lange Pause).
+„Fortsetzen“ verbindet neu.“ (vorher „trennt in X min“). **Fortsetzen** verbindet dann zuerst (wie beim Start: Init, Status), danach
+läuft das normale Fortsetzen; scheitert das Verbinden, bleibt das Training pausiert. STOP verbindet bei Bedarf wie immer. Nach
+`pause_auto_finish_s` (1800 s) wird das Training automatisch beendet und gespeichert (ohne dafür zu verbinden); danach greift das
+normale Trennen nach Trainingsende. Die Zeiten zählen ab Beginn der Pause; jeder Wechsel heraus (Fortsetzen) setzt sie zurück.
+**Folge:** Nach einem Absturz mitten im Training verbindet sich der Dienst nicht von selbst; das Band über
 die Konsole bzw. den Not-Stopp-Schlüssel anhalten oder die STOP-Leiste der App drücken ([SICHERHEIT.md](SICHERHEIT.md)).
 
 ### Sicherer Zustand beim Dienststart (`connect_on_start = true`)
