@@ -42,10 +42,12 @@ for(let idx=0;idx<routeIds.length;idx++) {
 assert.ok(plateau>model.baseY+1);
 assert.ok(live.dirty.size>0);
 let before;
+const liveDown=createLiveNetwork({net,model,stadiumData:stadium});      // neuer Lauf: Höhenausgleich und Versatz beginnen von vorn
+{ const e=net.edges.get('kueste_2'), dist=start-e.len; track.sync({edge_id:e.id,edge_offset_m:0,route_distance_m:dist}); liveDown.setLive({dist,alt:dist*.025,incline:-2.5}); }      // Wiederholung der letzten Kante: Bezug des Höhenausgleichs neu setzen
 for(let off=25;off<150;off+=25){
   const e=net.edges.get('kueste_2'), dist=start-e.len+off;
   track.sync({edge_id:e.id,edge_offset_m:off,route_distance_m:dist});
-  live.setLive({dist,alt:40-off*.025,incline:-2.5});
+  liveDown.setLive({dist,alt:(start-e.len)*.025-off*.025,incline:-2.5});      // alt setzt den Anstieg stetig fort (kein Sprung: Höhenausgleich nimmt die Höhenänderung mit)
   if (off === 25) before = net.edges.get('kueste_2').model.at(off).h;
 }
 const after=net.edges.get('kueste_2').model.at(140).h;

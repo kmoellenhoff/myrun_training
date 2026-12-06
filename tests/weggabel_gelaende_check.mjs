@@ -12,7 +12,7 @@ import { createNebelProvider } from './static/3d/nebel.js';
 import { THEMES } from './static/3d/theme.js';
 import { createRouteTrack } from './static/3d/route.js';
 import { createLiveNetwork } from './static/3d/live_network.js';
-import { createLiveCorridor, applyLiveCorridor } from './static/3d/live_terrain.js';
+import { createLiveCorridor, applyLiveCorridor, flatReferenceModel } from './static/3d/live_terrain.js';
 import { reverseEdgeModel } from './static/3d/edge-id.js';
 
 export const TOL = { branch: 0.35, ring: 0.35, figure: 0.8, camera: 1.0 };      // m: Gelände über der Weghöhe (Wegbett liegt 0,15 m darunter, Rest: Rasterung); Kamera mindestens so hoch über dem Gelände
@@ -38,8 +38,9 @@ export function buildScene(course) {
     prevEdge: (id) => { const node = edges.get(id).from, c = data.edges.filter((e) => e.to === node).map((e) => e.id); return c.find((x) => ids.has(x)) || c[0] || null; } };
   const track = createRouteTrack(net), live = createLiveNetwork({ net, model, stadiumData: stadium });
   const branches = null;
-  const provider = scn.volcano ? createVolcanoProvider(model, course, branches, th) : scn.lagoon ? createLagoonProvider(model, course, branches, th)
-    : scn.nebel ? createNebelProvider(model, course, branches, th) : createIslandProvider(model, course, branches, 1);
+  const gm = flatReferenceModel(model);      // wie scenery.js: Anbieter sieht die Grundhöhe, der Korridor hebt an
+  const provider = scn.volcano ? createVolcanoProvider(gm, course, branches, th) : scn.lagoon ? createLagoonProvider(gm, course, branches, th)
+    : scn.nebel ? createNebelProvider(gm, course, branches, th) : createIslandProvider(gm, course, branches, 1);
   const skip = new Set(stadium ? [...stadium.edges, stadium.loop_edge] : []);
   const corridor = createLiveCorridor(branchModels.filter((m) => !(stadium && m.id === stadium.loop_edge)), { waterY: scn.water_level_m ?? 0, main: model });
   applyLiveCorridor(provider, corridor);

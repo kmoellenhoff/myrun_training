@@ -1,7 +1,8 @@
 import { reverseEdgeModel, baseEdgeId } from './edge-id.js';
 import { createLiveNetwork } from './live_network.js';
 import { createGroundAnchors } from './ground_anchors.js';
-import { liveTerrainEnabled, createLiveCorridor, applyLiveCorridor, REACH_M, PLATEAU_CORE_M, PLATEAU_MAX_BLEND_M } from './live_terrain.js';      // C6
+import { createHeightRelaxer } from './hoehenausgleich.js';
+import { liveTerrainEnabled, createLiveCorridor, applyLiveCorridor, flatReferenceModel, REACH_M, PLATEAU_CORE_M, PLATEAU_MAX_BLEND_M } from './live_terrain.js';      // C6
 // Szenenaufbau aus einem course3d: Himmel, Licht, Meer, Gelände mit Weg-Band, Vegetation (instanziert), Marken, Tore,
 // Wahrzeichen (Bar „Zum Laufenden Fass“ an jeder Strecke), Stadion für track_400.
 // buildCourse(engine, course3d, props, opts) → { curve, heightAt, positionAt, tangentAt, groundAt, setLive, update, dispose }
@@ -232,16 +233,17 @@ export function buildCourse(engine, course, props, opts = {}) {
   // C6: bei „Weg folgt Band“ übernimmt der Korridor (live_terrain.js) das Anschmiegen an alle Wege; die Anbieter bekommen dann keinen Abzweig-Index
   const followTerrain = liveTerrainEnabled(model, { hasNetwork: !!net, mapView: opts.fineCell });
   const providerBranches = followTerrain ? null : branchIndex;
+  const groundModel = followTerrain ? flatReferenceModel(model) : model;      // Höhenausgleich: Anbieter sieht die Grundhöhe, der Korridor hebt an
   const bb = model.bbox, pad = 230;
   if (stadium) {
     bumps.push({ x: -150, z: -205, top: waterY + 6.5, sig: 16 });
     provider = applyBumps(createStadiumProvider(waterY), bumps);
     bounds = { x0: -300, x1: 300, z0: -300, z1: 300 };
   } else {
-    provider = volcanoData ? createVolcanoProvider(model, course, providerBranches, th)          // H16b
-      : lagoonData ? createLagoonProvider(model, course, providerBranches, th)          // Lagunen-Atoll
-      : nebelData ? createNebelProvider(model, course, providerBranches, th)          // Nebelinsel
-      : createIslandProvider(model, course, providerBranches, opts.fineCell ? Math.max(1, (model.maxY - waterY) / 90) : 1);      // Karte: Fels erst ab dem Vielfachen der Höhengrenzen
+    provider = volcanoData ? createVolcanoProvider(groundModel, course, providerBranches, th)          // H16b
+      : lagoonData ? createLagoonProvider(groundModel, course, providerBranches, th)          // Lagunen-Atoll
+      : nebelData ? createNebelProvider(groundModel, course, providerBranches, th)          // Nebelinsel
+      : createIslandProvider(groundModel, course, providerBranches, opts.fineCell ? Math.max(1, (model.maxY - waterY) / 90) : 1);      // Karte: Fels erst ab dem Vielfachen der Höhengrenzen
     if (stadiumData && net && net.edges.has(stadiumData.loop_edge)) {          // H11c: Fläche für das Stadion einebnen
       plateauLevel = net.edges.get(stadiumData.loop_edge).model.hs[0];
       plateau = createStadiumSite(stadiumData);
@@ -649,6 +651,7 @@ export function buildCourse(engine, course, props, opts = {}) {
   const curve = new THREE.CatmullRomCurve3(curvePts, closed, 'catmullrom', 0.5);
 
   // ---- follow_incline: Höhe live aus dem Verlauf der Steigung
+  const relaxer = createHeightRelaxer({ factor: model.factor });
   const live = { lastFrac: null, lastH: 0, slope: 0, dirty: false, lastRebuild: -9, i0: 0, i1: 0, dist: 0 };
   // H11b: „Weg folgt Band“ mit Wegenetz: die live aufsummierte Höhe liegt auf der tatsächlich gelaufenen Kantenfolge
   // (net.track.segments(), Distanz entlang der Route); alle anderen Kanten bleiben flach auf der Grundhöhe. Kanten der
@@ -669,7 +672,7 @@ export function buildCourse(engine, course, props, opts = {}) {
     if (!model.follow || !Number.isFinite(dist) || !Number.isFinite(alt)) return;
     if (net && net.track && net.track.ready) { setLiveNet({ dist, alt, incline }); return; }
     const n = model.count, ds = model.ds, hs = model.hs, wrap = (i) => (closed ? ((i % n) + n) % n : clamp(i, 0, n - 1));
-    const hNow = model.heightOfAlt(alt), f = model.fracOf(dist);
+    const hNow = Math.max(model.minY, model.heightOfAlt(0) + relaxer.step(dist, alt * model.factor)), f = model.fracOf(dist);      // Höhenausgleich (hoehenausgleich.js)
     live.slope = live.lastFrac == null ? (incline || 0) : live.slope + ((incline || 0) - live.slope) * 0.5;
     let lo = Math.floor(f);
     if (live.lastFrac != null) {
@@ -680,7 +683,7 @@ export function buildCourse(engine, course, props, opts = {}) {
       }
     } else hs[wrap(lo)] = hNow;
     live.lastFrac = f; live.lastH = hNow;
-    const ahead = Math.ceil(150 / ds), blend = Math.ceil(300 / ds), perM = (live.slope / 100) * model.factor * ds;
+    const ahead = Math.ceil(150 / ds), blend = Math.ceil(300 / ds), perM = relaxer.aheadSlope((live.slope / 100) * model.factor) * ds;
     let hEnd = hNow;
     for (let k = 1; k <= ahead; k++) { hEnd = Math.max(model.minY, hNow + (Math.floor(f) + k - f) * perM); hs[wrap(Math.floor(f) + k)] = hEnd; }
     for (let k = 1; k <= blend; k++) { const i = wrap(Math.floor(f) + ahead + k), w = k / blend; hs[i] = hEnd + (hs[i] - hEnd) * w; }

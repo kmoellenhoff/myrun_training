@@ -32,4 +32,6 @@ def test_weggabel_gelaende_node(tmp_path):
 def test_corridor_beachtet_hauptweg():
     src = (STATIC / "3d/scenery.js").read_text(encoding="utf-8")
     assert "main: model" in src            # Hauptweg zählt im Korridor mit (sonst Gelände über dem Weg an der Weggabel)
-    assert "main.nearest" in (STATIC / "3d/live_terrain.js").read_text(encoding="utf-8")
+    live = (STATIC / "3d/live_terrain.js").read_text(encoding="utf-8")
+    assert "models = models.concat([main])" in live      # Hauptweg ist Korridormodell (alle Anhebungen kommen aus dem Korridor)
+    assert "flatReferenceModel(model)" in src            # Gelände-Anbieter sieht die Grundhöhe

@@ -3,13 +3,14 @@
 // Gelände auf Wegbetthöhe, danach läuft es mit Smoothstep zurück ins ursprüngliche Gelände. Die Übergangsbreite wächst mit dem
 // Höhenunterschied (flache Böschung statt Steilwand). Küste: unter Wasser wird nichts angehoben, Land am Strand nur
 // gedämpft (siehe `shoreFactor`). Im Modus „Kulisse“ (kein follow_incline) wird nichts davon eingebaut.
-import { clamp, smooth } from './noise.js';
+import { clamp, smooth, mix } from './noise.js';
 
 export const CORRIDOR = Object.freeze({
   core: 4,            // m: Gelände genau auf Wegbetthöhe (Weg ist 2,5–3,6 m breit)
   minSpan: 20,        // m: kleinste Übergangsbreite hinter dem Kern
   spanPerM: 3.2,      // m Übergang je m Höhenunterschied (Böschung höchstens etwa 25°)
-  maxSpan: 120,       // m: größte Übergangsbreite (bei sehr großem Höhenunterschied; Böschung höchstens etwa 40°)
+  maxSpan: 230,       // m: größte Übergangsbreite (= spanPerM × Höhenausgleich-Obergrenze 72 m: Böschung höchstens etwa 25°, keine Steilwand)
+  shoreFreeLift: [6, 24],   // m Anhebung: darunter wird Land am Strand gedämpft, darüber gar nicht mehr (der Hang fällt dann wie an Land bis ins Wasser ab)
   bed: 0.15,          // m: Gelände liegt unter der Wegoberfläche (wie beim Abzweig-Gelände)
   cell: 64,           // m: Rasterzelle des Wegindex
 });
@@ -39,14 +40,19 @@ export function shoreFactor(hBase, lift, waterY, dMin, c = CORRIDOR) {
   if (lift <= 0) return 1;
   const shore = smooth(waterY + 0.05, waterY + 1.5 + 0.3 * lift, hBase);
   const support = 1 - smooth(c.core - 1, c.core + 5, dMin);
-  return Math.max(shore, support);
+  // Höhenausgleich: Bei großer Anhebung (Weg bis ~72 m über Grund) darf das Ufer nicht dämpfen – sonst bräche der Hang am Strand als Steilwand ab
+  const free = smooth(c.shoreFreeLift[0], c.shoreFreeLift[1], lift);
+  return Math.max(mix(shore, 1, free), support);
 }
 
 // models: Kantenmodelle {count, xs, ys, hs} (hs wird live verändert und hier immer frisch gelesen).
-// main (optional): das Hauptwegmodell der Insel (Standardroute, `nearest(x, y, out)` liefert Abstand d und Wegbetthöhe ph). Der Hauptweg
-// ist kein Korridormodell (das Gelände schmiegt sich dort schon der Anbieter an), zählt aber im gewichteten Mittel mit: sonst zöge ein
-// Abzweig das Gelände am Küstenweg direkt neben der Weggabel über bzw. unter den Weg (Gelände über dem Weg, Kamera im Gelände).
+// main (optional): das Hauptwegmodell der Insel (Standardroute, Band/Ring). Es zählt wie jede Kante als Korridormodell: Das Gelände
+// des Anbieters liegt bei „Weg folgt Band“ auf der Grundhöhe (siehe `flatReferenceModel`), alle Anhebungen – auch die des Hauptwegs –
+// kommen aus dem Korridor. So gibt es keinen Sprung an der Grenze, an der der nächste Wegpunkt von einem angehobenen zu einem
+// flachen Wegstück wechselt (Höhenausgleich: der Weg kann bis zu ~72 m über der Grundhöhe liegen), und ein Abzweig zieht das Gelände
+// am Küstenweg direkt neben der Weggabel nicht über bzw. unter den Weg.
 export function createLiveCorridor(models, { waterY = 0, cell = CORRIDOR.cell, corridor = CORRIDOR, main = null } = {}) {
+  if (main) models = models.concat([main]);
   const grid = new Map(), key = (cx, cy) => (cx + 8192) * 16384 + (cy + 8192), reach = corridor.core + corridor.maxSpan, R = Math.ceil(reach / cell);
   models.forEach((m, mi) => {
     for (let i = 0; i < m.count; i++) {
@@ -62,7 +68,7 @@ export function createLiveCorridor(models, { waterY = 0, cell = CORRIDOR.cell, c
   }
   const n = models.length, stamp = new Int32Array(n), bd2 = new Float64Array(n), bh = new Float64Array(n), used = [];
   let tick = 0;
-  const out = { h: 0, w: 0, lift: 0 }, mainHit = {};
+  const out = { h: 0, w: 0, lift: 0 };
 
   // Angepasste Höhe am Kurspunkt (x, y); hBase = Gelände ohne Korridor. Ergebnis in out.h (Höhe), out.w (Abdeckung 0..1).
   function evalAt(x, y, hBase) {
@@ -95,17 +101,6 @@ export function createLiveCorridor(models, { waterY = 0, cell = CORRIDOR.cell, c
       if (d < dMin) dMin = d;
     }
     if (sumW <= 0) return out;
-    if (main) {
-      const n = main.nearest(x, y, mainHit);
-      if (n) {
-        const d = n.d, bed = n.ph - corridor.bed, span = corridorSpan(bed - hBase, corridor);
-        if (d < corridor.core + span) {
-          const w = 1 - smooth(corridor.core, corridor.core + span, d), q = w / ((0.5 + d) * (0.5 + d) * (0.5 + d));
-          sumW += q; sumWB += q * bed;
-          if (d < dMin) dMin = d;
-        }
-      }
-    }
     const target = sumWB / sumW, lift = target - hBase;
     out.w = (1 - none) * shoreFactor(hBase, lift, waterY, dMin, corridor);
     out.lift = lift * out.w;
@@ -113,6 +108,15 @@ export function createLiveCorridor(models, { waterY = 0, cell = CORRIDOR.cell, c
     return out;
   }
   return { evalAt, reach, get size() { return n; } };
+}
+
+// Geländebasis für „Weg folgt Band“: das Wegmodell mit Grundhöhe als Wegbetthöhe (`ph`). Der Höhenanbieter formt Hügel, Strand und
+// Küste um den Weg herum; würde er die live angehobene Weghöhe lesen, entstünden Steilwände (Küste fällt mit bis zu 42°, Sprung dort,
+// wo der nächste Wegpunkt von einem angehobenen zu einem flachen Wegstück wechselt). Das Anheben übernimmt allein der Korridor.
+export function flatReferenceModel(model) {
+  const ref = Object.create(model);
+  ref.nearest = (x, y, o) => { const r = model.nearest(x, y, o); if (r) r.ph = model.baseY; return r; };
+  return ref;
 }
 
 // Hängt den Korridor an einen Höhenanbieter (Welt x, z; z = −y). Ohne Korridor bleibt der Anbieter unverändert.

@@ -402,6 +402,11 @@ Die Vulkaninsel hat Serpentinen bis etwa 10 %; im Modus „aus dem Gelände der 
 Beim Modus Gelände stellst du die **Gelände-Steigung 0–100 %** ein (Stärke; 100 % = echte Geländesteigung, 0 % = flach). Die
 Höchststeigung deines Profils und alle Sicherheitsgrenzen gelten weiter; die Steigung wird nur bei laufendem Band gesetzt.
 
+**Höhenausgleich bei „Weg folgt Band“:** Lokal siehst du immer die echte Bandsteigung (bergab/bergauf wie am Band). Damit der Weg bei langen
+Bergauf-Workouts (z. B. 30 min mit 8 %) nicht zu einem meterhohen Kamm wächst, zieht sich seine aufsummierte Zusatzhöhe über die Strecke langsam zur
+Inselhöhe zurück (Abklinglänge etwa 600 m) und bleibt dargestellt unter etwa 72 m. Nahe dieser Grenze flacht der Weg sichtbar ab; die Bandsteigung selbst
+ändert sich dadurch nie – es ist reine Darstellung. Hält eine Steigung oder ein Gefälle an (länger als etwa 150 m), wird sie weniger überhöht dargestellt (von etwa dreifach auf nahezu die echte Bandsteigung), damit sie länger sichtbar bleibt; kurze Hügel und Intervalle bleiben voll überhöht, nach dem Anstieg kehrt die Überhöhung über einige hundert Meter zurück. Technik: [3D.md](3D.md#höhenausgleich-bei-weg-folgt-band).
+
 **Umschalten während des Laufs:** Auf der Live-Seite und in der 3D-Ansicht gibt es den Umschalter **Insel-Modus** (Kulisse / Weg
 folgt Band / Gelände) mit dem Regler für die Stärke. Ändert der Wechsel die Bandsteigung, fragt die Oberfläche vorher: „Steigung wird
 auf x % gesetzt“ – erst nach **Wechseln** wird gesendet. Position und gewählte Wege bleiben beim Wechsel erhalten, die 3D-Ansicht lädt
