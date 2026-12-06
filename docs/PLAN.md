@@ -41,8 +41,8 @@ Wesentliche Entscheidungen:
 - **SafetyGuard in der Laufband-Schicht:** Jeder Tempo-/Steigungsbefehl – aus Workout, manuellem ±,
   CLI oder API – läuft durch dieselbe Prüfung. Grenze = Minimum aus globaler Konfiguration
   (Standard 20 km/h, 12 %), Nutzerprofil (die frühere Phase-0-Sperre ist entfernt, siehe Abschnitt 5 und 7).
-  Steigung nur bei laufendem Band (Zustand `QSRunning*` und `MeasSpeed` > 0). Beim Ende/Abbruch erst
-  Steigung 0 %, dann STOP (wie im Fast-Monitor). Werte außerhalb werden abgelehnt bzw. auf die Grenze
+  Steigung nur bei laufendem Band (Zustand `QSRunning*` und `MeasSpeed` > 0). Beim Ende/Abbruch nur STOP, die
+  Steigung bleibt (Nutzer 06.12.2026). Werte außerhalb werden abgelehnt bzw. auf die Grenze
   begrenzt und im Log/UI gemeldet.
 - **Simulator auf GATT-Ebene:** Ein simuliertes MyRun-Gerät (`SimulatedMyRunDevice`) ersetzt nur den
   bleak-Client und beantwortet Textbefehle (`@STATUS#` im echten Antwortformat …), FTMS-Control-Point-
@@ -169,6 +169,7 @@ sonnet/medium), Prüfung durch Claude.
 | Hardware | Raspberry Pi 4 Model B (Nutzer 01.12.2026, statt Pi 5; eingebauter Adapter), einfacher BLE-Brustgurt (Modell folgt) |
 | Phase-0-Sperre | **01.12.2026 (Nutzer):** komplett entfernt (Funktion, Konfiguration, Anzeige). Es gelten globale Grenze und Nutzergrenze; Empfehlung: bis zum Abbruchtest eine vorsichtige Nutzergrenze setzen. Alte Konfigurationsschlüssel werden ignoriert (Hinweis im Log). Der Abbruchtest (`tools/phase0_ble_abbruchtest.py`) bleibt als Werkzeug. |
 | Verbindungsaufbau | **03.12.2026 (Nutzer):** Laufband (und später Rolle) verbinden sich **nur für ein Training**: im Schritt „Gerät“ des Startablaufs (`POST /api/training/connect`), Rückfall beim Druck auf „Start“; Trennen nach 5 min ohne Start (`prestart_disconnect_s`) bzw. ca. 30 s nach Trainingsende. Streng: auch nach Absturz/Watchdog-Neustart kein automatisches Verbinden (`connect_on_start = false` Standard; `true` = alter Dienststart mit Prüfung). Ein vom Nutzer gedrückter STOP darf verbinden. |
+| STOP und Steigung | **06.12.2026 (Nutzer):** STOP senkt die Steigung nicht mehr ab; STOP = nur ganz stoppen (FTMS 08 01), die Steigung bleibt, wie sie ist. Gilt für jeden STOP. |
 | Lange Pause | **06.12.2026 (Nutzer):** lange Pause trennt (10 min, `pause_disconnect_s`), sehr lange Pause beendet (30 min, `pause_auto_finish_s`); gilt für Laufband und Rolle. Trennen ohne STOP und nur bei stehendem Band, gewolltes Trennen ist kein Verbindungsverlust (kein Alarm, keine Wiederverbindung); „Fortsetzen“ verbindet neu; Beenden speichert den Lauf wie „Training beenden“. `install.sh` warnt bei beibehaltenem `connect_on_start = true`. |
 | Verbindungsverlust | **29.11.2026 (Nutzer):** Ein harter STOP mitten im Lauf gilt als gefährlicher als Weiterlaufen (das Band stoppt ab 3 km/h ohnehin, wenn niemand darauf läuft – Läufererkennung). Standard `on_reconnect = "resume_if_short"`: Wiederverbindung ≤ 10 s und Band läuft → Training läuft weiter (Sollwerte neu senden, Warnung); länger → nur beobachten (keine Befehle, Steuerung über die Konsole), Popup „Steuerung übernehmen“ / „Training beenden“; Band steht → Pause. Ein während der Trennung angeforderter STOP wird immer gesendet; aufgestaute Befehle nie. Option `"stop"` = altes Verhalten. Am Gerät zu prüfen (Phase 0): Bedienbarkeit über die Konsole nach dem Abbruch. Ebenso (Nutzer, 29.11.2026): **Dienststart bei laufendem Band** und **`status_stale`** → nur beobachten mit Popup (STOP bzw. „Steuerung übernehmen“), kein automatischer STOP (Optionen `on_service_start_running`, `on_status_stale` = `"observe"` Standard \| `"stop"`). |
 

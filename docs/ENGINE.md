@@ -72,8 +72,8 @@ verbunden halten. Die Engine merkt sich den Beginn der Pause (`paused_since`, Z�
   `ramp_min_delta_kmh` (0,1 km/h) Änderung neu setzen; `hold` → nichts senden (das Plantempo des
   vorherigen Schritts, ohne Handversatz, bleibt Grundlage).
 - **Steigung:** wird erst gesendet, wenn das Band läuft (Zustand `QSRunning*`, Ist-Tempo > 0,2 km/h);
-  lehnt die Laufband-Schicht ab (`InclineNotAllowed`), versucht es der nächste Tick erneut. Beim Ende setzt
-  `treadmill.stop()` die Steigung zuerst auf 0.
+  lehnt die Laufband-Schicht ab (`InclineNotAllowed`), versucht es der nächste Tick erneut. Beim Ende sendet
+  `treadmill.stop()` nur STOP, die Steigung bleibt.
 - **Handversatz** (`adjust_speed_pct` ±5 % (UI und CLI, wie beim Rad), `adjust_speed` ±km/h additiv (API
   `speed_delta_kmh`), `adjust_incline` ±0,5 % additiv, Quelle App/CLI/Konsole): ein **globaler Versatz bis zum
   Trainingsende**. Er bleibt über Schrittwechsel und `skip` erhalten. **Zwei getrennte Tempo-Versätze:** `_off_speed_pct`

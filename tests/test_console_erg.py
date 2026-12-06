@@ -162,8 +162,7 @@ async def test_erg_off_sends_nothing_steps_continue_and_recording_runs(er):
     await er.until(S.finished, timeout=20)
     stop_at = er.sim.ftms_writes.index(P.stop_payload())
     before = [w for w in er.sim.ftms_writes[:stop_at] if w[0] in CONTROL]
-    assert before[:-1] == ctl(er.sim)[:n] and len(before) == n + 1       # nichts mehr vor STOP ...
-    assert before[-1] == P.incline_payload(0.0)                           # ... außer Steigung 0 unmittelbar davor
+    assert before == ctl(er.sim)[:n] and len(before) == n                # nichts mehr vor STOP (keine Steigung 0)
     sm = er.history_summary()
     assert [lap["index"] for lap in sm["laps"]] == [1, 2] and sm["outcome"] == "finished"
     assert len(sm["samples"]) > 3

@@ -404,7 +404,7 @@ Befehle:
   speed <km/h>   Tempo setzen (z. B. speed 2.5)
   incline <%>    Steigung setzen (nur bei laufendem Band)
   +  /  -        Tempo um 0,5 km/h erhöhen / senken
-  stop           Band stoppen (Steigung zuerst auf 0)
+  stop           Band stoppen (Steigung bleibt)
   status         aktueller Stand (Telemetrie)
   errorlog       Fehlerspeicher lesen, neue Einträge anzeigen
   help           diese Hilfe

@@ -75,12 +75,16 @@ async def test_set_speed_invalid_values_not_sent(rig):
     assert len(rig.sim.ftms_writes) == n
 
 
-async def test_stop_sets_incline_zero_first(rig_free):
+async def test_stop_keeps_incline(rig_free):
     r = rig_free
     await r.running()
     await r.tm.set_incline(2.0)
+    n = len(r.sim.ftms_writes)
     assert await r.tm.stop() is True
-    assert r.sim.ftms_writes[-2:] == [P.incline_payload(0.0), STOP]
+    # Nutzer-STOP bei gesetzter Steigung: kein Steigungsbefehl zwischen letztem Sollwert und STOP
+    assert r.sim.ftms_writes[n:] == [STOP]
+    assert r.sim.ftms_writes[n - 1] == P.incline_payload(2.0)
+    assert r.sim.incline_set == 2.0
 
 
 async def test_stop_without_incline_sends_only_stop(rig):

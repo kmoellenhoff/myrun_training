@@ -839,7 +839,7 @@ class MyRunTreadmill:
         return s.running or (s.meas_speed or 0.0) > P.BELT_THRESHOLD_KMH
 
     async def stop(self) -> bool:
-        """STOP. Zuerst Steigung 0 (wenn gesetzt und Band läuft; Fehler ignoriert), dann 08 01.
+        """STOP = nur ganz stoppen (08 01); die Steigung bleibt, wie sie ist (Nutzer 06.12.2026).
         Bei Nicht-SUCCESS einmal Init und STOP erneut. True nur bei SUCCESS.
         Wartet nie auf den Textkanal. Ein Software-STOP ersetzt nie den physischen Stopp."""
         self._stop_seq += 1         # als Erstes, vor jedem await
@@ -856,13 +856,6 @@ class MyRunTreadmill:
                 self._stop_pending = True       # wird nach der Wiederverbindung immer gesendet
             log.error("STOP nicht möglich: keine Verbindung - Band physisch prüfen")
             return False
-        inc = self.telemetry.incline_set_pct
-        if inc not in (None, 0.0) and self.believed_running():
-            try:
-                g = self.guard.check_incline(0.0, True)
-                await self._ftms(P.incline_payload(g.value), priority=True, timeout=2.0)
-            except Exception as e:      # noqa: BLE001 - Fehler ignorieren, STOP geht vor
-                log.warning("Steigung 0 vor STOP fehlgeschlagen (ignoriert): %s", e)
         res = None
         try:
             res = await self._ftms(P.stop_payload(), priority=True)
