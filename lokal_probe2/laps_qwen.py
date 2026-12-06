@@ -50,7 +50,7 @@ def lap_summary(laps: list) -> dict:
     distance_km = total_distance_m / 1000.0
     # Round distance_km to 2 decimal places (away from zero for .5)
     # Using math.floor with +0.5 then divide by 100 to get proper rounding
-    distance_km = math.floor(distance_km * 100 + 0.5) / 100.0
+    distance_km_rounded = (math.floor(distance_km * 100 + 0.5)) / 100.0
     
     # Round duration_s up to nearest integer
     duration_s = math.ceil(total_duration_s)
@@ -61,9 +61,9 @@ def lap_summary(laps: list) -> dict:
     else:
         seconds_per_km = total_duration_s / distance_km
         # Round seconds_per_km up to nearest integer (away from zero for .5)
-        seconds_per_km = math.ceil(seconds_per_km)
-        minutes = int(seconds_per_km // 60)
-        seconds = int(seconds_per_km % 60)
+        seconds_per_km_rounded = math.ceil(seconds_per_km)
+        minutes = int(seconds_per_km_rounded // 60)
+        seconds = int(seconds_per_km_rounded % 60)
         pace = f"{minutes}:{seconds:02d}"
     
     # Calculate avg_hr
@@ -76,7 +76,7 @@ def lap_summary(laps: list) -> dict:
     
     return {
         "count": count,
-        "distance_km": distance_km,
+        "distance_km": distance_km_rounded,
         "duration_s": duration_s,
         "pace": pace,
         "avg_hr": avg_hr
