@@ -49,6 +49,8 @@ export function createCameraRig(engine, { style = 'island', groundAt = null } = 
       else {
         const k = 1 - Math.exp(-dt / ((mode === 'ego' ? 0.12 : 0.38) * (1 - shotW) + 0.04 * shotW)), k2 = 1 - Math.exp(-dt / (0.3 * (1 - shotW) + 0.06 * shotW));
         if (mode === 'ego') pos.copy(want); else pos.lerp(want, k);
+        // Nach der Glättung noch einmal: die nachgeführte Kamera darf bei steil wechselndem Gelände (Weggabel, Rampe) nie im Boden stecken
+        if (groundAt && mode !== 'ego') { const g = groundAt(pos.x, pos.z); if (pos.y < g + 1.0) pos.y = g + 1.0; }
         look.lerp(wantLook, k2);
       }
       cam.position.copy(pos); cam.lookAt(look); applyFov(dt);
