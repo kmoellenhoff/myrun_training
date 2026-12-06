@@ -800,3 +800,12 @@ Stand 05.12.2026 (aufgeräumt). Im Code ist nichts halb fertig; alle Aufträge s
   Prüfung durch Claude: 180 Node, 9 Playwright, 1780 pytest, 3D-Prüfungen (Weggabel, Folge, Korridor, Höhe, Browser) grün.
 - 06.12.2026: Lokales Modell (Ollama, `qwen3-coder:30b`) Probeauftrag 1 (`lokal/probe-1`, nicht zum Mergen): 26/33
   Tests, Korrekturversuch ohne Wirkung. Fazit: nur Routineaufgaben mit sehr genauer Vorgabe. Probeauftrag 2 beim Nutzer.
+- 07.12.2026: Lokale Modelle Probeauftrag 2 (`lokal/probe-2`, nicht zum Mergen; Routineaufgabe `lap_summary`, 24 Tests,
+  Claude hat alle Lösungen selbst nachgetestet und mit 5 Zusatzfällen zur Spezifikation geprüft):
+  - `qwen3.6:35b-a3b-q4_K_M`: 24/24 und alle Zusatzfälle richtig; langsam (404 s, langes Nachdenken, 23 GB, 39 % CPU).
+  - `gpt-oss:20b`: 24/24, schnell (76 s, 12 GB, ganz auf der GPU), aber 2 Zusatzfälle falsch (Pace aus gerundeter statt
+    exakter Distanz) – hält sich nur an das, was Tests prüfen.
+  - `devstral-small-2`: 22/24, `qwen3-coder:30b`: 20/24; Korrekturversuch ohne Wirkung. Nicht für Aufgaben mit Rundung
+    oder Grenzfällen.
+  - Empfehlung Claude: Qwen 3.6 35B-A3B für unbeaufsichtigte Aufträge (Qualität vor Tempo), gpt-oss:20b für schnelle,
+    einfache Aufgaben. Jede Regel der Spezifikation braucht einen eigenen Test. Claude prüft jedes Ergebnis selbst.
