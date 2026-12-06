@@ -43,7 +43,10 @@ export function shoreFactor(hBase, lift, waterY, dMin, c = CORRIDOR) {
 }
 
 // models: Kantenmodelle {count, xs, ys, hs} (hs wird live verändert und hier immer frisch gelesen).
-export function createLiveCorridor(models, { waterY = 0, cell = CORRIDOR.cell, corridor = CORRIDOR } = {}) {
+// main (optional): das Hauptwegmodell der Insel (Standardroute, `nearest(x, y, out)` liefert Abstand d und Wegbetthöhe ph). Der Hauptweg
+// ist kein Korridormodell (das Gelände schmiegt sich dort schon der Anbieter an), zählt aber im gewichteten Mittel mit: sonst zöge ein
+// Abzweig das Gelände am Küstenweg direkt neben der Weggabel über bzw. unter den Weg (Gelände über dem Weg, Kamera im Gelände).
+export function createLiveCorridor(models, { waterY = 0, cell = CORRIDOR.cell, corridor = CORRIDOR, main = null } = {}) {
   const grid = new Map(), key = (cx, cy) => (cx + 8192) * 16384 + (cy + 8192), reach = corridor.core + corridor.maxSpan, R = Math.ceil(reach / cell);
   models.forEach((m, mi) => {
     for (let i = 0; i < m.count; i++) {
@@ -59,7 +62,7 @@ export function createLiveCorridor(models, { waterY = 0, cell = CORRIDOR.cell, c
   }
   const n = models.length, stamp = new Int32Array(n), bd2 = new Float64Array(n), bh = new Float64Array(n), used = [];
   let tick = 0;
-  const out = { h: 0, w: 0, lift: 0 };
+  const out = { h: 0, w: 0, lift: 0 }, mainHit = {};
 
   // Angepasste Höhe am Kurspunkt (x, y); hBase = Gelände ohne Korridor. Ergebnis in out.h (Höhe), out.w (Abdeckung 0..1).
   function evalAt(x, y, hBase) {
@@ -92,6 +95,17 @@ export function createLiveCorridor(models, { waterY = 0, cell = CORRIDOR.cell, c
       if (d < dMin) dMin = d;
     }
     if (sumW <= 0) return out;
+    if (main) {
+      const n = main.nearest(x, y, mainHit);
+      if (n) {
+        const d = n.d, bed = n.ph - corridor.bed, span = corridorSpan(bed - hBase, corridor);
+        if (d < corridor.core + span) {
+          const w = 1 - smooth(corridor.core, corridor.core + span, d), q = w / ((0.5 + d) * (0.5 + d) * (0.5 + d));
+          sumW += q; sumWB += q * bed;
+          if (d < dMin) dMin = d;
+        }
+      }
+    }
     const target = sumWB / sumW, lift = target - hBase;
     out.w = (1 - none) * shoreFactor(hBase, lift, waterY, dMin, corridor);
     out.lift = lift * out.w;

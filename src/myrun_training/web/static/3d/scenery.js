@@ -257,7 +257,7 @@ export function buildCourse(engine, course, props, opts = {}) {
     provider = applyBumps(provider, bumps);
     // C6: bei „Weg folgt Band“ folgt das Gelände den live angehobenen Wegen (Korridor); in der Kulisse (kein follow) bleibt alles wie es war
     if (followTerrain) {
-      liveTerrain = createLiveCorridor(branchModels.filter((m) => !(stadiumData && m.id === stadiumData.loop_edge)), { waterY });
+      liveTerrain = createLiveCorridor(branchModels.filter((m) => !(stadiumData && m.id === stadiumData.loop_edge)), { waterY, main: model });
       provider = applyLiveCorridor(provider, liveTerrain);
     }
     let x0 = bb.x0, x1 = bb.x1, y0 = bb.y0, y1 = bb.y1;
