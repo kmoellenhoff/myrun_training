@@ -141,6 +141,8 @@ Stand 05.12.2026 (aufgeräumt). Im Code ist nichts halb fertig; alle Aufträge s
 8. Simulator-Schalter (Entwicklung) später wieder entfernen.
 9. Von der Engine festgelegt, ggf. anpassen: 3 abgelehnte Befehle in Folge → Abbruch mit STOP; Rückgabewerte
    `train` 0/5/6/130 (docs/CLI.md). Hinweis Garmin: `fit-file-faker` 2.3.0 pinnt `openpyxl==2.5.12` und `bitstruct==8.11.1`.
+10. **Eigene Konfiguration auf dem Pi:** `connect_on_start = false` setzen (sonst bleibt das Band dauerhaft verbunden;
+    `install.sh` warnt beim Update). Neue Schlüssel `pause_disconnect_s`/`pause_auto_finish_s` optional (Standard 600/1800 s).
 
 ## Arbeitsweise (Kurzfassung, verbindlich: CLAUDE.md)
 
@@ -768,3 +770,7 @@ Stand 05.12.2026 (aufgeräumt). Im Code ist nichts halb fertig; alle Aufträge s
   Marke gesichert sind. Dieses Repo bleibt öffentlich (EUPL) und die Python-Version wird hier weiter gepflegt.
 - 05.12.2026: Aufgeräumt: Recherche Zwift-Schalttasten (`codex/rad-anzeige`) übernommen ([ZWIFT_SCHALTTASTEN.md](ZWIFT_SCHALTTASTEN.md)),
   überholter Branch `wip-h5-h6` gelöscht, Liste „Offene Punkte“ aktualisiert (Sperre entfernt, Tempo-Schritt erledigt).
+- 06.12.2026: **Gemergt nach `main`:** `claude/pause-trennen` (OK des Nutzers): lange Pause (Band steht) trennt nach
+  `pause_disconnect_s` (600 s) ohne STOP und ohne Verbindungsverlust-Logik, „Fortsetzen“ verbindet und bereitet neu vor;
+  nach `pause_auto_finish_s` (1800 s) automatisch beenden und speichern wie „Training beenden“; Laufband und Rolle.
+  `install.sh` warnt bei `connect_on_start = true`. Prüfung durch Claude: 1777 pytest, 156 Node, 9 Playwright grün.
