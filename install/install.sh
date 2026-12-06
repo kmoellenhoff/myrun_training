@@ -186,6 +186,7 @@ info "== 6. Konfiguration ${CONF_DIR}/config.toml und Daten ${DATA_DIR}"
 run install -d -m 755 "$CONF_DIR"
 if [ -e "$CONF_DIR/config.toml" ]; then
     skip "Konfiguration existiert und bleibt unverändert"
+    check_existing_config "$CONF_DIR/config.toml"
     [ -z "$PORT" ] || warn "--port wirkt nur bei neuer Konfiguration; Port in ${CONF_DIR}/config.toml selbst ändern"
 else
     run install -m 640 -o root -g "$APP_USER" "$SCRIPT_DIR/config.example.toml" "$CONF_DIR/config.toml"
