@@ -39,8 +39,13 @@ export function createLiveNetwork({ net, model, stadiumData, onPlateau = () => {
     m.hs[i] = v;
     const d = dirty.get(m); dirty.set(m, d ? [Math.min(d[0], i), Math.max(d[1], i)] : [i, i]);
     if (defStart.has(e.id)) {
-      const ri = Math.round(model.fracOf(defStart.get(e.id) + i * e.len / (m.count - 1))) % n;
-      model.hs[ri] = v; ring = ring ? [Math.min(ring[0], ri), Math.max(ring[1], ri)] : [ri, ri];
+      // Der Kantenpunkt gilt für alle Wegband-Punkte im halben Kantenabstand um ihn. Ist der Kantenabstand größer als der des
+      // Wegbands (z. B. 3 m gegen 2,8 m auf Vulkaninsel und Lagunen-Atoll), bliebe sonst jeder Wegband-Punkt dazwischen veraltet.
+      const step = e.len / (m.count - 1), f = model.fracOf(defStart.get(e.id) + i * step), half = Math.max(0.5, 0.5 * step * n / model.length);
+      for (let j = Math.ceil(f - half - 1e-9); j <= Math.floor(f + half + 1e-9); j++) {
+        const ri = ((j % n) + n) % n;
+        model.hs[ri] = v; ring = ring ? [Math.min(ring[0], ri), Math.max(ring[1], ri)] : [ri, ri];
+      }
     }
   }
   function setLive({dist, alt, incline}) {
@@ -55,7 +60,9 @@ export function createLiveNetwork({ net, model, stadiumData, onPlateau = () => {
         if (s.u1 < lo || s.u0 > hi) continue;
         const e = net.edges.get(s.id), m = e.model, step = e.len / (m.count - 1);
         if (fixed(e) || baseEdgeId(e.id) === loopId || (stadiumVisit && e.id === accessId)) continue;
-        const a = Math.max(0, Math.ceil(((s.offset || 0) + Math.max(lo, s.u0) - s.u0) / step)), b = Math.min(m.count - 1, Math.floor(((s.offset || 0) + Math.min(hi, s.u1) - s.u0) / step));
+        // Rundungstoleranz EPS: sonst bleibt der letzte Punkt einer Kante (Knoten) wegen 399,99999… statt 400 ungeschrieben auf Grundhöhe,
+        // und die Knotenrampe zieht den Weg am Knoten auf 80 m in eine Grube
+        const EPS = 1e-6, a = Math.max(0, Math.ceil(((s.offset || 0) + Math.max(lo, s.u0) - s.u0) / step - EPS)), b = Math.min(m.count - 1, Math.floor(((s.offset || 0) + Math.min(hi, s.u1) - s.u0) / step + EPS));
         for (let i = a; i <= b; i++) {
           const base = m.baseModel || m, index = m.baseModel ? m.count - 1 - i : i;
           if (!visited.has(base)) visited.set(base, new Set());
