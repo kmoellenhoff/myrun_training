@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { actualSpeedMps, roundMeters, segmentCountdown } from '../src/myrun_training/web/static/segment-countdown.js';
+import { actualSpeedMps, fitCountdownFont, isCompactViewport, roundMeters, segmentCountdown } from '../src/myrun_training/web/static/segment-countdown.js';
 
 const snap = (cur, extra = {}) => ({
   state: 'running', connected: true, course_walk: null,
@@ -73,4 +73,20 @@ test('Ausschlüsse: offen, Strecke ablaufen, Pause, Verbindung, beobachten', () 
   assert.equal(segmentCountdown(snap(t, { current_step: null })), null);
   assert.equal(segmentCountdown(null), null);
   assert.equal(segmentCountdown(snap(t)).text, '5');
+});
+
+test('Platzwahl: kleine Smartphones kompakt, Desktop/Tablet groß', () => {
+  assert.equal(isCompactViewport(390, 844), true);
+  assert.equal(isCompactViewport(844, 390), true);
+  assert.equal(isCompactViewport(599, 800), true);
+  assert.equal(isCompactViewport(1000, 499), true);
+  assert.equal(isCompactViewport(1000, 740), false);
+  assert.equal(isCompactViewport(1280, 800), false);
+});
+
+test('Schriftgröße über dem Panel: ca. 85 %, bei knappem Platz kleiner', () => {
+  assert.equal(fitCountdownFont(144, null), 122);
+  assert.equal(fitCountdownFont(144, 400), 122);
+  assert.equal(fitCountdownFont(144, 56), 50);      // 56 / 1,12
+  assert.equal(fitCountdownFont(144, 5), 20);       // Untergrenze
 });

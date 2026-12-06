@@ -226,7 +226,7 @@ Zeitschritts die Restsekunden (10, 9 … 1) groß und blinkend in der Bildschirm
 sobald sie beim aktuellen Ist-Tempo in höchstens 10 Sekunden erreicht sind; steht das Band oder ist das Tempo unbekannt,
 bleibt die Anzeige aus. Das gilt auch für den letzten Schritt des Workouts. Kein Countdown gibt es bei offenen Schritten,
 „Strecke ablaufen“ und Freiem Fahren, in der Pause, bei Verbindungsverlust und beim Nur-Beobachten. Die Anzeige ist reine
-Darstellung: bei sichtbarer Weggabel-Auswahl (3D) wandert die Zahl, kleiner, in deren Kopfzeile statt über Knöpfe und +/− zu liegen; sie nimmt keine Klicks an, liegt unter Alarm-Bannern und verdeckt den STOP-/Pause-Knopf nie, und blinkt nicht,
+Darstellung: bei sichtbarer Weggabel-Auswahl (3D) steht die Zahl auf Desktop und Tablet weiterhin groß, mittig direkt über dem Abzweig-Panel (bei knappem Platz etwas kleiner), auf kleinen Smartphones (Breite unter 600 oder Höhe unter 500 Pixel) klein in dessen Kopfzeile, sodass sie nie Knöpfe oder +/− überdeckt; sie nimmt keine Klicks an, liegt unter Alarm-Bannern und verdeckt den STOP-/Pause-Knopf nie, und blinkt nicht,
 wenn das Betriebssystem „Bewegung reduzieren“ eingestellt hat (dann steht die Zahl ruhig und groß).
 
 Die bisherigen Höhenmeter werden während des Trainings aus Strecke und Steigung der aufgezeichneten Messwerte

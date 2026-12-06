@@ -68,6 +68,7 @@ async function stopAndFinish(sport = 'run') {
 }
 async function shot(p, name) { if (shotDir) await p.screenshot({ path: path.join(shotDir, name), fullPage: false }); }
 const ready3d = (p) => p.waitForFunction(() => window.__ready === true && Boolean(document.querySelector('.s3d-hud')), null, { timeout: 90000 });
+const assertJuncShots = [];
 const errors = [];
 const watch = (p, tag) => {
   p.on('pageerror', (e) => errors.push(`[${tag}] ${String(e)}`));
@@ -99,7 +100,7 @@ const hitOk = (p, selector, strict = true) => p.evaluate(([sel, strictHit]) => {
 }, [selector, strict]);
 // Kreuzungsauswahl (Abzweig-Panel) nachbilden und prüfen: Countdown sichtbar, nicht von Panel/Knöpfen/+−/HUD-Kacheln überdeckt,
 // Knöpfe bleiben klickbar. (Das echte Panel erscheint nur kurz vor einer Weggabel; hier mit denselben Klassen eingeblendet.)
-async function assertCountdownWithJunction(p, label) {
+async function assertCountdownWithJunction(p, label, compact) {
   await p.evaluate(() => {
     const box = document.querySelector('.s3d-box');
     if (Array.from(document.querySelectorAll('.s3d-junc')).some((e) => !e.hidden)) return;      // echte Kreuzungsauswahl ist gerade sichtbar
@@ -112,7 +113,8 @@ async function assertCountdownWithJunction(p, label) {
     box.append(j);
   });
   try {
-    await p.waitForFunction(() => document.querySelector('.s3d-junc .seg-cd-num') !== null, null, { timeout: 4000 });
+    if (compact) await p.waitForFunction(() => document.querySelector('.s3d-junc .seg-cd-num') !== null, null, { timeout: 4000 });
+    else await p.waitForFunction(() => document.querySelector('.seg-cd-num.seg-cd-above') !== null, null, { timeout: 4000 });
     const r = await p.evaluate(() => {
       const rc = (b) => ({ left: b.left, top: b.top, right: b.right, bottom: b.bottom, w: b.width, h: b.height });
       const num = document.querySelector('.seg-cd-num');
@@ -128,13 +130,24 @@ async function assertCountdownWithJunction(p, label) {
         const range = document.createRange(); range.selectNodeContents(t);
         add('junc-title-text', range.getBoundingClientRect());
       }
-      return { c, others, text: num.textContent, fs: parseFloat(getComputedStyle(num).fontSize), inProbe: Boolean(num.closest('.s3d-junc')),
+      const jr = Array.from(document.querySelectorAll('.s3d-junc')).filter(vis).map((e) => rc(e.getBoundingClientRect()))[0] || null;
+      return { c, jr, others, text: num.textContent, fs: parseFloat(getComputedStyle(num).fontSize), inProbe: Boolean(num.closest('.s3d-junc')),
         pe: getComputedStyle(num).pointerEvents, shown: vis(num) };
     });
     assert.ok(r.shown && r.c.w > 0 && r.c.h > 0 && r.text, `${label}: Countdown mit Abzweig-Panel nicht sichtbar`);
-    assert.ok(r.inProbe, `${label}: Zahl liegt nicht im Panel der Kreuzungsauswahl`);
     assert.equal(r.pe, 'none', `${label}: pointer-events muss none sein`);
-    assert.ok(r.fs >= 16, `${label}: Schrift mit Abzweig-Panel zu klein (${r.fs})`);
+    if (compact) {
+      assert.ok(r.inProbe, `${label}: Zahl liegt nicht im Panel der Kreuzungsauswahl`);
+      assert.ok(r.fs >= 16, `${label}: Schrift mit Abzweig-Panel zu klein (${r.fs})`);
+    } else {
+      assert.ok(!r.inProbe, `${label}: Zahl darf nicht im Panel liegen`);
+      assert.ok(r.fs >= 60, `${label}: Zahl über dem Panel zu klein (${r.fs})`);
+      assert.ok(r.jr, `${label}: Panel nicht gefunden`);
+      assert.ok(r.c.bottom <= r.jr.top, `${label}: Zahl nicht oberhalb des Panels (${JSON.stringify(r.c)} / ${JSON.stringify(r.jr)})`);
+      assert.ok(r.jr.top - r.c.bottom < 30, `${label}: Zahl zu weit vom Panel entfernt`);
+      assert.ok(Math.abs((r.c.left + r.c.right) / 2 - (r.jr.left + r.jr.right) / 2) < 6, `${label}: Zahl nicht mittig über dem Panel`);
+      assert.ok(r.c.top >= 0, `${label}: Zahl ragt oben heraus`);
+    }
     const ov = (a, b) => a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1;
     for (const o of r.others) assert.ok(!ov(r.c, o), `${label}: Countdown überdeckt/überlappt ${o.cls} (${JSON.stringify(o)} / ${JSON.stringify(r.c)})`);
     // Knöpfe klickbar (Hit-Test am Mittelpunkt + echter Klick)
@@ -149,6 +162,7 @@ async function assertCountdownWithJunction(p, label) {
       assert.equal(await p.locator('#cd-junc-probe').getAttribute('data-clicked'), '1', `${label}: Klick auf Abzweig-Knopf kam nicht an`);
     }
     await shot(p, `countdown_${label.replace(/[^a-z0-9]+/gi, '_')}_abzweig.png`);
+    assertJuncShots.push(label);
   } finally {
     await p.evaluate(() => document.getElementById('cd-junc-probe')?.remove());
   }
@@ -210,8 +224,8 @@ try {
     format: 'myrun_training.workout', version: 1, id, name: id, sport, description: '', author: '', tags: [], source: 'editor', blocks,
   });
   // Je Ansicht-Größe ein eigener Zeit- und Distanzschritt (das Fenster dauert nur ~10 s); Laufen: der letzte Schritt ist ein Distanzschritt, Rad: nur Zeitschritte (Radworkouts kennen keine Distanz).
-  await wk('cd-lauf-w', 'run', [run({ duration_s: 25 }), run({ duration_s: 25 }), run({ duration_s: 25 }), run({ distance_m: 70 }), run({ distance_m: 70 }), run({ distance_m: 70 })]);
-  await wk('cd-rad-w', 'bike', [bikeSeg({ duration_s: 25 }), bikeSeg({ duration_s: 25 }), bikeSeg({ duration_s: 25 })]);
+  await wk('cd-lauf-w', 'run', [...Array(3).fill(0).map(() => run({ duration_s: 25 })), ...Array(3).fill(0).map(() => run({ distance_m: 70 }))]);
+  await wk('cd-rad-w', 'bike', Array(3).fill(0).map(() => bikeSeg({ duration_s: 25 })));
   browser = await chromium.launch({ executablePath: exe, args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const mkCtx = (vp, phone = false) => browser.newContext({ viewport: vp, deviceScaleFactor: 1, isMobile: phone, hasTouch: phone, locale: 'de-DE' });
   const init = (c) => c.addInitScript(() => { localStorage.setItem('myrun3d.quality', 'niedrig'); localStorage.setItem('myrun3d.phone_active', '1'); });
@@ -227,7 +241,7 @@ try {
       await p3.goto(`${base}/#/3d`);
       const pl = await c.newPage(); watch(pl, `${tag}-${name}-live`);
       await pl.goto(`${base}/#/live`);
-      pages.push({ name, c, p3, pl });
+      pages.push({ name, c, p3, pl, compact: vp.width < 600 || vp.height < 500 });
     }
     // Die 3D-Seiten sind nur im Vordergrund aktiv; jede Seite eigener Kontext, daher alle bereit abwarten.
     for (const pg of pages) {
@@ -268,7 +282,17 @@ try {
         await p.bringToFront();
         const c = await checkCountdown(p, `${sport}-${pg.name}-${view}`, { kind, live: view === 'live', label: `${sport}/${pg.name}/${view}/${label}` });
         phase.push(`${pg.name}/${view}/${label}:${c.text}`);
-        if (view === '3d' && kind === 'time' && sport === 'run') await assertCountdownWithJunction(p, `${sport}-${pg.name}-${label}`);
+        if (view === '3d' && kind === 'time' && sport === 'run') {
+          await assertCountdownWithJunction(p, `${sport}-${pg.name}-${label}`, pg.compact);
+          if (pg.name === 'desktop') {      // weitere Fenstergrößen am laufenden Countdown: Tablet (groß über dem Panel), kleines Smartphone hochkant (im Panel)
+            for (const [nm, vp, compact] of [['tablet', { width: 1000, height: 740 }, false], ['phone390', { width: 390, height: 844 }, true]]) {
+              await p.setViewportSize(vp);
+              await delay(400);
+              await assertCountdownWithJunction(p, `${sport}-${nm}-${label}`, compact);
+            }
+            await p.setViewportSize({ width: 1280, height: 800 });
+          }
+        }
         await shot(p, `countdown_${sport}_${label.toLowerCase()}_${pg.name}_${view}.png`);
       }
     };
