@@ -791,4 +791,12 @@ Stand 05.12.2026 (aufgeräumt). Im Code ist nichts halb fertig; alle Aufträge s
   3D-Ansicht, Laufen und Rad, reine Anzeige. An der Weggabel steht die Zahl auf Desktop/Tablet groß über dem
   Abzweig-Panel, auf kleinen Smartphones klein in dessen Kopfzeile. Höhenprofil beschriftet „x km · noch y km“
   (Restdistanz der Route statt „voraus“). Prüfung `tests/countdown_check.mjs`. Prüfung durch Claude: 1779 pytest,
-  165 Node, 9 Playwright und countdown_check grün. In Arbeit: Höhenausgleich bei „Weg folgt Band“ (Wunsch des Nutzers).
+  165 Node, 9 Playwright und countdown_check grün.
+- 06.12.2026: **Gemergt nach `main`:** `claude/hoehenausgleich` (Wahl des Nutzers): Bei „Weg folgt Band“ zieht sich die
+  dargestellte Zusatzhöhe zur Inselhöhe zurück (höchstens ~72 m statt bis über 1000 m); bei anhaltender Steigung sinkt die
+  Überhöhung stetig von 3× auf 1× (8 % bleiben ~700–800 m sichtbar), kurze Hügel bleiben weitgehend überhöht. Korridor
+  ohne Steilwände (Böschung breiter, Ufer-Dämpfung erst bei kleiner Anhebung). Reine Anzeige. Offen (vorbestehend):
+  steiler Hang zwischen Serpentinen der Vulkaninsel, Höhensprung vor dem Stadion auf der großen Inselrunde.
+  Prüfung durch Claude: 180 Node, 9 Playwright, 1780 pytest, 3D-Prüfungen (Weggabel, Folge, Korridor, Höhe, Browser) grün.
+- 06.12.2026: Lokales Modell (Ollama, `qwen3-coder:30b`) Probeauftrag 1 (`lokal/probe-1`, nicht zum Mergen): 26/33
+  Tests, Korrekturversuch ohne Wirkung. Fazit: nur Routineaufgaben mit sehr genauer Vorgabe. Probeauftrag 2 beim Nutzer.
