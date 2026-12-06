@@ -785,5 +785,10 @@ Stand 05.12.2026 (aufgeräumt). Im Code ist nichts halb fertig; alle Aufträge s
 - 06.12.2026: **Gemergt nach `main`:** `claude/fix-weggabel-gelaende` (OK des Nutzers): Abzweige ragen in der 3D-Ansicht
   nicht mehr als Kamm ins Gelände der eigenen Route (Hauptweg zählt im Korridor mit, Kantenenden und Wegband-Abtastung
   korrigiert, Kamera mindestens 1 m über Grund). Neue Prüfung `tests/weggabel_gelaende_check.mjs` (6312 Messpunkte).
-  Prüfung durch Claude: 1779 pytest, 156 Node, 9 Playwright grün. In Arbeit: Countdown-Nachbesserung (Desktop: Zahl groß
-  über dem Abzweig-Panel) und Höhenausgleich bei „Weg folgt Band“ (Wunsch des Nutzers).
+  Prüfung durch Claude: 1779 pytest, 156 Node, 9 Playwright grün.
+- 06.12.2026: **Gemergt nach `main`:** `claude/countdown` (Wunsch und OK des Nutzers): letzte 10 s eines Zeitsegments
+  groß und blinkend in der Mitte, bei Distanzsegmenten die Restmeter ca. 10 s vor Ende (nach Ist-Tempo); Live- und
+  3D-Ansicht, Laufen und Rad, reine Anzeige. An der Weggabel steht die Zahl auf Desktop/Tablet groß über dem
+  Abzweig-Panel, auf kleinen Smartphones klein in dessen Kopfzeile. Höhenprofil beschriftet „x km · noch y km“
+  (Restdistanz der Route statt „voraus“). Prüfung `tests/countdown_check.mjs`. Prüfung durch Claude: 1779 pytest,
+  165 Node, 9 Playwright und countdown_check grün. In Arbeit: Höhenausgleich bei „Weg folgt Band“ (Wunsch des Nutzers).
