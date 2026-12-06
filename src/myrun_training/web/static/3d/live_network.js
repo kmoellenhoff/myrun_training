@@ -1,11 +1,13 @@
 import { baseEdgeId } from './edge-id.js';
 // Reine Anzeige: Höhen der tatsächlich gewählten Kanten und feste Bauwerke verbinden.
 import { stadiumDistance, PLATEAU_CORE_M } from './live_terrain.js';
+import { createHeightRelaxer } from './hoehenausgleich.js';      // Höhenausgleich: die aufsummierte Weghöhe zieht sich zur Grundhöhe zurück
 
 export function createLiveNetwork({ net, model, stadiumData, onPlateau = () => {} }) {
   const dirty = new Map(), n = model.count, defStart = new Map();
   let acc = 0;
   for (const id of net.data.default_route) { defStart.set(id, acc); acc += net.edges.get(id).len; }
+  const relaxer = createHeightRelaxer();
   let ring = null, lastU = null, lastH = 0, slope = 0, offset = 0, stadiumLevel = null, stadiumVisit = false;
   const loopId = stadiumData?.loop_edge;
   const stadiumIds = new Set(stadiumData?.edges || []);
@@ -51,7 +53,7 @@ export function createLiveNetwork({ net, model, stadiumData, onPlateau = () => {
   function setLive({dist, alt, incline}) {
     const segs = net.track.segments(), current = segs.find(s => dist >= s.u0 && dist < s.u1) || segs[segs.length - 1];
     if (!current) return;
-    const ce = net.edges.get(current.id), raw = model.heightOfAlt(alt);
+    const ce = net.edges.get(current.id), raw = Math.max(model.minY, model.heightOfAlt(0) + relaxer.step(dist, alt * model.factor));      // Höhenausgleich statt unbegrenzt aufsummierter Höhe
     if (fixed(ce) || baseEdgeId(ce.id) === loopId) offset = raw - ce.model.at((current.offset || 0) + dist - current.u0).h;
     const hNow = Math.max(model.minY, raw - offset);
     slope = lastU == null ? (incline || 0) : slope + ((incline || 0) - slope) * 0.5;
@@ -74,7 +76,7 @@ export function createLiveNetwork({ net, model, stadiumData, onPlateau = () => {
     }
     if (lastU != null && dist > lastU && dist - lastU < 200) apply(lastU, dist, u => lastH + (hNow - lastH) * (u - lastU) / (dist - lastU));
     else apply(dist - 1, dist + 1, () => hNow);
-    const ahead = 150, blend = 300, perM = slope / 100 * model.factor, end = Math.max(model.minY, hNow + ahead * perM);
+    const ahead = 150, blend = 300, perM = relaxer.aheadSlope(slope / 100 * model.factor), end = Math.max(model.minY, hNow + ahead * perM);
     const predicted = new Map();
     apply(dist, dist + ahead, u => hNow + (u - dist) * perM, predicted);
     apply(dist + ahead, dist + ahead + blend, (u, h) => end + (h - end) * (u - dist - ahead) / blend, predicted);

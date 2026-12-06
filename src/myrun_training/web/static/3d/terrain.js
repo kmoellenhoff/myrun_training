@@ -6,7 +6,7 @@ import { fbm, clamp, smooth, mix, hash2 } from './noise.js';
 import { plateauBlend, PLATEAU_MAX_BLEND_M } from './live_terrain.js';
 
 export const SEA_DEPTH = 6.5;
-const MAX_DISPLAY_RANGE_M = 90;     // größter dargestellter Höhenunterschied (Überhöhung wird sonst begrenzt)
+export const MAX_DISPLAY_RANGE_M = 90;     // größter dargestellter Höhenunterschied (Überhöhung wird sonst begrenzt)
 const FOLLOW_LIFT_M = 3;            // Ausgangshöhe über dem Wasser bei follow_incline
 
 // ------------------------------------------------------------------ Wegmodell

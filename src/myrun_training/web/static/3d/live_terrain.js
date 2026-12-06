@@ -9,7 +9,7 @@ export const CORRIDOR = Object.freeze({
   core: 4,            // m: Gelände genau auf Wegbetthöhe (Weg ist 2,5–3,6 m breit)
   minSpan: 20,        // m: kleinste Übergangsbreite hinter dem Kern
   spanPerM: 3.2,      // m Übergang je m Höhenunterschied (Böschung höchstens etwa 25°)
-  maxSpan: 120,       // m: größte Übergangsbreite (bei sehr großem Höhenunterschied; Böschung höchstens etwa 40°)
+  maxSpan: 230,       // m: größte Übergangsbreite (= spanPerM × Höhenausgleich-Obergrenze 72 m: Böschung höchstens etwa 25°, keine Steilwand)
   bed: 0.15,          // m: Gelände liegt unter der Wegoberfläche (wie beim Abzweig-Gelände)
   cell: 64,           // m: Rasterzelle des Wegindex
 });
