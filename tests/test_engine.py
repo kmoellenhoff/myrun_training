@@ -126,11 +126,14 @@ async def test_full_flow_constant_ramp_repeat_distance(er):
     assert sm["errorlog_new"] == []
 
 
-async def test_incline_zero_before_stop_at_end(er):
+async def test_no_incline_command_before_stop_at_end(er):
     await er.go(workout(seg("a", dur=3, v0=4, i0=2.0)))
     await er.until(*DONE, timeout=15)
     assert er.engine.state == S.finished
-    assert er.sim.ftms_writes[-2:] == [P.incline_payload(0.0), STOP]
+    assert er.sim.ftms_writes[-1] == STOP
+    assert er.sim.ftms_writes[-2] == P.incline_payload(2.0)    # kein Absenken vor dem STOP
+    assert P.incline_payload(0.0) not in er.sim.ftms_writes
+    assert er.sim.incline_set == 2.0
     i_start = er.sim.ftms_writes.index(P.start_payload())
     i_inc = er.sim.ftms_writes.index(P.incline_payload(2.0))
     assert i_inc > i_start
@@ -302,7 +305,7 @@ async def test_user_stop_aborts_with_reason_and_history(er):
     assert await er.engine.finish() is True                     # Ende nur über „Training beenden“
     assert er.engine.state == S.aborted
     assert er.sim.ftms_writes[-2:] == [STOP, STOP]               # Pause-STOP und STOP beim Beenden
-    assert P.incline_payload(0.0) in er.sim.ftms_writes
+    assert P.incline_payload(0.0) not in er.sim.ftms_writes     # STOP senkt die Steigung nicht ab
     sm = er.history_summary()
     assert sm["outcome"] == "aborted" and sm["reason"] == "vom Nutzer beendet"
     assert sm["laps"][-1]["result"] == "abgebrochen"

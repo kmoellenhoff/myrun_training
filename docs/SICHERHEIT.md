@@ -34,7 +34,7 @@ wichtig – ihre **Grenzen**. Zurück zur [README](../README.md).
 |---|---|---|
 | Befehls-Whitelist | nur belegte Befehle gehen ans Gerät | unten |
 | Grenzen serverseitig | Tempo/Steigung werden immer begrenzt | unten |
-| Steigung nur bei laufendem Band | sonst abgelehnt; vor STOP auf 0 % | unten |
+| Steigung nur bei laufendem Band | sonst abgelehnt; STOP senkt sie nicht ab | unten |
 | START nur im Zustand QSWaitForStart* und nach Bestätigung | kein Anlaufen aus unklarem Zustand | unten |
 | STOP hat Vorrang | unabhängig vom Textkanal, nie hinter anderen Befehlen | unten |
 | Wettlauf START/STOP | nach angefordertem STOP kein START/Tempo/Steigung mehr | unten |
@@ -134,8 +134,8 @@ bei kleinem Tempo stoppt ein leeres Band dann nicht von selbst.
 
 - Steigungsänderungen sind nur im Zustand `QSRunning*` mit Ist-Tempo > 0,2 km/h erlaubt; sonst lehnt die
   Laufband-Schicht ab (die Engine versucht es im nächsten Takt erneut).
-- **Vor jedem STOP wird die Steigung zuerst auf 0 % gesetzt**, dann gestoppt (wie im Fast-Monitor aus
-  myrun_diagnostics). Dieser Schritt darf einen STOP nie aufhalten: Scheitert er, wird trotzdem gestoppt.
+- **STOP senkt die Steigung nicht ab** (Nutzer, 06.12.2026): STOP heißt nur ganz stoppen (FTMS 08 01), die Steigung
+  bleibt, wie sie ist. Vor dem STOP wird kein Steigungsbefehl gesendet.
 
 ## START
 

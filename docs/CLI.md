@@ -15,7 +15,7 @@ Plan und Architektur: [PLAN.md](PLAN.md). Der Abbruchtest zum Verhalten bei Verb
   höhere Werte werden begrenzt und gemeldet) – jeder Tempo-/Steigungsbefehl läuft durch den SafetyGuard, zusätzlich vor dem
   Schreiben auf das Gerät.
 - **Steigung nur bei laufendem Band** (Zustand `QSRunning*` und Ist-Tempo > 0,2 km/h). Beim STOP wird
-  zuerst die Steigung auf 0 % gesetzt, dann gestoppt.
+  nur gestoppt; die Steigung bleibt, wie sie ist.
 - Es werden ausschließlich belegte Befehle gesendet (FTMS-Init, `@DISABLE_PACE#`, `@SSIUNITS#`,
   `@RJSK_EN 1#`, `@LJSK_EN 1#`, FTMS 0x07/0x02/0x03/0x08 sowie die Lesebefehle `@STATUS#`, `@RERRORLOG#`,
   `@FWVER#`, `@RENC#`, `@DUMPIO#`). Alles andere wird abgelehnt (kein `@SETDATE#`).
@@ -94,7 +94,7 @@ Nach dem Verbinden erscheinen Sicherheitshinweis und aktive Grenzen. Befehle:
 | `speed 2.5` | Tempo setzen (begrenzt und gemeldet, wenn über der Grenze) |
 | `incline 1.5` | Steigung setzen (nur bei laufendem Band) |
 | `+` / `-` | Tempo ±0,5 km/h |
-| `stop` | STOP (Steigung zuerst auf 0 %) |
+| `stop` | STOP (Steigung bleibt) |
 | `status` | Telemetrie: Zustand, Soll-/Ist-Tempo, Steigung, Distanz |
 | `errorlog` | Fehlerspeicher lesen, neue Einträge seit dem Start markieren |
 | Enter (leere Zeile) oder `s` | **STOP sofort** |
