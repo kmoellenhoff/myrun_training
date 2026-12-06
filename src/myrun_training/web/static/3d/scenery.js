@@ -651,7 +651,7 @@ export function buildCourse(engine, course, props, opts = {}) {
   const curve = new THREE.CatmullRomCurve3(curvePts, closed, 'catmullrom', 0.5);
 
   // ---- follow_incline: Höhe live aus dem Verlauf der Steigung
-  const relaxer = createHeightRelaxer();
+  const relaxer = createHeightRelaxer({ factor: model.factor });
   const live = { lastFrac: null, lastH: 0, slope: 0, dirty: false, lastRebuild: -9, i0: 0, i1: 0, dist: 0 };
   // H11b: „Weg folgt Band“ mit Wegenetz: die live aufsummierte Höhe liegt auf der tatsächlich gelaufenen Kantenfolge
   // (net.track.segments(), Distanz entlang der Route); alle anderen Kanten bleiben flach auf der Grundhöhe. Kanten der

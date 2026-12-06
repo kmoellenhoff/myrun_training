@@ -51,8 +51,17 @@ export function measureRoute(course, route, profile) {
     if (Math.abs(r.us[j] - r.us[i] - win) > 1.5 || !(r.free[i] && r.free[j]) || r.free.slice(i, j + 1).includes(false)) continue;
     if (Math.max(r.ex[i], r.ex[j]) < KNEE_M) { /* unterhalb der Obergrenze */ } else { r.atCap += 1; continue; }
     let bandSum = 0; for (let q = 0; q < 10; q++) bandSum += profile(r.us[i] + (q + 0.5) * win / 10);
-    const band = S.model.factor * bandSum / 10 / 100, shown = (r.ys[j] - r.ys[i]) / (r.us[j] - r.us[i]);
-    if (Math.abs(shown - band) > r.slopeDev) { r.slopeDev = Math.abs(shown - band); r.devAt = `${r.us[i].toFixed(0)} m (Band ${(band * 100).toFixed(1)} %, dargestellt ${(shown * 100).toFixed(1)} %, Zusatzhöhe ${r.ex[i].toFixed(0)} m)`; }      // nur Fenster unterhalb der Obergrenze
+    const real = bandSum / 10 / 100, band = S.model.factor * real, shown = (r.ys[j] - r.ys[i]) / (r.us[j] - r.us[i]);
+    // erlaubt: zwischen echter Bandsteigung (anhaltende Steigung, ~1×) und voller Überhöhung (model.factor), je ±Relaxation (Abweichung = Abstand außerhalb dieses Bereichs)
+    const dev = Math.max(0, Math.min(real, band) - shown, shown - Math.max(real, band));
+    if (dev > r.slopeDev) { r.slopeDev = dev; r.devAt = `${r.us[i].toFixed(0)} m (Band ${(band * 100).toFixed(1)} %, dargestellt ${(shown * 100).toFixed(1)} %, Zusatzhöhe ${r.ex[i].toFixed(0)} m)`; }      // nur Fenster unterhalb der Obergrenze
+  }
+  // Länge der sichtbaren Steigung: Strecke ab Start, bis zu der die dargestellte Steigung (Mittel über 100 m) zusammenhängend ≥ 5 % bleibt (bis zum ersten Steg/Knoten)
+  r.visible = 0;
+  for (let i = 0; i < r.us.length; i++) {
+    const j = r.us.findIndex((u) => u >= r.us[i] + win);
+    if (j < 0 || !Number.isFinite(r.ys[i]) || !Number.isFinite(r.ys[j])) break;
+    if ((r.ys[j] - r.ys[i]) / (r.us[j] - r.us[i]) >= 0.05) r.visible = r.us[j]; else if (r.us[i] > 150) break;
   }
   return r;
 }
@@ -63,7 +72,7 @@ for (const [cid, course] of Object.entries(courses)) {
   const route = course.network.routes.reduce((a, b) => (b.edges.length > a.edges.length ? b : a));
   for (const [pn, profile] of Object.entries(PROFILES)) {
     const r = measureRoute(course, route, profile);
-    rows.push({ course: cid, profil: pn, route: route.id, extra_m: +r.extra.toFixed(1), kamera_m: +r.camera.toFixed(2), wand_grad: +r.wall.toFixed(1), steigung_abw_pp: +(r.slopeDev * 100).toFixed(1), fenster_an_grenze: r.atCap, wand_ort: r.wallAt, abw_ort: r.devAt });
+    rows.push({ course: cid, profil: pn, route: route.id, extra_m: +r.extra.toFixed(1), kamera_m: +r.camera.toFixed(2), wand_grad: +r.wall.toFixed(1), steigung_abw_pp: +(r.slopeDev * 100).toFixed(1), fenster_an_grenze: r.atCap, sichtbar_m: Math.round(r.visible), wand_ort: r.wallAt, abw_ort: r.devAt });
     if (r.extra > MAX_EXTRA_M) bad.push(`${cid} ${pn}: Zusatzhöhe ${r.extra.toFixed(1)} m`);
     if (r.camera < 1.0) bad.push(`${cid} ${pn}: Kamera ${r.camera.toFixed(2)} m über Grund`);
     if (r.slopeDev * 100 > MAX_DEV_PP) bad.push(`${cid} ${pn}: Steigungsabweichung ${(r.slopeDev * 100).toFixed(1)} Pp`);

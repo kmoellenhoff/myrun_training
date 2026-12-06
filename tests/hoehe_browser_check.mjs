@@ -52,19 +52,27 @@ try {
   await api('/api/training/start', { confirm: true, load_id: snapshot.load_id });
   await page.waitForFunction(() => window.__s3d?.debug()?.moving, null, { timeout: 120000 });
   const samples = []; const t0 = Date.now(); let shots = 0;
-  const shotAt = [0.05, 0.3, 0.6, 0.95];
+  const shotAt = [500, 1000];      // Bilder bei 0,5 km und 1 km (und am Ende)
   while (Date.now() - t0 < (DURATION_S / TIME_SCALE + 150) * 1000) {
     const d = await page.evaluate(() => { const x = window.__s3d.debug(); return { prog: x.progress, y: x.y, ground: x.ground, camY: x.camY, camGround: x.camGround, moving: x.moving }; }).catch(() => null);
     if (d && d.ground != null) samples.push({ ...d, t: Date.now() - t0 });
-    const frac = d ? d.prog / (SPEED / 3.6 * DURATION_S) : 0;
+    const frac = d ? d.prog : 0;      // Strecke in m für die Bildpunkte; Ende: Anteil der Laufstrecke
+    const done = d ? d.prog / (SPEED / 3.6 * DURATION_S) : 0;
     if (shots < shotAt.length && frac >= shotAt[shots]) { await page.screenshot({ path: path.join(imgDir, `${label}_${String(shots + 1)}.png`) }); shots++; }
-    if (d && !d.moving && frac > 0.9) break;
+    if (d && !d.moving && done > 0.9) break;
     await delay(2000);
   }
   await page.screenshot({ path: path.join(imgDir, `${label}_ende.png`) });
   const maxY = Math.max(...samples.map((s) => s.y)), extra = maxY - 3;
   const camAbove = Math.min(...samples.map((s) => s.camY - s.camGround)), figAbove = Math.min(...samples.map((s) => s.y - s.ground));
-  const result = { label, samples: samples.length, strecke_m: Math.round(samples.at(-1)?.prog || 0), max_figurhoehe_m: +maxY.toFixed(1), max_zusatzhoehe_m: +extra.toFixed(1),
+  // Länge der sichtbaren Steigung: Strecke, bis zu der die dargestellte Steigung (Mittel über ≥ 100 m) zusammenhängend ≥ 5 % bleibt
+  let visible = 0;
+  for (let i = 0; i < samples.length; i++) {
+    const j = samples.findIndex((x) => x.prog >= samples[i].prog + 100);
+    if (j < 0) break;
+    if ((samples[j].y - samples[i].y) / (samples[j].prog - samples[i].prog) >= 0.05) visible = samples[j].prog; else if (samples[i].prog > 150) break;
+  }
+  const result = { label, sichtbare_steigung_m: Math.round(visible), samples: samples.length, strecke_m: Math.round(samples.at(-1)?.prog || 0), max_figurhoehe_m: +maxY.toFixed(1), max_zusatzhoehe_m: +extra.toFixed(1),
     min_figur_ueber_gelaende_m: +figAbove.toFixed(2), min_kamera_ueber_grund_m: +camAbove.toFixed(2), fehler: errors };
   await fs.writeFile(path.join(imgDir, `${label}_messung.json`), JSON.stringify({ result, samples }, null, 1));
   console.log(JSON.stringify(result));

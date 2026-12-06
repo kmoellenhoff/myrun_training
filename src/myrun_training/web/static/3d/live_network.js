@@ -7,7 +7,7 @@ export function createLiveNetwork({ net, model, stadiumData, onPlateau = () => {
   const dirty = new Map(), n = model.count, defStart = new Map();
   let acc = 0;
   for (const id of net.data.default_route) { defStart.set(id, acc); acc += net.edges.get(id).len; }
-  const relaxer = createHeightRelaxer();
+  const relaxer = createHeightRelaxer({ factor: model.factor });
   let ring = null, lastU = null, lastH = 0, slope = 0, stadiumLevel = null, stadiumVisit = false;
   const loopId = stadiumData?.loop_edge;
   const stadiumIds = new Set(stadiumData?.edges || []);

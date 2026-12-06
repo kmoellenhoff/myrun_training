@@ -1,12 +1,12 @@
 // Höhenausgleich („Weg folgt Band“): die aufsummierte Weghöhe zieht sich zur Grundhöhe zurück (reine Anzeige).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHeightRelaxer, softCap, softCapSlope, CAP_M, KNEE_M, LAMBDA_M, MAX_RELAX_RATE } from '../src/myrun_training/web/static/3d/hoehenausgleich.js';
+import { createHeightRelaxer, softCap, softCapSlope, CAP_M, KNEE_M, LAMBDA_M, MAX_RELAX_RATE, SUSTAINED_FACTOR } from '../src/myrun_training/web/static/3d/hoehenausgleich.js';
 
 const FACTOR = 3;      // Überhöhung wie in der Laufansicht
 // Simuliert ein Workout: Bandsteigung (%) als Funktion der Strecke; liefert dargestellte Abweichungen je Meter
 function run(slopeAt, km, { speed = 10, hz = 4 } = {}) {
-  const r = createHeightRelaxer(), dStep = speed / 3.6 / hz, n = Math.round(km * 1000 / dStep);
+  const r = createHeightRelaxer({ sustained: FACTOR }), dStep = speed / 3.6 / hz, n = Math.round(km * 1000 / dStep);
   let dist = 0, alt = 0;
   const d = [0], at = [0];
   r.step(0, 0);
@@ -81,7 +81,7 @@ test('softCap: stetig, monoton, unter der Kappe, Ableitung passt', () => {
 });
 
 test('Neustart (großer Streckensprung) setzt den Bezug neu; Stehen nimmt nur die Höhe mit; ungültige Werte schaden nicht', () => {
-  const r = createHeightRelaxer();
+  const r = createHeightRelaxer({ sustained: FACTOR });      // ohne Überhöhungsabbau (Bezug/Stehen prüfen)
   r.step(0, 0); r.step(100, 30);
   assert.ok(r.d > 29);
   r.step(100, 33); assert.ok(r.d > 32, 'Stehen: Höhe wird übernommen, nichts relaxiert');
@@ -110,7 +110,7 @@ test('Korridor: 72 m angehobener Weg über Land und Küste ohne Steilwand (Bösc
 });
 
 test('rebase: setzt die Abweichung neu (feste Kante), der Anstieg läuft von dort weiter', () => {
-  const r = createHeightRelaxer();
+  const r = createHeightRelaxer({ sustained: FACTOR });
   r.step(0, 0); for (let d = 10; d <= 600; d += 10) r.step(d, d * 0.24);
   assert.ok(r.d > KNEE_M, 'am Ende des Anstiegs nahe der Obergrenze');
   r.rebase(0.3); assert.ok(Math.abs(r.d - 0.3) < 1e-9);
@@ -118,4 +118,50 @@ test('rebase: setzt die Abweichung neu (feste Kante), der Anstieg läuft von dor
   assert.ok(d2 - d1 > 2, `weiter bergauf von der festen Höhe aus: ${d1} → ${d2}`);
   r.rebase(60); assert.ok(Math.abs(r.d - 60) < 1e-6, 'auch oberhalb des Knies exakt');
   r.rebase(500); assert.ok(r.d <= CAP_M + 1e-9);
+});
+
+
+// ---- Überhöhung bei anhaltender Steigung: lange Anstiege werden weniger überhöht und bleiben länger sichtbar
+const track = (slopeAt, km, step = 2.5) => {      // Folge (Strecke, d) mit der Überhöhung FACTOR
+  const r = createHeightRelaxer({ factor: FACTOR }), out = [[0, r.step(0, 0)]]; let alt = 0;
+  for (let d = step; d <= km * 1000; d += step) { alt += slopeAt(d) / 100 * step; out.push([d, r.step(d, alt * FACTOR), r.scale]); }
+  return out;
+};
+const slopeOver = (o, i, win = 100) => { const k = Math.round(win / 2.5); return (o[i][1] - o[i - k][1]) / (o[i][0] - o[i - k][0]); };
+const visibleLength = (o, thr) => { let end = 0; for (let i = 40; i < o.length; i++) if (slopeOver(o, i) >= thr) end = o[i][0]; return end; };
+
+test('8 % lang: sichtbare Steigung bleibt rund 700 m ≥ 5 %, mit voller Überhöhung nur rund 400 m', () => {
+  const o = track(() => 8, 5);
+  const len = visibleLength(o, 0.05);
+  assert.ok(len >= 650, `sichtbare Steigung ≥ 5 % bis ${len} m`);
+  const vorher = visibleLength((() => { const r = createHeightRelaxer({ factor: FACTOR, sustained: FACTOR }), out = []; let alt = 0; for (let d = 0; d <= 5000; d += 2.5) { alt += 0.08 * 2.5; out.push([d, r.step(d, alt * FACTOR)]); } return out; })(), 0.05);
+  assert.ok(len > vorher + 250, `vorher ${vorher} m, jetzt ${len} m`);
+  assert.ok(o.at(-1)[1] <= CAP_M + 1e-9);
+  assert.ok(o.at(-1)[2] < 0.5, 'am Ende anhaltende Steigung: Überhöhung nahe 1×');
+});
+
+test('Kurzer Hügel (150 m, 8 %) bleibt weitgehend voll überhöht', () => {
+  const o = track((d) => (d < 150 ? 8 : 0), 1), voll = 0.08 * FACTOR * 150;
+  const peak = Math.max(...o.map((x) => x[1]));
+  assert.ok(peak > 0.65 * voll, `Gipfel ${peak.toFixed(1)} m von ${voll} m`);
+  assert.ok(o[Math.round(100 / 2.5)][2] > 0.65, 'in den ersten 100 m (fast) volle Überhöhung');
+});
+
+test('Ende des Anstiegs: volle Überhöhung kehrt über einige hundert Meter stetig zurück', () => {
+  const o = track((d) => (d < 1000 ? 8 : 0.5 * Math.sin(d / 40)), 3);
+  const at = (m) => o.find((x) => x[0] >= m)[2];
+  assert.ok(at(990) < 0.5 && at(1200) > 0.75 && at(1500) > 0.95, `${at(990)} ${at(1200)} ${at(1500)}`);
+  for (let i = 2; i < o.length; i++) { assert.ok(Math.abs(o[i][2] - o[i - 1][2]) < 0.1, 'Faktor ändert sich stetig (Übergang über ~100 m)'); assert.ok(Math.abs(o[i][1] - o[i - 1][1]) < 1.5, 'Höhe springt nicht'); }
+});
+
+test('Gefälle lang: symmetrisch zum Anstieg (anhaltendes Gefälle wird weniger überhöht), Höhe stetig', () => {
+  const up = track(() => 8, 3), down = track(() => -8, 3);
+  for (let i = 0; i < up.length; i++) { assert.ok(Math.abs(up[i][1] + down[i][1]) < 1e-9); }
+  assert.ok(down.at(-1)[2] < 0.5);
+  assert.ok(SUSTAINED_FACTOR <= 1.5);
+});
+
+test('Intervall Hügel/flach (150 m 6 % alle 500 m) bleibt voll überhöht', () => {
+  const o = track((d) => ((d % 500) < 150 ? 6 : 0), 4.9);
+  assert.ok(Math.min(...o.slice(80).map((x) => x[2])) > 0.6, 'Überhöhung bleibt hoch');
 });
