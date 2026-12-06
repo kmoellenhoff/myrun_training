@@ -90,8 +90,9 @@ export function resolveElevationData(course, scene) {
     let bounds;
     if (position != null) {
       const at = clamp(position, start, end);
-      const ahead = Math.max(0, end - at);
-      bounds = `${km(at, 1)} km · +${km(ahead, 1)} km voraus`;
+      // Restdistanz der Route (nicht der sichtbare Profilausschnitt); ohne Routenrest nur die Position.
+      const rp = formatRouteProgress(scene?.route_progress, null);
+      bounds = rp.state === 'on' ? `${km(at, 1)} km · ${rp.remainingText}` : `${km(at, 1)} km`;
     } else {
       bounds = `${km(start, 1)}–${km(end, 1)} km`;
     }

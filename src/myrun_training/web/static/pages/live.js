@@ -24,6 +24,7 @@ import { ensureCss as ensureTreasureCss, loadTreasure, newBadgesBox } from '../t
 import { formatStepAmount, formatStepLabel, formatUpcomingStep, formatWorkoutRemaining, selectUpcomingSteps } from '../workout-steps.js';
 import { formatRouteProgress } from '../route-progress.js';
 import { formatTrainingStats } from '../training-stats.js';
+import { mountSegmentCountdown } from '../segment-countdown.js';      // Countdown am Segmentende
 
 const firstDefined = (...v) => v.find((x) => x != null);
 const sg = (v, d = 1) => (v > 0 ? '+' : '') + num(v, d);   // Zahl mit Vorzeichen (+0,4)
@@ -61,6 +62,7 @@ export function mount(view) {
     return h('div', { class: 'val ' + cls }, h('div', { class: 'k' }, label), R[id], R[id + 's']);
   };
 
+  const countdown = mountSegmentCountdown(document.body, { fixed: true });      // Bildschirmmitte, nie klickbar
   R.status = h('div', { class: 'statusline' });
   R.idle = h('div', { class: 'card hidden' });
   R.end = h('div', { class: 'card hidden' });
@@ -534,6 +536,7 @@ export function mount(view) {
     R.turn.disabled = turning || busy;
 
     paintWalk(s, st, rp);       // Strecke ablaufen
+    countdown.update(s, { linkUp: connected });
     // Rad: keine Laufband-Tempo-/Steigungstasten, Leistungsdiagramm statt Tempoprofil
     if (bike) for (const b of [R.im, R.ip, R.reset]) b.classList.add('hidden');
     else for (const b of [R.im, R.ip, R.reset]) b.classList.remove('hidden');
@@ -588,6 +591,6 @@ export function mount(view) {
 
   const off = ctx.on(paint);
   paint();
-  return { destroy() { destroyed = true; clearTimeout(turnTimer); off(); detachBanter(); banterLine.dispose(); klangUi.dispose(); botsCard.dispose(); ergCtrl.dispose(); bikeCtrl.dispose(); plusMinus.dispose();      // H13, H15, Bots, ERG, Rad
+  return { destroy() { destroyed = true; countdown.dispose(); clearTimeout(turnTimer); off(); detachBanter(); banterLine.dispose(); klangUi.dispose(); botsCard.dispose(); ergCtrl.dispose(); bikeCtrl.dispose(); plusMinus.dispose();      // H13, H15, Bots, ERG, Rad
     if (ovHandle) ovHandle.destroy(); if (chart) chart.destroy(); if (bikeChart) bikeChart.destroy(); } };
 }

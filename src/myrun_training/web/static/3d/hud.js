@@ -15,6 +15,7 @@ import {
 } from '../route-progress.js';
 import { formatPower, formatCadence, formatGear, formatGrade, isBikeSnap, effectiveBikeMode, isFreeSection, FREE_SECTION_HINT, formatOffsetPct } from '../bike-ui-model.js';
 import { formatTrainingStats } from '../training-stats.js';
+import { mountSegmentCountdown } from '../segment-countdown.js';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const firstNumber = (...values) => values.find(Number.isFinite);
@@ -174,6 +175,7 @@ export function createHud(container, { onStop, showStop = false } = {}) {
   const root = h('section', { class: 's3d-hud', 'aria-label': 'Trainingswerte' }, left, right,
     h('div', { class: 's3d-hud-bottom' }, elevation.node, lap.node), stop);
   container.append(root);
+  const countdown = mountSegmentCountdown(root);      // Segmentende-Countdown (nur Anzeige, pointer-events: none)
 
   // Grüne Statusbadges (Pi, Band, ERG) blenden nach dem Zeitfenster weich aus; Fehler bleiben sichtbar.
   const statusVis = createStatusVisibility();
@@ -405,6 +407,7 @@ export function createHud(container, { onStop, showStop = false } = {}) {
     const course = s.course3d;
     lap.update(course, scene, distanceM);
     elevation.update(course, scene);
+    countdown.update(s, { linkUp: !piUnavailable });
   }
 
   function revealStatus() {
@@ -415,6 +418,7 @@ export function createHud(container, { onStop, showStop = false } = {}) {
   function dispose() {
     clearTimeout(statusTimer);
     statusTimer = null;
+    countdown.dispose();
     if (stop) stop.removeEventListener('click', stopClick);
     root.remove();
   }
