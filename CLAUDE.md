@@ -41,6 +41,8 @@ https://github.com/kmoellenhoff/myrun_diagnostics (nur lesen, nicht verändern).
 - Claude (Hauptagent) plant, Agenten führen aus.
 - Ausführende Agenten: **höchstens Modell `sonnet` mit Aufwand `medium`**. Einfache Aufgaben
   (Suchen, Kopieren, Formatieren) an `haiku` mit Aufwand `low`.
+- **Immer die neueste Version jedes eingesetzten Modells verwenden** (Vorgabe des Nutzers 22.12.2026). Stand jetzt:
+  Sonnet 5.6, Haiku 5.5, Opus 5.6. Das gilt für alle Agenten und alle Modelle, die zum Einsatz kommen.
 - Größere Modelle für Agenten nur nach ausdrücklicher Freigabe des Nutzers.
 - Am Ende prüft Claude das Ergebnis selbst (Code lesen, Tests ausführen, gegen Plan und Sicherheitsregeln).
 - Bei Unzufriedenheit Kritik einmal an einen Agenten zurückgeben; passt es dann nicht, den Nutzer fragen.
